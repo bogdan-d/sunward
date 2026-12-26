@@ -2,4 +2,51 @@
 
 # solar-system
 
-Created in [T3 Code](https://t3.codes).
+An interactive solar system in the browser. Everything is where it really is on the date shown, and drawn from what spacecraft have actually seen.
+
+![The whole system, Saturn, comet 3I/ATLAS passing Mars, and the Moon's shadow crossing Egypt](assets/screenshots.jpg)
+
+```sh
+bun install
+bun dev        # then open http://localhost:5173
+```
+
+`bun run build` writes a static site to `dist/` that works from any folder on any host. `bun run check` type-checks and tests.
+
+## What you can do
+
+- **Fly anywhere.** 53 places: the Sun, 8 planets, 28 moons, 5 dwarf planets, comets, asteroids and spacecraft. Click one, pick it from the list, or press `/` and type.
+- **Run time** forwards or backwards with the lever, from real time to six months per second, or click the date to jump between 1600 and 2400.
+- **Slide from Model to Real.** The model enlarges worlds so you can see them. Real shows how empty space is.
+- **Relive moments** such as the 2027 eclipse over Egypt, Venus crossing the Sun, or the Pale Blue Dot.
+- **Look inside** the Sun, the planets and the larger moons.
+- **Throw something in.** Press to place a comet, planet, red dwarf or black hole, drag to aim, and let go. Gravity takes over from there.
+- **See it from Earth**, as through a telescope.
+
+| Key | Does | Key | Does |
+| --- | --- | --- | --- |
+| `space` | pause | `/` | find |
+| `,` `.` | slower, faster (and backwards) | `esc` | step back, in the end to the whole system |
+| `1` to `9`, `0` | Mercury to Pluto, Sun | `t` | tour |
+| `[` `]` | previous, next world | `o` `n` `a` `c` `e` | orbits, names, asteroids, constellations, clouds |
+| arrows, `+` `-` | turn, zoom | `p` `h` | save a picture, hide the controls |
+
+## What is real
+
+- **Positions.** Planets, Pluto and the Moon come from [astronomy-engine](https://github.com/cosinekitty/astronomy). On the dates `bun test` tries, they agree with JPL Horizons to about 0.001°. The other moons, dwarf planets, comets and spacecraft follow orbits fitted to Horizons. From 1950 to 2100 most moons stay within 5° of it, though Phoebe, Triton, Hyperion and Nereid stray by 10° to 26° at worst. Centuries away, trust a moon's orbit but not its place on it.
+- **Eclipses and shadows.** Every pixel works out how much of the Sun it can see, in true proportions even when the model is enlarged. The Moon's shadow passes within about 40 km of where eclipses are predicted, most of which is the 1.3 seconds its light takes to get here.
+- **The asteroid belt.** Each of the 39,144 dots is a real object on its own orbit. The gaps Jupiter has cleared are visible from above.
+- **Surfaces.** Maps and elevations come from the missions listed under View, then Credits (and in [credits.ts](src/data/credits.ts)). Where nobody has looked, such as the north of Uranus's moons, the gap is filled in; worlds never seen up close are invented and say so.
+- **Saturn's rings** use the density Cassini measured by watching a star flicker through them.
+
+Some things are tuned for looks. The light is equally bright everywhere, thin rings are easier to see than in life, and clouds move in real seconds rather than simulated ones. When time runs fast, quick moons and spins lag behind so that they do not flicker. In the model, spacecraft are led around the enlarged planets rather than through them. They coast once JPL's predictions end, in 2029 for New Horizons and between 2048 and 2059 for the others.
+
+## How it is built
+
+TypeScript, three.js and plain DOM.
+
+- `src/sim` knows where things are, in kilometres. It does not know it is being drawn.
+- `src/view` draws that. `scale.ts` turns true distances into drawn ones, `lighting.ts` works in true ones, and `stage.ts` ties it together.
+- `src/app.ts` decides where you go, what time does and what has been thrown in. `src/ui` is the interface on top.
+- `src/data` holds the catalogue: bodies, looks, notes, moments.
+- `tools` rebuilds the maps, orbits and catalogues. `tools/sources.tsv` lists the original files.

@@ -1,0 +1,142 @@
+import '@fontsource-variable/ysabeau'
+import '@fontsource-variable/ysabeau-office'
+import './style.css'
+import { App } from './app.ts'
+import type { Room } from './view/camera.ts'
+import { h } from './ui/dom.ts'
+import { body, isBodyId } from './data/bodies.ts'
+import { keyboard, pointer } from './ui/input.ts'
+import { label } from './ui/label.ts'
+import { menu } from './ui/menu.ts'
+import { names } from './ui/names.ts'
+import { scale } from './ui/scale.ts'
+import { thrower } from './ui/throw.ts'
+import { time } from './ui/time.ts'
+import { worlds } from './ui/worlds.ts'
+
+const loading = document.querySelector<HTMLElement>('.loading')!
+/** Say what went wrong and what to do about it, where the picture would have been. */
+const fail = (message: string) => {
+  document.body.removeAttribute('data-ready')
+  loading.querySelector('p')!.textContent = message
+}
+
+const canvas = document.querySelector('canvas')!
+canvas.addEventListener('webglcontextlost', () => fail('The graphics card dropped the picture. Reload the page to carry on.'))
+if (!document.createElement('canvas').getContext('webgl2')) {
+  fail('This needs WebGL 2. Turn on hardware acceleration in the browser’s settings, or try another browser.')
+  throw new Error('WebGL 2 is not available')
+}
+const app = new App(canvas)
+const { stage } = app
+
+// --- the interface ---
+
+const isQuiet = () => document.body.hasAttribute('data-quiet')
+const quiet = () => {
+  document.body.toggleAttribute('data-quiet')
+  tags.show(showNames && !isQuiet(), !isQuiet())
+}
+let showNames = true
+const tags = names(app)
+const index = worlds(app)
+const wall = label(app)
+const clockwork = time(app)
+const ruler = scale(app)
+const hurl = thrower(app)
+const bar = menu(app, { names: (on) => tags.show((showNames = on) && !isQuiet(), !isQuiet()), quiet }, hurl.sheet)
+const curtain = h('div', { class: 'curtain' })
+document.body.append(tags.element, index.element, wall.element, wall.spoken, h('div', { class: 'foot' }, clockwork.element, ruler.element), hurl.element, bar.element, h('button', { class: 'reveal', on: { click: quiet } }, 'Show the controls'), curtain)
+
+app.onChange = () => {
+  index.update()
+  wall.update()
+  bar.update()
+  hurl.update()
+  document.body.toggleAttribute('data-wide', app.wide)
+  document.body.toggleAttribute('data-aiming', !!app.aiming)
+  history.replaceState(null, '', app.wide ? location.pathname : `#${app.focus}`)
+  document.title = app.wide ? 'Solar System' : `${app.moment?.title ?? body(app.focus).name} | Solar System`
+}
+app.curtain = (closed) => {
+  curtain.toggleAttribute('data-closed', closed)
+  return new Promise((done) => setTimeout(done, closed ? 320 : 0))
+}
+pointer(app, canvas, tags.at)
+keyboard(app, { find: () => index.field.focus(), quiet, menuKey: bar.key })
+
+// --- the picture ---
+
+// Render at the screen's own resolution, or at less when that makes frames come faster.
+let quality = 1, sum = 0, count = 0, before = 0, settled = false
+const resize = () => stage.resize(innerWidth, innerHeight, Math.min(devicePixelRatio, 2) * quality)
+let tall = innerHeight > innerWidth
+addEventListener('resize', () => {
+  resize()
+  index.reveal()
+  // when a phone is turned, the whole system wants another view
+  const turned = tall !== innerHeight > innerWidth
+  tall = innerHeight > innerWidth
+  if (turned && app.wide && !app.aiming && !app.clock.travelling) void app.overview(app.clock.gear, 1)
+})
+resize()
+
+function govern(dt: number) {
+  if (settled || document.hidden || dt >= 0.1) return
+  sum += dt
+  if (++count < 60) return
+  const mean = sum / count
+  sum = count = 0
+  if (before && mean > before * 0.93) {
+    // fewer pixels did not help, so something else sets the pace, such as a 30 Hz screen
+    quality /= 0.82
+    settled = true
+    return resize()
+  }
+  before = mean > 1 / 45 && quality > 0.45 ? mean : 0
+  if (!before) return
+  quality *= 0.82
+  resize()
+}
+
+const hash = location.hash.slice(1), start = isBodyId(hash) && app.world.get(hash).exists ? hash : null
+await stage.load(start, (share) => loading.style.setProperty('--share', String(share))).catch((e: unknown) => {
+  fail('Some of the maps did not load. Check your connection, then reload the page.')
+  throw e
+})
+void stage.loadRest()
+
+if (start) void app.visit(start)
+else {
+  // open close to the Sun and pull back until the planets come into view
+  stage.rig.place('sun', { yaw: stage.wideShot().yaw - 0.9, pitch: 0.05, reach: stage.get('sun').size * 2.1 })
+  void app.overview(5, 5.5)
+}
+document.body.toggleAttribute('data-ready', true)
+
+/** What the text leaves free. On a phone it covers the lower part of the picture, or the left when held sideways, as in style.css. */
+function room(): Room {
+  const text = !app.wide && !isQuiet()
+  if (innerHeight <= 520) return { right: text ? 158 / innerHeight : 0, up: text ? 0.045 : 0, back: 1.35, beside: 'right' }
+  if (innerWidth <= 860) return { right: 0, up: text ? 0.17 : 0, back: 1, beside: 'above' }
+  return { right: 0, up: 0, back: 1, beside: 'left' }
+}
+
+let last = performance.now(), ticks = 0, manual = false
+function frame(t: number) {
+  requestAnimationFrame(frame) // first, so that one bad frame cannot stop the rest
+  const dt = Math.min((t - last) / 1000, 0.1)
+  last = t
+  if (!manual) {
+    govern(dt)
+    app.step(dt)
+    tags.tick()
+    ruler.tick()
+    clockwork.tick()
+    if (ticks++ % 12 === 0) wall.tick()
+    stage.rig.room = room()
+  }
+}
+requestAnimationFrame(frame)
+
+if (import.meta.env.DEV) Object.assign(window, { app, ui: { tags, ruler, clockwork, wall }, manual: (on: boolean) => (manual = on) })

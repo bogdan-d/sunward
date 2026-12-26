@@ -1,0 +1,59 @@
+import type { App } from '../app.ts'
+import { EARLIEST, GEARS, LATEST, TOP_GEAR, utToDate } from '../sim/clock.ts'
+import { day, h } from './dom.ts'
+
+const hour = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
+/** "2026-12-26T18:30" in local time, as date fields want it */
+const local = (d: Date) => new Date(+d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+
+const PLAY = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3.6v12.8L16.4 10z"/></svg>'
+const PAUSE = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 4h3v12h-3zM11.5 4h3v12h-3z"/></svg>'
+
+/** The date, and a lever that runs time forwards or backwards. */
+export function time(app: App) {
+  const { clock } = app
+  const date = h('span', { class: 'day' }), clockText = h('span', { class: 'hour' })
+  const picker = h('input', { type: 'datetime-local', attr: { 'aria-label': 'Date and time', min: local(utToDate(EARLIEST)), max: local(utToDate(LATEST)), tabindex: '-1', 'aria-hidden': 'true' } })
+  const now = h('button', { class: 'date', title: 'Go to a date', on: { click: () => { picker.value = local(utToDate(clock.ut)); picker.showPicker() } } }, date, ' ', clockText)
+  picker.onchange = () => { if (picker.value) void app.goTo(new Date(picker.value)) }
+
+  const play = h('button', { class: 'play', on: { click: () => app.pause() } })
+  const lever = h('input', { type: 'range', min: String(-TOP_GEAR), max: String(TOP_GEAR), step: '1', attr: { 'aria-label': 'Speed of time' } })
+  lever.oninput = () => {
+    clock.paused = false
+    clock.gear = lever.valueAsNumber
+  }
+  // notches, longer at the middle where time runs as it does for us
+  const notches = h('div', { class: 'notches', attr: { 'aria-hidden': 'true' } }, ...Array.from({ length: 2 * TOP_GEAR + 1 }, (_, i) => h('i', { class: i === TOP_GEAR ? 'middle' : '' })))
+  const speed = h('p', { class: 'speed' })
+  const back = h('button', { class: 'back', on: { click: () => void app.backToNow() } }, 'Back to now')
+  const arrival = h('p', { class: 'spoken', attr: { role: 'status' } })
+  const element = h('section', { class: 'time', attr: { 'aria-label': 'Time' } }, arrival, h('div', { class: 'when' }, now, picker), h('div', { class: 'drive' }, play, h('div', { class: 'lever' }, notches, lever)), h('div', { class: 'below' }, speed, back))
+
+  let shown = '', travelling = false
+  return {
+    element,
+    tick() {
+      const d = utToDate(clock.ut)
+      const text = day(d)
+      if (date.textContent !== text) date.textContent = text
+      const t = hour.format(d)
+      // at more than a day per second the hours are a blur
+      const fast = Math.abs(clock.gear) > 4 && !clock.paused
+      clockText.textContent = fast ? '' : t
+      const state = `${clock.gear}|${clock.paused}|${clock.live}|${clock.travelling}|${clock.ended}`
+      if (state === shown) return
+      shown = state
+      if (travelling && !clock.travelling) arrival.textContent = text
+      travelling = clock.travelling
+      lever.valueAsNumber = clock.gear
+      element.style.setProperty('--gear', String(clock.gear / TOP_GEAR))
+      play.innerHTML = clock.paused ? PLAY : PAUSE
+      play.setAttribute('aria-label', clock.paused ? 'Play' : 'Pause')
+      const { name } = GEARS[Math.abs(clock.gear)]!
+      speed.textContent = clock.travelling ? 'Travelling' : clock.ended ? 'The calendar ends here' : clock.paused ? 'Paused' : clock.gear < 0 ? `${name}, backwards` : name
+      lever.setAttribute('aria-valuetext', speed.textContent)
+      back.hidden = clock.live
+    },
+  }
+}

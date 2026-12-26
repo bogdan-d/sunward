@@ -1,0 +1,98 @@
+// Airless and thin-aired worlds.
+uniform sampler2D uMap;
+uniform sampler2D uRelief;
+uniform float uReliefDepth;  // height range of the relief map in radii, exaggerated like its normals
+uniform vec2 uMapSize;
+uniform vec3 uEye;           // camera, in body radii from the centre, scene axes
+uniform mat3 uSpin;
+uniform vec3 uTint;
+uniform float uTime;
+uniform float uRough;        // strength of invented detail once the map runs out of pixels
+uniform vec3 uShineDir;      // light reflected by the parent planet
+uniform vec3 uShine;
+varying vec2 vUv;
+varying vec3 vLocal, vPoint, vNormal;
+
+// Lunar soil scatters light back towards the Sun, which makes a full disc look flat rather than round.
+float regolith(float mu0, float mu, float phase) {
+  float ls = 2.0 * mu0 / max(mu0 + mu, 1e-3);
+  return max(0.0, mix(mu0, ls, 0.55)) * (1.0 + 0.25 * exp(-phase * 14.0));
+}
+
+#ifdef RELIEF
+// March over the height map towards the Sun: crater rims throw real shadows near the terminator.
+float castShadow(vec3 up, vec3 east, vec3 north) {
+  float elevation = dot(up, uSunDir);
+  // From far away one pixel covers many texels, so read equally coarse heights and start one such texel away:
+  // any closer, the march would only compare a height with itself. The map may still be the small preview.
+  vec2 size = vec2(textureSize(uRelief, 0));
+  float lod = 1.0 + max(0.0, log2(max(length(dFdx(vUv) * size), length(dFdy(vUv) * size))));
+  float texel = 2.0 * PI / size.x * exp2(lod);
+  // too coarse to tell from far away, and near the poles, where longitudes crowd together; no need under a high Sun
+  float sure = (1.0 - smoothstep(0.015, 0.05, texel)) * (1.0 - smoothstep(0.94, 0.985, abs(vLocal.y)))
+    * (1.0 - smoothstep(0.32, 0.42, elevation)) * step(-0.12, elevation);
+  float shade = -4.0;                    // positive in shadow, negative in the light
+  if (sure > 0.0) {
+    vec2 toward = vec2(dot(uSunDir, east), dot(uSunDir, north));
+    float flatness = max(length(toward), 1e-3);
+    toward /= flatness;
+    float rise = elevation / flatness;
+    vec2 perRadian = toward * vec2(0.5 / PI / max(sqrt(1.0 - vLocal.y * vLocal.y), 0.05), 1.0 / PI);
+    float start = textureLod(uRelief, vUv, lod).b * uReliefDepth;
+    for (int i = 1; i <= 18; i++) {
+      float d = texel + 0.16 * pow(float(i) / 18.0, 2.0);
+      float ground = textureLod(uRelief, vUv + perRadian * d, lod + float(i) * 0.12).b * uReliefDepth;
+      float ray = start + rise * d + 0.5 * d * d;
+      shade = max(shade, (ground - ray) / (d * 0.035 + 0.0004));
+    }
+    shade = min(shade, 4.0);
+  }
+  float soft = max(0.5, fwidth(shade) * 0.7); // at least a pixel wide, or edges come out as steps
+  return 1.0 - smoothstep(0.5 - soft, 0.5 + soft, shade) * sure;
+}
+#endif
+
+void main() {
+  vec3 up = normalize(vNormal);
+  vec3 east = normalize(cross(uSpin[1], up));
+  vec3 north = cross(up, east);
+  vec3 view = normalize(uEye - vPoint);
+  vec3 albedo = texture2D(uMap, vUv).rgb * uTint;
+  float stretch = max(length(dFdx(vUv) * uMapSize), length(dFdy(vUv) * uMapSize));
+  vec3 n = up;
+  float shadow = 1.0;
+#ifdef RELIEF
+  vec2 slope = texture2D(uRelief, vUv).rg * 2.0 - 1.0;
+  n = normalize(east * slope.x + north * slope.y + up * sqrt(max(0.05, 1.0 - dot(slope, slope))));
+  shadow = castShadow(up, east, north);
+  shadow = mix(1.0, shadow, smoothstep(0.06, 0.30, dot(up, view)));                // too foreshortened to resolve at the rim
+#endif
+
+  // past the map's resolution, carry on with invented grain and small craters
+  float close = uRough * (1.0 - smoothstep(0.12, 0.75, stretch));
+  if (close > 0.01) {
+    float scale = uMapSize.x * 0.16;
+    vec3 q = vLocal * scale;
+    vec3 e = vec3(0.35, 0.0, 0.0);
+    float h = fbm(q, 4);
+    vec3 grad = vec3(fbm(q + e.xyy, 4), fbm(q + e.yxy, 4), fbm(q + e.yyx, 4)) - h;
+    n = normalize(n - (uSpin * grad) * 0.9 * close);
+    albedo *= 1.0 + h * 0.5 * close;
+  }
+
+  float mu0 = dot(n, uSunDir), mu = max(dot(n, view), 0.0);
+  float phase = acos(clamp(dot(uSunDir, view), -1.0, 1.0));
+  float day = smoothstep(-0.03, 0.04, dot(up, uSunDir));
+  vec3 light = sunlight(vPoint) * regolith(max(mu0, 0.0), mu, phase) * shadow * day * 1.35;
+  light += uShine * max(dot(n, uShineDir), 0.0) + 0.0022;
+#ifdef AIR
+  light *= mix(vec3(1.0), sunThroughAir(0.0, max(dot(up, uSunDir), -0.02)) * 1.12, 0.85);
+#endif
+  gl_FragColor = vec4(albedo * light, 1.0);
+  // last, because after leaving early a shader may no longer look at neighbouring pixels, which textures need
+  if (inWedge(vPoint)) {
+    vec4 seen = inside(uEye, vPoint, uTime);
+    if (seen.a < 0.5) discard;
+    gl_FragColor = seen;
+  }
+}

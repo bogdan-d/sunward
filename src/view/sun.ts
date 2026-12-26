@@ -1,0 +1,133 @@
+import { BufferAttribute, BufferGeometry, Color, Group, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Matrix3, Matrix4, Mesh, PlaneGeometry, ShaderMaterial, SphereGeometry, Vector3, Vector4, type IUniform } from 'three'
+import type { State } from '../sim/world.ts'
+import bodyVert from './glsl/body.vert?raw'
+import cutGlsl from './glsl/cut.glsl?raw'
+import coronaFrag from './glsl/corona.frag?raw'
+import coronaVert from './glsl/corona.vert?raw'
+import glareFrag from './glsl/glare.frag?raw'
+import loopFrag from './glsl/loop.frag?raw'
+import loopVert from './glsl/loop.vert?raw'
+import noiseGlsl from './glsl/noise.glsl?raw'
+import sunFrag from './glsl/sun.frag?raw'
+import { additive } from './planet.ts'
+
+const REGIONS = 7
+
+/** Repeatable random numbers, so the Sun has the same face every time. */
+function randoms(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+export class SunView {
+  readonly group = new Group()
+  /** 0 to 1: how much of the disc the camera can see past other bodies */
+  exposed = 1
+  /** where its light seems to come from when something covers part of it, in radii from the centre */
+  readonly showing = new Vector3()
+  private readonly eye = new Vector3()
+  private readonly spin = new Matrix3()
+  private readonly facing = new Matrix3()
+  private readonly dim = { value: 0 }
+  private readonly strength = { value: 1 }
+  private readonly surface: Mesh
+  private readonly glare: Mesh
+
+  /** how far the star has been cut open, 0 to 1 */
+  readonly cut: IUniform<number> = { value: 0 }
+
+  constructor(time: IUniform<number>, cutaway: Record<string, IUniform>, tint = new Color(1, 1, 1)) {
+    const random = randoms(11)
+    const regions = Array.from({ length: REGIONS }, (_, i) => {
+      // sunspots keep to two belts either side of the equator
+      const lat = ((i % 2 ? 1 : -1) * (10 + random() * 18) * Math.PI) / 180
+      const lon = (i / REGIONS + random() * 0.09) * 2 * Math.PI
+      return new Vector4(Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon), 0.07 + random() * 0.09)
+    })
+    const shared = { ...cutaway, uCut: this.cut, uTime: time, uEye: { value: this.eye }, uSpin: { value: this.spin }, uDim: this.dim, uAxes: { value: new Vector3(1, 1, 1) }, uStar: { value: tint } }
+
+    this.surface = new Mesh(new SphereGeometry(1, 256, 128), new ShaderMaterial({ uniforms: { ...shared, uRegions: { value: regions } }, vertexShader: bodyVert, fragmentShader: noiseGlsl + cutGlsl + sunFrag }))
+
+    const corona = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({ uniforms: { ...shared, uFacing: { value: this.facing }, uExtent: { value: 7 } }, vertexShader: coronaVert, fragmentShader: noiseGlsl + coronaFrag, ...additive }))
+    corona.renderOrder = 4
+
+    const loops = new Mesh(archGeometry(regions, random), new ShaderMaterial({ uniforms: shared, vertexShader: loopVert, fragmentShader: noiseGlsl + loopFrag, ...additive, side: 2 }))
+    loops.renderOrder = 5
+
+    this.glare = new Mesh(
+      new PlaneGeometry(2, 2),
+      new ShaderMaterial({
+        uniforms: { uStrength: this.strength, uStar: { value: tint } },
+        vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * (modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0) + vec4(position.xy * length(modelMatrix[0].xyz), 0.0, 0.0)); }',
+        fragmentShader: glareFrag, ...additive, depthTest: false,
+      }),
+    )
+    this.glare.renderOrder = 20
+
+    this.group.add(this.surface, corona, loops, this.glare)
+    this.group.traverse((o) => (o.frustumCulled = false))
+  }
+
+  update(state: State, eye: Vector3, size: number, pixels: number) {
+    this.group.scale.setScalar(size)
+    this.eye.copy(eye).divideScalar(size)
+    const range = this.eye.length()
+    this.spin.setFromMatrix4(M.makeRotationFromQuaternion(state.spin))
+    this.surface.quaternion.copy(state.spin)
+    const forward = F.copy(this.eye).divideScalar(range)
+    const right = R.set(0, 1, 0).cross(forward).normalize()
+    U.crossVectors(forward, right)
+    this.facing.set(right.x, U.x, forward.x, right.y, U.y, forward.y, right.z, U.z, forward.z)
+    // the larger it appears, the darker the filter: a small disc is only a blinding point of light
+    this.dim.value = 1 - MathUtils.smoothstep(Math.log(pixels), Math.log(14), Math.log(230))
+    // up close the glare would drown the surface
+    this.strength.value = this.exposed * this.dim.value
+    this.glare.scale.setScalar(range * 0.42)
+    this.glare.position.copy(this.showing)
+  }
+}
+
+const [M, F, R, U] = [new Matrix4(), new Vector3(), new Vector3(), new Vector3()]
+
+function archGeometry(regions: Vector4[], random: () => number): BufferGeometry {
+  const steps = 44
+  const g = new InstancedBufferGeometry()
+  const strip: number[] = [], index: number[] = []
+  for (let i = 0; i <= steps; i++) {
+    for (const s of [-1, 1]) strip.push(i / steps, s, 0)
+    if (i < steps) index.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2)
+  }
+  g.setAttribute('position', new BufferAttribute(new Float32Array(strip), 3))
+  g.setIndex(index)
+  const foot: number[] = [], across: number[] = [], form: number[] = []
+  const add = (at: Vector3, turn: number, span: number, height: number, width: number) => {
+    const n = at.clone().normalize()
+    const east = new Vector3(0, 1, 0).cross(n).normalize()
+    const dir = east.multiplyScalar(Math.cos(turn)).addScaledVector(new Vector3().crossVectors(n, east.clone().normalize()), Math.sin(turn)).normalize()
+    foot.push(n.x, n.y, n.z)
+    across.push(dir.x, dir.y, dir.z)
+    form.push(span, height, width, random())
+  }
+  for (const r of regions) {
+    // nested loops over every active region
+    for (let k = 0; k < 11; k++) {
+      const at = new Vector3(r.x, r.y, r.z).add(new Vector3(random() - 0.5, random() - 0.5, random() - 0.5).multiplyScalar(r.w * 0.8))
+      const reach = 0.3 + 0.9 * random()
+      add(at, (random() - 0.5) * 1.1, r.w * reach, r.w * reach * (0.7 + 0.8 * random()), 0.0035 + 0.004 * random())
+    }
+  }
+  // a few great prominences elsewhere
+  for (let k = 0; k < 14; k++) {
+    const [lat, lon] = [(random() - 0.5) * 2.0, random() * 2 * Math.PI]
+    add(new Vector3(Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon)), random() * Math.PI, 0.05 + 0.10 * random(), 0.06 + 0.13 * random(), 0.012 + 0.014 * random())
+  }
+  g.setAttribute('aFoot', new InstancedBufferAttribute(new Float32Array(foot), 3))
+  g.setAttribute('aAcross', new InstancedBufferAttribute(new Float32Array(across), 3))
+  g.setAttribute('aForm', new InstancedBufferAttribute(new Float32Array(form), 4))
+  g.instanceCount = foot.length / 3
+  return g
+}

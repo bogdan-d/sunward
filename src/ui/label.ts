@@ -1,0 +1,169 @@
+import type { App } from '../app.ts'
+import { body, called, type Body, type BodyId } from '../data/bodies.ts'
+import FACTS from '../data/facts.json'
+import { INSIDES } from '../data/insides.ts'
+import { LOOKS, colorOf } from '../data/looks.ts'
+import { NOTES } from '../data/notes.ts'
+import { AU } from '../sim/world.ts'
+import { day, distance, duration, FINGERS, h, integer, number } from './dom.ts'
+
+const LIGHT = 299792.458
+
+interface Facts {
+  temperature?: (number | null)[]
+  gravity?: number
+  day?: number
+  /** days it takes to go round the Sun, on average */
+  year?: number
+  moons?: number
+  discovered?: string
+}
+const factsOf = (id: BodyId): Facts => (FACTS as Record<string, Facts>)[id] ?? {}
+
+/** 0.184 becomes "18% of Earth", 9.45 becomes "9.45 × Earth". */
+const ofEarth = (x: number) => (x < 0.95 ? `${x < 0.01 ? number(x * 100) : integer(x * 100)}% of Earth` : `${number(x)} × Earth`)
+/** Keep a number and its unit on one line. */
+const tied = (s: string) => s.replace(/(\d) (?=(km|m|cm|°C|km\/h|km\/s|m\/s|billion|million|degrees|times|AU)\b)/g, '$1\u00a0')
+
+const degrees = (c: number) => `${c < 0 ? '−' : ''}${integer(Math.abs(c))} °C`
+
+function temperature(t: (number | null)[]): string {
+  const [mean, low, high] = t
+  if (low != null && high != null) return `${degrees(low)} to ${degrees(high)}`
+  return mean != null ? degrees(mean) : low != null ? `down to ${degrees(low)}` : `up to ${degrees(high!)}`
+}
+
+/** The wall label beside the world in view: what it is, where it is right now, and what is worth knowing. */
+export function label(app: App) {
+  const element = h('aside', { class: 'label', attr: { 'aria-label': 'About this world' } })
+  let live: { row: HTMLElement; value: () => string }[] = []
+  let status: HTMLElement | null = null
+  let travelled = false
+
+  function rows(b: Body): HTMLElement {
+    const f = factsOf(b.id)
+    const state = app.world.get(b.id)
+    const list = h('dl')
+    live = []
+    const row = (name: string, value: string | (() => string)) => {
+      const dd = h('dd', {}, typeof value === 'string' ? value : value())
+      if (typeof value !== 'string') live.push({ row: dd, value })
+      list.append(h('dt', {}, name), dd)
+    }
+    const [sun, earth] = [app.world.get('sun'), app.world.get('earth')]
+    const fromSun = () => state.position.length(), fromEarth = () => state.position.distanceTo(earth.position)
+    if (b.parent) row(`From ${body(b.parent).name}`, () => distance(state.position.distanceTo(app.world.get(b.parent!).position)))
+    else if (b.kind === 'craft') {
+      if (earth.exists) {
+        row('From Earth', () => distance(fromEarth()))
+        row('Radio signal takes', () => duration(fromEarth() / LIGHT))
+      }
+      if (sun.exists) row('From the Sun', () => `${number(fromSun() / AU)} times as far as Earth`)
+    } else if (b.id !== 'sun') {
+      if (sun.exists) {
+        row('From the Sun', () => distance(fromSun()))
+        row('Sunlight takes', () => duration(fromSun() / LIGHT))
+      }
+      if (b.id !== 'earth' && earth.exists) row('From Earth', () => distance(fromEarth()))
+    }
+    // speeds are relative to whatever is at the centre
+    if (b.id !== 'sun' && !b.parent && b.id !== app.world.sandbox?.centreId) row('Speed', () => `${number(app.world.velocity(b.id).length())} km/s`)
+    if (b.kind !== 'craft') {
+      const across = 2 * b.radius, earths = b.radius / body('earth').radius
+      row('Across', `${distance(across)}${b.id !== 'earth' && earths > 0.095 ? `, ${ofEarth(earths)}` : ''}`)
+    }
+    if (f.day && !b.parent) row('One day', duration(f.day * 3600))
+    const period = b.kind !== 'craft' && ((!app.world.sandbox && f.year) || app.world.orbit(b.id)?.period)
+    if (period && Number.isFinite(period)) row(b.parent ? 'One orbit' : 'One year', duration(period * 86400))
+    if (f.gravity) row('Gravity', b.id === 'earth' ? '9.8 m/s²' : ofEarth(f.gravity / 9.8))
+    if (f.temperature) row(b.id === 'sun' ? 'Surface' : 'Temperature', temperature(f.temperature))
+    if (f.moons) row('Moons', f.moons === 1 ? '1' : `${f.moons} known`)
+    if (f.discovered) row('Found by', f.discovered)
+    return list
+  }
+
+  function actions(b: Body): HTMLElement {
+    const box = h('div', { class: 'actions' })
+    if (INSIDES[b.id] && !app.telescope) box.append(h('button', { attr: { 'aria-pressed': String(app.opened) }, on: { click: () => app.lookInside(!app.opened) } }, app.opened ? 'Close it up' : 'Look inside'))
+    if (app.opened) return box
+    const under = LOOKS[b.id]?.surface
+    if (under) {
+      box.append(h('button', { attr: { 'aria-pressed': String(app.unveiled) }, on: { click: () => app.unveil(!app.unveiled) } }, under.label))
+    }
+    if (app.telescope) box.append(h('button', { on: { click: () => void app.visit(b.id) } }, 'Go there'))
+    else {
+      const from = b.id === 'earth' ? 'moon' : 'earth'
+      if (app.world.get(from).exists) box.append(h('button', { on: { click: () => void app.lookFrom(from, b.id) } }, `See it from ${called(from)}`))
+    }
+    return box
+  }
+
+  function shadow(b: Body): string {
+    if (!b.parent) return ''
+    const u = app.stage.planets.get(b.id)?.lighting.shade ?? 0
+    return u > 0.98 ? `In ${body(b.parent).name}’s shadow right now` : u > 0.02 ? 'Partly in shadow right now' : ''
+  }
+
+  function render() {
+    const b = body(app.focus)
+    element.style.setProperty('--tone', colorOf(b.id))
+    element.hidden = false
+    status = null
+    live = []
+    travelled ||= !app.wide
+    element.scrollTop = 0
+    if (app.moment) {
+      const m = app.moment
+      element.replaceChildren(h('p', { class: 'date' }, day(new Date(m.when))), h('h1', { class: 'event' }, m.title), h('p', { class: 'line' }, m.text), ...(b.id === m.focus ? [h('div', { class: 'actions' }, h('button', { on: { click: () => app.dismiss() } }, `About ${called(b.id)}`))] : []))
+    } else if (app.wide) {
+      // the welcome makes room once someone starts throwing things, and on a phone once they have been somewhere
+      element.hidden = !!app.aiming || !!app.world.sandbox || (FINGERS && travelled)
+      element.replaceChildren(h('p', { class: 'hint' }, `Drag to look around, ${FINGERS ? 'pinch to zoom, and tap' : 'scroll to zoom, and pick'} any world to fly there. Each one is where it really is on this date.`))
+    } else if (app.opened) {
+      element.replaceChildren(
+        h('h1', {}, b.name),
+        h('p', { class: 'line' }, 'What it is made of, from the outside in.'),
+        actions(b),
+        h('ul', { class: 'layers' }, ...[...INSIDES[b.id]!].reverse().map((l) => h('li', { style: `--layer:${l.color}` }, h('strong', {}, l.name), h('span', {}, l.made), h('small', {}, `${degrees(l.heat[1])} to ${degrees(l.heat[0])}`)))),
+        h('p', { class: 'aside' }, 'Depths and temperatures are the best current models. Thin layers are drawn thicker so they can be seen.'),
+      )
+    } else {
+      const note = NOTES[b.id]
+      status = h('p', { class: 'status' })
+      element.replaceChildren(
+        h('h1', {}, b.name),
+        app.telescope ? h('p', { class: 'status' }, `Seen from ${called(app.telescope.from)}, at true scale`) : status,
+        h('p', { class: 'line' }, tied(note.line)),
+        actions(b),
+        rows(b),
+        h('ul', { class: 'facts' }, ...note.facts.map((f) => h('li', {}, tied(f)))),
+        ...(LOOKS[b.id]?.imagined ? [h('p', { class: 'aside' }, 'There is no full map of it yet, so the surface shown here is imagined.')] : []),
+      )
+    }
+  }
+
+  /** tells a screen reader where we have arrived */
+  const spoken = h('p', { class: 'spoken', attr: { role: 'status' } })
+  const buttons = () => [...element.querySelectorAll<HTMLElement>('.actions button')]
+
+  return {
+    element,
+    spoken,
+    update() {
+      const pressed = buttons().indexOf(document.activeElement as HTMLElement)
+      render()
+      // a button that changes what is written here should not lose the keyboard's place
+      if (pressed >= 0) buttons().at(Math.min(pressed, buttons().length - 1))?.focus()
+      const says = [...element.querySelectorAll('h1, .line')].map((el) => el.textContent).join('. ') || 'The whole solar system'
+      if (says !== spoken.textContent) spoken.textContent = says
+    },
+    /** refresh the numbers that change with time */
+    tick() {
+      for (const { row, value } of live) {
+        const text = value()
+        if (row.textContent !== text) row.textContent = text
+      }
+      if (status) status.textContent = shadow(body(app.focus))
+    },
+  }
+}

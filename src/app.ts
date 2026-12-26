@@ -1,0 +1,404 @@
+import { MathUtils, Vector3 } from 'three'
+import { BODIES, body, type BodyId } from './data/bodies.ts'
+import type { Moment } from './data/moments.ts'
+import { ease } from './ease.ts'
+import { Clock, dateToUt } from './sim/clock.ts'
+import { Sandbox, type Collision } from './sim/sandbox.ts'
+import { AU, World } from './sim/world.ts'
+import { calm } from './view/camera.ts'
+import { Stage } from './view/stage.ts'
+
+/** What a person can do here: go places, travel through time, look closer and throw things in. */
+export class App {
+  readonly world = new World()
+  readonly clock = new Clock()
+  readonly stage: Stage
+  /** the whole system in view rather than one world */
+  wide = true
+  /** the moment being shown, if any */
+  moment: Moment | null = null
+  touring = false
+  /** the body about to be thrown in */
+  aiming: BodyId | null = null
+  /** when gravity took over from the real courses, days since J2000 */
+  unrealSince: number | null = null
+  /** called for every collision */
+  onCollision: (c: Collision) => void = () => {}
+  /** called whenever the place, the moment, the mode or what exists changes */
+  onChange: () => void = () => {}
+  /** darkens the picture for a cut; provided by the interface */
+  curtain: (closed: boolean) => Promise<void> = async () => {}
+
+  /** counts trips, so that one which had to wait can tell when it has been overtaken */
+  private trip = 0
+  /** trips waiting for the picture to go dark */
+  private dimming = 0
+  private morph: { from: number; to: number; t: number } | null = null
+  private tourWait = 0
+  /** what to go back to after the telescope, and after calling off a throw */
+  private before: { realism: number; paused: boolean; undo: (() => void) | null } = { realism: 0, paused: false, undo: null }
+  /** changes whenever something comes into being or goes */
+  private present = 0
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.world.update(this.clock.ut, true)
+    this.stage = new Stage(canvas, this.world)
+  }
+
+  get focus(): BodyId {
+    return this.stage.rig.focus
+  }
+
+  get telescope() {
+    return this.stage.rig.telescope
+  }
+
+  // --- setting out ---
+
+  /** Put away what was going on and overtake any trip still on its way. Returns the number of the new one. */
+  private setOut(): number {
+    if (this.aiming) {
+      this.clock.paused = this.before.paused
+      this.before.undo?.()
+      this.before.undo = null
+    }
+    this.aiming = this.moment = null
+    this.stage.lookInside(false)
+    return ++this.trip
+  }
+
+  /** Darken the picture for a cut. False if another trip has started meanwhile. */
+  private async dim(trip: number): Promise<boolean> {
+    this.dimming++
+    await this.curtain(true)
+    this.dimming--
+    if (trip === this.trip) return true
+    if (!this.dimming) void this.curtain(false)
+    return false
+  }
+
+  /** Step away from the telescope, if someone is looking through it. False if overtaken. */
+  private async stepBack(trip: number): Promise<boolean> {
+    if (!this.telescope) return true
+    if (!(await this.dim(trip))) return false
+    this.setRealism(this.before.realism)
+    this.stage.rig.leaveTelescope()
+    void this.curtain(false)
+    return true
+  }
+
+  /** Tell the interface, once we have moved off anything that is no longer there. */
+  private changed() {
+    const here = this.wide || this.world.get(this.focus).exists
+    if (here && this.telescope && !this.world.get(this.telescope.from).exists) void this.visit(this.focus)
+    else if (here) this.onChange()
+    else void this.overview(this.clock.gear)
+  }
+
+  // --- places ---
+
+  /** Fly to a world and let time run at a pace that suits it. */
+  visit(id: BodyId) {
+    this.touring = false
+    return this.go(id)
+  }
+
+  private async go(id: BodyId) {
+    if (!this.world.get(id).exists || !(await this.stepBack(this.setOut()))) return
+    // calling off a throw may have brought back an experiment in which it is gone
+    if (!this.world.get(id).exists) return this.changed()
+    this.wide = false
+    if (!this.world.sandbox) this.clock.gear = this.world.glows(id) ? 5 : pace(id)
+    this.stage.rig.fly(id)
+    this.onChange()
+  }
+
+  /** Pull back until the planets' orbits fill the view. */
+  async overview(gear = 5, seconds?: number) {
+    this.touring = false
+    if (!(await this.stepBack(this.setOut()))) return
+    this.wide = true
+    if (!this.world.sandbox) this.clock.gear = gear
+    this.stage.rig.fly('sun', this.stage.wideShot(), seconds)
+    this.onChange()
+  }
+
+  /** The next or previous world in the list. */
+  neighbour(step: 1 | -1) {
+    const there = BODIES.filter((b) => this.world.get(b.id).exists)
+    const i = there.findIndex((b) => b.id === this.focus)
+    void this.visit(there[(i + step + there.length) % there.length]!.id)
+  }
+
+  // --- seeing one world from another ---
+
+  /** Stand on one body and look at another through a telescope, at true scale. */
+  async lookFrom(from: BodyId, id: BodyId) {
+    this.touring = false
+    if (await this.dim(this.setOut())) this.peer(from, id)
+  }
+
+  private peer(from: BodyId, id: BodyId, fov?: number) {
+    if (!this.telescope) this.before.realism = this.stage.scale.realism
+    this.setRealism(1)
+    this.stage.rig.lookFrom(from, id, fov)
+    this.wide = false
+    this.changed()
+    void this.curtain(false)
+  }
+
+  // --- looking inside ---
+
+  get opened() {
+    return this.stage.cutaway.opened === this.focus
+  }
+
+  lookInside(on: boolean) {
+    this.stage.lookInside(on)
+    if (on) {
+      this.stage.rig.tilt(Math.max(this.stage.rig.pitch, 0.52)) // the cut is above the equator, so look down into it
+      this.clock.gear = Math.min(this.clock.gear, 1)
+    }
+    this.onChange()
+  }
+
+  /** Radar and infrared views, for worlds that hide under clouds. */
+  get unveiled() {
+    return !!this.stage.planets.get(this.focus)?.unveiled
+  }
+
+  unveil(on: boolean) {
+    this.stage.planets.get(this.focus)!.unveiled = on
+    this.onChange()
+  }
+
+  // --- moments ---
+
+  /** Travel to a date and stand where the event is best seen. */
+  async relive(m: Moment) {
+    this.touring = false
+    this.forget()
+    const trip = this.setOut()
+    const ut = dateToUt(new Date(m.when))
+    this.clock.paused = false
+    // pull back for a long journey, or when what we were looking at went with the experiment
+    const lost = !this.world.get(this.focus).exists, far = lost || Math.abs(ut - this.clock.ut) > 20
+    if (lost) this.pullBack()
+    if (m.from) {
+      if (!(await this.dim(trip))) return
+      this.clock.set(ut)
+      this.clock.gear = m.gear
+      this.world.update(ut, true)
+      this.moment = m
+      return this.peer(m.from, m.focus, m.fov)
+    }
+    if (!(await this.stepBack(trip))) return
+    this.moment = m
+    // run the clock, then go and look
+    if (far && !lost) this.pullBack()
+    this.changed()
+    await this.clock.travel(ut, calm.matches ? 0 : far ? 2.6 : 1.2)
+    if (trip !== this.trip) return
+    this.wide = false
+    this.clock.gear = m.gear
+    this.world.update(this.clock.ut, true)
+    this.stage.place()
+    const { rig } = this.stage
+    rig.fly(m.focus, m.sunward ? rig.sunward(m.focus, m.radii) : rig.compose(m.focus, m))
+    this.onChange()
+  }
+
+  private pullBack() {
+    this.wide = true
+    this.stage.rig.fly('sun', this.stage.wideShot(), 1.8)
+  }
+
+  /** Stop talking about the moment and describe the world instead. */
+  dismiss() {
+    this.moment = null
+    this.onChange()
+  }
+
+  // --- throwing things in ---
+
+  /** Get ready to throw: look down on the planets and hold time still. Null calls it off. */
+  async aim(id: BodyId | null) {
+    this.touring = false
+    if (!(await this.stepBack(this.setOut())) || !id) return this.changed()
+    // it has swallowed the Sun, so throwing it again means starting over, unless they think better of it
+    const { sandbox } = this.world, since = this.unrealSince
+    if (sandbox?.centreId === id) {
+      this.forget()
+      this.before.undo = () => {
+        this.world.sandbox = sandbox
+        this.unrealSince = since
+        this.world.update(this.clock.ut)
+      }
+    }
+    this.aiming = id
+    this.clock.set(this.clock.ut) // if it was on its way to some date, this is far enough
+    this.before.paused = this.clock.paused
+    this.clock.paused = true
+    if (!this.wide || this.stage.rig.pitch < 0.6) {
+      this.wide = true
+      this.stage.rig.fly('sun', { ...this.stage.wideShot(), pitch: 0.72 }, 1.6)
+    }
+    this.onChange()
+  }
+
+  /** Has aiming put everything back in its place? Calling it off undoes that. */
+  get startingOver() {
+    return this.before.undo !== null
+  }
+
+  /** Throw it for someone who would rather not aim: from beyond Mars, so that it dives in among the planets. */
+  toss() {
+    const angle = Math.random() * 2 * Math.PI
+    if (this.aiming) this.launch(this.aiming, new Vector3(Math.sin(angle), 0, Math.cos(angle)).multiplyScalar(2.2 * AU), new Vector3(Math.cos(angle), 0, -Math.sin(angle)).multiplyScalar(12))
+  }
+
+  /** Something to try a throw on before letting go. */
+  rehearsal(): Sandbox {
+    return this.world.sandbox ?? new Sandbox(this.world)
+  }
+
+  /** Let go. From now on every body moves by gravity alone. */
+  launch(id: BodyId, position: Vector3, velocity: Vector3) {
+    const { world, clock } = this
+    this.unrealSince ??= world.ut
+    world.sandbox ??= new Sandbox(world)
+    world.sandbox.add(id, position, velocity)
+    world.update(world.ut)
+    this.aiming = this.before.undo = null
+    clock.paused = false
+    clock.gear = position.length() < 3 * AU ? 6 : 7
+    this.onChange()
+  }
+
+  /** Back to the real courses. */
+  restore() {
+    this.forget()
+    this.changed()
+  }
+
+  private forget() {
+    this.world.sandbox = null
+    this.unrealSince = null
+    this.world.update(this.clock.ut)
+  }
+
+  // --- time ---
+
+  /** Stop time or let it run on. While aiming it stands still. */
+  pause() {
+    if (!this.aiming) this.clock.paused = !this.clock.paused
+  }
+
+  shift(step: 1 | -1) {
+    if (this.aiming) return
+    this.clock.paused = false
+    this.clock.gear = MathUtils.clamp(this.clock.gear + step, -8, 8)
+  }
+
+  async goTo(date: Date) {
+    const trip = ++this.trip // a moment still on its way must not take us off to its own date
+    this.forget()
+    this.moment = null
+    this.changed()
+    await this.clock.travel(dateToUt(date), calm.matches ? 0 : 2)
+    // the planets are somewhere else now, so turn to where most of them can be seen
+    const { rig } = this.stage
+    if (trip === this.trip && this.wide) rig.fly('sun', { yaw: this.stage.wideShot().yaw, pitch: rig.pitch, reach: rig.distance }, 1.4)
+  }
+
+  backToNow() {
+    this.clock.gear = 0
+    this.clock.paused = false
+    void this.goTo(new Date(Date.now() + 2000))
+  }
+
+  // --- scale ---
+
+  /** 0 is the model, 1 is real proportions. */
+  setRealism(x: number) {
+    this.morph = null
+    this.stage.rig.rescale(() => (this.stage.scale.realism = MathUtils.clamp(x, 0, 1)))
+  }
+
+  morphTo(x: number) {
+    if (calm.matches) return this.setRealism(x)
+    this.morph = { from: this.stage.scale.realism, to: x, t: 0 }
+  }
+
+  // --- the tour ---
+
+  tour(on: boolean) {
+    this.touring = on
+    if (on) this.nextStop()
+    else this.onChange()
+  }
+
+  /** On to the next stop. From a telescope, that is the world it was looking at. */
+  private nextStop() {
+    this.tourWait = 0
+    const after = TOUR.slice(this.wide ? 0 : TOUR.indexOf(this.focus) + 1)
+    const stop = this.telescope ? this.focus : [...after, ...TOUR].find((id) => this.world.get(id).exists)
+    if (stop) void this.go(stop)
+  }
+
+  private stepTour(dt: number) {
+    const { rig } = this.stage
+    // wait while someone is having a look around
+    if (rig.flying || rig.idle < 3) return
+    rig.coast(0.045 * dt)
+    if ((this.tourWait += dt) >= 15) this.nextStop()
+  }
+
+  // --- every frame ---
+
+  step(dt: number) {
+    const { clock, world, stage } = this
+    clock.tick(dt)
+    world.update(clock.ut)
+    if (world.sandbox) {
+      if (!clock.travelling) clock.ut = world.ut // gravity may need longer than one frame for a close encounter
+      world.sandbox.takeCollisions().forEach(this.onCollision)
+    }
+    // something may be gone, or not launched yet on this date
+    const present = world.states.reduce((sum, s, i) => (s.exists ? (sum * 31 + i) | 0 : sum), 0)
+    if (present !== this.present) {
+      this.present = present
+      this.changed()
+    }
+    if (this.morph) {
+      const m = this.morph
+      m.t = Math.min(1, m.t + dt / 2.6)
+      const x = MathUtils.lerp(m.from, m.to, ease(m.t))
+      stage.rig.rescale(() => (stage.scale.realism = x))
+      if (m.t === 1) this.morph = null
+    }
+    if (this.touring) this.stepTour(dt)
+    // the overview and a visit to the Sun are the same place, from further away or closer by
+    if (this.focus === 'sun' && !this.aiming && !this.telescope && !stage.rig.flying && world.get('sun').exists) {
+      const wide = stage.rig.distance > stage.get('sun').size * (this.wide ? 6 : 14)
+      if (wide !== this.wide) {
+        this.wide = wide
+        if (wide) stage.lookInside(false)
+        this.onChange()
+      }
+    }
+    stage.update(dt)
+    stage.render()
+  }
+}
+
+const TOUR: BodyId[] = ['earth', 'moon', 'mars', 'jupiter', 'io', 'europa', 'saturn', 'enceladus', 'titan', 'iapetus', 'uranus', 'neptune', 'triton', 'pluto', 'charon', 'haumea', 'encke', 'sun', 'mercury', 'venus']
+
+/** The gear at which a world turns or travels at a watchable speed. */
+function pace(id: BodyId): number {
+  const b = body(id)
+  if (b.kind === 'craft' || b.kind === 'comet' || id === 'apophis') return 3
+  if (id === 'sun') return 4
+  if (b.kind === 'moon') return b.radius < 300 ? 2 : 3
+  return Math.abs(b.day ?? 1) > 5 ? 4 : 2
+}

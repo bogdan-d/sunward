@@ -1,0 +1,70 @@
+import type { Vector3 } from 'three'
+import { body, type Body } from '../data/bodies.ts'
+import { AU } from '../sim/world.ts'
+
+/** Scene units per astronomical unit. The same at every scale, so Earth's orbit never changes size. */
+export const UNITS_PER_AU = 100
+
+const EARTH_KM = 6378.14
+/** Radius Earth is drawn at in the model, in scene units. */
+const EARTH_MODEL = 1.4
+/** Moons closer than this many planet radii keep their true proportions, which protects ring systems. */
+const NEAR = 2.6
+
+const mix = (a: number, b: number, t: number) => a + (b - a) * t
+const SUN = body('sun')
+
+/**
+ * Turns true distances into drawn ones. In the model (realism 0) sizes and gaps follow power laws that
+ * shrink the big and enlarge the small, so the whole system fits one view. As realism goes to 1 every
+ * exponent goes to 1, and the scene is exactly to scale.
+ */
+export class Scale {
+  realism = 0
+
+  radius(b: Body): number {
+    if (b.parent) {
+      const planet = body(b.parent)
+      return this.radius(planet) * (b.radius / planet.radius) ** mix(0.75, 1, this.realism)
+    }
+    // a black hole is drawn at the size of its effect on light, not of the hole itself
+    const x = (b.id === 'blackhole' ? 40000 : b.radius) / EARTH_KM
+    const real = (EARTH_KM / AU) * UNITS_PER_AU
+    return EARTH_MODEL ** (1 - this.realism) * real ** this.realism * x ** mix(0.5, 1, this.realism)
+  }
+
+  /** Exponent applied to distances from the Sun. The asteroid shader uses the same one. */
+  get exponent() {
+    return mix(0.42, 1, this.realism)
+  }
+
+  /** Added to every distance from the Sun so that its drawn surface is where its true surface is. */
+  get offset() {
+    return this.radius(SUN) - UNITS_PER_AU * (SUN.radius / AU) ** this.exponent
+  }
+
+  /** Exponent applied to distances from a planet, beyond its rings. */
+  get spread() {
+    return mix(0.35, 1, this.realism)
+  }
+
+  /** Drawn distance from the centre of `from` to something truly `km` away. */
+  distance(from: Body, km: number): number {
+    if (from.id === 'sun') return UNITS_PER_AU * (km / AU) ** this.exponent + this.offset
+    const x = km / from.radius
+    return this.radius(from) * (x < NEAR ? x : NEAR * (x / NEAR) ** this.spread)
+  }
+
+  /** Inverse of `distance`. */
+  km(from: Body, drawn: number): number {
+    if (from.id === 'sun') return AU * (Math.max(drawn - this.offset, 1e-9) / UNITS_PER_AU) ** (1 / this.exponent)
+    const x = drawn / this.radius(from)
+    return from.radius * (x < NEAR ? x : NEAR * (x / NEAR) ** (1 / this.spread))
+  }
+
+  /** Stretch a true offset from `from` (km) into a drawn offset, in place. */
+  apply(from: Body, offset: Vector3): Vector3 {
+    const km = offset.length()
+    return km === 0 ? offset : offset.multiplyScalar(this.distance(from, km) / km)
+  }
+}

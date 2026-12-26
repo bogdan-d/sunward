@@ -1,0 +1,126 @@
+import { Vector3 } from 'three'
+
+const DEG = Math.PI / 180
+
+/** Classical elements in the J2000 ecliptic. Angles in degrees, `n` in degrees per day, `a` negative when hyperbolic. */
+export interface Elements {
+  a: number
+  e: number
+  i: number
+  /** longitude of the ascending node */
+  om: number
+  /** argument of periapsis */
+  w: number
+  /** mean anomaly at `epoch` */
+  ma: number
+  n: number
+  /** days since J2000 */
+  epoch: number
+  /** long-period wobble of the mean anomaly: amplitude (deg), period (days), phase (deg) */
+  lib?: readonly [number, number, number]
+}
+
+/** Ecliptic x, y, z (z north) to scene axes, where +Y is ecliptic north. */
+export const eclipticToScene = (x: number, y: number, z: number, out = new Vector3()) => out.set(x, z, -y)
+
+/** A two-body orbit in scene axes. Distances use whatever unit `a` is in. */
+export class Orbit {
+  private readonly b: number
+
+  /** `p` points to periapsis and `q` 90 degrees ahead of it in the direction of motion, both of length 1. */
+  private constructor(private readonly el: Pick<Elements, 'a' | 'e' | 'ma' | 'n' | 'epoch' | 'lib'>, private readonly p: Vector3, private readonly q: Vector3) {
+    this.b = Math.abs(el.a) * Math.sqrt(Math.abs(1 - el.e * el.e))
+  }
+
+  static fromElements(el: Elements): Orbit {
+    const [om, w, i] = [el.om * DEG, el.w * DEG, el.i * DEG]
+    const [co, so, cw, sw, ci, si] = [Math.cos(om), Math.sin(om), Math.cos(w), Math.sin(w), Math.cos(i), Math.sin(i)]
+    return new Orbit(el, eclipticToScene(co * cw - so * sw * ci, so * cw + co * sw * ci, sw * si), eclipticToScene(-co * sw - so * cw * ci, -so * sw + co * cw * ci, cw * si))
+  }
+
+  /** The orbit a body follows if nothing but its primary acts on it from now on. `r` in km, `v` in km/day, `gm` in km^3/day^2. */
+  static fromState(r: Vector3, v: Vector3, gm: number, epoch: number): Orbit {
+    const range = r.length()
+    const h = r.clone().cross(v)
+    const ecc = v.clone().cross(h).divideScalar(gm).addScaledVector(r, -1 / range)
+    const a = 1 / (2 / range - v.lengthSq() / gm)
+    // something falling straight down has e = 1 whether it is bound or not, so let the energy decide
+    const e = a > 0 ? Math.min(ecc.length(), 1 - 1e-7) : Math.max(ecc.length(), 1 + 1e-7)
+    const p = ecc.lengthSq() > 1e-18 ? ecc.normalize() : r.clone().normalize()
+    const q = h.lengthSq() > 1e-12 * range * gm ? h.cross(p).normalize() : new Vector3(p.y, -p.x, 0).cross(p).normalize()
+    const [x, y] = [r.dot(p) / a, r.dot(q) / (Math.abs(a) * Math.sqrt(Math.abs(1 - e * e)))]
+    let ma: number
+    if (a > 0) {
+      const E = Math.atan2(y, x + e)
+      ma = E - e * Math.sin(E)
+    } else {
+      const H = Math.asinh(y)
+      ma = e * Math.sinh(H) - H
+    }
+    return new Orbit({ a, e, ma: ma / DEG, n: Math.sqrt(gm / Math.abs(a) ** 3) / DEG, epoch }, p, q)
+  }
+
+  get closed() {
+    return this.el.a > 0
+  }
+
+  /** Days per revolution. */
+  get period() {
+    return this.closed ? 360 / this.el.n : Infinity
+  }
+
+  /** Eccentric (or hyperbolic) anomaly at time `t`, radians. */
+  anomaly(t: number): number {
+    const { e, ma, n, epoch, lib } = this.el
+    let M = (ma + n * (t - epoch)) * DEG
+    if (lib) M += lib[0] * DEG * Math.sin((2 * Math.PI * (t - epoch)) / lib[1] + lib[2] * DEG)
+    return this.closed ? solveElliptic(M, e) : solveHyperbolic(M, e)
+  }
+
+  /** Anomaly at which the orbit is `r` from its focus on the way out, or the far end if it never gets there. */
+  anomalyAt(r: number): number {
+    const { a, e } = this.el
+    if (this.closed) return Math.acos(Math.min(1, Math.max(-1, (1 - r / a) / e)))
+    return Math.acosh(Math.max(1.0001, (1 - r / a) / e))
+  }
+
+  /** Point on the orbit at eccentric (or hyperbolic) anomaly `E`. */
+  pointAt(E: number, out = new Vector3()): Vector3 {
+    const { a, e } = this.el
+    const x = this.closed ? a * (Math.cos(E) - e) : a * (Math.cosh(E) - e)
+    const y = this.closed ? this.b * Math.sin(E) : this.b * Math.sinh(E)
+    return out.copy(this.p).multiplyScalar(x).addScaledVector(this.q, y)
+  }
+
+  position(t: number, out = new Vector3()): Vector3 {
+    return this.pointAt(this.anomaly(t), out)
+  }
+
+  /** Unit angular momentum vector. */
+  get normal(): Vector3 {
+    return this.p.clone().cross(this.q)
+  }
+}
+
+function solveElliptic(M: number, e: number): number {
+  M = M % (2 * Math.PI)
+  if (M > Math.PI) M -= 2 * Math.PI
+  else if (M < -Math.PI) M += 2 * Math.PI
+  let E = e < 0.8 ? M + e * Math.sin(M) : Math.PI * Math.sign(M || 1)
+  for (let k = 0; k < 40; k++) {
+    const d = (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E))
+    E -= d
+    if (Math.abs(d) < 1e-12) break
+  }
+  return E
+}
+
+function solveHyperbolic(M: number, e: number): number {
+  let H = Math.asinh(M / e)
+  for (let k = 0; k < 40; k++) {
+    const d = (e * Math.sinh(H) - H - M) / (e * Math.cosh(H) - 1)
+    H -= d
+    if (Math.abs(d) < 1e-12) break
+  }
+  return H
+}

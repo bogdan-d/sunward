@@ -1,0 +1,60 @@
+file	downloaded from	changed before use
+amalthea-shape/Amalthea.obj	https://github.com/ivoyager/asset_downloads/releases/download/v0.2.1/ivoyager_assets-v0.2.1.zip	one mesh from the archive; shape by P. Stooke
+callisto-usgs-grey/Callisto_Voyager_GalileoSSI_global_mosaic_1km.tif	https://planetarymaps.usgs.gov/mosaic/Callisto_Voyager_GalileoSSI_global_mosaic_1km.tif
+cassini-jupiter-pia07782/PIA07782.tif	https://assets.science.nasa.gov/content/dam/science/psd/photojournal/pia/pia07/pia07782/PIA07782.tif
+ceres-dem/Ceres_Dawn_FC_HAMO_DTM_DLR_Global_60ppd_Oct2016.tif	https://planetarymaps.usgs.gov/mosaic/Ceres_Dawn_FC_HAMO_DTM_DLR_Global_60ppd_Oct2016.tif
+ceres-mosaic/Ceres_Dawn_FC_DLR_global_20ppd_Oct2015.tif	https://planetarymaps.usgs.gov/mosaic/Ceres_Dawn_FC_DLR_global_20ppd_Oct2015.tif
+charon-color-pds/nh_charon_color_mosaic.img	https://pdssbn.astro.umd.edu/holdings/pds4-nh_derived:plutosystem_composition-v1.0/mosaic/nh_charon_color_mosaic.img
+charon-mosaic/Charon_NewHorizons_Global_Mosaic_300m_Jul2017_8bit.tif	https://planetarymaps.usgs.gov/mosaic/Charon_NewHorizons_Global_Mosaic_300m_Jul2017_8bit.tif
+constellations/lines.json	https://raw.githubusercontent.com/ofrohn/d3-celestial/master/data/constellations.lines.json	rewritten as plain lists of J2000 positions
+constellations/names.json	https://raw.githubusercontent.com/ofrohn/d3-celestial/master/data/constellations.json	rewritten as plain lists of J2000 positions
+dione-lpi-color/PIA18434.tif	https://assets.science.nasa.gov/content/dam/science/psd/photojournal/pia/pia18/pia18434/PIA18434.tif
+earth-clouds-nasa/cloud_combined_8192.tif	https://web.archive.org/web/20261018141030id_/https://eoimages.gsfc.nasa.gov/images/imagerecords/57000/57747/cloud_combined_8192.tif
+earth-day-topo/world.topo.200408.3x21600x10800.jpg	https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-topography/august/world.topo.200408.3x21600x10800.jpg
+earth-elev/gebco_08_rev_elev_21600x10800.tif	https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/topography/gebco_08_rev_elev_21600x10800.tif
+earth-night-gray/BlackMarble_2016_3km_gray_geo.tif	https://assets.science.nasa.gov/content/dam/science/esd/eo/images/imagerecords/144000/144897/BlackMarble_2016_3km_gray_geo.tif
+earth-water-sss/8k_earth_specular_map.tif	https://www.solarsystemscope.com/textures/download/8k_earth_specular_map.tif
+enceladus-lpi-color/PIA18435.tif	https://assets.science.nasa.gov/content/dam/science/psd/photojournal/pia/pia18/pia18435/PIA18435.tif
+enceladus-usgs-grey/Enceladus_Cassini_mosaic_global_110m.tif	https://planetarymaps.usgs.gov/mosaic/Enceladus_Cassini_mosaic_global_110m.tif
+europa-usgs-grey/Europa_Voyager_GalileoSSI_global_mosaic_500m.tif	https://planetarymaps.usgs.gov/mosaic/Europa_Voyager_GalileoSSI_global_mosaic_500m.tif
+ganymede-usgs-color/Ganymede_Voyager_GalileoSSI_Global_ClrMosaic_1435m.tif	https://planetarymaps.usgs.gov/mosaic/Ganymede_Voyager_GalileoSSI_Global_ClrMosaic_1435m.tif
+ganymede-usgs-grey/Ganymede_Voyager_GalileoSSI_global_mosaic_1km.tif	https://planetarymaps.usgs.gov/mosaic/Ganymede_Voyager_GalileoSSI_global_mosaic_1km.tif
+hyperion-shape/hyperion_30k_plt.tab.obj	https://sbn.psi.edu/pds/shape-models/files/SATURN_SMALL_MOONS/hyperion_30k_plt.tab.obj
+iapetus-lpi-color/PIA18436.tif	https://assets.science.nasa.gov/content/dam/science/psd/photojournal/pia/pia18/pia18436/PIA18436.tif
+io-usgs-color/Io_Galileo_SSI_Global_Mosaic_ClrMerge_1km.tif	https://planetarymaps.usgs.gov/mosaic/Io_Galileo_SSI_Global_Mosaic_ClrMerge_1km.tif
+jupiter-cassini-juno-bj/jupiter_map_css_plus_juno_bj.png	https://planetary.s3.amazonaws.com/assets/images/5-jupiter/2018/jupiter_map_css_plus_juno_bj.png
+mars-color-sss/8k_mars.jpg	https://www.solarsystemscope.com/textures/download/8k_mars.jpg
+mars-elevation-mola32/megt90n000fb.img	https://pds-geosciences.wustl.edu/mgs/mgs-m-mola-5-megdr-l3-v1/mgsl_300x/meg032/megt90n000fb.img
+mercury-dem/Mercury_Messenger_USGS_DEM_Global_665m_v2.tif	https://planetarymaps.usgs.gov/mosaic/Mercury_Messenger_USGS_DEM_Global_665m_v2.tif	averaged down to 8192 x 4096
+mercury-loi/Mercury_MESSENGER_MDIS_Basemap_LOI_Mosaic_Global_166m.tif	https://planetarymaps.usgs.gov/mosaic/Mercury_MESSENGER_MDIS_Basemap_LOI_Mosaic_Global_166m.tif	averaged down to 8192 x 4096, leaving out missing pixels
+mercury-sss/8k_mercury.jpg	https://www.solarsystemscope.com/textures/download/8k_mercury.jpg
+milkyway-2020-8k/milkyway_2020_8k.exr	https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004800/a004851/milkyway_2020_8k.exr
+mimas-pia17214/PIA17214.tif	https://assets.science.nasa.gov/content/dam/science/psd/photojournal/pia/pia17/pia17214/PIA17214.tif
+mimas-shape/mimas_ver64q.tab.obj	https://sbn.psi.edu/pds/shape-models/files/mimas/mimas_ver64q.tab.obj
+moon-color-2025/lroc_color_16bit_srgb_8k.tif	https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004700/a004720/lroc_color_16bit_srgb_8k.tif
+moon-elevation-64/ldem_64_uint.tif	https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004700/a004720/ldem_64_uint.tif
+nasa3d-ariel/Uranus - Ariel.tif	https://raw.githubusercontent.com/nasa/NASA-3D-Resources/master/Images%20and%20Textures/Uranus%20-%20Ariel/Uranus%20-%20Ariel.tif
+nasa3d-deimos/Mars - Deimos.tif	https://raw.githubusercontent.com/nasa/NASA-3D-Resources/master/Images%20and%20Textures/Mars%20-%20Deimos/Mars%20-%20Deimos.tif
+nasa3d-miranda/Uranus - Miranda.tif	https://raw.githubusercontent.com/nasa/NASA-3D-Resources/master/Images%20and%20Textures/Uranus%20-%20Miranda/Uranus%20-%20Miranda.tif
+nasa3d-oberon/Uranus - Oberon.tif	https://raw.githubusercontent.com/nasa/NASA-3D-Resources/master/Images%20and%20Textures/Uranus%20-%20Oberon/Uranus%20-%20Oberon.tif
+nasa3d-titania/Uranus - Titania.tif	https://raw.githubusercontent.com/nasa/NASA-3D-Resources/master/Images%20and%20Textures/Uranus%20-%20Titania/Uranus%20-%20Titania.tif
+nasa3d-umbriel/Uranus - Umbriel.tif	https://raw.githubusercontent.com/nasa/NASA-3D-Resources/master/Images%20and%20Textures/Uranus%20-%20Umbriel/Uranus%20-%20Umbriel.tif
+phobos-mosaic-viking/Phobos_Viking_Mosaic_40ppd_DLRcontrol.tif	https://planetarymaps.usgs.gov/mosaic/Phobos_Viking_Mosaic_40ppd_DLRcontrol.tif
+phoebe-map-pia07775/PIA07775.tif	https://assets.science.nasa.gov/content/dam/science/psd/photojournal/pia/pia07/pia07775/PIA07775.tif
+phoebe-shape/phoebe_ver64q.tab.obj	https://sbn.psi.edu/pds/shape-models/files/phoebe/phoebe_ver64q.tab.obj
+pluto-color-pds/nh_pluto_color_mosaic_half.tif	https://pdssbn.astro.umd.edu/holdings/pds4-nh_derived:plutosystem_composition-v1.0/mosaic/nh_pluto_color_mosaic.img	averaged down to half size
+pluto-mosaic/Pluto_NewHorizons_Global_Mosaic_300m_Jul2017_8bit.tif	https://planetarymaps.usgs.gov/mosaic/Pluto_NewHorizons_Global_Mosaic_300m_Jul2017_8bit.tif
+rhea-lpi-color/PIA18438.tif	https://assets.science.nasa.gov/content/dam/science/psd/photojournal/pia/pia18/pia18438/PIA18438.tif
+saturn-ring-tau/tau.csv	https://pds-rings.seti.org/holdings/volumes/COUVIS_8xxx/COUVIS_8001/data/	photon counts from four beta Centauri occultations turned into optical depth, median in 10 km steps
+saturn-rings-pia11142/PIA11142_radial_profile.csv	https://assets.science.nasa.gov/content/dam/science/psd/photojournal/pia/pia11/pia11142/PIA11142.tif	the middle five rows, with columns converted to radius
+shape-deimos-thomas/DEIMOS_K005_THO_V01.OBJ	https://naif.jpl.nasa.gov/pub/naif/ROSETTA/kernels/dsk/DEIMOS_K005_THO_V01.OBJ
+shape-phobos-gaskell/phobos_ver64q.tab.obj	https://sbn.psi.edu/pds/shape-models/files/phobos/phobos_ver64q.tab.obj
+sss-saturn/8k_saturn.jpg	https://www.solarsystemscope.com/textures/download/8k_saturn.jpg
+stars/stars.csv	https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=V/145/sky2kv5	SKY2000 to magnitude 8, with brightness and colour from the Bright Star Catalogue (V/50) and names from the IAU list
+tethys-lpi-color/PIA18439.jpg	https://assets.science.nasa.gov/content/dam/science/psd/photojournal/pia/pia18/pia18439/PIA18439.jpg
+titan-pia22770/PIA22770.tif	https://assets.science.nasa.gov/content/dam/science/psd/photojournal/pia/pia22/pia22770/PIA22770.tif
+triton-color/Triton_Voyager2_ClrMosaic_GlobalFill_600m.tif	https://planetarymaps.usgs.gov/mosaic/Triton_Voyager2_ClrMosaic_GlobalFill_600m.tif
+venus-akatsuki-composite/venus_uvi365_composite_201605_2880x1440.png	https://data.darts.isas.jaxa.jp/pub/pds3/extras/vco_uvi_l3_v1.1/vcouvi_7008/data/l3b/netcdf/r0015/	six days of 365 nm images from May 2016, evened out in brightness, shifted with the wind and merged
+venus-clouds-sss/4k_venus_atmosphere.jpg	https://www.solarsystemscope.com/textures/download/4k_venus_atmosphere.jpg
+venus-surface-sss/8k_venus_surface.jpg	https://www.solarsystemscope.com/textures/download/8k_venus_surface.jpg
+vesta-mosaic/Vesta_Dawn_FC_HAMO_Mosaic_Global_74ppd.tif	https://planetarymaps.usgs.gov/mosaic/Vesta_Dawn_FC_HAMO_Mosaic_Global_74ppd.tif

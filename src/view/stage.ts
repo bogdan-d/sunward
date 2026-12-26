@@ -1,0 +1,456 @@
+import { MakeTime } from 'astronomy-engine'
+import { AmbientLight, Color, DirectionalLight, LinearSRGBColorSpace, MathUtils, Scene, Vector2, Vector3, WebGLRenderer } from 'three'
+import { BODIES, body, systemOf, type Body, type BodyId } from '../data/bodies.ts'
+import { LOOKS } from '../data/looks.ts'
+import { AU, TRACKS, type World } from '../sim/world.ts'
+import { Belts } from './belts.ts'
+import { direction, Rig, type Shot } from './camera.ts'
+import { CometView } from './comet.ts'
+import { cover } from './cover.ts'
+import { CraftView } from './craft.ts'
+import { Cutaway } from './cutaway.ts'
+import { drawWaypoint, waypoint } from './flyby.ts'
+import { Lighting } from './lighting.ts'
+import { Markers } from './markers.ts'
+import { Path } from './paths.ts'
+import { PlanetView } from './planet.ts'
+import { Post } from './post.ts'
+import { Scale } from './scale.ts'
+import { Sky } from './sky.ts'
+import { SunView } from './sun.ts'
+import { Textures } from './textures.ts'
+
+const { clamp, damp, smoothstep } = MathUtils
+
+/** How and where one body is drawn this frame. */
+export interface Drawn {
+  body: Body
+  /** drawn position, scene units from the Sun */
+  at: Vector3
+  /** the same, relative to what the camera looks at */
+  rel: Vector3
+  /** drawn radius, scene units */
+  size: number
+  /** radius on screen, CSS pixels */
+  pixels: number
+  /** screen position, CSS pixels */
+  x: number
+  y: number
+  /** in front of the camera and not behind another body */
+  visible: boolean
+  /** drawn beside its true course, to keep clear of an enlarged planet */
+  astray: boolean
+}
+
+export interface Show {
+  orbits: boolean
+  asteroids: boolean
+  constellations: boolean
+  clouds: boolean
+}
+
+/** How brightly the Sun lights a spacecraft. */
+const LAMP = 4.2
+const VIGOUR: Partial<Record<BodyId, number>> = { halley: 1, encke: 0.42, halebopp: 1.9, atlas: 0.7, straycomet: 1.3 }
+
+/** Owns the picture: places every body, lights it, and renders the frame. */
+export class Stage {
+  readonly renderer: WebGLRenderer
+  readonly scale = new Scale()
+  readonly rig: Rig
+  readonly sky: Sky
+  readonly drawn: readonly Drawn[] = BODIES.map((b) => ({ body: b, at: new Vector3(), rel: new Vector3(), size: 1, pixels: 0, x: 0, y: 0, visible: false, astray: false }))
+  readonly show: Show = { orbits: true, asteroids: true, constellations: false, clouds: true }
+  /** the body under the pointer */
+  hovered: BodyId | null = null
+  readonly planets = new Map<BodyId, PlanetView>()
+  width = 1
+  height = 1
+  private readonly scene = new Scene()
+  private readonly post: Post
+  private readonly byId = new Map(this.drawn.map((d) => [d.body.id, d]))
+  private readonly time = { value: 0 }
+  private readonly pixelScale = { value: 1 }
+  private readonly viewport = new Vector2(1, 1)
+  readonly cutaway = new Cutaway()
+  private readonly sun: SunView
+  private readonly dwarf: SunView
+  private readonly comets = new Map<BodyId, CometView>()
+  private readonly crafts = new Map<BodyId, CraftView>()
+  /** only the spacecraft use three's own lights; every world works out its sunlight itself */
+  private readonly lamp = new DirectionalLight(0xfff4e8, LAMP)
+  private readonly paths: Path[]
+  private readonly belts: Belts
+  private readonly markers: Markers
+  private readonly textures: Textures
+  private frame = 0
+  private cover = 1
+
+  constructor(canvas: HTMLCanvasElement, private readonly world: World) {
+    this.renderer = new WebGLRenderer({ canvas, reversedDepthBuffer: true, powerPreference: 'high-performance', depth: false })
+    this.renderer.outputColorSpace = LinearSRGBColorSpace // the post pipeline encodes for the screen itself
+    this.renderer.setClearColor(0x000000, 1)
+    this.renderer.info.autoReset = false
+    this.renderer.autoClear = false // the glow is built up in layers
+    this.post = new Post(this.renderer)
+    this.textures = new Textures(this.renderer)
+    this.rig = new Rig(world, this.scale, (id) => this.get(id).at)
+
+    this.sky = new Sky(this.textures, this.pixelScale)
+    this.sun = new SunView(this.time, this.cutaway.uniforms)
+    this.dwarf = new SunView(this.time, this.cutaway.uniforms, new Color(1.0, 0.34, 0.16))
+    this.belts = new Belts(this.pixelScale, this.scale, this.rig.target)
+    this.markers = new Markers(this.pixelScale)
+    this.paths = BODIES.filter((b) => b.id !== 'sun').map((b) => new Path(b.id, this.viewport))
+    this.scene.add(this.sky.group, this.sun.group, this.belts.points, this.markers.points, ...this.paths.map((p) => p.mesh))
+    this.scene.add(this.lamp, this.lamp.target, new AmbientLight(0x8fa6d0, 0.10))
+    for (const b of BODIES) {
+      if (b.kind === 'craft') {
+        const craft = new CraftView(b.id)
+        this.crafts.set(b.id, craft)
+        this.scene.add(craft.group)
+      }
+      if (b.id === 'reddwarf') this.scene.add(this.dwarf.group)
+      if (!LOOKS[b.id] || ['sun', 'hole'].includes(LOOKS[b.id]!.shader)) continue
+      const view = new PlanetView(b.id, this.textures, new Lighting(b), this.time, this.cutaway.uniforms)
+      this.planets.set(b.id, view)
+      this.scene.add(view.group)
+      if (VIGOUR[b.id]) {
+        const comet = new CometView(this.time, VIGOUR[b.id]!)
+        this.comets.set(b.id, comet)
+        this.scene.add(comet.group)
+      }
+    }
+  }
+
+  /** A view of the whole system from the side where the most planets are in the picture today. */
+  wideShot(): Shot {
+    this.place()
+    const aspect = this.width / this.height
+    // on a tall screen look down more steeply, so that the orbits fill it
+    const reach = this.scale.distance(body('sun'), 28 * AU) * Math.max(1, 0.7 / aspect)
+    const pitch = aspect < 1 ? 0.85 : 0.38
+    const eye = new Vector3(), right = new Vector3(), up = new Vector3(), ahead = new Vector3()
+    let best = { score: -Infinity, yaw: 0 }
+    const half = Math.tan((this.rig.camera.fov * Math.PI) / 360)
+    for (let k = 0; k < 72; k++) {
+      const yaw = (k / 72) * 2 * Math.PI
+      direction(yaw, pitch, eye).multiplyScalar(reach)
+      ahead.copy(eye).normalize().negate()
+      right.set(0, 1, 0).cross(ahead).normalize().negate()
+      up.crossVectors(right, ahead)
+      let score = 0
+      for (const d of this.drawn) {
+        if (d.body.kind !== 'planet' || !this.exists(d)) continue
+        V.subVectors(d.at, eye)
+        const depth = V.dot(ahead)
+        if (depth < 20) continue
+        const [x, y] = [V.dot(right) / (depth * half * aspect), V.dot(up) / (depth * half)]
+        // clear of the edges, the side panels and the Sun; the giants count for more
+        const inside = (1 - smoothstep(Math.abs(x), 0.7, 0.86)) * (1 - smoothstep(Math.abs(y), 0.6, 0.9))
+        score += inside * smoothstep(Math.hypot(x * aspect, y), 0.10, 0.28) * (1 + d.size / 8)
+      }
+      if (score > best.score) best = { score, yaw }
+    }
+    return { yaw: best.yaw, pitch, reach }
+  }
+
+  get(id: BodyId): Drawn {
+    return this.byId.get(id)!
+  }
+
+  /** Load the sky, the planets, and whatever else we `start` at, reporting progress from 0 to 1. */
+  async load(start: BodyId | null, progress: (share: number) => void) {
+    const first = [...this.planets].filter(([id]) => body(id).kind === 'planet' || id === start).map(([, view]) => view.load())
+    const jobs = Promise.all([this.sky.load(), ...first])
+    let done = 0
+    this.textures.onArrival = () => progress(++done / (this.textures.asked + 1))
+    await jobs
+    this.textures.onArrival = () => {}
+    this.renderer.setRenderTarget(this.post.sceneTarget)
+    await this.renderer.compileAsync(this.scene, this.rig.camera)
+    progress(1)
+  }
+
+  /** Load the rest while people look around: the belt, the moons and the smaller worlds, then the sky in full. */
+  async loadRest() {
+    const rest = [...this.planets.values()].filter((view) => !view.isLoaded)
+    // a few at a time, so that the maps of a world someone visits meanwhile need not wait for all the others
+    const some = async () => {
+      for (let view; (view = rest.shift()); ) await view.load().catch(() => {})
+    }
+    await Promise.allSettled([this.belts.load(), some(), some(), some()])
+    await this.sky.sharpen()
+  }
+
+  resize(width: number, height: number, pixelRatio: number) {
+    this.width = width
+    this.height = height
+    const [w, h] = [Math.round(width * pixelRatio), Math.round(height * pixelRatio)]
+    this.renderer.setPixelRatio(1)
+    this.renderer.setSize(w, h, false)
+    this.post.resize(w, h)
+    this.viewport.set(w, h)
+    this.pixelScale.value = pixelRatio
+    this.rig.camera.aspect = width / height
+  }
+
+  /** Work out where everything is drawn, move the camera, then update every view. */
+  update(dt: number) {
+    this.time.value += dt
+    this.place()
+    this.rig.update(dt)
+    this.project()
+    this.updateViews(dt)
+  }
+
+  render() {
+    this.renderer.info.reset()
+    this.post.render(this.scene, this.rig.camera, this.frame++)
+  }
+
+  /** Where a point on screen (CSS pixels) meets the plane of Earth's orbit, as a true position in km. */
+  onPlane(x: number, y: number, out: Vector3): Vector3 {
+    const { camera, target } = this.rig
+    const dir = V.set((x / this.width) * 2 - 1, 1 - (y / this.height) * 2, 0.5).unproject(camera).sub(camera.position).normalize()
+    const from = W.copy(camera.position).add(target)
+    // a ray that never comes down is stopped far out
+    const farthest = this.scale.distance(body('sun'), 45 * AU)
+    const along = dir.y < -1e-3 ? Math.min(-from.y / dir.y, farthest * 3) : farthest * 3
+    out.copy(from).addScaledVector(dir, along).setY(0)
+    const drawn = Math.min(out.length(), farthest)
+    return out.setLength(this.scale.km(body('sun'), Math.max(drawn, this.get('sun').size * 1.3)))
+  }
+
+  /** Screen position of a true position, CSS pixels, or null behind the camera. */
+  toScreen(km: Vector3): [number, number] | null {
+    const { camera, target } = this.rig
+    this.scale.apply(body('sun'), V.copy(km)).sub(target).applyMatrix4(camera.matrixWorldInverse)
+    if (V.z > -camera.near) return null
+    V.applyMatrix4(camera.projectionMatrix)
+    return [(V.x * 0.5 + 0.5) * this.width, (0.5 - V.y * 0.5) * this.height]
+  }
+
+  /** Work out where everything is drawn. */
+  place() {
+    const { tt } = MakeTime(this.world.ut)
+    const where = (id: BodyId) => this.world.get(id).position
+    for (const d of this.drawn) {
+      const { parent, id } = d.body
+      const { position } = this.world.get(id)
+      d.size = this.scale.radius(d.body)
+      d.astray = false
+      if (parent) {
+        d.at.subVectors(position, this.world.get(parent).position)
+        this.scale.apply(body(parent), d.at).add(this.get(parent).at)
+        continue
+      }
+      this.scale.apply(body('sun'), d.at.copy(position))
+      if (!TRACKS[id] || this.world.sandbox) continue
+      V.copy(d.at)
+      d.astray = drawWaypoint(this.scale, waypoint(id, tt, where), d.at).distanceTo(V) > this.get('earth').size / 5
+    }
+  }
+
+  private project() {
+    const { camera, target, eye } = this.rig
+    const perRadian = this.height / (2 * Math.tan((camera.fov * Math.PI) / 360))
+    for (const d of this.drawn) {
+      d.rel.subVectors(d.at, target)
+      const range = V.subVectors(d.rel, eye).length()
+      d.pixels = (d.size / Math.sqrt(Math.max(range * range - d.size * d.size, 1e-30))) * perRadian
+      V.copy(d.rel).applyMatrix4(camera.matrixWorldInverse)
+      d.visible = V.z < 0 && this.exists(d)
+      V.applyMatrix4(camera.projectionMatrix)
+      d.x = (V.x * 0.5 + 0.5) * this.width
+      d.y = (0.5 - V.y * 0.5) * this.height
+    }
+    for (const d of this.drawn) if (d.visible && this.hidden(d)) d.visible = false
+  }
+
+  /** Are we close enough to a planet for its moons to be worth naming and clicking? */
+  isOpen(planet: BodyId): boolean {
+    return systemOf(this.rig.focus) === planet || this.get(planet).pixels > 40
+  }
+
+  /** There to be seen: not destroyed, not launched later, and not the ground the telescope stands on. */
+  private exists(d: Drawn) {
+    return this.world.get(d.body.id).exists && d.body.id !== this.rig.telescope?.from
+  }
+
+  /** Is a body's centre behind another body? */
+  private hidden(d: Drawn): boolean {
+    const { eye } = this.rig
+    const dir = W.subVectors(d.rel, eye)
+    const range = dir.length()
+    dir.divideScalar(range)
+    for (const o of this.drawn) {
+      if (o === d || o.pixels < 2 || !this.exists(o)) continue
+      const along = V.subVectors(o.rel, eye).dot(dir)
+      if (along <= 0 || along >= range) continue
+      if (V.lengthSq() - along * along < o.size * o.size) return true
+    }
+    return false
+  }
+
+  /** Cut the focused world open towards the camera, or close it again. */
+  lookInside(on: boolean) {
+    const id = this.rig.focus
+    const cut = id === 'sun' ? this.sun.cut : this.planets.get(id)?.cut
+    if (on && cut) this.cutaway.open(id, cut, V.subVectors(this.rig.eye, this.get(id).rel))
+    else this.cutaway.close()
+  }
+
+  private updateViews(dt: number) {
+    const { world, rig, show } = this
+    const tt = world.ut + 0.0008 // terrestrial time runs about 69 s ahead; close enough for the drift of a line
+    const eye = new Vector3()
+    const focusSystem = systemOf(rig.focus)
+
+    const sun = this.get('sun')
+    this.sun.group.visible = this.exists(sun)
+    this.sun.group.position.copy(sun.rel)
+    this.sun.exposed = damp(this.sun.exposed, this.sunExposure(this.sun.showing), 18, dt)
+    this.sun.update(world.get('sun'), eye.subVectors(rig.eye, sun.rel), sun.size, sun.pixels)
+    const dwarf = this.get('reddwarf')
+    this.dwarf.group.visible = world.get('reddwarf').exists
+    this.dwarf.group.position.copy(dwarf.rel)
+    if (this.dwarf.group.visible) this.dwarf.update(world.get('reddwarf'), eye.subVectors(rig.eye, dwarf.rel), dwarf.size, dwarf.pixels)
+    this.bendLight()
+    this.cutaway.update(dt)
+    this.sky.glow.value = smoothstep(rig.camera.fov, 1, 22)
+
+    for (const [id, view] of this.planets) {
+      const d = this.get(id)
+      view.group.position.copy(d.rel)
+      view.group.visible = d.pixels > 0.3 && this.exists(d)
+      if (!view.group.visible) continue
+      view.lighting.update(world)
+      view.update(world.get(id), eye.subVectors(rig.eye, d.rel), d.size, d.pixels)
+    }
+    const earth = this.planets.get('earth')!
+    earth.cloudTurn = (this.time.value * 0.00006) % 1
+    earth.cloudCover = this.cover = damp(this.cover, show.clouds ? 1 : 0, 4, dt)
+    this.streamTextures()
+
+    for (const [id, view] of this.comets) {
+      const d = this.get(id)
+      const position = world.get(id).position
+      view.group.position.copy(d.rel)
+      if (!this.exists(d) || !world.get('sun').exists) { view.group.visible = false; continue }
+      const velocity = world.velocity(id, V).normalize()
+      view.update(W.copy(position).normalize().negate(), velocity, position.length() / AU, eye.subVectors(rig.eye, d.rel), d.size)
+    }
+
+    for (const [id, view] of this.crafts) {
+      const d = this.get(id)
+      const position = world.get(id).position
+      view.group.position.copy(d.rel)
+      view.update(V.subVectors(world.get('earth').position, position).normalize(), d.size, this.exists(d) ? d.pixels : 0)
+      if (id !== rig.focus) continue
+      this.lamp.position.copy(position).normalize().negate()
+      this.lamp.intensity = LAMP * this.daylight(id)
+    }
+
+    const width = rig.distance
+    const near = 1 - smoothstep(width / this.get(rig.focus).size, 12, 60)
+    for (const p of this.paths) {
+      const d = this.get(p.body.id)
+      const { kind, parent, id } = p.body
+      const span = Math.hypot(d.at.x - (parent ? this.get(parent).at.x : 0), d.at.z - (parent ? this.get(parent).at.z : 0)) / width
+      let want = 0
+      if (show.orbits) {
+        if (kind === 'planet') want = 0.62 * (1 - 0.72 * near)
+        else if (kind === 'moon') want = parent === focusSystem || (parent && this.get(parent).pixels > 30) ? 0.42 * smoothstep(span, 0.05, 0.2) * (1 - 0.35 * near) : 0
+        else want = (kind === 'craft' ? 0.16 : 0.20) * (1 - 0.8 * near)
+        if (id === this.hovered || id === rig.focus) want = Math.max(want * 1.6, kind === 'moon' ? 0.5 : 0.45 * (1 - 0.55 * near))
+        if (kind === 'guest') want = 0.8
+        // a line that passes its body by would only confuse; those of spacecraft go astray with them
+        if (!world.get(id).exists || rig.telescope || (kind === 'craft' ? world.sandbox : d.astray)) want = 0
+      }
+      p.opacity = damp(p.opacity, want, 6, dt)
+      const centre = parent ? this.get(parent).rel : sun.rel
+      p.update(world, tt, this.scale, V.subVectors(d.rel, centre), d.rel, d.size, (id === this.hovered ? 2.4 : 1.5) * this.pixelScale.value)
+    }
+
+    this.belts.opacity.value = damp(this.belts.opacity.value, show.asteroids ? 0.10 + 0.90 * smoothstep(width, 10, 110) : 0, 5, dt)
+    this.belts.update(tt)
+
+    for (const d of this.drawn) {
+      const { id, kind, parent } = d.body
+      let s = kind === 'planet' ? 1 : kind === 'star' ? 0 : kind === 'dwarf' ? 0.7 : kind === 'guest' ? 1.2 : kind === 'craft' ? 0.42 : 0.5
+      s *= 1 - smoothstep(d.pixels, 0.9, 2.6)
+      if (parent) s *= smoothstep(Math.hypot(d.x - this.get(parent).x, d.y - this.get(parent).y) - this.get(parent).pixels, 5, 22)
+      if (!this.exists(d)) s = 0
+      this.markers.set(id, d.rel, id === this.hovered ? s * 1.5 : s)
+    }
+    this.markers.flush()
+
+    const lines = this.sky.figures.material.uniforms.uOpacity!
+    lines.value = damp(lines.value, show.constellations ? 1 : 0, 6, dt)
+    this.sky.figures.visible = lines.value > 0.01
+  }
+
+  /** A black hole gives off no light. What gives it away is the sky behind it, wrapped into a ring. */
+  private bendLight() {
+    const hole = this.get('blackhole')
+    const { lens } = this.post
+    lens.set(hole.x / this.width, 1 - hole.y / this.height, 0)
+    if (this.world.get('blackhole').exists && V.copy(hole.rel).applyMatrix4(this.rig.camera.matrixWorldInverse).z < 0) lens.z = Math.max(0.010, (hole.pixels * 0.9) / this.height)
+  }
+
+  /** Keep full-size maps for the body in focus and anything large on screen. */
+  private streamTextures() {
+    if (this.frame % 12) return
+    const { focus } = this.rig
+    /** size on screen of whatever is on screen */
+    const size = (id: BodyId) => {
+      const d = this.get(id)
+      const behind = V.copy(d.rel).applyMatrix4(this.rig.camera.matrixWorldInverse).z > d.size
+      const outside = Math.max(Math.abs(d.x - this.width / 2) - this.width / 2, Math.abs(d.y - this.height / 2) - this.height / 2)
+      return this.exists(d) && !behind && outside < d.pixels ? d.pixels : 0
+    }
+    const wanted = [...this.planets].map(([id, view]) => ({ view, size: id === focus ? Infinity : size(id) })).filter((w) => w.size > (w.view.isDetailed ? 90 : 190))
+    const keep = new Set(wanted.sort((a, b) => b.size - a.size).slice(0, 3).map((w) => w.view))
+    for (const view of this.planets.values()) view.detail(keep.has(view))
+  }
+
+  /** How much of the Sun's disc the camera can see, and the middle of the part that shows, in Sun radii from its centre. */
+  private sunExposure(showing: Vector3): number {
+    const sun = this.get('sun')
+    showing.set(0, 0, 0)
+    if (!this.exists(sun)) return 0
+    const to = W.subVectors(sun.rel, this.rig.eye)
+    const range = to.length()
+    to.divideScalar(range)
+    const size = sun.size / range
+    let seen = 1
+    for (const o of this.drawn) {
+      if (o === sun || o.pixels < 1 || !this.exists(o)) continue
+      V.subVectors(o.rel, this.rig.eye)
+      const r = V.length()
+      if (r > range || V.dot(to) <= 0) continue
+      const apart = Math.acos(clamp(V.dot(to) / r, -1, 1)), other = Math.asin(Math.min(1, o.size / r))
+      const part = cover(apart / size, other / size)
+      if (part.seen === 1) continue
+      seen *= part.seen
+      if (apart > 0) showing.add(V.divideScalar(r).subVectors(to, V).setLength(part.aside))
+    }
+    // off the edge of the frame there is nothing to glare
+    const [dx, dy] = [Math.abs(sun.x / this.width - 0.5), Math.abs(sun.y / this.height - 0.5)]
+    return seen * (1 - smoothstep(Math.max(dx, dy), 0.5, 0.75))
+  }
+
+  /** How much of the Sun a spacecraft sees past the planet it is passing. */
+  private daylight(id: BodyId): number {
+    const { position, passing } = this.world.get(id)
+    if (!this.world.get('sun').exists) return 0
+    if (!passing) return 1
+    const sun = Math.asin(body('sun').radius / position.length()), range = passing.offset.length()
+    // both seen from the spacecraft, looking back along its own position and its offset from the planet
+    const apart = passing.offset.angleTo(position)
+    return cover(apart / sun, Math.asin(Math.min(1, body(passing.planet).radius / range)) / sun).seen
+  }
+}
+
+const [V, W] = [new Vector3(), new Vector3()]

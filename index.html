@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="An interactive solar system with real positions, real maps and real eclipses." />
+    <meta name="theme-color" content="#000000" />
+    <title>Solar System</title>
+    <link rel="icon" href="/assets/icon.svg" type="image/svg+xml" />
+  </head>
+  <body data-wide>
+    <canvas aria-label="The solar system in three dimensions"></canvas>
+    <div class="loading" role="status">
+      <svg viewBox="-160 -60 320 120" aria-hidden="true">
+        <circle r="7" />
+        <ellipse rx="19" ry="7" pathLength="1" style="--n: 0" /><ellipse rx="29" ry="10.7" pathLength="1" style="--n: 1" /><ellipse rx="40" ry="14.8" pathLength="1" style="--n: 2" /><ellipse rx="52" ry="19.2" pathLength="1" style="--n: 3" />
+        <ellipse rx="78" ry="28.8" pathLength="1" style="--n: 4" /><ellipse rx="102" ry="37.7" pathLength="1" style="--n: 5" /><ellipse rx="127" ry="47" pathLength="1" style="--n: 6" /><ellipse rx="150" ry="55.5" pathLength="1" style="--n: 7" />
+      </svg>
+      <p>Placing the planets</p>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,328 @@
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, CustomBlending, DataTexture, FrontSide, DoubleSide, Group, LinearFilter, LinearMipmapLinearFilter, Matrix3, Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, RGBAFormat, ShaderMaterial, SphereGeometry, Texture, Vector2, Vector3, Vector4, type IUniform } from 'three'
+import { body, type Body, type BodyId } from '../data/bodies.ts'
+import { LOOKS, type Air, type Look, type RingBand, type Rings } from '../data/looks.ts'
+import type { State } from '../sim/world.ts'
+import airGlsl from './glsl/air.glsl?raw'
+import bodyVert from './glsl/body.vert?raw'
+import cutGlsl from './glsl/cut.glsl?raw'
+import earthFrag from './glsl/earth.frag?raw'
+import gasFrag from './glsl/gas.frag?raw'
+import lightGlsl from './glsl/light.glsl?raw'
+import noiseGlsl from './glsl/noise.glsl?raw'
+import ringFrag from './glsl/ring.frag?raw'
+import ringVert from './glsl/ring.vert?raw'
+import rockFrag from './glsl/rock.frag?raw'
+import shellFrag from './glsl/shell.frag?raw'
+import shellVert from './glsl/shell.vert?raw'
+import { aurora, geysers } from './glow.ts'
+import type { Lighting } from './lighting.ts'
+import type { Kind, Textures } from './textures.ts'
+
+const FINE = new SphereGeometry(1, 256, 128)
+const COARSE = new SphereGeometry(1, 48, 24)
+const BLACK = pixel(0, 0, 0)
+const WHITE = pixel(255, 255, 255)
+const FLAT = pixel(128, 128, 128)
+
+function pixel(r: number, g: number, b: number) {
+  const t = new DataTexture(new Uint8Array([r, g, b, 255]), 1, 1)
+  t.needsUpdate = true
+  return t
+}
+
+type Uniforms = Record<string, IUniform>
+/** small maps for everything far away, full ones up close, and what radar or infrared sees under the clouds */
+type Maps = 'small' | 'full' | 'under'
+
+/** One world: its surface, its air and its rings, all lit from true positions. */
+export class PlanetView {
+  readonly group = new Group()
+  readonly body: Body
+  private readonly look: Look
+  private readonly surface: Mesh<BufferGeometry, ShaderMaterial>
+  private readonly shell?: Mesh<BufferGeometry, ShaderMaterial>
+  private readonly ringMesh?: Mesh<BufferGeometry, ShaderMaterial>
+  private readonly eye = new Vector3()
+  private readonly spin = new Matrix3()
+  private readonly uniforms: Uniforms
+  private first: Promise<unknown> | null = null
+  private shaped = false
+  /** the maps asked for, the maps in use, and when to ask again if they failed to arrive */
+  private wanted: Maps = 'small'
+  private showing: Maps | null = null
+  private retry: number | null = null
+  /** full-size maps in use, to be freed when they are replaced */
+  private large: Texture[] = []
+  /** how far the world has been cut open, 0 to 1 */
+  readonly cut: IUniform<number> = { value: 0 }
+  /** asked to show what lies under the clouds */
+  unveiled = false
+
+  constructor(id: BodyId, private readonly textures: Textures, readonly lighting: Lighting, time: IUniform<number>, cutaway: Uniforms) {
+    this.body = body(id)
+    const look = (this.look = LOOKS[id]!)
+    const polar = look.shape ? 1 : 1 - (this.body.flattening ?? 0)
+    const axes = new Vector3(1, polar, 1)
+    const air = look.air && airUniforms(look.air)
+    const shared: Uniforms = { ...lighting.uniforms, ...cutaway, uCut: this.cut, uEye: { value: this.eye }, uSpin: { value: this.spin }, uAxes: { value: axes }, uTime: time }
+    this.uniforms = {
+      ...shared,
+      ...air,
+      uMap: { value: WHITE }, // a plain ball, until its map arrives
+      uRelief: { value: FLAT },
+      uReliefDepth: { value: look.relief ?? 0 },
+      uMapSize: { value: new Vector2(look.size, look.size / 2) },
+      uTint: { value: new Color(...(look.tint ?? [1, 1, 1])) },
+      uRough: { value: look.rough ?? 0 },
+      uFlow: { value: look.flow ?? 0 },
+      uStormy: { value: look.stormy ?? 0 },
+      // the Great Red Spot, at 51 W, 21 S on the map
+      uStorm: { value: id === 'jupiter' ? new Vector4(0.358, 0.387, 0.030, 0.040) : new Vector4() },
+      uNight: { value: BLACK },
+      uClouds: { value: BLACK },
+      uCloudTurn: { value: 0 },
+      uCloudCover: { value: 1 },
+    }
+
+    const defines: Record<string, string> = {}
+    if (look.reliefMap) defines.RELIEF = ''
+    if (look.shape) defines.SHAPED = ''
+    if (air && look.shader === 'rock') defines.AIR = ''
+    // the other rings are drawn denser than life so they can be seen; only measured ones may cast a shadow
+    if (typeof look.rings?.source === 'string') {
+      defines.RINGS = ''
+      this.uniforms.uRingMap = { value: BLACK }
+      this.uniforms.uRingSpan = { value: new Vector2() }
+    }
+    const frag = look.shader === 'earth' ? earthFrag : look.shader === 'gas' ? gasFrag : rockFrag
+    const needsAir = look.shader === 'earth' || 'AIR' in defines
+    this.surface = new Mesh(COARSE, new ShaderMaterial({ uniforms: this.uniforms, defines, vertexShader: bodyVert, fragmentShader: noiseGlsl + lightGlsl + cutGlsl + (needsAir ? airGlsl : '') + frag }))
+    this.surface.scale.copy(axes)
+    this.group.add(this.surface)
+
+    if (look.air) {
+      this.shell = new Mesh(
+        FINE,
+        new ShaderMaterial({
+          uniforms: { ...shared, ...air, uTop: { value: 1 + look.air.top }, uForward: { value: look.air.forward }, uBounce: { value: look.air.bounce } },
+          defines: { STEPS: id === 'earth' ? 22 : 16 },
+          vertexShader: shellVert,
+          fragmentShader: lightGlsl + airGlsl + shellFrag,
+          side: FrontSide, depthWrite: false, transparent: true,
+          blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
+        }),
+      )
+      this.shell.scale.copy(axes)
+      this.shell.renderOrder = 2
+      this.group.add(this.shell)
+    }
+    if (look.rings) {
+      this.ringMesh = this.makeRings(look.rings, shared)
+      this.group.add(this.ringMesh)
+    }
+    if (id === 'earth') this.group.add(aurora(shared))
+    if (id === 'enceladus') this.group.add(geysers(shared))
+    this.group.traverse((o) => (o.frustumCulled = false))
+  }
+
+  /** Load what is needed for a first look, once. */
+  load(): Promise<unknown> {
+    const { look } = this
+    return (this.first ??= Promise.all([this.ask('small'), look.shape && this.loadShape(look.shape), look.rings && this.loadRings(look.rings)]))
+  }
+
+  /** Ask for the full-size maps, or let them go. Safe to call every frame. */
+  detail(want: boolean) {
+    if (want && !this.first) this.load().catch(() => {})
+    if (!want) this.unveiled = false
+    const maps = want ? (this.unveiled ? 'under' : 'full') : 'small'
+    if (this.retry === null ? maps === this.wanted : performance.now() < this.retry) return
+    this.ask(maps).catch(() => {}) // the ones already showing will do for a while
+  }
+
+  private async ask(maps: Maps) {
+    this.wanted = maps
+    this.retry = null
+    try {
+      await this.show(maps)
+    } catch (e) {
+      this.retry = performance.now() + 10000
+      throw e
+    }
+  }
+
+  /** Is there anything to see yet? */
+  get isLoaded() {
+    return this.showing !== null
+  }
+
+  /** without its clouds, and their map replaced by what lies under them */
+  private get bare() {
+    return this.showing === 'under'
+  }
+
+  get isDetailed() {
+    return this.wanted !== 'small'
+  }
+
+  /** Load a set of maps and swap it in, unless something else has been asked for by the time it arrives. */
+  private async show(maps: Maps) {
+    const { look, textures, uniforms } = this
+    const slots: [slot: string, name: string, kind: Kind][] = []
+    const map = maps === 'under' ? look.surface!.map : look.map
+    if (map) slots.push(['uMap', map, 'color'])
+    if (look.reliefMap) slots.push(['uRelief', look.reliefMap, 'data'])
+    if (look.shader === 'earth') slots.push(['uRelief', 'earth-relief', 'data'], ['uNight', 'earth-night', 'grey'], ['uClouds', 'earth-clouds', 'grey'])
+    const results = await Promise.allSettled(slots.map(([, name, kind]) => (maps === 'small' ? textures.lo(name, kind) : textures.hi(name, kind))))
+    const loaded = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
+    const failed = loaded.length < slots.length
+    // something else has been asked for meanwhile, but small maps are better than none
+    const late = maps !== this.wanted && !(maps === 'small' && !this.isLoaded)
+    if (failed || late) {
+      if (maps !== 'small') loaded.forEach((t) => t.dispose())
+      if (failed) throw new Error(`Some maps of ${this.body.name} did not load`)
+      return
+    }
+    slots.forEach(([slot], i) => (uniforms[slot]!.value = loaded[i]))
+    if (!map) uniforms.uMap!.value = WHITE // Titan's haze has no features, only a colour
+    this.large.forEach((t) => t.dispose())
+    this.large = maps === 'small' ? [] : loaded
+    this.showing = maps
+  }
+
+  /** `eye` is the camera relative to the body, in scene units; `size` its drawn radius; `pixels` its radius on screen. */
+  update(state: State, eye: Vector3, size: number, pixels: number) {
+    this.group.scale.setScalar(size)
+    this.eye.copy(eye).divideScalar(size)
+    this.spin.setFromMatrix4(ROTATION.makeRotationFromQuaternion(state.spin))
+    this.surface.quaternion.copy(state.spin)
+    this.shell?.quaternion.copy(state.spin)
+    this.ringMesh?.quaternion.copy(state.spin)
+    if (!this.shaped) this.surface.geometry = pixels > 70 ? FINE : COARSE
+    this.surface.visible = pixels > 0.4
+    if (this.shell) this.shell.visible = pixels > 3 && !this.bare
+    if (this.look.surface) {
+      // radar and infrared see through the clouds, to a map with its own colours that does not drift
+      this.uniforms.uFlow!.value = this.bare ? 0 : (this.look.flow ?? 0)
+      this.uniforms.uTint!.value.setRGB(...(this.bare ? [1, 1, 1] as const : this.look.tint!))
+    }
+    if (this.ringMesh) this.ringMesh.visible = pixels > 1.5
+  }
+
+  set cloudCover(v: number) { this.uniforms.uCloudCover!.value = v }
+  set cloudTurn(v: number) { this.uniforms.uCloudTurn!.value = v }
+
+  private makeRings(rings: Rings, shared: Uniforms) {
+    const [inner, outer] = [rings.span[0] / this.body.radius, rings.span[1] / this.body.radius]
+    const mesh = new Mesh(
+      annulus(inner, outer),
+      new ShaderMaterial({
+        uniforms: {
+          ...shared,
+          uRingMap: { value: BLACK }, uRingSpan: { value: new Vector2(inner, outer) },
+          uIce: { value: rings.ice }, uBright: { value: rings.bright }, uGrain: { value: rings.grain ?? 0 }, uMeasured: { value: typeof rings.source === 'string' ? 1 : 0 },
+          uArcs: { value: rings.arcs ? new Vector4(...rings.arcs, 1) : new Vector4() },
+        },
+        vertexShader: ringVert, fragmentShader: noiseGlsl + lightGlsl + ringFrag,
+        side: DoubleSide, depthWrite: false, transparent: true,
+        blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
+      }),
+    )
+    mesh.renderOrder = 3
+    return mesh
+  }
+
+  private async loadRings(rings: Rings) {
+    const data = typeof rings.source === 'string'
+      ? new Uint8Array(await (await fetch(`${import.meta.env.BASE_URL}data/${rings.source}.bin`)).arrayBuffer())
+      : paintBands(rings.source, rings.span, rings.color ?? [1, 1, 1])
+    const map = new DataTexture(data, data.length / 4, 1, RGBAFormat)
+    map.minFilter = LinearMipmapLinearFilter
+    map.magFilter = LinearFilter
+    map.generateMipmaps = true
+    map.anisotropy = 16
+    map.needsUpdate = true
+    this.ringMesh!.material.uniforms.uRingMap!.value = map
+    if (this.uniforms.uRingMap) {
+      this.uniforms.uRingMap.value = map
+      this.uniforms.uRingSpan!.value.set(rings.span[0] / this.body.radius, rings.span[1] / this.body.radius)
+    }
+  }
+
+  /** Push the sphere's vertices out to the measured surface. */
+  private async loadShape(name: string) {
+    if (this.shaped) return
+    const radii = new Uint16Array(await (await fetch(`${import.meta.env.BASE_URL}data/shapes/${name}.bin`)).arrayBuffer())
+    const g = new SphereGeometry(1, 256, 128)
+    const p = g.getAttribute('position') as BufferAttribute
+    const v = new Vector3()
+    for (let i = 0; i < p.count; i++) {
+      const [row, col] = [Math.floor(i / 257), i % 257]
+      v.fromBufferAttribute(p, i).multiplyScalar(radii[row * 256 + (col % 256)]! / 32768)
+      p.setXYZ(i, v.x, v.y, v.z)
+    }
+    g.computeVertexNormals()
+    settleNormals(g.getAttribute('normal') as BufferAttribute)
+    this.shaped = true
+    this.surface.geometry = g
+  }
+}
+
+/**
+ * Mend the normals of a 256 by 128 sphere: the first and last column are the same place, and towards the poles
+ * columns crowd together until the last digit of a radius tilts the surface, so average over ever more of them.
+ */
+function settleNormals(n: BufferAttribute) {
+  const sum = new Vector3()
+  for (let row = 0; row <= 128; row++) {
+    const old = Array.from({ length: 256 }, (_, col) => new Vector3().fromBufferAttribute(n, row * 257 + col))
+    old[0]!.add(sum.fromBufferAttribute(n, row * 257 + 256)).normalize()
+    const reach = Math.min(128, Math.round(1 / Math.sin((row / 128) * Math.PI) - 1))
+    for (let col = 0; col <= 256; col++) {
+      sum.set(0, 0, 0)
+      for (let k = -reach; k <= reach; k++) sum.add(old[(col + k + 256) % 256]!)
+      sum.normalize()
+      n.setXYZ(row * 257 + col, sum.x, sum.y, sum.z)
+    }
+  }
+}
+
+const ROTATION = new Matrix4()
+
+const airUniforms = (a: Air): Uniforms => ({
+  uRayleigh: { value: new Vector3(...a.rayleigh) }, uRayleighHeight: { value: a.rayleighHeight },
+  uMie: { value: new Vector3(...a.mie) }, uMieAbsorb: { value: new Vector3(...a.mieAbsorb) }, uMieHeight: { value: a.mieHeight },
+  uOzone: { value: new Vector3(...(a.ozone ?? [0, 0, 0])) },
+})
+
+function annulus(inner: number, outer: number): BufferGeometry {
+  const steps = 256
+  const position: number[] = [], index: number[] = []
+  for (let i = 0; i <= steps; i++) {
+    const a = (i / steps) * 2 * Math.PI
+    // straight edges cut inside the true circle, so step the outer rim out a little; the shader trims it
+    for (const r of [inner * 0.999, outer / Math.cos(Math.PI / steps)]) position.push(Math.cos(a) * r, 0, Math.sin(a) * r)
+    if (i < steps) index.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2)
+  }
+  const g = new BufferGeometry()
+  g.setAttribute('position', new BufferAttribute(new Float32Array(position), 3))
+  g.setIndex(index)
+  return g
+}
+
+function paintBands(bands: readonly RingBand[], [from, to]: readonly [number, number], color: readonly [number, number, number]): Uint8Array {
+  const n = 4096
+  const out = new Uint8Array(n * 4)
+  for (let i = 0; i < n; i++) {
+    const [a, b] = [from + ((to - from) * i) / n, from + ((to - from) * (i + 1)) / n]
+    let clear = 1
+    for (const band of bands) {
+      const covered = Math.max(0, Math.min(b, band.outer) - Math.max(a, band.inner)) / (b - a)
+      clear *= 1 - covered * band.opacity
+    }
+    out.set([...color.map((c) => Math.round(255 * c)), Math.round(255 * (1 - clear))], i * 4)
+  }
+  return out
+}
+
+export const additive = { blending: AdditiveBlending, depthWrite: false, transparent: true } as const

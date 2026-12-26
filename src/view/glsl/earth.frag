@@ -1,0 +1,86 @@
+uniform sampler2D uMap;     // land and sea, cloudless
+uniform sampler2D uNight;   // city lights
+uniform sampler2D uClouds;
+uniform sampler2D uRelief;  // slopes in red and green, open water in blue
+uniform vec2 uMapSize;
+uniform vec3 uEye;
+uniform mat3 uSpin;
+uniform float uTime;
+uniform float uCloudTurn;   // clouds drift over the ground
+uniform float uCloudCover;  // 0 lifts the clouds away
+varying vec2 vUv;
+varying vec3 vLocal, vPoint, vNormal;
+
+const float CLOUD_TOP = 0.0021; // about twice the real height
+
+void main() {
+  vec3 up = normalize(vNormal);
+  vec3 east = normalize(cross(uSpin[1], up));
+  vec3 north = cross(up, east);
+  vec3 view = normalize(uEye - vPoint);
+  vec2 perRadius = vec2(0.5 / PI / max(sqrt(1.0 - vLocal.y * vLocal.y), 0.05), 1.0 / PI);
+  #define ALONG(v) (vec2(dot(v, east), dot(v, north)) * perRadius)
+
+  float geo = dot(up, uSunDir), mu = max(dot(up, view), 0.0);
+  vec3 sun = sunlight(vPoint) * 1.35;
+  vec3 ground = sun * sunThroughAir(0.0, geo) * 1.1;
+  vec3 aloft = sun * sunThroughAir(CLOUD_TOP, geo + 0.02) * 1.1;
+
+  // clouds, seen slightly displaced because they float above the map
+  vec2 cloudUv = vUv + vec2(uCloudTurn, 0.0) + ALONG(view) * CLOUD_TOP / max(mu, 0.15);
+  float cloud = texture2D(uClouds, cloudUv).r;
+  float stretch = max(length(dFdx(vUv) * uMapSize), length(dFdy(vUv) * uMapSize));
+  float close = (1.0 - smoothstep(0.2, 0.9, stretch));
+  if (close > 0.01) cloud = clamp(cloud + close * 0.55 * fbm(vLocal * vec3(950.0), 4) * smoothstep(0.02, 0.35, cloud), 0.0, 1.0);
+  cloud *= uCloudCover;
+  vec2 sunward = ALONG(uSunDir);
+  float overhead = max(geo, 0.12);
+  float blocked = texture2D(uClouds, vUv + vec2(uCloudTurn, 0.0) + sunward * CLOUD_TOP / overhead).r * uCloudCover;
+  float thicker = texture2D(uClouds, cloudUv + sunward * 0.0016 / overhead).r * uCloudCover;
+
+  // ground
+  vec3 relief = texture2D(uRelief, vUv).rgb;
+  float water = smoothstep(0.35, 0.65, relief.b);
+  vec2 slope = (relief.rg * 2.0 - 1.0) * (1.0 - water);
+  vec3 n = normalize(east * slope.x + north * slope.y + up * sqrt(max(0.1, 1.0 - dot(slope, slope))));
+  vec3 albedo = texture2D(uMap, vUv).rgb;
+  albedo = mix(albedo * 1.25, albedo * 1.4 + vec3(0.004, 0.018, 0.045), water);
+  vec3 color = albedo * ground * max(dot(n, uSunDir), 0.0) * smoothstep(-0.02, 0.06, geo);
+
+  // sunlight glinting off the sea, broken up by wind
+  if (water > 0.0 && geo > -0.05) {
+    float gust = fbm(vLocal * 38.0 + uTime * 0.004, 4);
+    vec3 h = normalize(uSunDir + view);
+    float a = mix(0.17, 0.27, 0.5 + 0.8 * gust);
+    float nh = max(dot(up, h), 0.0), d = nh * nh * (a * a - 1.0) + 1.0;
+    float shine = a * a / (PI * d * d) * (0.02 + 0.98 * pow(1.0 - max(dot(h, view), 0.0), 5.0));
+    color += water * ground * shine * max(geo, 0.0) * 1.6 / (4.0 * max(geo, 0.08) * max(mu, 0.08)) * max(geo, 0.0);
+  }
+  color *= 1.0 - 0.72 * blocked;
+
+  // towns and cities
+  float dusk = (1.0 - smoothstep(-0.14, 0.02, geo));
+  float lamps = texture2D(uNight, vUv).r;
+  color += dusk * pow(lamps, 1.6) * vec3(1.0, 0.66, 0.32) * 1.9 * (1.0 - 0.85 * cloud);
+
+  // cloud tops, shaded by the thicker cloud between them and the Sun
+  float relit = clamp(1.0 - (thicker - cloud) * 1.15, 0.25, 1.25);
+  vec3 white = aloft * smoothstep(-0.06, 0.5, geo + 0.02) * relit * 0.92;
+  white += vec3(0.010, 0.013, 0.020) * 0.35;               // moonlight
+  color = mix(color + vec3(0.0004, 0.0006, 0.0012), white, cloud * 0.94);
+
+  // thunderstorms at night
+  if (dusk > 0.0 && cloud > 0.35) {
+    vec3 cell = vLocal * 70.0;
+    float strike = step(0.9990, random1(floor(cell) + floor(uTime * 6.0) * 13.0)) * (1.0 - smoothstep(0.2, 0.75, abs(vLocal.y)));
+    vec3 c = fract(cell) - 0.5;
+    color += dusk * strike * exp(-dot(c, c) * 14.0) * cloud * vec3(0.7, 0.8, 1.0) * 0.8;
+  }
+  gl_FragColor = vec4(color, 1.0);
+  // last, because after leaving early a shader may no longer look at neighbouring pixels, which textures need
+  if (inWedge(vPoint)) {
+    vec4 seen = inside(uEye, vPoint, uTime);
+    if (seen.a < 0.5) discard;
+    gl_FragColor = seen;
+  }
+}

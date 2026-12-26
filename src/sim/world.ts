@@ -1,0 +1,297 @@
+import { AstroTime, Body as AstroBody, GeoMoon, GeoMoonState, HelioState, HelioVector, MakeTime, RotateVector, Rotation_EQD_EQJ, RotationAxis, SiderealTime, Vector, type StateVector } from 'astronomy-engine'
+import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three'
+import { BODIES, body, type Body, type BodyId } from '../data/bodies.ts'
+import trackData from '../data/craft.json'
+import orbitData from '../data/orbits.json'
+import { eclipticToScene, Orbit, type Elements } from './kepler.ts'
+import type { Sandbox } from './sandbox.ts'
+
+export const AU = 149597870.7
+export const SECONDS_PER_DAY = 86400
+const DEG = Math.PI / 180
+
+/** Mean equator of J2000 (what astronomy-engine uses) to scene axes, where +Y is ecliptic north. */
+const [CE, SE] = [Math.cos(23.43929111 * DEG), Math.sin(23.43929111 * DEG)]
+const equatorToScene = (x: number, y: number, z: number, out = new Vector3()) => out.set(x, z * CE - y * SE, -(y * CE + z * SE))
+const fromEngine = (v: { x: number; y: number; z: number }, unit: number, out = new Vector3()) => equatorToScene(v.x * unit, v.y * unit, v.z * unit, out)
+
+const ENGINE: Partial<Record<BodyId, AstroBody>> = {
+  sun: AstroBody.Sun, mercury: AstroBody.Mercury, venus: AstroBody.Venus, earth: AstroBody.Earth, moon: AstroBody.Moon, mars: AstroBody.Mars,
+  jupiter: AstroBody.Jupiter, saturn: AstroBody.Saturn, uranus: AstroBody.Uranus, neptune: AstroBody.Neptune, pluto: AstroBody.Pluto,
+}
+
+const fixedOrbits = new Map<BodyId, Orbit>()
+for (const [id, el] of Object.entries({ ...orbitData.moons, ...orbitData.dwarfs })) fixedOrbits.set(id as BodyId, Orbit.fromElements(el as Elements))
+
+/** Comets get one orbit per return, because planets nudge them between visits. */
+const cometOrbits = new Map<BodyId, { perihelion: number; orbit: Orbit }[]>()
+for (const [id, list] of Object.entries(orbitData.comets))
+  cometOrbits.set(id as BodyId, list.map((el) => ({ perihelion: el.epoch, orbit: Orbit.fromElements(el) })))
+
+type Node = readonly [t: number, x: number, y: number, z: number, vx: number, vy: number, vz: number]
+/** Spacecraft, and Apophis, whose path Earth will bend in 2029. */
+export const TRACKS = trackData as unknown as Partial<Record<BodyId, {
+  /** JPL state vectors around the Sun, AU and AU/day */
+  path: readonly Node[]
+  /** and around a planet while passing it, km and km/day */
+  flybys: readonly { planet: BodyId; nodes: readonly Node[] }[]
+}>>
+
+/** Pluto's small moons circle the point between Pluto and Charon, this far along the line between the two. */
+const CHARON_SHARE = body('charon').gm! / (body('pluto').gm! + body('charon').gm!)
+
+export interface State {
+  body: Body
+  /** km from the Sun, scene axes */
+  position: Vector3
+  spin: Quaternion
+  /** false for spacecraft before launch, and for anything the sandbox has destroyed */
+  exists: boolean
+  /** the planet a spacecraft is passing, and where it is from there, km */
+  passing: Flyby | null
+  /** days its orbit and its spin are held back, so that fast time does not make them flicker */
+  lag: number
+  turnLag: number
+}
+
+/** Where everything truly is. Planets follow VSOP87, moons and small bodies follow orbits fitted to JPL Horizons. */
+export class World {
+  readonly states: readonly State[] = BODIES.map((b) => ({ body: b, position: new Vector3(), spin: new Quaternion(), exists: true, passing: null, lag: 0, turnLag: 0 }))
+  private readonly index = new Map(this.states.map((s) => [s.body.id, s]))
+  /** when set, planets move under gravity alone instead of following the ephemeris */
+  sandbox: Sandbox | null = null
+  /** days since J2000, universal time */
+  ut = 0
+
+  get(id: BodyId): State {
+    return this.index.get(id)!
+  }
+
+  /** Pass `exact` to put every moon in its true place at once, instead of letting fast ones catch up. */
+  update(ut: number, exact = false) {
+    if (this.sandbox) ut = this.sandbox.advance(ut)
+    const step = exact ? Infinity : ut - this.ut
+    this.ut = ut
+    const now = MakeTime(ut)
+    const before = (lag: number) => (lag === 0 ? now : MakeTime(ut - lag))
+    for (const s of this.states) {
+      const { id, parent, kind, day } = s.body
+      if (parent) {
+        s.lag = holdBack(s.lag, step, id === 'moon' ? day! : fixedOrbits.get(id)!.period)
+        moonPosition(id, before(s.lag), s.position).add(this.get(parent).position)
+        s.exists = this.get(parent).exists
+      } else if (this.sandbox) {
+        s.exists = this.sandbox.position(id, s.position)
+        s.passing = null
+      } else {
+        s.exists = kind !== 'guest' && (kind !== 'craft' || now.tt >= TRACKS[id]!.path[0]![0])
+        s.passing = TRACKS[id] ? flyby(id, now.tt) : null
+        if (kind !== 'guest') truePosition(id, now, s.position)
+      }
+      s.turnLag = day ? holdBack(s.turnLag, step, Math.abs(day)) : 0
+      this.orient(s, before(s.turnLag))
+    }
+  }
+
+  private orient(s: State, time: AstroTime) {
+    const { id, parent, pole, day } = s.body
+    if (id === 'earth') {
+      const [angle, today] = [SiderealTime(time) * 15 * DEG, Rotation_EQD_EQJ(time)]
+      const greenwich = fromEngine(RotateVector(today, new Vector(Math.cos(angle), Math.sin(angle), 0, time)), 1, X)
+      setBasis(fromEngine(RotateVector(today, new Vector(0, 0, 1, time)), 1, Y), greenwich, s.spin)
+    } else if (ENGINE[id]) {
+      const axis = RotationAxis(ENGINE[id], time)
+      spinFromPole(axis.ra * 15, axis.dec, axis.spin, s.spin)
+    } else if (pole) spinFromPole(pole[0], pole[1], pole[2] + (360 / day!) * time.tt, s.spin)
+    else if (parent && !day) facePlanet(s, this.get(parent).position)
+    // no published pole: turn about the orbit's axis, or for loners about any tilted one
+    else if (day) spinAbout(fixedOrbits.get(id)?.normal ?? TILTED, (360 / day) * time.tt, s.spin)
+  }
+
+  /** The orbit a body is on right now, relative to its parent (km). */
+  orbit(id: BodyId): Orbit | null {
+    const time = MakeTime(this.ut)
+    // whatever everything else goes round has no orbit itself
+    if (!this.get(id).exists || id === (this.sandbox?.centreId ?? 'sun')) return null
+    if (id === 'moon') return osculating(GeoMoonState(time), body('earth').gm! + body('moon').gm!, time.tt)
+    if (body(id).parent) return fixedOrbits.get(id)!
+    if (!this.sandbox) {
+      if (ENGINE[id]) return osculating(HelioState(ENGINE[id], time), body('sun').gm! + (body(id).gm ?? 0), time.tt)
+      if (fixedOrbits.has(id)) return fixedOrbits.get(id)!
+      if (cometOrbits.has(id)) {
+        const { from, to, share } = handover(id, time.tt)
+        if (share === 0 || share === 1) return share ? to : from
+      }
+    }
+    const gm = (this.sandbox?.centreGm ?? body('sun').gm!) + (body(id).gm ?? 0)
+    return Orbit.fromState(this.get(id).position, this.velocity(id).multiplyScalar(SECONDS_PER_DAY), gm * SECONDS_PER_DAY ** 2, time.tt)
+  }
+
+  /** Is this a comet, near enough to the Sun to have a head and tails? */
+  glows(id: BodyId): boolean {
+    return (body(id).kind === 'comet' || id === 'straycomet') && this.get('sun').exists && this.get(id).position.length() < 3.5 * AU
+  }
+
+  /** Velocity relative to the Sun, km/s. */
+  velocity(id: BodyId, out = new Vector3()): Vector3 {
+    if (!this.get(id).exists) return out.set(0, 0, 0)
+    if (this.sandbox?.has(id)) return this.sandbox.velocity(id, out)
+    const h = 0.0005
+    const at = (t: AstroTime, p: Vector3) => {
+      const { parent } = body(id)
+      return parent ? moonPosition(id, t, p).add(truePosition(parent, t, new Vector3())) : truePosition(id, t, p)
+    }
+    at(MakeTime(this.ut + h), out)
+    return out.sub(at(MakeTime(this.ut - h), new Vector3())).divideScalar(2 * h * SECONDS_PER_DAY)
+  }
+}
+
+/** Where a moon is from the centre of its planet, km. */
+function moonPosition(id: BodyId, time: AstroTime, out: Vector3): Vector3 {
+  if (id === 'moon') return fromEngine(GeoMoon(time), AU, out)
+  return fixedOrbits.get(id)!.position(time.tt, out).add(hubOf(id, time.tt))
+}
+
+/** What a moon circles, from the centre of its planet, km. Only for Pluto's small moons is that somewhere else. */
+export function hubOf(id: BodyId, tt: number): Vector3 {
+  return id === 'nix' || id === 'hydra' ? fixedOrbits.get('charon')!.position(tt).multiplyScalar(CHARON_SHARE) : new Vector3()
+}
+
+/** Where anything that circles the Sun is, km. */
+export function truePosition(id: BodyId, time: AstroTime, out: Vector3): Vector3 {
+  if (id === 'sun') return out.set(0, 0, 0)
+  if (ENGINE[id]) return fromEngine(HelioVector(ENGINE[id], time), AU, out)
+  if (TRACKS[id]) {
+    trackPosition(id, time.tt, out)
+    const pass = flyby(id, time.tt)
+    return pass ? out.lerp(truePosition(pass.planet, time, new Vector3()).add(pass.offset), pass.weight) : out
+  }
+  if (!cometOrbits.has(id)) return fixedOrbits.get(id)!.position(time.tt, out)
+  const { from, to, share } = handover(id, time.tt)
+  if (share === 1) return to.position(time.tt, out)
+  from.position(time.tt, out)
+  return share ? out.lerp(to.position(time.tt), share) : out
+}
+
+/** Every return of a comet has its own orbit. Far out, half way between two of them, one gives way to the next. */
+function handover(id: BodyId, tt: number): { from: Orbit; to: Orbit; share: number } {
+  const returns = cometOrbits.get(id)!
+  const next = returns.find((r) => r.perihelion > tt)
+  const last = returns.findLast((r) => r.perihelion <= tt)
+  const [from, to] = [(last ?? next)!, (next ?? last)!]
+  return { from: from.orbit, to: to.orbit, share: from === to ? 0 : MathUtils.smoothstep((tt - from.perihelion) / (to.perihelion - from.perihelion), 0.35, 0.65) }
+}
+
+function osculating(s: StateVector, gm: number, epoch: number): Orbit {
+  return Orbit.fromState(fromEngine(s, AU), equatorToScene(s.vx * AU, s.vy * AU, s.vz * AU), gm * SECONDS_PER_DAY ** 2, epoch)
+}
+
+/** Where a tracked body is around the Sun, km. Outside the years JPL covers it keeps to the orbit it was last on. */
+function trackPosition(id: BodyId, tt: number, out: Vector3): Vector3 {
+  const { path } = TRACKS[id]!
+  const [first, last] = [path[0]!, path.at(-1)!]
+  if (tt >= first[0] && tt <= last[0]) return alongTrack(path, AU, tt, out)
+  const key = `${id}${tt < first[0]}`
+  if (!onwards.has(key)) {
+    const [t, x, y, z, vx, vy, vz] = tt < first[0] ? first : last
+    onwards.set(key, Orbit.fromState(eclipticToScene(x, y, z).multiplyScalar(AU), eclipticToScene(vx, vy, vz).multiplyScalar(AU), body('sun').gm! * SECONDS_PER_DAY ** 2, t))
+  }
+  return onwards.get(key)!.position(tt, out)
+}
+const onwards = new Map<string, Orbit>()
+
+export interface Flyby {
+  planet: BodyId
+  offset: Vector3
+  /** 0 to 1, how far the view from the planet should count: it takes over gently on the way in and out */
+  weight: number
+}
+
+/** The planet a tracked body is passing at this moment, if any. */
+function flyby(id: BodyId, tt: number): Flyby | null {
+  for (const { planet, nodes } of TRACKS[id]!.flybys) {
+    const [from, to] = [nodes[0]![0], nodes.at(-1)![0]]
+    if (tt > from && tt < to) return { planet, offset: alongTrack(nodes, 1, tt, new Vector3()), weight: MathUtils.smoothstep(Math.min(tt - from, to - tt) / (to - from), 0, 0.15) }
+  }
+  return null
+}
+
+/** When a spacecraft is closest to a planet it passes, and how close, km. */
+export function closestApproach(id: BodyId, nodes: readonly Node[]): { tt: number; km: number } {
+  const range = (tt: number) => flyby(id, tt)!.offset.length()
+  let [a, b] = [nodes[0]![0], nodes.at(-1)![0]]
+  while (b - a > 1e-5) {
+    const third = (b - a) / 3
+    if (range(a + third) < range(b - third)) b -= third
+    else a += third
+  }
+  const tt = (a + b) / 2
+  return { tt, km: range(tt) }
+}
+
+/** Cubic Hermite curve through state vectors. */
+function alongTrack(nodes: readonly Node[], unit: number, tt: number, out: Vector3): Vector3 {
+  const i = Math.max(1, nodes.findIndex((n) => n[0] >= tt))
+  const [a, b] = [nodes[i - 1]!, nodes[i]!]
+  const h = b[0] - a[0]
+  const s = (tt - a[0]) / h
+  const at = (k: 1 | 2 | 3) => {
+    const v = (k + 3) as 4 | 5 | 6
+    return ((2 * s ** 3 - 3 * s * s + 1) * a[k] + (s ** 3 - 2 * s * s + s) * h * a[v] + (3 * s * s - 2 * s ** 3) * b[k] + (s ** 3 - s * s) * h * b[v]) * unit
+  }
+  return eclipticToScene(at(1), at(2), at(3), out)
+}
+
+// --- which way things face ---
+
+const [X, Y, Z, NODE, TILTED] = [new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Vector3(0.2, 1, 0.1).normalize()]
+const BASIS = new Matrix4()
+
+/** Body axes: +Y north pole, +X where the prime meridian crosses the equator. */
+function setBasis(north: Vector3, meridian: Vector3, out: Quaternion) {
+  Z.crossVectors(meridian, north)
+  out.setFromRotationMatrix(BASIS.makeBasis(meridian, north, Z))
+}
+
+/** The IAU's way: right ascension and declination of the pole, and the angle of the prime meridian. */
+function spinFromPole(ra: number, dec: number, w: number, out: Quaternion) {
+  const [a, d] = [ra * DEG, dec * DEG]
+  equatorToScene(Math.cos(d) * Math.cos(a), Math.cos(d) * Math.sin(a), Math.sin(d), Y)
+  spinFrom(Y, equatorToScene(-Math.sin(a), Math.cos(a), 0, NODE), w, out)
+}
+
+function spinAbout(axis: Vector3, degrees: number, out: Quaternion) {
+  Y.copy(axis)
+  spinFrom(Y, NODE.set(1, 0, 0).addScaledVector(Y, -Y.x).normalize(), degrees, out)
+}
+
+function spinFrom(north: Vector3, node: Vector3, degrees: number, out: Quaternion) {
+  const w = (degrees % 360) * DEG
+  Z.crossVectors(north, node)
+  setBasis(north, X.copy(node).multiplyScalar(Math.cos(w)).addScaledVector(Z, Math.sin(w)), out)
+}
+
+/** Tidally locked: longitude 0 looks at the planet, and north is the pole on the planet's northern side. */
+function facePlanet(s: State, planet: Vector3) {
+  Y.copy(fixedOrbits.get(s.body.id)!.normal)
+  // the IAU puts north on the ecliptic's north side for planets and their moons; Pluto's family uses the right-hand rule
+  if (Y.y < 0 && s.body.parent !== 'pluto') Y.negate()
+  X.subVectors(planet, s.position).normalize()
+  setBasis(Y, X.addScaledVector(Y, -X.dot(Y)).normalize(), s.spin)
+}
+
+/** Fraction of a turn anything may make per frame before it would appear to flicker. */
+const MAX_TURN = 1 / 48
+
+/**
+ * At a month per second Io circles Jupiter 17 times between two blinks, and every frame shows a random
+ * position. Motions that would alias go at a watchable pace instead and fall behind. The debt is kept
+ * modulo one turn and paid back as soon as time slows down.
+ */
+function holdBack(lag: number, step: number, period: number): number {
+  if (step === Infinity) return 0
+  const most = period * MAX_TURN
+  if (Math.abs(step) > most) lag += step - Math.sign(step) * most
+  else lag -= Math.sign(lag) * Math.min(Math.abs(lag), most - Math.abs(step))
+  return lag - period * Math.round(lag / period)
+}
