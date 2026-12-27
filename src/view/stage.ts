@@ -150,8 +150,8 @@ export class Stage {
     return this.headset.on ? this.headset.eye : this.rig.eye
   }
 
-  /** A view of the whole system from the side where the most planets are in the picture today. */
-  wideShot(): Shot {
+  /** Choose the angle among the planets first, so they stay well separated even in the full overview. */
+  wideShot(framing: 'system' | 'planets' = 'system'): Shot {
     this.place()
     // In a headset the gap between the two panels matters, not the shape of the browser window we came from.
     const { on } = this.headset, aspect = on ? 0.86 : this.width / this.height
@@ -180,7 +180,7 @@ export class Stage {
       }
       if (score > best.score) best = { score, yaw }
     }
-    return { yaw: best.yaw, pitch, reach }
+    return { yaw: best.yaw, pitch, reach: on || framing === 'planets' ? reach : this.rig.farthest }
   }
 
   get(id: BodyId): Drawn {

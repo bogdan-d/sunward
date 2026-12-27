@@ -19,6 +19,8 @@ bun dev        # then open http://localhost:5173
 
 ## What you can do
 
+Sunward opens with the whole solar system in view, running in real time. Choosing a world keeps your speed. The clock pauses while you aim a throw and returns to its previous setting when you launch or cancel.
+
 - **Fly anywhere.** 53 places: the Sun, 8 planets, 28 moons, 5 dwarf planets, comets, asteroids and spacecraft. Click one, pick it from the list, or press `/` and type.
 - **Run time** forwards or backwards with the lever, from real time to six months per second, or click the date to jump between 1600 and 2400.
 - **Slide from Model to Real.** The model enlarges worlds so you can see them. Real shows how empty space is.

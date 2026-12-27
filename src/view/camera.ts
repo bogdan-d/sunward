@@ -97,6 +97,11 @@ export class Rig {
     return this.eye.length()
   }
 
+  /** On a tall screen the width sets how far back we need to stand to see all the orbits. */
+  get farthest() {
+    return this.scale.distance(SUN, FARTHEST_AU * AU) / Math.min(1, this.camera.aspect)
+  }
+
   // --- by hand ---
 
   turn(dx: number, dy: number) {
@@ -136,7 +141,7 @@ export class Rig {
   }
 
   private within(reach: number) {
-    return clamp(reach, this.nearest(this.focus), this.scale.distance(SUN, FARTHEST_AU * AU))
+    return clamp(reach, this.nearest(this.focus), this.farthest)
   }
 
   /** Change how the scene is scaled without losing the view. */

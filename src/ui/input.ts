@@ -118,7 +118,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
     else if (key === 'escape' && document.body.hasAttribute('data-quiet')) hooks.quiet()
     else if (key === 'escape' && app.aiming) void app.aim(null)
     else if (key === 'enter' && app.aiming && !el.matches('button')) app.toss()
-    else if (key === 'home' || (key === 'escape' && !document.querySelector(':popover-open'))) void (app.telescope ? app.visit(app.focus) : app.overview(app.wide ? app.clock.gear : undefined))
+    else if (key === 'home' || (key === 'escape' && !document.querySelector(':popover-open'))) void (app.telescope ? app.visit(app.focus) : app.overview())
     else if (key === '+' || key === '=') rig.zoom(0.85)
     else if (key === '-') rig.zoom(1.18)
     else if (key.startsWith('arrow')) rig.turn(key === 'arrowleft' ? 0.09 : key === 'arrowright' ? -0.09 : 0, key === 'arrowup' ? 0.07 : key === 'arrowdown' ? -0.07 : 0)

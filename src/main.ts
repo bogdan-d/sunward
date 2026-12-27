@@ -84,7 +84,7 @@ addEventListener('resize', () => {
   // when a phone is turned, the whole system wants another view
   const turned = tall !== innerHeight > innerWidth
   tall = innerHeight > innerWidth
-  if (turned && app.wide && !app.aiming && !app.clock.travelling) void app.overview(app.clock.gear, 1)
+  if (turned && app.wide && !app.aiming && !app.clock.travelling) void app.overview(1)
 })
 resize()
 stage.headset.onChange = (worn) => {
@@ -121,12 +121,7 @@ await stage.load(start, (share) => loading.style.setProperty('--share', String(s
 })
 void stage.loadRest()
 
-if (start) void app.visit(start)
-else {
-  // open close to the Sun and pull back until the planets come into view
-  stage.rig.place('sun', { yaw: stage.wideShot().yaw - 0.9, pitch: 0.05, reach: stage.get('sun').size * 2.1 })
-  void app.overview(5, 5.5)
-}
+app.start(start)
 document.body.toggleAttribute('data-ready', true)
 
 /** What the text leaves free. On a phone it covers the lower part of the picture, or the left when held sideways, as in style.css. */

@@ -36,7 +36,7 @@ export class App {
   private dimming = 0
   private morph: { from: number; to: number; t: number } | null = null
   private tourWait = 0
-  /** what to go back to after the telescope, and after calling off a throw */
+  /** What to restore on leaving the telescope or finishing a throw. */
   private before: { realism: number; paused: boolean; undo: (() => void) | null } = { realism: 0, paused: false, undo: null }
   /** changes whenever something comes into being or goes */
   private present = 0
@@ -93,12 +93,25 @@ export class App {
     const here = this.wide || this.world.get(this.focus).exists
     if (here && this.telescope && !this.world.get(this.telescope.from).exists) void this.visit(this.focus)
     else if (here) this.onChange()
-    else void this.overview(this.clock.gear)
+    else void this.overview()
   }
 
   // --- places ---
 
-  /** Fly to a world and let time run at a pace that suits it. */
+  /** Start at the current time, even if the maps took a while to load. A link can name a world to open on. */
+  start(id: BodyId | null) {
+    this.clock.ut = dateToUt(Date.now())
+    this.world.update(this.clock.ut, true)
+    this.wide = !id
+    const { rig } = this.stage
+    if (id) {
+      this.stage.place()
+      rig.place(id, rig.compose(id))
+    } else rig.place('sun', this.stage.wideShot())
+    this.onChange()
+  }
+
+  /** Leave the guided tour and visit a world at the current speed of time. */
   visit(id: BodyId) {
     this.touring = false
     return this.go(id)
@@ -109,17 +122,15 @@ export class App {
     // calling off a throw may have brought back an experiment in which it is gone
     if (!this.world.get(id).exists) return this.changed()
     this.wide = false
-    if (!this.world.sandbox) this.clock.gear = this.world.glows(id) ? 5 : pace(id)
+    if (this.touring && !this.world.sandbox) this.clock.gear = this.world.glows(id) ? 5 : pace(id)
     this.stage.rig.fly(id)
     this.onChange()
   }
 
-  /** Pull back until the planets' orbits fill the view. */
-  async overview(gear = 5, seconds?: number) {
+  async overview(seconds?: number) {
     this.touring = false
     if (!(await this.stepBack(this.setOut()))) return
     this.wide = true
-    if (!this.world.sandbox) this.clock.gear = gear
     this.stage.rig.fly('sun', this.stage.wideShot(), seconds)
     this.onChange()
   }
@@ -158,10 +169,7 @@ export class App {
 
   lookInside(on: boolean) {
     this.stage.lookInside(on)
-    if (on) {
-      this.stage.rig.tilt(Math.max(this.stage.rig.pitch, 0.52)) // the cut is above the equator, so look down into it
-      this.clock.gear = Math.min(this.clock.gear, 1)
-    }
+    if (on) this.stage.rig.tilt(Math.max(this.stage.rig.pitch, 0.52)) // the cut is above the equator, so look down into it
     this.onChange()
   }
 
@@ -213,7 +221,7 @@ export class App {
 
   private pullBack() {
     this.wide = true
-    this.stage.rig.fly('sun', this.stage.wideShot(), 1.8)
+    this.stage.rig.fly('sun', this.stage.wideShot('planets'), 1.8)
   }
 
   /** Stop talking about the moment and describe the world instead. */
@@ -244,7 +252,7 @@ export class App {
     this.clock.paused = true
     if (!this.wide || this.stage.rig.pitch < (calm.headset ? 0.3 : 0.6)) {
       this.wide = true
-      this.stage.rig.fly('sun', { ...this.stage.wideShot(), pitch: 0.72 }, 1.6)
+      this.stage.rig.fly('sun', { ...this.stage.wideShot('planets'), pitch: 0.72 }, 1.6)
     }
     this.onChange()
   }
@@ -273,8 +281,7 @@ export class App {
     world.sandbox.add(id, position, velocity)
     world.update(world.ut)
     this.aiming = this.before.undo = null
-    clock.paused = false
-    clock.gear = position.length() < 3 * AU ? 6 : 7
+    clock.paused = this.before.paused
     this.onChange()
   }
 
