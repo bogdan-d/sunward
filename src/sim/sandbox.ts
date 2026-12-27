@@ -451,11 +451,11 @@ export class Sandbox {
       }
       if (events && m.parent !== previous && m.kind !== 'craft') {
         const host = this.find((m.parent ?? previous)!)
-        if (host) events.push({ kind: 'orbit', focus: m.id, text: m.parent ? `${m.name} captured by ${host.name}` : `${m.name} escaped ${host.name}` })
+        if (host) events.push({ kind: 'orbit', focus: m.id, outcome: m.parent ? 'capture' : 'escape', text: m.parent ? `${m.name} captured by ${host.name}` : `${m.name} escaped ${host.name}` })
       }
       const bound = !m.parent && c.gm && m.v.distanceToSquared(c.v) * m.p.distanceTo(c.p) < 2 * (m.gm + c.gm)
       if (events && c.gm && !m.parent && !bound && this.bound.has(m.id) && m.kind !== 'craft')
-        events.push({ kind: 'orbit', focus: m.id, text: `${m.name} is on an escape path from ${c.name}` })
+        events.push({ kind: 'orbit', focus: m.id, outcome: 'escape', text: `${m.name} is on an escape path from ${c.name}` })
       if (bound) this.bound.add(m.id)
       else this.bound.delete(m.id)
     }

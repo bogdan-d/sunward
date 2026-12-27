@@ -2,8 +2,9 @@ import { expect, test } from 'bun:test'
 import { moonsOf } from '../src/data/bodies.ts'
 import { archive, unpack } from '../src/sim/archive.ts'
 import { SOLAR_GM } from '../src/sim/experiment.ts'
-import { prepareScenario, SCENARIOS } from '../src/sim/scenarios.ts'
+import { defaults, prepareScenario, SCENARIOS } from '../src/sim/scenarios.ts'
 import { AU } from '../src/sim/world.ts'
+import { recordedReading } from '../src/sim/compare.ts'
 
 const preset = (name: string) => SCENARIOS.find((s) => s.name === name)!
 
@@ -28,6 +29,36 @@ test('the black hole mass determines whether Earth is torn apart', () => {
     sim.advance(start + 3)
     expect(sim.has('earth')).toBe(mass === 1)
   }
+})
+
+test('recorded irradiance follows the supernova flash without changing Earth’s orbit', () => {
+  const { sim, start } = prepareScenario(preset('Nearby supernova'))
+  for (const days of [0.1, 1]) {
+    sim.advance(start + days)
+    const reading = recordedReading(sim.snapshot(), 'earth')!
+    expect(reading.flux!).toBeCloseTo(sim.climate('earth')!.flux, 3)
+    expect(reading.eccentricity!).toBeGreaterThan(0.01)
+    expect(reading.eccentricity!).toBeLessThan(0.03)
+  }
+})
+
+test('same-date variants retain their parameters and evolved solar masses after export', () => {
+  const scenario = preset('The dying Sun')
+  const { sim, start } = prepareScenario(scenario)
+  sim.advance(start + 1, Infinity, 2)
+  const expected = sim.find('sun')!.gm
+  const changed = prepareScenario(scenario, [2027, 100, 5])
+  const history = sim.recording!
+  history.addRun(changed.sim.recording!)
+  changed.sim.recording = history
+  const loaded = unpack(JSON.parse(JSON.stringify(archive(changed.sim, 5)))).history
+  expect(loaded.recipe?.values).toEqual([2027, 100, 5])
+  loaded.comparison = 1
+  expect(recordedReading(loaded.comparisonFrames!.at(-1)!, 'sun')!.mass).toBeCloseTo(expected / changed.sim.find('earth')!.gm, 3)
+  loaded.switchTo(1)
+  expect(loaded.comparison).toBe(2)
+  expect(loaded.recipe?.values).toEqual(defaults(scenario))
+  expect(() => loaded.addRun(prepareScenario(scenario, [2050, 100, 1]).sim.recording!)).toThrow()
 })
 
 test('the default close encounters generate rings, impact ejecta and accretion through gravity', () => {

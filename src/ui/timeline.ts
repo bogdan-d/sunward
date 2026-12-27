@@ -2,6 +2,7 @@ import type { App } from '../app.ts'
 import type { Recording } from '../sim/history.ts'
 import { OVERLAYS } from '../view/observations.ts'
 import { duration, h, mark } from './dom.ts'
+import { comparison } from './comparison.ts'
 
 export function elapsed(days: number) {
   const s = Math.abs(days) * 86400
@@ -30,11 +31,7 @@ export function timeline(app: App) {
   const slow = button('¼×', () => { app.slow = !app.slow; tick() }, 'Quarter speed')
   const restart = button('Restart', () => seek(app.history!.setup))
   const latest = button('Latest', () => seek(app.history!.last))
-  const fork = button('Branch here', () => {
-    if (fork.textContent === 'Branch here') { fork.textContent = 'Replace future?'; return }
-    app.branch()
-    tick()
-  })
+  const runs = comparison(app, elapsed)
   const eventList = h('ol')
   const events = h('summary')
   const eventPanel = h('details', { open: true }, events, eventList)
@@ -50,8 +47,8 @@ export function timeline(app: App) {
     h('p', { class: 'explain' }, 'Select a world to isolate it. Arrows show directions. Original orbits use the starting date.'), forecast)
   const panel = h('section', { class: 'timeline', hidden: true, attr: { 'aria-label': 'Experiment timeline' } },
     h('div', { class: 'stamp' }, stamp, status), rail,
-    h('div', { class: 'transport' }, previous, play, next, slow, restart, latest, fork),
-    display, eventPanel)
+    h('div', { class: 'transport' }, previous, play, next, slow, restart, latest),
+    runs.element, display, eventPanel)
   panel.onkeydown = (e) => {
     if (e.key === 'Escape') { e.preventDefault(); panel.hidden = true; update(); toggle.focus() }
   }
@@ -59,6 +56,7 @@ export function timeline(app: App) {
   let entries: { index: number; el: HTMLButtonElement; dot: HTMLElement }[] = []
   function update() {
     if (source !== app.history) {
+      runs.reset()
       source = app.history
       panel.hidden = true
       version = -1
@@ -82,8 +80,7 @@ export function timeline(app: App) {
     slow.setAttribute('aria-pressed', String(app.slow))
     previous.disabled = !r.cursor
     next.disabled = latest.disabled = r.live
-    fork.hidden = r.live || !app.clock.paused
-    if ((r.cursor !== lastCursor || fork.hidden) && fork.textContent !== 'Branch here') fork.textContent = 'Branch here'
+    runs.tick(r)
     for (const { key, input } of options) input.checked = observations.show[key]
     forecast.hidden = !observations.show.forecast
     const delta = observations.forecastSeconds

@@ -20,6 +20,7 @@ export interface Event {
   text: string
   focus: BodyId
   kind: 'change' | 'impact' | 'orbit' | 'tide'
+  outcome?: 'capture' | 'escape'
 }
 export interface Frame {
   ut: number
@@ -53,9 +54,19 @@ export function intervention(action: Exclude<Change, { kind: 'supernova' }>, nam
 
 export const MAX_FRAMES = 1600
 
+export interface Run {
+  frames: Frame[]
+  cursor: number
+  recipe?: { name: string; values: number[] }
+}
+
 /** Frames with the same date remain ordered. A paused sequence of edits is a useful history too. */
 export class Recording {
-  readonly frames: Frame[]
+  frames: Frame[]
+  recipe?: Run['recipe']
+  run = 1
+  readonly branches = new Map<number, Run>()
+  comparison: number | 'sky' | null = null
   cursor = 0
   eventsVersion = 0
   direction = 0
@@ -114,13 +125,45 @@ export class Recording {
     this.stride = Math.min(256, this.stride * 2)
   }
 
+  /** Completed samples are immutable. Fork only the array so thinning cannot edit another run. */
   branch(frame: Frame) {
-    if (this.live) return
-    this.frames.length = this.cursor + 1
-    this.eventsVersion++
-    if (this.end !== frame.ut) this.frames.push(frame)
-    this.cursor = this.last
+    const frames = this.frames.slice(0, this.cursor + 1)
+    if (frames.at(-1)!.ut !== frame.ut) frames.push(frame)
+    this.addRun({ frames, cursor: frames.length - 1, recipe: this.recipe })
+  }
+
+  addRun(run: Run) {
+    if (run.frames[0]!.ut !== this.start) throw new Error('Runs must start at the same instant')
+    this.changeRun(this.branches.size + 2, run)
+  }
+
+  switchTo(id: number) {
+    const target = this.branches.get(id)
+    if (target) this.changeRun(id, target)
+  }
+
+  private changeRun(id: number, target: Run) {
+    this.branches.set(this.run, { frames: this.frames, cursor: this.cursor, recipe: this.recipe })
+    this.branches.delete(id)
+    if (this.comparison === id) this.comparison = this.run
+    this.run = id
+    this.frames = target.frames
+    this.recipe = target.recipe
+    this.cursor = target.cursor
     this.direction = Math.sign(this.end - this.start)
+    this.eventsVersion++
+    this.stride = 1
+    this.nextSample = this.count = 0
+  }
+
+  get runIds() { return Array.from({ length: this.branches.size + 1 }, (_, i) => i + 1) }
+
+  get comparisonFrames() {
+    return typeof this.comparison === 'number' ? this.branches.get(this.comparison)?.frames : undefined
+  }
+
+  get comparisonName() {
+    return this.comparison === 'sky' ? 'Unchanged sky' : this.comparison ? 'Run ' + this.comparison : 'Off'
   }
 
   select(index: number) {
@@ -128,42 +171,50 @@ export class Recording {
     return this.frames[this.cursor]!
   }
 
-  /** Find the last recorded state at a date, including all instantaneous changes. */
-  index(ut: number) {
-    let lo = 0, hi = this.last
-    while (lo < hi) {
-      const mid = Math.ceil((lo + hi) / 2)
-      if ((this.frames[mid]!.ut - ut) * (this.direction || 1) <= 0) lo = mid
-      else hi = mid - 1
-    }
-    return lo
-  }
-
   playback(ut: number): Frame | null {
     if (this.live && (!this.direction || (ut - this.end) * this.direction > 0)) return null
     if (!this.direction || (ut - this.end) * this.direction >= 0) return this.select(this.last)
     if ((ut - this.start) * this.direction <= 0) return this.select(this.setup)
-    const a = this.select(this.index(ut)), b = this.frames[this.cursor + 1]!
-    if (a.ut === ut) return a
-    if (a.layout !== b.layout) return { ...a, ut }
-    const t = (ut - a.ut) / (b.ut - a.ut), dt = (b.ut - a.ut) * 86400
-    const state = a.state.slice()
-    // Cubic Hermite interpolation in the inertial frame. Never blend across an edit or impact.
-    for (let i = 0; i < state.length; i += 6) {
-      for (let k = i; k < i + 3; k++) {
-        const p = a.state[k]!, d = b.state[k]! - p, v = a.state[k + 3]!, w = b.state[k + 3]!
-        state[k] = p + d * t * t * (3 - 2 * t) + dt * t * (1 - t) * (v * (1 - t) - w * t)
-        // Differencing kilometre positions of distant objects over milliseconds loses precision.
-        state[k + 3] = v + t * (w - v) + (Math.abs(dt) < 1 ? 0 : 3 * t * (1 - t) * (2 * d / dt - v - w))
-      }
-    }
-    const temperatures = a.temperatures?.map((v, i) => {
-      const end = b.temperatures?.[i]
-      return v == null || end == null ? v : v + t * (end - v)
-    })
-    const ringRadii = a.ringRadii?.map((r, i) => r + t * ((b.ringRadii?.[i] ?? r) - r))
-    const ages = a.ages?.map((age, i) => age + t * ((b.ages?.[i] ?? age) - age))
-    const winds = a.winds?.map((gm, i) => gm + t * ((b.winds?.[i] ?? gm) - gm))
-    return { ut, state, temperatures, ringRadii, ages, winds, layout: a.layout, events: [] }
+    this.cursor = indexAt(this.frames, ut)
+    return sampleAt(this.frames, ut, this.cursor)!
   }
+}
+
+/** Find the last recorded state at a date, including all simultaneous interventions. */
+export function indexAt(frames: Frame[], ut: number) {
+  let lo = 0, hi = frames.length - 1
+  const direction = frames[hi]!.ut < frames[0]!.ut ? -1 : 1
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2)
+    if ((frames[mid]!.ut - ut) * direction <= 0) lo = mid
+    else hi = mid - 1
+  }
+  return lo
+}
+
+/** Read another run without moving its cursor or extrapolating beyond the recorded interval. */
+export function sampleAt(frames: Frame[], ut: number, i = indexAt(frames, ut)): Frame | undefined {
+  const a = frames[i]!, b = frames[i + 1]
+  if (a.ut === ut) return a
+  if (!b || ut < Math.min(a.ut, b.ut) || ut > Math.max(a.ut, b.ut)) return
+  if (a.layout !== b.layout) return { ...a, ut }
+  const t = (ut - a.ut) / (b.ut - a.ut), dt = (b.ut - a.ut) * 86400
+  const state = a.state.slice()
+  // Cubic Hermite interpolation in the inertial frame. Never blend across an edit or impact.
+  for (let i = 0; i < state.length; i += 6) {
+    for (let k = i; k < i + 3; k++) {
+      const p = a.state[k]!, d = b.state[k]! - p, v = a.state[k + 3]!, w = b.state[k + 3]!
+      state[k] = p + d * t * t * (3 - 2 * t) + dt * t * (1 - t) * (v * (1 - t) - w * t)
+      // Differencing kilometre positions of distant objects over milliseconds loses precision.
+      state[k + 3] = v + t * (w - v) + (Math.abs(dt) < 1 ? 0 : 3 * t * (1 - t) * (2 * d / dt - v - w))
+    }
+  }
+  const temperatures = a.temperatures?.map((v, i) => {
+    const end = b.temperatures?.[i]
+    return v == null || end == null ? v : v + t * (end - v)
+  })
+  const ringRadii = a.ringRadii?.map((r, i) => r + t * ((b.ringRadii?.[i] ?? r) - r))
+  const ages = a.ages?.map((age, i) => age + t * ((b.ages?.[i] ?? age) - age))
+  const winds = a.winds?.map((gm, i) => gm + t * ((b.winds?.[i] ?? gm) - gm))
+  return { ut, state, temperatures, ringRadii, ages, winds, layout: a.layout, events: [] }
 }

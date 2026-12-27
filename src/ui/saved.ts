@@ -3,14 +3,19 @@ import { archive, unpack } from '../sim/archive.ts'
 import { utToDate } from '../sim/clock.ts'
 import { day, h } from './dom.ts'
 
-/** A link carries one starting point in the URL fragment. Long recordings travel as files. */
-async function snapshotLink(app: App) {
+const MAX_FILE_BYTES = 48 * 1024 * 1024
+
+/** Presets and links both open paused with a fresh timeline. */
+function snapshot(app: App) {
   const { layout, ...frame } = app.world.sandbox!.snapshot()
-  const point = {
+  return {
     version: 1, gear: app.clock.gear, focus: app.wide ? undefined : app.focus, cursor: 0,
     layouts: [layout], frames: [{ ...frame, layout: 0 }],
   }
-  const packed = new Blob([JSON.stringify(point)]).stream().pipeThrough(new CompressionStream('gzip'))
+}
+
+async function snapshotLink(app: App) {
+  const packed = new Blob([JSON.stringify(snapshot(app))]).stream().pipeThrough(new CompressionStream('gzip'))
   const bytes = new Uint8Array(await new Response(packed).arrayBuffer())
   return location.origin + location.pathname + '#snapshot=' + btoa(String.fromCharCode(...bytes))
 }
@@ -84,31 +89,35 @@ export function saved(app: App, close: () => void) {
       if (!names.length) list.append(h('li', {}, 'No experiments saved here yet.'))
     } catch { unavailable() }
   }
-  const save = button('Save', async () => {
+  async function save(preset: boolean) {
     const key = name.value.trim()
     if (!key) { info.textContent = 'Give this experiment a name.'; name.focus(); return }
     try {
-      await store('readwrite', (s) => s.add(data(), key))
+      const value = preset ? snapshot(app) : data()
+      await store('readwrite', (s) => s.add(value, key))
       name.value = ''
-      info.textContent = 'Saved on this device.'
+      info.textContent = preset ? 'Preset saved. Open it here to start a fresh run.' : 'Saved on this device.'
       await refresh()
     } catch (e) {
       info.textContent = e instanceof DOMException && e.name === 'ConstraintError' ? 'That name is taken. Use a new name to keep both runs.' : 'Could not save here. Try exporting a file.'
     }
-  })
+  }
+  const saveRuns = button('Save', () => save(false))
+  const savePreset = button('Save preset', () => save(true))
   const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true })
   file.onchange = async () => {
     const selected = file.files?.[0]
     if (!selected) return
     file.value = ''
     try {
-      if (selected.size > 48 * 1024 * 1024) throw new Error()
+      if (selected.size > MAX_FILE_BYTES) throw new Error()
       const value = JSON.parse(await selected.text())
       if (file.matches(':popover-open *')) load(value)
     } catch { info.textContent = 'Choose a valid Sunward experiment file under 48 MB.' }
   }
   const download = button('Export JSON', () => {
     const blob = new Blob([JSON.stringify(data())], { type: 'application/json' })
+    if (blob.size > MAX_FILE_BYTES) info.textContent = 'This export exceeds the 48 MB import limit. Use Save to keep all runs on this device.'
     const a = h('a', { href: URL.createObjectURL(blob), download: (name.value.trim() || 'sunward-experiment') + '.json' })
     a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 5000)
@@ -129,8 +138,8 @@ export function saved(app: App, close: () => void) {
   })
   void refresh()
   return h('div', { class: 'saved' },
-    app.history && h('p', { class: 'explain' }, 'Save the setup, timeline and current position from ' + day(utToDate(app.history.start)) + '.'),
-    app.history && h('div', {}, name, save),
+    app.history && h('p', { class: 'explain' }, 'Save keeps all runs from ' + day(utToDate(app.history.start)) + '. Save preset keeps just this moment as a reusable starting point.'),
+    app.history && h('div', {}, name, saveRuns, savePreset),
     h('div', {}, app.history && download, button('Import JSON', () => file.click()), file),
     app.history && h('div', {}, share), link,
     info, h('p', { class: 'explain' }, 'Choose a saved run to open it paused. Opening replaces the current experiment.'), list)

@@ -1,6 +1,7 @@
 import { BODIES, body, isBodyId, type Body, type BodyId } from '../data/bodies.ts'
 import { EARLIEST, LATEST, TOP_GEAR } from './clock.ts'
-import { MAX_FRAMES, Recording, type Frame, type Layout } from './history.ts'
+import { MAX_FRAMES, Recording, type Frame, type Layout, type Run } from './history.ts'
+import { epoch, SCENARIOS, YEAR } from './scenarios.ts'
 import type { Sandbox } from './sandbox.ts'
 import { STREAM_LIMIT } from './debris.ts'
 import { canHostRing } from './rings.ts'
@@ -15,11 +16,13 @@ export function archive(sim: Sandbox, gear: number, focus?: BodyId) {
   let cursor = history.cursor
   const now = sim.snapshot()
   if (samples[cursor]!.ut !== now.ut) samples.splice(++cursor, 0, now)
-  const frames = samples.map(({ layout, ...f }) => {
+  const encode = (frames: Frame[]) => frames.map(({ layout, ...f }) => {
     if (!indices.has(layout)) indices.set(layout, layouts.push(layout) - 1)
     return { ...f, layout: indices.get(layout)! }
   })
-  return { version: 1, gear, focus, cursor, layouts, frames }
+  const frames = encode(samples)
+  const branches = Array.from(history.branches, ([id, other]) => ({ id, cursor: other.cursor, recipe: other.recipe, frames: encode(other.frames) }))
+  return { version: 1, gear, focus, cursor, layouts, frames, recipe: history.recipe, run: history.run, branches }
 }
 
 type Archive = ReturnType<typeof archive>
@@ -111,15 +114,47 @@ function readLayout(raw: Layout): Layout {
   return { centre, bodies: clean, spin, north, disk, disks, streams, rings }
 }
 
+/** Unknown or retired scenario settings do not prevent replay of a valid physical recording. */
+function readRecipe(recipe: Run['recipe'], start: number) {
+  if (!recipe || !Array.isArray(recipe.values)) return
+  const preset = SCENARIOS.find((s) => s.name === recipe.name)
+  if (!preset || recipe.values.length !== preset.parameters.length + 1) return
+  if ([YEAR, ...preset.parameters].every((p, i) => p.options.includes(recipe.values[i]!)) && epoch(recipe.values[0]!) === start)
+    return { name: preset.name, values: recipe.values.slice() }
+}
+
 /** Validate the entire file before replacing a running experiment. */
 export function unpack(value: unknown) {
-  const { version, gear, focus, cursor, frames, layouts } = value as Archive
+  const { version, gear, focus, cursor, frames, layouts, recipe, run = 1, branches = [] } = value as Archive
   check(version === 1 && Number.isInteger(gear) && Math.abs(gear) <= TOP_GEAR && (focus == null || known(focus)))
-  check(Array.isArray(frames) && frames.length && frames.length <= MAX_FRAMES + 1)
-  check(Array.isArray(layouts) && layouts.length <= frames.length && Number.isInteger(cursor) && cursor >= 0 && cursor < frames.length)
+  check(Array.isArray(branches) && Array.isArray(frames))
+  const validId = (id: number) => Number.isInteger(id) && id > 0 && id <= branches.length + 1
+  check(validId(run))
+  let count = frames.length
+  for (const other of branches) {
+    check(Array.isArray(other.frames) && validId(other.id) && other.id !== run)
+    count += other.frames.length
+  }
+  check(Array.isArray(layouts) && layouts.length <= count)
   const scenes = layouts.map(readLayout)
+  const history = new Recording(decode(frames, cursor, scenes))
+  history.run = run
+  history.recipe = readRecipe(recipe, history.start)
+  history.select(cursor)
+  for (const other of branches) {
+    check(!history.branches.has(other.id))
+    const samples = decode(other.frames, other.cursor, scenes)
+    check(samples[0]!.ut === history.start)
+    history.branches.set(other.id, { frames: samples, cursor: other.cursor, recipe: readRecipe(other.recipe, history.start) })
+  }
+  return { history, gear, focus }
+}
+
+function decode(frames: Archive['frames'], cursor: number, scenes: Layout[]) {
+  check(Array.isArray(frames) && frames.length && frames.length <= MAX_FRAMES + 1)
+  check(Number.isInteger(cursor) && cursor >= 0 && cursor < frames.length)
   const sign = Math.sign(frames.at(-1)!.ut - frames[0]!.ut)
-  const samples = frames.map(({ ut, layout, state, temperatures, ringRadii, ages, winds, events }, i): Frame => {
+  return frames.map(({ ut, layout, state, temperatures, ringRadii, ages, winds, events }, i): Frame => {
     const scene = scenes[layout]
     check(Number.isInteger(layout) && scene && date(ut))
     if (i) {
@@ -128,7 +163,10 @@ export function unpack(value: unknown) {
     }
     check(Array.isArray(state) && state.length === 6 * (scene.bodies.length + 1) && state.every((x) => bounded(x, 1e28)))
     check(Array.isArray(events) && events.length <= 2 * BODIES.length + 1)
-    for (const e of events) check(['change', 'impact', 'orbit', 'tide'].includes(e.kind) && known(e.focus) && short(e.text))
+    for (const e of events) {
+      check(['change', 'impact', 'orbit', 'tide'].includes(e.kind) && known(e.focus) && short(e.text))
+      if (e.outcome !== undefined) check(e.outcome === 'capture' || e.outcome === 'escape')
+    }
     if (temperatures !== undefined) check(Array.isArray(temperatures) && temperatures.length === scene.bodies.length
       && temperatures.every((t) => t === null || (bounded(t, 1e9) && t >= 0)))
     if (ringRadii !== undefined) check(Array.isArray(ringRadii) && ringRadii.length === scene.rings?.length
@@ -140,7 +178,4 @@ export function unpack(value: unknown) {
       winds.every((gm, k) => bounded(gm, 1e17) && gm >= (stars[k]!.stellar!.wind ?? 0)))
     return { ut, layout: scene, state, temperatures, ringRadii, ages, winds, events }
   })
-  const history = new Recording(samples)
-  history.select(cursor)
-  return { history, gear, focus }
 }

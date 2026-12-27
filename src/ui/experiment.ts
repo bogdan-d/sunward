@@ -53,7 +53,7 @@ export function experiment(app: App) {
 
   function show(...items: HTMLElement[]) {
     if (app.history && !app.history.live && !items.some((item) => item.matches('.saved, .scenarios')))
-      items.push(help('Changing this moment starts a branch and replaces the later history. Save first to keep both runs.'))
+      items.push(help('Editing this moment starts a new run. The original stays available in Timeline.'))
     sheet.replaceChildren(...items)
     sheet.scrollTop = 0
     sheet.querySelector('.close')?.setAttribute('aria-label', 'Close experiment')
@@ -79,10 +79,21 @@ export function experiment(app: App) {
       close()
       void app.startScenario(preset, inputs.map((input) => Number(input.value)))
     }
-    const controls = form(app.history ? 'Replace current run and start' : 'Start scenario', launch,
+    const warning = help('')
+    const controls = form('Start scenario', launch,
       ...inputs.map((input, i) => row(parameters[i]!.label, input, parameters[i]!.unit)),
       help(`Starts on 1 January at 12:00 UTC. Try ${GEARS[preset.gear]!.name.toLowerCase()}. Your current speed and pause setting stay in place.`),
-      ...(app.history ? [help('This replaces the open experiment. Save it first to keep its timeline.')] : []))
+      warning)
+    if (app.history) {
+      const update = () => {
+        const keep = app.canCompare(Number(inputs[0]!.value))
+        controls.querySelector('button')!.textContent = keep ? 'Start as a new run' : 'Replace experiment and start'
+        warning.textContent = keep ? 'Same start date. All previous runs stay available in Timeline.'
+          : 'A different start date replaces all open runs. Save first to keep them.'
+      }
+      inputs[0]!.onchange = update
+      update()
+    } else warning.hidden = true
     controls.className = 'scenarios'
     show(h('div', { class: 'subject' }, button('‹ Scenarios', scenarios), disc(preset.icon), h('strong', {}, preset.name)),
       help(preset.description), controls, button('Reset to defaults', () => setup(preset, true), 'hand'))

@@ -61,11 +61,10 @@ export function panel(app: App) {
     values = app.scenario?.preset === preset ? app.scenario.values.slice() : defaults(preset)
     replacing = false
   }
-  let branchAt = -1
   let host: BodyId = 'sun', radii = 8
   const active = () => app.world.states.filter((s) => s.exists).map((s) => s.body)
   const subject = () => app.world.get(app.wide && app.world.get('earth').exists ? 'earth' : app.focus).body
-  const clear = () => { changing = false; evolving = null; confirming = null; offset = 0; branchAt = -1; scenario = null }
+  const clear = () => { changing = false; evolving = null; confirming = null; offset = 0; scenario = null }
 
   function lay(): Button[] {
     const pages = PAGES.filter((p) => p !== 'Replay' || app.history)
@@ -114,6 +113,7 @@ export function panel(app: App) {
         ...SCENARIOS.map((s) => ({ text: s.name, on: s === preset, press: () => choose(s) })),
       ])
       const parameters = [YEAR, ...preset.parameters]
+      const keep = app.canCompare(values[0]!)
       column(right, half, [
         ...Array(6).fill(null),
         ...parameters.map(({ label, unit, options }, i) => ({
@@ -123,8 +123,8 @@ export function panel(app: App) {
           },
         })),
         { text: 'Reset to defaults', press: () => { values = defaults(preset); replacing = false } },
-        { text: replacing ? 'Replace current run?' : 'Start scenario', on: true, press: () => {
-          if (app.history && !replacing) { replacing = true; return }
+        { text: keep ? 'Start as a new run' : replacing ? 'Replace all runs?' : 'Start scenario', on: true, press: () => {
+          if (app.history && !keep && !replacing) { replacing = true; return }
           clear()
           void app.startScenario(preset, values)
         } },
@@ -213,7 +213,7 @@ export function panel(app: App) {
       }
     } else if (page === 'Replay') {
       const history = app.history!, show = app.stage.observations.show
-      const move = (n: number) => { branchAt = -1; app.seek(history.cursor + n) }
+      const move = (n: number) => app.seek(history.cursor + n)
       const step = Math.max(1, Math.round(history.last / 10))
       column(left, half, [
         { text: 'Restart', press: () => app.seek(history.setup) },
@@ -223,15 +223,22 @@ export function panel(app: App) {
         { text: 'Previous sample', press: () => move(-1) },
         { text: 'Next sample', press: () => move(1) },
         { text: 'Quarter speed', on: app.slow, press: () => app.slow = !app.slow },
-        !history.live && clock.paused ? { text: branchAt === history.cursor ? 'Replace future?' : 'Branch here', press: () => {
-          if (branchAt !== history.cursor) { branchAt = history.cursor; return }
-          app.branch()
-          branchAt = -1
-        } } : null,
+        { text: 'Branch here', press: () => { app.branch(); offset = 0 } },
         ...Object.entries(OVERLAYS).map(([name, text]) => {
           const key = name as keyof typeof OVERLAYS
           return { text, on: show[key], press: () => show[key] = !show[key] }
         }),
+      ])
+      const runs = history.runIds
+      const comparisons = [null, 'sky', ...runs.filter((id) => id !== history.run)] as const
+      column(right, half, [
+        { text: `Run ${history.run} of ${runs.length}${runs.length > 1 ? '  ›' : ''}`, press: () => {
+          offset = 0
+          app.switchRun(history.run % runs.length + 1)
+        } },
+        { text: `Compare · ${history.comparisonName}  ›`, on: !!history.comparison, press: () => {
+          history.comparison = comparisons[(comparisons.indexOf(history.comparison) + 1) % comparisons.length]!
+        } },
       ])
       const events = []
       for (let i = history.last; i >= 0; i--) {
@@ -239,14 +246,14 @@ export function panel(app: App) {
         for (const e of f.events) events.push({ index: i, e, when: elapsed(f.ut - history.start) })
       }
       if (offset >= events.length) offset = 0
-      const visible = events.slice(offset, offset + 6)
+      const visible = events.slice(offset, offset + 5)
       visible.forEach(({ index, e, when }, k) => {
         const press = () => app.seek(index, e.focus)
         const on = history.cursor === index
-        list.push({ x: right, w: half, y: top + 2 * k * ROW, text: when, press, on })
-        list.push({ x: right, w: half, y: top + (2 * k + 1) * ROW, text: e.text, press, on })
+        list.push({ x: right, w: half, y: top + (2 * k + 2) * ROW, text: when, press, on })
+        list.push({ x: right, w: half, y: top + (2 * k + 3) * ROW, text: e.text, press, on })
       })
-      if (events.length > 6) list.push({ x: right, w: half, y: top + 12 * ROW, text: 'More events…', press: () => { offset += 6 } })
+      if (events.length > 5) list.push({ x: right, w: half, y: top + 12 * ROW, text: 'More events…', press: () => { offset += 5 } })
     } else {
       const { show, scale, planets } = app.stage, { focus } = app, under = LOOKS[focus]?.surface
       const toggle = (text: string, key: keyof typeof show) => ({ text, on: show[key], press: () => (show[key] = !show[key]) })

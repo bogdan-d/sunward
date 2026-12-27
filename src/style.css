@@ -18,7 +18,7 @@
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body { background: #000; color: var(--ink); overflow: hidden; -webkit-font-smoothing: antialiased; text-shadow: 0 0 10px rgb(0 0 0 / 0.75), 0 1px 2px rgb(0 0 0 / 0.55); }
-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+body > canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
 h1, p, ul, dl, dd { margin: 0; padding: 0; }
 ul { list-style: none; }
 button, input { font: inherit; color: inherit; text-shadow: inherit; }
@@ -183,6 +183,7 @@ body:has(:popover-open)::before { visibility: visible; transition: none; }
 .saved > div, .library li { display: flex; align-items: center; gap: 16px; }
 .saved > div button { color: var(--ember); flex: none; }
 .saved > div { margin-block: 8px; }
+.saved input { min-width: 0; }
 .library li { justify-content: space-between; border-top: 1px solid #ffffff1a; padding-block: 4px; color: var(--faint); }
 .library li button:first-child { overflow-wrap: anywhere; color: var(--ink); }
 .library li button:last-child { flex: none; color: #ffa58c; font-size: 14px; }
@@ -271,6 +272,15 @@ body:has(:popover-open)::before { visibility: visible; transition: none; }
 .timeline time { color: var(--faint); font-size: 14px; }
 .timeline .layers-switches { display: flex; gap: 8px 16px; flex-wrap: wrap; }
 .timeline label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.comparison .run-select, .comparison label { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 6px; }
+.comparison select { font: inherit; color: var(--ink); background: #1d1d21; border: 1px solid #ffffff20; padding: 5px 8px; border-radius: 5px; max-width: 62%; }
+.comparison .run-select button, .compare-values span { color: var(--ember); }
+.compare-values { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 12px; font-size: 15px; font-variant-numeric: tabular-nums; margin: 5px 0; }
+.compare-values strong { flex-basis: 100%; }
+.compare-values span + span { color: #bc9aff; }
+.comparison canvas { width: 100%; vertical-align: middle; }
+.comparison .explain p { margin-bottom: 6px; overflow-wrap: anywhere; }
+.comparison .explain strong { color: var(--soft); }
 .layers-switches input { margin: 0; accent-color: currentColor; }
 .layers-switches .velocity { color: #84eeb0; }
 .layers-switches .gravity { color: #ff948c; }
@@ -286,7 +296,6 @@ body:has(.experiment:popover-open) .timeline { visibility: hidden; }
   .banner .news { text-wrap: balance; overflow-wrap: anywhere; }
   body:has(.timeline:not([hidden])) .worlds .list { visibility: hidden; }
   body:has(.worlds .results:not([hidden])) .timeline { visibility: hidden; }
-  .timeline:has(.transport button:last-child:not([hidden])) .transport button:last-child { width: 100%; text-align: center; color: var(--ember); }
 }
 .news { margin-top: 10px; font-size: 21px; color: var(--ink); }
 

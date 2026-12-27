@@ -2,7 +2,8 @@ import { expect, test } from 'bun:test'
 import { Vector3 } from 'three'
 import { archive, unpack } from '../src/sim/archive.ts'
 import { collapsedSun, guest, horizon, orbitAround, PRESETS, SOLAR_GM } from '../src/sim/experiment.ts'
-import { MAX_FRAMES } from '../src/sim/history.ts'
+import { MAX_FRAMES, sampleAt } from '../src/sim/history.ts'
+import { outcomes, recordedReading } from '../src/sim/compare.ts'
 import { acceleration, readings } from '../src/sim/observe.ts'
 import { Sandbox } from '../src/sim/sandbox.ts'
 import { World } from '../src/sim/world.ts'
@@ -35,11 +36,45 @@ test('replay crosses a collision in either direction and an earlier intervention
   world.update(at + 0.0001, false, true)
   expect(earth.body.gm).toBe(merged)
   expect(sim.has(object.id)).toBeFalse()
-  sim.restore(history.select(history.setup))
+  const originalSetup = history.setup
+  sim.restore(history.select(originalSetup))
   sim.change({ kind: 'push', id: object.id, delta: new Vector3(12, 0, 0) })
   world.update(start + 0.1)
   expect(sim.has(object.id)).toBeTrue()
   expect(history.frames.flatMap((f) => f.events).some((e) => e.kind === 'impact')).toBeFalse()
+  expect(history.run).toBe(2)
+  const saved = unpack(JSON.parse(JSON.stringify(archive(sim, 5)))).history
+  const original = saved.branches.get(1)!
+  expect(original.cursor).toBe(originalSetup)
+  expect(outcomes(original.frames)['Removed or destroyed'].has(object.name)).toBeTrue()
+  expect(outcomes(saved.frames)['Removed or destroyed'].has(object.name)).toBeFalse()
+  expect(recordedReading(sampleAt(original.frames, at)!, object.id)).toBeUndefined()
+  expect(original.frames[hit]!.events.some((e) => e.kind === 'impact')).toBeTrue()
+  saved.switchTo(1)
+  sim.restore(saved.select(saved.last))
+  expect(sim.has(object.id)).toBeFalse()
+  expect(sim.find('earth')!.gm).toBe(merged)
+  saved.switchTo(2)
+  sim.restore(saved.frames[saved.cursor]!)
+  expect(sim.has(object.id)).toBeTrue()
+})
+
+test('comparison samples reverse time without changing playback, crossing edits or extrapolating', () => {
+  const { sim, history } = experiment()
+  sim.advance(start - 0.1)
+  sim.change({ kind: 'remove', id: 'mars' })
+  sim.advance(start - 0.2)
+  history.branch(sim.snapshot())
+  const original = history.branches.get(1)!
+  const before = sampleAt(original.frames, start - 0.05)!
+  expect(recordedReading(before, 'mars')).toBeDefined()
+  expect(recordedReading(sampleAt(original.frames, start - 0.1)!, 'mars')).toBeUndefined()
+  expect(sampleAt(original.frames, start + 0.01)).toBeUndefined()
+  expect(sampleAt(original.frames, start - 0.21)).toBeUndefined()
+  expect(original.cursor).toBe(original.frames.length - 1)
+  const data = archive(sim, -3)
+  data.branches[0]!.frames.at(-1)!.state[2] = NaN
+  expect(() => unpack(data)).toThrow()
 })
 
 test('paused edits at the same instant survive JSON export, slot reuse and out-of-order seeking', () => {

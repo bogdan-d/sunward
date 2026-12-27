@@ -65,7 +65,9 @@ export function evolve(s: Heat, flux: number, seconds: number) {
   }
 }
 
-function incoming(target: Particle, stars: Particle[], ring?: RingState, seconds = 0) {
+export type LightSource = Pick<Particle, 'p' | 'radius' | 'power' | 'disk' | 'flash'>
+
+export function incoming(target: Pick<Particle, 'p' | 'radius'>, stars: LightSource[], ring?: RingState, seconds = 0) {
   let flux = 0
   for (const star of stars) {
     const x = target.p.x - star.p.x, y = target.p.y - star.p.y, z = target.p.z - star.p.z

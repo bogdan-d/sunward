@@ -4,7 +4,7 @@ import type { Moment } from './data/moments.ts'
 import { ease } from './ease.ts'
 import { Clock, dateToUt } from './sim/clock.ts'
 import { isHole, SOLAR_GM, type Change } from './sim/experiment.ts'
-import { prepareScenario, skimOrbit, supernovaStar, type Scenario } from './sim/scenarios.ts'
+import { epoch, prepareScenario, SCENARIOS, skimOrbit, supernovaStar, type Scenario } from './sim/scenarios.ts'
 import { Sandbox, type Collision } from './sim/sandbox.ts'
 import type { Recording } from './sim/history.ts'
 import { AU, World } from './sim/world.ts'
@@ -28,8 +28,14 @@ export class App {
   get aiming() { return this.draft?.id ?? null }
   editing = false
   slow = false
-  scenario: { preset: Scenario; values: number[] } | null = null
   get history() { return this.world.sandbox?.recording ?? null }
+  get scenario() {
+    const recipe = this.history?.recipe
+    const preset = recipe && SCENARIOS.find((s) => s.name === recipe.name)
+    return preset ? { preset, values: recipe.values } : null
+  }
+
+  canCompare(year: number) { return this.history?.start === epoch(year) }
   /** when gravity took over from the real courses, days since J2000 */
   unrealSince: number | null = null
   /** called for every collision */
@@ -335,10 +341,14 @@ export class App {
     if (!(await this.stepBack(trip)) || trip !== this.trip) return
     const { sim, start, view } = prepareScenario(preset, values)
     const { stage, world, clock, slow } = this
+    const previous = this.history
     this.touring = false
     this.forget()
     this.slow = slow
-    this.scenario = { preset, values: values.slice() }
+    if (previous?.start === start) {
+      previous.addRun(sim.recording!)
+      sim.recording = previous
+    }
     clock.set(start)
     this.unrealSince = start
     world.sandbox = sim
@@ -395,7 +405,7 @@ export class App {
     this.stage.place()
   }
 
-  /** Inspect an exact sample. Only a new intervention or an explicit branch discards the future. */
+  /** Inspect an exact sample without changing any run. */
   seek(index: number, focus?: BodyId) {
     const history = this.history, sim = this.world.sandbox
     if (!sim || !history || this.aiming) return
@@ -424,10 +434,17 @@ export class App {
 
   branch() {
     const sim = this.world.sandbox
-    if (!sim?.recording || sim.recording.live) return
+    if (!sim?.recording || this.aiming) return
     this.holdSample()
     sim.recording.branch(sim.snapshot())
-    this.changed()
+    this.seek(sim.recording.cursor)
+  }
+
+  switchRun(id: number) {
+    const history = this.history
+    if (!history?.branches.has(id) || this.aiming) return
+    history.switchTo(id)
+    this.seek(history.cursor)
   }
 
   /** Back to the real courses. */
@@ -437,7 +454,6 @@ export class App {
   }
 
   private forget() {
-    this.scenario = null
     this.slow = false
     this.world.sandbox?.dispose()
     this.world.sandbox = null

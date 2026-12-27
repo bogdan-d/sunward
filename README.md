@@ -48,7 +48,7 @@ Up to 16 added objects can coexist. Find them under **Added objects** or by name
 
 Open **Experiment → Scenarios** on desktop or in a headset. Choose a scenario, adjust its starting conditions and select **Start scenario**. In VR, select a setting repeatedly to cycle through its values. The listed speed is a suggestion. The clock keeps your speed, pause and quarter-speed settings.
 
-Each setup starts from the planetary positions on 1 January at 12:00 UTC in the selected year. The default is 2027. Identical settings recreate the same starting conditions. The gravity solver determines the outcome. Starting a new scenario replaces the open run, so use **Experiment → Saved** to keep it. Use **Timeline → Restart** to replay the setup or return to **Scenarios** to change the inputs.
+Each setup starts from the planetary positions on 1 January at 12:00 UTC in the selected year. The default is 2027. Identical settings recreate the same starting conditions. The gravity solver determines the outcome. Choose **Start as a new run** to keep earlier runs with the same start date. Changing the start date replaces the experiment, so use **Experiment → Saved** first if you want to keep it. Use **Timeline → Restart** to replay the setup or return to **Scenarios** to change the inputs.
 
 - **A thousand Suns**, **Feeding the void** and **Nearby supernova** explore stellar disruption, accretion and radiation. Try changing the black hole in the first scenario to one solar mass and compare Earth's orbit.
 - **Earth with rings**, **The giant impact** and **Earth without the Moon** explore tides and collisions. The impact model can eject fragments. It does not simulate the formation of the Moon from a giant impact.
@@ -97,7 +97,13 @@ You can also select a massive star and choose **Stellar evolution → Trigger co
 
 The first change starts a recording. Open **Timeline** and select an event to pause there. Drag the slider or use the arrows to step through samples, even across a collision or several edits made while paused. **Restart** returns to the initial setup. Press **Play** to replay the recorded changes and continue simulating beyond the last sample. **Latest** skips to that sample. **¼×** slows time without moving the speed control. Running back through the recording stops at the setup.
 
-To try a different outcome, pause at an earlier sample and choose **Branch here**, or make an edit there. Both replace the later part of the recording. Keep the original first with **Experiment → Saved**. Named saves stay in this browser. **Export JSON** includes the retained history and current position. **Copy snapshot link** shares just the current moment, with a fresh timeline. Both open paused.
+**Branch here** starts a new run at the selected sample. Editing the past also creates a branch. The original keeps its full recording. Select a run in **Timeline** to return to its last viewed sample, paused. **Run summary** lists objects added, lost, captured or put on escape paths during the retained recording.
+
+To compare two supernovae, start **Nearby supernova** at 60 AU and run for two simulated days. Change the distance to 100 AU, keep the same year and choose **Start as a new run**. Select Earth, open **Timeline → Compare runs**, set **Compare with** to **Run 1** and choose **Temperature (K)**. Play to see the radiation reach Earth later in the second run.
+
+Amber shows the active run. Violet marks the comparison world and its path. The graph follows the selected object, or Earth in the overview. Choose distance, speed, eccentricity, mass, temperature or irradiance. Distance, speed and eccentricity use each run’s moving central body as the reference. Readouts compare the same instant and stop where a recording ends or the object disappears. **Unchanged sky** uses the unmodified solar system at the current date. Only recorded runs have graphs and simulated temperatures.
+
+In **Experiment → Saved**, **Save** keeps every run and its playback position in this browser. **Save preset** keeps only the current moment as a reusable starting point. **Export JSON** includes all runs. The import limit is 48 MB. **Copy snapshot link** shares one moment with a fresh timeline. All open paused.
 
 Under **Paths and vectors**, compare the orange trail with the original orbit at the starting date. The cyan prediction runs the gravity simulation ahead without further edits, up to one orbit for a selected body or 120 days, whichever comes first. It stops early at a collision, breakup or when the calculation runs out of time. Select a world to isolate its path. Arrows show the directions of relative velocity and gravitational acceleration.
 
@@ -107,7 +113,7 @@ To compare impacts, pause on Earth and choose **Experiment → Change a world �
 
 Select a world to see its speed, acceleration and orbit estimates. **Closest** and **Farthest** describe its instantaneous orbit around the current host. Other bodies can change that orbit. The **Tidal limit** estimates where the difference in pull across a body can overcome its binding. A fast flyby can cross the limit and survive.
 
-Recordings hold up to 1,600 samples. Long runs thin out quiet intervals first and can eventually drop older events. The slider follows sample order, so equal steps can cover different amounts of time. Playback interpolates between samples, which can miss fast motion. Pausing and editing use recorded states. The asteroid belt is reconstructed more approximately after a jump.
+Each run holds up to 1,600 samples. Long runs thin out quiet intervals first and can eventually drop older events. The slider follows sample order, so equal steps can cover different amounts of time. Playback interpolates between samples, which can miss fast motion. Pausing and editing use recorded states. The asteroid belt is reconstructed more approximately after a jump.
 
 | Key | Does | Key | Does |
 | --- | --- | --- | --- |
@@ -144,7 +150,7 @@ In **Experiment**, choose an object and point among the orbits until you see a c
 
 Find your new world under **Worlds → Added objects**. Visit a world and choose **Experiment → Change** to adjust mass or radius, move it by hand, change its motion, duplicate it or remove it. For exact numerical settings, set up the experiment on the page before entering VR. Choose **Experiment → Put everything back** to return to the real orbits.
 
-During an experiment, open **Replay** to jump to events, step through samples, branch or switch on paths and vectors. Save, open and share recordings on the flat page.
+During an experiment, open **Replay** to jump to events, step through samples, branch or switch on paths and vectors. Cycle **Run** to change the active recording and **Compare** to show another run or the unchanged sky in violet. The sign beside the selected world shows the readings side by side. Use the flat page for graphs, summaries and saving or sharing recordings.
 
 The menu shows the frame rate, resolution and time spent preparing each frame. On a Quest 3, most views in VR ran at 72 frames a second in full resolution. Mixed reality still needs timing on the headset. [docs/vr.md](docs/vr.md) has the details.
 

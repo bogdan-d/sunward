@@ -19,6 +19,7 @@ export function sign(app: App) {
   board.mesh.lookAt(0, 0, 0)
   headset.seat.home.add(board.mesh)
   let metrics: string[] = [], measured = -Infinity, last = app.focus
+  let compared = -Infinity, comparisonKey = ''
 
   return {
     tick(news: string) {
@@ -42,6 +43,22 @@ export function sign(app: App) {
         'Let go to launch, or select Cancel throw with your other hand.',
       ]
       else if (moment) text = [moment.text]
+      else if (app.history?.comparison && app.stage.observations.comparison) {
+        const { id, run, source, active, other, message } = app.stage.observations.comparison
+        const key = [id, run, source, message].join('|')
+        if (key === comparisonKey && performance.now() - compared < 250) return
+        compared = performance.now()
+        comparisonKey = key
+        text = [`Run ${app.history.run} and ${app.history.comparisonName} · ${active?.body.name ?? other?.body.name ?? 'Earth'}`]
+        if (message) text.push(message)
+        if (active && other) {
+          text.push(distance(active.position.distanceTo(other.position)) + ' apart',
+            `Distance · ${distance(active.radius)} / ${distance(other.radius)}`,
+            `Speed · ${number(active.speed)} / ${number(other.speed)} km/s`)
+          if (active.temperature != null && other.temperature != null) text.push(`Temperature · ${number(active.temperature)} / ${number(other.temperature)} K`)
+          text.push('Violet marks the comparison path.')
+        }
+      }
       else if (app.world.sandbox && !app.wide && (current.blast || current.id !== app.world.sandbox.holeId || app.world.sandbox.accreting(current.id))) {
         // Avoid uploading a whole sign every frame as the velocity changes.
         if (last !== app.focus || performance.now() - measured > 250) {

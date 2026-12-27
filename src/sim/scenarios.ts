@@ -178,14 +178,16 @@ export const SCENARIOS: readonly Scenario[] = [
 ]
 
 export const defaults = (scenario: Scenario) => [YEAR.initial, ...scenario.parameters.map((p) => p.initial)]
+export const epoch = (year: number) => dateToUt(Date.UTC(year, 0, 1, 12))
 
 /** Build from an exact, independent ephemeris. The existing run is untouched until setup succeeds. */
 export function prepareScenario(scenario: Scenario, values = defaults(scenario)) {
   const [year, first = 0, second = 0] = values
   const world = new World()
-  world.update(dateToUt(Date.UTC(year!, 0, 1, 12)), true)
+  world.update(epoch(year!), true)
   const { changes, ...view } = scenario.prepare(world, first, second)
   const sim = new Sandbox(world), recording = sim.record()
+  recording.recipe = { name: scenario.name, values: values.slice() }
   recording.frames[0]!.events.push({ kind: 'change', text: scenario.name, focus: 'sun' })
   for (const change of changes) sim.change(change)
   return { sim, view, start: recording.start }
