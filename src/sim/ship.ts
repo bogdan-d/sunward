@@ -3,6 +3,7 @@ import type { BodyId } from '../data/bodies.ts'
 import { isHole } from './experiment.ts'
 import { accelerationAt, type Assist, circularVelocity, gravityAt, IMPULSE } from './propulsion.ts'
 import { SECONDS_PER_DAY, type State, type World } from './world.ts'
+import { Autopilot, type Command } from './autopilot.ts'
 import { WarpDrive } from './warp.ts'
 import { flightReadings, type FlightReadings } from './navigation.ts'
 
@@ -38,6 +39,31 @@ export class Ship {
   clearance = Infinity
   target: State
   readonly drive = new WarpDrive()
+  autopilot: Autopilot | null = null
+
+  available(order: Command) {
+    return !this.jumpTime && !this.impact && (order !== 'Return to Earth' || canOrbit(this.world.get('earth')))
+  }
+
+  takeControl() {
+    this.setAssist('coast')
+    this.drive.cut()
+  }
+
+  command(order: Command | null) {
+    if (!order) {
+      if (this.autopilot) this.drive.cut()
+      this.autopilot = null
+      return
+    }
+    if (!this.available(order)) return
+    if (order === 'Return to Earth') this.target = this.world.get('earth')
+    this.drive.cut()
+    this.angular.setScalar(0)
+    this.setAssist(order === 'Hold position' ? 'hold' : 'coast')
+    if (order !== 'Hold position') this.autopilot = new Autopilot(this, order)
+  }
+
   instruments = true
   private sample?: FlightReadings
   private refresh = 0
@@ -70,7 +96,7 @@ export class Ship {
 
   /** Ideal full-brake distance in km, neglecting changes in external gravity. */
   get stoppingDistance() {
-    return this.velocity.distanceToSquared(this.world.velocity(this.reference.body.id, relative)) / (2 * IMPULSE)
+    return this.velocity.distanceToSquared(this.world.motion(this.reference.body.id, relative)) / (2 * IMPULSE)
   }
 
   setReference(frame: State | null) {
@@ -81,6 +107,7 @@ export class Ship {
 
   setAssist(mode: Assist) {
     if (this.jumpTime || this.impact) return
+    this.command(null)
     if (mode !== 'coast') this.drive.cut()
     this.assist = mode
     if (mode === 'hold' || mode === 'orbit') {
@@ -109,6 +136,7 @@ export class Ship {
   }
 
   stop() {
+    this.command(null)
     this.drive.cut()
     this.thrust.setScalar(0)
     this.turn.setScalar(0)
@@ -118,11 +146,13 @@ export class Ship {
 
   steer(pitch: number, yaw: number, roll = 0) {
     if (this.paused || this.impact || this.jumpTime) return
+    if (this.autopilot && (pitch || yaw || roll)) this.command(null)
     this.attitude.multiply(rotation.setFromEuler(turn.set(pitch, yaw, roll, 'YXZ'))).normalize()
   }
 
   toggleWarp() {
     if (this.impact || this.jumpTime || this.paused) return
+    if (this.autopilot && this.drive.active) return this.command(null)
     this.setAssist('coast')
     this.drive.toggle()
   }
@@ -146,7 +176,7 @@ export class Ship {
     radial.setLength(r)
     this.position.copy(s.position).add(radial)
     const tangent = delta.crossVectors(NORTH, radial).setLength(Math.sqrt(s.body.gm! / r))
-    this.world.velocity(s.body.id, this.velocity).add(tangent)
+    this.world.motion(s.body.id, this.velocity).add(tangent)
     this.attitude.setFromRotationMatrix(new Matrix4().lookAt(this.position, s.position, NORTH))
     this.stop()
     this.impact = null
@@ -166,7 +196,7 @@ export class Ship {
       return burn.copy(this.thrust).clampLength(0, 1).applyQuaternion(this.attitude).multiplyScalar(seconds * this.acceleration)
     }
     const host = this.reference
-    this.world.velocity(host.body.id, relative).sub(this.velocity).negate()
+    this.world.motion(host.body.id, relative).sub(this.velocity).negate()
     if (this.assist === 'orbit') {
       // Natural gravity already supplies the centripetal acceleration.
       circularVelocity(host, this.position, relative, desired)
@@ -233,22 +263,25 @@ export class Ship {
     if (this.impact) return
 
     this.drive.tick(dt)
+    if (this.autopilot && (!this.autopilot.goal.exists || (this.autopilot.command !== 'Maintain altitude' && this.target !== this.autopilot.goal) ||
+      this.brake || this.turn.lengthSq() || this.thrust.lengthSq())) this.command(null)
     if (this.rotationAssist) this.angular.lerp(this.turn, 1 - Math.exp(-8 * dt))
     else this.angular.addScaledVector(this.turn, dt * 1.5).clampLength(0, 1.2)
     this.steer(this.angular.x * dt, this.angular.y * dt, this.angular.z * dt)
     // Speed up the trajectory alone. Sticks and head tracking still respond in real time.
     if (this.brake) this.drive.cut()
-    const cruising = this.drive.active
-    const seconds = cruising ? dt : dt * this.rate
     const { world, velocity } = this
     gravityAt(world, this.position, gravity)
-    const impulse = cruising ? burn.setScalar(0) : this.engines(seconds)
+    const guided = this.autopilot?.update(this, dt, gravity, burn)
+    const cruising = this.drive.active
+    const seconds = cruising ? dt : dt * this.rate
+    const impulse = guided ?? (cruising ? burn.setScalar(0) : this.engines(seconds))
     this.output = impulse.length() / seconds
     for (const [s, p] of this.previous) p.subVectors(this.position, s.position)
     if (cruising) {
       this.drive.adjust(-this.thrust.z * 28 * dt)
       ahead.set(0, 0, -1).applyQuaternion(this.attitude)
-      const distance = this.drive.advance(world, this.position, ahead, dt)
+      const distance = this.drive.advance(world, this.position, ahead, dt, this.autopilot?.warpLimit)
       this.position.addScaledVector(ahead, distance)
     }
     velocity.addScaledVector(gravity, seconds / 2)

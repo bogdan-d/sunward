@@ -20,12 +20,13 @@ function instruments(board: Board, ship: Ship, throttle: number) {
   const alt = Math.max(0, ship.altitude)
   const range = distance(position.distanceTo(target.position))
   const alert = danger && danger.seconds < 120
-  const state = ship.paused ? 'PAUSED' : ship.jumpTime ? 'JUMP' : ship.impact ? 'CONTACT' : drive.active ? 'WARP' : ship.brake ? 'BRAKING' : ship.thrust.lengthSq() && throttle ? ship.boost ? 'IMPULSE' : 'THRUST' : ship.assist.toUpperCase()
+  const state = ship.paused ? 'PAUSED' : ship.jumpTime ? 'JUMP' : ship.impact ? 'CONTACT' : ship.autopilot ? ship.autopilot.phase.toUpperCase() : drive.active ? 'WARP' : ship.brake ? 'BRAKING' : ship.thrust.lengthSq() && throttle ? ship.boost ? 'IMPULSE' : 'THRUST' : ship.assist.toUpperCase()
   const warning = !!ship.impact || ship.brake || ship.paused
   const power = Math.round(throttle * 16)
   const message = ship.impact ? 'Jump to recover' : ship.jumpTime ? 'Orbit insertion'
+    : alert ? 'Coast impact · ' + danger.body.body.name + ' in ' + countdown(danger.seconds)
+    : ship.autopilot ? 'Auto · ' + ship.autopilot.command
     : drive.active ? drive.limitedBy ? 'Limited · ' + drive.limitedBy.body.name : 'Manual warp'
-    : alert ? 'Impact · ' + danger.body.body.name + ' in ' + countdown(danger.seconds)
     : drive.droppedAt ? 'Warp cut · ' + drive.droppedAt.body.name : speed(Math.abs(closing)) + (closing < -0.0005 ? ' receding' : ' closing')
   const engine = drive.active ? 'SET   ' + warpSpeed(drive.requested) : (ship.acceleration / G).toFixed(1) + ' g' + (ship.rotationAssist ? '    AUTO ROT' : '    FREE ROT')
   const stop = drive.active ? 'Impulse · ' + speed(v) : 'Brake ≈ ' + distance(ship.stoppingDistance)
@@ -204,7 +205,7 @@ export class Starship {
     const scale = 3 / Math.max(1e-8, edge, -dir.z)
     nav.position.set(dir.x * scale, dir.y * scale, -3)
     // A crossed ring marks the opposite direction when the ship flies backwards.
-    const path = pilot.world.velocity(pilot.reference.body.id, relative).sub(pilot.velocity).negate().applyQuaternion(inverse)
+    const path = pilot.world.motion(pilot.reference.body.id, relative).sub(pilot.velocity).negate().applyQuaternion(inverse)
     course.visible = nav.visible && !pilot.drive.active && Math.abs(path.z) > 0.001
     course.material.uniforms.retro!.value = path.z > 0
     if (course.visible) course.position.copy(path).multiplyScalar(-3 / path.z)

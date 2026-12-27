@@ -164,6 +164,16 @@ export class World {
     return (body(id).kind === 'comet' || (this.get(id).body.template ?? id) === 'straycomet') && this.solarDistance(id) < 3.5
   }
 
+  /** Track the actual fitted path for flight, including libration. The experiment engine
+   * instead seeds moons at the physical speed for their mean period. */
+  motion(id: BodyId, out = new Vector3()) {
+    const parent = this.get(id).body.parent
+    if (this.sandbox || !parent || !fixedOrbits.has(id) || !this.get(id).exists) return this.velocity(id, out)
+    const h = 0.00005
+    moonPosition(id, MakeTime(this.ut + h), out)
+    return out.sub(moonPosition(id, MakeTime(this.ut - h), new Vector3())).divideScalar(2 * h * SECONDS_PER_DAY).add(this.velocity(parent))
+  }
+
   /** Velocity relative to the Sun, km/s. */
   velocity(id: BodyId, out = new Vector3()): Vector3 {
     if (!this.get(id).exists) return out.set(0, 0, 0)

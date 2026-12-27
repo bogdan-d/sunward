@@ -1,0 +1,142 @@
+import { Quaternion, Vector3 } from 'three'
+import { gravityAt, IMPULSE } from './propulsion.ts'
+import type { Ship } from './ship.ts'
+import type { State } from './world.ts'
+
+export const COMMANDS = ['Approach', 'Enter orbit', 'Maintain altitude', 'Match velocity', 'Follow object', 'Intercept', 'Hold position', 'Face target', 'Return to Earth'] as const
+export type Command = typeof COMMANDS[number]
+
+const aim = new Vector3(), bow = new Vector3(), toward = new Vector3(), relative = new Vector3()
+const centre = new Vector3(), side = new Vector3(), correction = new Quaternion(), rotation = new Quaternion()
+const desired = new Vector3(), compensation = new Vector3()
+
+/** Turn through the smallest arc, leaving the pilot's roll alone. */
+function point(ship: Ship, direction: Vector3, dt: number) {
+  bow.set(0, 0, -1).applyQuaternion(ship.attitude)
+  const angle = bow.angleTo(direction)
+  if (angle > 1e-8) {
+    correction.setFromUnitVectors(bow, direction)
+    ship.attitude.premultiply(rotation.identity().slerp(correction, Math.min(1, dt * 0.48 / angle))).normalize()
+  }
+  return angle
+}
+
+/** Skirt the first intervening gravity well along a tangent, including departures on the far side. */
+function avoid(ship: Ship, range: number) {
+  let nearest: State | null = null
+  for (const s of ship.world.states) {
+    if (!s.exists || s === ship.target || s.body.kind === 'craft') continue
+    const to = centre.subVectors(s.position, ship.position)
+    const along = to.dot(aim)
+    if (along <= 0 || along >= range) continue
+    const margin = 1.95 * s.body.radius + 3
+    if (to.lengthSq() - along * along >= margin * margin) continue
+    nearest = s
+    range = along
+  }
+  if (!nearest) return false
+  const d = centre.subVectors(nearest.position, ship.position).length()
+  centre.normalize()
+  side.copy(aim).addScaledVector(centre, -centre.dot(aim))
+  if (side.lengthSq() < 1e-10) {
+    if (Math.abs(centre.y) > 0.94) side.set(1, 0, 0)
+    else side.set(0, 1, 0)
+    side.cross(centre)
+  }
+  const sin = (2 * nearest.body.radius + 4) / d
+  const angle = sin >= 1 ? 1.84 : Math.asin(sin)
+  aim.copy(centre).multiplyScalar(Math.cos(angle)).addScaledVector(side.normalize(), Math.sin(angle))
+  return true
+}
+
+/** A continuously updated velocity goal. Impulse jets and warp retain their normal limits. */
+export class Autopilot {
+  phase = 'Align'
+  warpLimit = Infinity
+  readonly goal: State
+  private readonly radius: number
+  private captured = false
+  private arrived = false
+
+  constructor(ship: Ship, readonly command: Command) {
+    const local = command === 'Maintain altitude'
+    const goal = this.goal = local ? ship.reference : ship.target
+    const range = ship.position.distanceTo(goal.position)
+    const r = goal.body.radius
+    const orbit = command === 'Enter orbit' || command === 'Return to Earth'
+    const factor = goal.body.id === 'saturn' ? 4.4 : orbit ? 3.05 : command === 'Intercept' ? 1.7 : 2.2
+    this.radius = local ? range : Math.max(r + 5, factor * r)
+    if (local) ship.pinned = goal
+  }
+
+  update(ship: Ship, dt: number, gravity: Vector3, burn: Vector3) {
+    const { world, position, velocity, drive } = ship
+    const { goal, command } = this
+    const range = toward.subVectors(goal.position, position).length()
+    toward.normalize()
+    burn.setScalar(0)
+    if (command === 'Face target') {
+      this.phase = point(ship, toward, dt) > 0.01 ? 'Align' : 'Track'
+      return burn
+    }
+
+    world.motion(goal.body.id, relative).sub(velocity).negate()
+    const closing = toward.dot(relative)
+    const error = range - this.radius
+    const local = command === 'Maintain altitude', match = command === 'Match velocity'
+    const orbit = command === 'Enter orbit' || command === 'Return to Earth'
+    const transfer = !local && !match
+    // Allow time to bleed off the entire incoming velocity, including lateral drift.
+    const capture = 60 + relative.lengthSq() / IMPULSE + 3 * relative.length()
+    // Once under impulse, shrinking brake distance must not keep re-engaging warp.
+    if (error <= capture) this.captured = true
+    if (transfer && !this.captured) {
+      // Lead a moving target during final approach. A slower warp setting can require a longer lead.
+      const lead = Math.min(30, Math.max(0.8, error / drive.requested))
+      aim.copy(toward).multiplyScalar(range).addScaledVector(relative, -lead).normalize()
+      const detour = avoid(ship, range)
+      const aligned = point(ship, aim, dt) < (drive.active ? 0.24 : 0.025)
+      if (aligned && !drive.droppedAt) {
+        this.phase = detour ? 'Divert' : 'Cruise'
+        this.warpLimit = Math.min(error * 1.15, drive.requested)
+        if (!drive.active) drive.toggle()
+        return burn
+      }
+      drive.cut()
+      this.phase = 'Align'
+      // Coast while lining up. Arrest a dangerous dive before starting the transfer.
+      const here = ship.reference
+      const gap = ship.altitude
+      world.motion(here.body.id, relative).sub(ship.velocity)
+      if (relative.lengthSq() / IMPULSE + 10 * relative.length() > gap && relative.dot(centre.subVectors(position, here.position)) > 0) {
+        burn.copy(relative).clampLength(0, IMPULSE * dt * ship.rate)
+      }
+      return burn
+    }
+
+    drive.cut()
+    const seconds = dt * ship.rate
+    gravityAt(world, goal.position, compensation).sub(gravity)
+    desired.setScalar(0)
+    if (match) {
+      this.phase = 'Match'
+      if (relative.length() < 0.0005) ship.setReference(goal)
+    } else {
+      if (!local) point(ship, toward, dt)
+      const speed = Math.sign(error) * Math.min(Math.abs(error) / Math.max(1.5, 2 * seconds), Math.sqrt(1.25 * IMPULSE * Math.abs(error)))
+      this.phase = local ? 'Altitude' : this.arrived ? 'Follow' : closing > speed ? 'Brake' : 'Close'
+      if (local) {
+        // Preserve lateral velocity. Supply only the missing centripetal acceleration.
+        desired.copy(relative).addScaledVector(toward, -closing)
+        compensation.addScaledVector(toward, desired.lengthSq() / range)
+      }
+      desired.addScaledVector(toward, speed)
+      if (transfer && Math.abs(error) < 0.05 && (orbit ? Math.abs(closing) : relative.length()) < 0.05) {
+        this.arrived = true
+        ship.pinned = goal
+        if (command !== 'Follow object') ship.setAssist(orbit ? 'orbit' : command === 'Approach' ? 'hold' : 'coast')
+      }
+    }
+    return burn.copy(desired).sub(relative).addScaledVector(compensation, seconds).clampLength(0, IMPULSE * seconds)
+  }
+}

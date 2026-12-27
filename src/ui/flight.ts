@@ -1,4 +1,5 @@
 import type { App } from '../app.ts'
+import { COMMANDS } from '../sim/autopilot.ts'
 import { G } from '../sim/propulsion.ts'
 import { warpSpeed } from '../sim/warp.ts'
 import { distance, FINGERS, h, mark } from './dom.ts'
@@ -40,7 +41,21 @@ export function flight(app: App, vr: HTMLButtonElement) {
     h('label', {}, 'Warp speed', cruise, limit),
     h('fieldset', {}, h('legend', {}, 'Flight assist'), rotation, ...modes.map(({ button }) => button)),
     h('fieldset', {}, h('legend', {}, 'Reference world'), frame, pin, instruments), braking)
-  const toggle = action('Helm', 'Power and flight assist', () => { helm.hidden = !helm.hidden; mark(toggle, !helm.hidden) })
+  const commands = COMMANDS.map((order) => ({ order, button: action(order, order, () => app.ship?.command(order)) }))
+  const cancel = action('Take control', 'Disengage autopilot', () => app.ship?.takeControl())
+  const progress = h('output')
+  const orders = h('aside', { class: 'helm orders', hidden: true, attr: { 'aria-label': 'Autopilot' } },
+    progress, h('fieldset', {}, h('legend', {}, 'Flight plan'), ...commands.map(({ button }) => button)),
+    cancel, h('p', {}, 'Long trips use warp. Steer, thrust or brake to take control.'))
+  function show(panel: HTMLElement) {
+    const open = panel.hidden
+    helm.hidden = panel !== helm || !open
+    orders.hidden = panel !== orders || !open
+    mark(toggle, !helm.hidden)
+    mark(auto, !orders.hidden)
+  }
+  const toggle = action('Helm', 'Power and flight assist', () => show(helm))
+  const auto = action('Autopilot', 'Choose a flight plan', () => show(orders))
   const help = h('div', { class: 'sheet flight-help', attr: { id: 'flight-help', popover: 'auto' } },
     h('strong', {}, 'Flight controls'),
     h('dl', {}, ...[
@@ -54,9 +69,9 @@ export function flight(app: App, vr: HTMLButtonElement) {
   const hint = h('p', { class: 'flight-hint' }, FINGERS ? 'Drag to steer • Hold thrust to accelerate' : 'W A S D to thrust   ·   Drag to steer   ·   Shift to boost   ·   Space to brake')
   const element = h('section', { class: 'flight', hidden: true, attr: { 'aria-label': 'Flight deck' } },
     h('div', { class: 'flight-bar' },
-      h('div', {}, h('span', {}, 'Navigation'), target, jump, warp, rate),
+      h('div', {}, h('span', {}, 'Navigation'), target, jump, warp, rate, auto),
       h('div', {}, toggle, view, pause, h('button', { attr: { popovertarget: 'flight-help' } }, 'Controls'), wear, leave)),
-    helm, help, hint, status)
+    helm, orders, help, hint, status)
   if (FINGERS) {
     const press = (label: string, drive: (on: boolean) => void) => {
       const button = h('button', {}, label)
@@ -88,6 +103,17 @@ export function flight(app: App, vr: HTMLButtonElement) {
     const camera = ship.external ? 'Cockpit' : 'Chase', time = ship.paused ? 'Resume' : 'Pause'
     if (view.textContent !== camera) view.textContent = camera
     if (pause.textContent !== time) pause.textContent = time
+    if (!orders.hidden && performance.now() >= nextDisplay) {
+      nextDisplay = performance.now() + 100
+      const reading = ship.autopilot ? ship.autopilot.phase + ' · ' + ship.autopilot.goal.body.name
+        : ship.assist === 'hold' || ship.assist === 'orbit' ? (ship.assist === 'hold' ? 'Holding · ' : 'Orbit · ') + ship.reference.body.name : 'Target · ' + ship.target.body.name
+      if (progress.value !== reading) progress.value = reading
+      for (const { order, button } of commands) {
+        mark(button, ship.autopilot?.command === order || (order === 'Hold position' && ship.assist === 'hold'))
+        const disabled = !ship.available(order)
+        if (button.disabled !== disabled) button.disabled = disabled
+      }
+    }
     if (!helm.hidden && performance.now() >= nextDisplay) {
       nextDisplay = performance.now() + 100
       if (thrust.valueAsNumber !== ship.power) thrust.valueAsNumber = ship.power

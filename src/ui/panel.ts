@@ -7,6 +7,7 @@ import { MOMENTS } from '../data/moments.ts'
 import { GEARS, utToDate } from '../sim/clock.ts'
 import { Board, EMBER, INK, SOFT } from './board.ts'
 import { day, distance } from './dom.ts'
+import { COMMANDS } from '../sim/autopilot.ts'
 import { G } from '../sim/propulsion.ts'
 import { warpSpeed } from '../sim/warp.ts'
 import { collapsedSun, guest, horizon, isHole, massLabel, openLongitude, orbitAround, PRESETS, relativeVelocity } from '../sim/experiment.ts'
@@ -70,7 +71,8 @@ export function panel(app: App) {
   const subject = () => app.world.get(app.wide && app.world.get('earth').exists ? 'earth' : app.focus).body
   const clear = () => { changing = false; tuning = null; confirming = null; offset = 0; scenario = null }
 
-  let shipPage: 'Flight' | 'Helm' = 'Flight'
+  const tabs = ['Flight', 'Helm', 'Autopilot'] as const
+  let shipPage: typeof tabs[number] = 'Flight'
 
   function lay(): Button[] {
     const pages = PAGES.filter((p) => p !== 'Replay' || app.history)
@@ -88,10 +90,17 @@ export function panel(app: App) {
       const worlds = ship.destinations
       if (offset >= worlds.length) offset = 0
       list.length = 0
-      const tabs = ['Flight', 'Helm'] as const
       const w = (WIDTH - 2 * PAD) / tabs.length
       tabs.forEach((text, i) => list.push({ x: left + i * w, w, y: 14, text, on: shipPage === text, press: () => shipPage = text }))
-      if (shipPage === 'Helm') column(left, half, [
+      if (shipPage === 'Autopilot') column(left, half, [
+        ...COMMANDS.map((order) => ship.available(order) ? {
+          text: order, on: ship.autopilot?.command === order || (order === 'Hold position' && ship.assist === 'hold'),
+          press: () => ship.command(order),
+        } : null),
+        null,
+        { text: 'Take control', press: () => ship.takeControl() },
+      ])
+      else if (shipPage === 'Helm') column(left, half, [
         { text: '−  Power', press: () => ship.adjustPower(-5) },
         { text: '+  Power', hint: (ship.acceleration / G).toFixed(1) + ' g', press: () => ship.adjustPower(5) },
         { text: 'Rotation assist', on: ship.rotationAssist, press: () => ship.rotationAssist = !ship.rotationAssist },
@@ -359,7 +368,7 @@ export function panel(app: App) {
     const object = !app.ship && page === 'Experiment' ? (app.draft ?? (changing ? subject() : null)) : null
     const mass = object && massLabel(object.gm ?? 0)
     const climate = object && tuning === object.id ? climateReadings(object) : []
-    board.write((app.ship?.reference.body.id ?? '') + mass + '\n' + climate.join('\n') + '\n' + buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on}`).join('\n'), (ink) => {
+    board.write((app.ship?.reference.body.id ?? '') + (app.ship?.target.body.id ?? '') + (app.ship?.autopilot?.phase ?? '') + mass + '\n' + climate.join('\n') + '\n' + buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on} ${b.hint ?? ''}`).join('\n'), (ink) => {
       ink.fillStyle = 'rgb(245 242 238 / 0.16)'
       for (const y of [14 + ROW + 5, HEIGHT - FOOT]) ink.fillRect(PAD, y, WIDTH - 2 * PAD, 2)
       for (const { x, y, w, text, lead, on, hint } of buttons) {
@@ -378,7 +387,8 @@ export function panel(app: App) {
         board.line(value, WIDTH / 2 + 236, y, 34, INK, 200)
       })
       if (app.ship) {
-        const note = shipPage === 'Helm' ? 'Frame · ' + app.ship.reference.body.name : 'Target · ' + app.ship.target.body.name
+        const note = shipPage === 'Helm' ? 'Frame · ' + app.ship.reference.body.name
+          : app.ship.autopilot ? app.ship.autopilot.phase + ' · ' + app.ship.autopilot.goal.body.name : 'Target · ' + app.ship.target.body.name
         board.line(note, PAD + 22, HEIGHT - ROW - 14, 36, SOFT)
       } else if (scenario) {
         const x = WIDTH / 2 + 22, room = WIDTH / 2 - 2 * PAD

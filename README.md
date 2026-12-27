@@ -62,6 +62,16 @@ On screen and in VR, open **Helm** to adjust engine power and flight assistance.
 
 **Warp** flies along the bow. Steer as usual, change your speed with the left stick in VR or the slider under **Helm**, and toggle warp again to slow to impulse. The ship limits warp near bodies and drops out on a close approach. Braking cuts warp immediately. Warp advances the world at 1× and preserves ordinary momentum. Speed settings span 10 km/s to 1,000 times the speed of light, marked `c`.
 
+**Autopilot** steers and uses the same warp drive and impulse jets as the pilot. Long transfers use your warp speed setting. The ship aims around obstructions and leaves room to brake, but complex encounters can still cause collisions. Thrust, brake, steer or choose **Take control** to interrupt guidance.
+
+| Command | Result |
+|---|---|
+| Approach / Follow object | Close to a safe distance and hold there. Follow keeps facing the target and correcting the separation. |
+| Enter orbit / Return to Earth | Fly to the target or Earth, then stabilize a circular orbit. |
+| Intercept / Match velocity | Intercept leads the target, brakes nearby and releases control. Match changes velocity at the current location. |
+| Face target | Turn to track the target while coasting. |
+| Maintain altitude / Hold position | Maintain altitude preserves sideways travel. Hold position keeps your offset from the reference world. |
+
 **Jump** places you in a new orbit with the destination's motion plus circular orbital speed. Contact with a body's spherical surface stops flight. Jump to recover. The high-power boost, braking jets and both warp modes are fictional. The ship has no effect on other bodies, consumes no fuel and does not model atmospheric drag or landings.
 
 ### Experiments

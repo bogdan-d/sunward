@@ -32,7 +32,7 @@ function otherThreat(ship: Ship, host: State, seconds: number) {
     const range = p.subVectors(ship.position, s.position).length()
     // Only sample distant ephemeris velocities when a close pass is plausible.
     if (!ship.world.sandbox && range > radius + (ship.velocity.length() + 150) * 120) continue
-    ship.world.velocity(s.body.id, v).sub(ship.velocity)
+    ship.world.motion(s.body.id, v).sub(ship.velocity)
     const dot = p.dot(v), a = v.lengthSq(), disc = dot ** 2 - a * (range ** 2 - radius ** 2)
     if (dot <= 0 || disc < 0) continue
     const t = (dot - Math.sqrt(disc)) / a
@@ -45,10 +45,10 @@ export function flightReadings(ship: Ship) {
   const { world, position, velocity, target, reference: host } = ship
   const radius = host.body.radius, mu = host.body.gm ?? 0
   const p = position.clone().sub(host.position)
-  const v = world.velocity(host.body.id).sub(velocity).negate()
+  const v = world.motion(host.body.id).sub(velocity).negate()
   const offset = target.position.clone().sub(position)
   const range = offset.length()
-  const relative = world.velocity(target.body.id).sub(velocity).negate()
+  const relative = world.motion(target.body.id).sub(velocity).negate()
   if (ship.drive.active) relative.add(new Vector3(0, 0, -ship.drive.speed).applyQuaternion(ship.attitude))
   const closing = offset.normalize().dot(relative)
   const eta = closing > 0.001 ? Math.max(0, range - target.body.radius) / closing : Infinity

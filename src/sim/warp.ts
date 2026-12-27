@@ -45,9 +45,9 @@ export class WarpDrive {
     this.limitedBy = this.droppedAt = null
   }
 
-  advance(world: World, at: Vector3, ahead: Vector3, dt: number) {
+  advance(world: World, at: Vector3, ahead: Vector3, dt: number, limit = Infinity) {
     if (!this.active) return 0
-    let cap = Infinity
+    let cap = limit
     this.limitedBy = null
     for (const s of world.states) {
       const { body, position } = s
