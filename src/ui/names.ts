@@ -15,7 +15,7 @@ const panels = (() => {
   return () => {
     if (performance.now() > due) {
       due = performance.now() + 250
-      boxes = [...document.querySelectorAll('.list, .home, .worlds input, .label > *, .time, .scale, .menu > button, .aim .note, .banner')].filter((el) => el.checkVisibility({ visibilityProperty: true })).map((el) => {
+      boxes = [...document.querySelectorAll('.list, .home, .worlds input, .label > *, .time, .scale, .menu > button, .aim .note, .banner, .roam > *')].filter((el) => el.checkVisibility({ visibilityProperty: true })).map((el) => {
         const r = el.getBoundingClientRect()
         return [r.left - 6, r.top, r.right + 6, r.bottom] as Box
       }).filter((b) => b[2] - b[0] > 12)
@@ -45,6 +45,7 @@ export function names(app: App) {
   function wanted(d: Drawn, focus: BodyId): boolean {
     if (!d.visible || d.x < -60 || d.x > stage.width + 60 || d.y < -20 || d.y > stage.height + 20) return false
     if (d.body.id === app.telescope?.from) return false
+    if (app.roaming && d.pixels > Math.min(stage.width, stage.height) * 0.4) return false
     // Keep the name off a close-up and out of the glow of a comet or disk.
     if (d.body.id === focus && !app.wide) {
       if (d.pixels > 34 || (app.world.glows(focus) && stage.rig.distance < 60)) return false
@@ -72,7 +73,7 @@ export function names(app: App) {
       if (element.hidden) return
       // keep clear of the panels
       const taken: Box[] = panels()
-      const focus = app.focus
+      const focus = stage.rig.roam?.nearest ?? app.focus
       const order = tags
         .map((t) => ({ ...t, t, rank: (t.d.body.id === at ? 100 : 0) + RANK[t.d.body.kind] + Math.min(t.d.pixels, 40) / 40 + (systemOf(t.d.body.id) === systemOf(focus) ? 1 : 0) + (t.on ? 0.4 : 0) }))
         .sort((a, b) => b.rank - a.rank)

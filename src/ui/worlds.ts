@@ -101,7 +101,7 @@ export function worlds(app: App) {
     reveal,
     update() {
       const here = app.wide ? null : app.focus
-      mark(home, app.wide)
+      mark(home, app.wide && !app.roaming)
       for (const [id, button] of buttons) mark(button, id === here)
       const system = here && systemOf(here)
       for (const li of systems) open(li, li.dataset.system === system)

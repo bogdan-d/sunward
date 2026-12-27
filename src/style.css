@@ -83,6 +83,8 @@ body:is([data-wide], [data-quiet])::after { opacity: 0; }
 .layers small { font-size: 14px; color: var(--faint); font-variant-numeric: tabular-nums; }
 .label .aside { margin-top: 12px; color: var(--faint); }
 .label .hint { color: var(--soft); font-size: 17px; max-width: 260px; text-wrap: pretty; margin-left: auto; }
+.hint button, .course button { color: var(--ember); text-decoration: underline 1px rgb(255 194 135 / 0.55); text-underline-offset: 4px; }
+.hint button:hover, .course button:hover { text-decoration-color: currentColor; }
 .actions { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-bottom: 18px; }
 .actions:empty { display: none; }
 .actions button { color: var(--tone); text-decoration: underline 1px color-mix(in srgb, var(--tone) 45%, transparent); text-underline-offset: 4px; transition: text-decoration-color 0.2s; }
@@ -184,6 +186,34 @@ body:has(:popover-open)::before { visibility: visible; transition: none; }
 
 :is(.hint, .menu > button, .aim, .banner) { text-shadow: var(--halo); }
 
+/* --- free roam --- */
+
+.roam { position: fixed; inset: 0; z-index: 3; pointer-events: none; user-select: none; text-shadow: var(--halo); }
+[data-quiet] .roam { display: none; }
+.guide { position: absolute; right: var(--edge); top: 76px; width: 238px; color: var(--soft); }
+.guide::before { content: ''; position: absolute; z-index: -1; inset: -76px calc(-1 * var(--edge)) -110px -160px; background: radial-gradient(ellipse at 80% 47%, rgb(0 0 0 / 0.76) 24%, rgb(0 0 0 / 0.55) 49%, transparent 73%); }
+.roam button, .pad { pointer-events: auto; touch-action: none; }
+.course, .throttle { display: flex; align-items: center; }
+.course { gap: 18px; }
+.course strong { margin-right: auto; font: 420 23px/1.1 'Ysabeau Variable', sans-serif; color: var(--ink); }
+.guide p { margin: 10px 0; }
+.guide dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 20px; }
+.guide kbd { font: inherit; color: var(--ink); }
+.throttle { border-top: 1px solid rgb(245 242 238 / 0.23); margin-top: 12px; padding-top: 5px; }
+.throttle span { margin-right: auto; }
+.throttle output { min-width: 52px; text-align: center; font-variant-numeric: tabular-nums; color: var(--ink); }
+.throttle button, .lift button { font: 400 24px/1 sans-serif; color: var(--ember); width: 34px; height: 34px; text-align: center; }
+.throttle button:disabled { opacity: 0.35; cursor: default; }
+.pad, .lift { position: absolute; bottom: 166px; display: grid; place-items: center; }
+.pad, .lift button { border-radius: 50%; border: 1px solid rgb(245 242 238 / 0.38); background: rgb(0 0 0 / 0.38); }
+.pad { left: var(--edge); width: 112px; height: 112px; }
+.pad::before, .pad::after { content: ''; width: 84%; height: 1px; background: rgb(245 242 238 / 0.24); grid-area: 1 / 1; }
+.pad::after { rotate: 90deg; }
+.pad i { grid-area: 1 / 1; width: 30%; height: 30%; border-radius: 50%; background: var(--ember); box-shadow: 0 0 20px rgb(255 194 135 / 0.3); }
+.lift { right: var(--edge); gap: 10px; }
+.lift button { height: 50px; width: 50px; }
+.lift button:active { background: rgb(255 194 135 / 0.2); }
+
 /* --- names in the scene --- */
 
 .names { position: fixed; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; }
@@ -256,9 +286,28 @@ body:not([data-ready]) :is(.worlds, .label, .foot, .menu, .names) { opacity: 0; 
   .banner button { margin: 0; }
   .banner .news { margin: 2px 0 0; font-size: 17px; }
   .menu .rest { display: none; }
+  .guide { top: 86px; display: flex; flex-wrap: wrap; width: max-content; max-width: calc(100vw - 2 * var(--edge)); justify-content: center; column-gap: 22px; align-items: center; }
+  .guide::before { inset: -12px -10px; border-radius: 14px; background: rgb(0 0 0 / 0.54); }
+  .course strong { font-size: 20px; }
+  .guide p { order: 2; margin: 0; }
+  .guide dl { order: 3; display: flex; justify-content: center; gap: 5px; width: 100%; font-size: 13px; }
+  .guide dd + dt { margin-left: 8px; }
+  .throttle { gap: 6px; border: 0; padding: 0; margin: 0; }
+  .throttle output { min-width: 42px; }
+  body:has(.roam:not([hidden])) .banner { top: 204px; }
+}
+@media (max-width: 750px) {
+  .guide { right: 50%; translate: 50% 0; width: 292px; }
+  .course { width: 100%; }
+  .throttle { width: 100%; }
+  .guide p { font-size: 14px; }
 }
 @media (max-width: 560px) {
   .worlds input { display: none; }
+}
+@media (max-width: 370px) {
+  .home { font-size: 17px; }
+  .menu { gap: 12px; font-size: 14px; }
 }
 /* a phone on its side: text to the left, time to the right */
 @media (max-height: 520px) {
@@ -269,6 +318,16 @@ body:not([data-ready]) :is(.worlds, .label, .foot, .menu, .names) { opacity: 0; 
   .lever { width: min(330px, 40vw); }
   .sheet { max-height: calc(100dvh - 60px); overflow: auto; }
   body::after { width: 460px; height: auto; top: 0; background: linear-gradient(90deg, var(--shade)); }
+  .guide { top: 88px; width: max-content; left: 50%; right: auto; translate: -50% 0; }
+  .guide p { display: none; }
+  .course, .throttle { width: auto; }
+  .pad { bottom: 20px; }
+  .lift { left: calc(var(--edge) + 132px); bottom: 20px; right: auto; }
+  body:has(.roam:not([hidden])) .banner { top: auto; left: 50%; bottom: 150px; translate: -50% 0; right: auto; }
+}
+@media (pointer: coarse) {
+  .course button, .hint button { padding: 7px 4px; margin: -7px -4px; }
+  .throttle button { width: 44px; height: 44px; }
 }
 @media (min-width: 861px) and (min-height: 521px) and (max-height: 760px) {
   .world { font-size: calc(var(--size) * 0.82); }

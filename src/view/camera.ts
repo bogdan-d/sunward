@@ -5,6 +5,8 @@ import { LOOKS } from '../data/looks.ts'
 import { AU, type World } from '../sim/world.ts'
 import { LENS_RADIUS, Scale } from './scale.ts'
 import { level } from './seat.ts'
+import { Roam } from './roam.ts'
+import type { Drawn } from './stage.ts'
 
 const { clamp, damp, lerp, smoothstep } = MathUtils
 const lessMotion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -57,13 +59,14 @@ export interface Room {
 /** How much curvature a flight has: higher zooms out further on the way. */
 const RHO = 1.35
 
-/** Looks at one body at a time from an orbit around it, and flies between them. */
+/** Orbit a body, fly between worlds or steer freely. */
 export class Rig {
   readonly camera = new PerspectiveCamera(FOV, 1, 1e-6, 1e7)
   /** what the camera looks at, in drawn coordinates; the origin everything is rendered relative to */
   readonly target = new Vector3()
   private readonly pair = new Vector3()
   focus: BodyId = 'sun'
+  roam: Roam | null = null
   /** camera position relative to the target */
   readonly eye = new Vector3()
   /** seconds since the person last touched the camera */
@@ -105,6 +108,24 @@ export class Rig {
 
   // --- by hand ---
 
+  /** Keep this exact viewpoint, even halfway through a flight, and let go of the moving target. */
+  detach(from: BodyId | null, drawn: readonly Drawn[]) {
+    if (!this.distance) this.update(0)
+    this.place(this.focus, { ...this.now, reach: this.distance })
+    this.release(0, 0)
+    this.bearing = this.fitted = null
+    this.roam = new Roam(this.target.clone().add(this.eye), from, this.world, drawn)
+  }
+
+  /** Find the centre again without leaving our position. */
+  faceCentre() {
+    if (!this.roam) return
+    const back = this.roam.position.clone().sub(this.at(this.world.sandbox?.centreId ?? 'sun')).normalize()
+    const turn = Math.atan2(back.x, back.z) - this.now.yaw
+    this.goal.yaw = this.now.yaw + Math.atan2(Math.sin(turn), Math.cos(turn))
+    this.goal.pitch = clamp(Math.asin(back.y), -MAX_PITCH, MAX_PITCH)
+  }
+
   turn(dx: number, dy: number) {
     this.touch()
     if (this.telescope) {
@@ -127,12 +148,13 @@ export class Rig {
   /** Let go with some speed (radians per second) and the view coasts to a stop. */
   release(yaw: number, pitch: number) {
     this.held = false
-    this.drift.yaw = -yaw
-    this.drift.pitch = pitch
+    this.drift.yaw = this.roam ? 0 : -yaw
+    this.drift.pitch = this.roam ? 0 : pitch
   }
 
   zoom(factor: number) {
     this.touch()
+    if (this.roam) return this.roam.glide(factor)
     if (this.telescope) {
       this.telescope.fov = clamp(this.telescope.fov * factor, 0.0008, 50)
       return
@@ -147,6 +169,11 @@ export class Rig {
 
   /** Change how the scene is scaled without losing the view. */
   rescale(change: () => void) {
+    if (this.roam) {
+      this.now.reach *= this.roam.rescale(this.scale, change)
+      this.goal.reach = this.now.reach
+      return
+    }
     const shots = this.flight ? [this.now, this.goal, this.flight.end] : [this.now, this.goal]
     const same = shots.map((s) => this.inModel(s.reach))
     change()
@@ -205,6 +232,7 @@ export class Rig {
 
   /** Stand at the centre of one body and look at another. Without a field of view, the target fills a third of the frame. */
   lookFrom(from: BodyId, id: BodyId, fov?: number) {
+    this.roam = null
     this.flight = null
     this.focus = id
     const { rings } = LOOKS[id] ?? {}
@@ -237,6 +265,7 @@ export class Rig {
 
   /** Fly to a body. */
   fly(id: BodyId, shot: Partial<Shot> = {}, seconds?: number) {
+    this.roam = null
     this.refit() // the shot is meant for the window as it is now, so it must not be fitted to it again
     this.drift.yaw = this.drift.pitch = 0
     const end = { ...this.compose(id), ...shot }
@@ -251,6 +280,7 @@ export class Rig {
 
   /** Jump straight to a view, without flying. */
   place(id: BodyId, shot: Shot) {
+    this.roam = null
     this.flight = null
     this.focus = id
     Object.assign(this.now, shot)
@@ -347,11 +377,13 @@ export class Rig {
     return this.pair.copy(at).lerp(this.at('sun'), share)
   }
 
-  update(dt: number) {
+  update(dt: number, view = this.camera.quaternion) {
     this.idle += dt
     if (this.telescope) return this.updateTelescope()
-    this.refit()
-    if (!calm.headset) this.followFlyby() // or the whole sky would turn around them
+    if (!this.roam) {
+      this.refit()
+      if (!calm.headset) this.followFlyby() // or the whole sky would turn around them
+    }
     const { now, goal, camera } = this
     let width: number
     if (this.flight) {
@@ -381,11 +413,19 @@ export class Rig {
       const quick = calm.headset ? 40 : 14 // what is held in a hand must not lag behind it
       now.yaw = damp(now.yaw, goal.yaw, quick, dt)
       now.pitch = damp(now.pitch, goal.pitch, quick, dt)
-      now.reach = Math.exp(damp(Math.log(now.reach), Math.log(goal.reach), 7, dt))
-      this.target.copy(this.aimPoint(now.reach))
+      if (this.roam) {
+        const gap = this.roam.move(dt, view, this.farthest, calm.headset)
+        // Keep the headset's scale steady until the nearest surface is outside arm's reach.
+        now.reach = goal.reach = clamp(now.reach, gap, 2 * gap)
+      } else {
+        now.reach = Math.exp(damp(Math.log(now.reach), Math.log(goal.reach), 7, dt))
+        this.target.copy(this.aimPoint(now.reach))
+      }
       width = now.reach
     }
     direction(now.yaw, now.pitch, this.eye).multiplyScalar(width)
+    // Keep the floating origin ahead of us for rendering precision. Turning leaves our position fixed.
+    if (this.roam) this.target.subVectors(this.roam.position, this.eye)
     this.aim(camera)
   }
 

@@ -137,6 +137,7 @@ export function hands(app: App, menu: Panel) {
     session.addEventListener('squeezeend', (e) => void held.delete(e.inputSource))
     session.addEventListener('visibilitychange', () => {
       if (session.visibilityState === 'visible') return
+      rig.roam?.stop()
       held.clear()
       if (throwing.source) throwing.end(throwing.source, false)
     })
@@ -176,19 +177,26 @@ export function hands(app: App, menu: Panel) {
   }
 
   function sticks(dt: number) {
-    let [x, y] = [0, 0]
+    let x = 0, y = 0, lift = 0
     const now = new Set<string>(), { hands } = headset
     if (hands.length && hands.every((h) => h.source.hand)) menu.show(true) // they have no button to bring it back with
     // the first two axes are for touchpads, which these controllers do not have
     for (const { gamepad, handedness, hand } of xr.getSession()!.inputSources) {
       if (!gamepad || hand) continue
-      x += gamepad.axes[2] ?? 0
-      y += gamepad.axes[3] ?? 0
+      if (rig.roam && handedness === 'right') lift = -(gamepad.axes[3] ?? 0)
+      else {
+        x += gamepad.axes[2] ?? 0
+        y += gamepad.axes[3] ?? 0
+      }
       for (const i of [4, 5]) if (gamepad.buttons[i]?.pressed) now.add(`${handedness} ${i}`)
     }
     for (const key of now) if (!down.has(key)) key.endsWith('4') ? menu.show(!menu.open) : void app.overview()
     down = now
     if (throwing.source) return
+    if (rig.roam) {
+      if (xr.getSession()?.visibilityState === 'visible') rig.roam.input.set(stick(x), stick(lift), stick(y))
+      return
+    }
     const sideways = Math.abs(x) > Math.abs(y)
     if (Math.abs(x) < 0.3) pushed = false
     else if (sideways && Math.abs(x) > 0.7 && !pushed) {
@@ -256,3 +264,4 @@ export function hands(app: App, menu: Panel) {
 const same = (a: NonNullable<Target>, b: Target) => !!b && ('world' in a ? 'world' in b && a.world === b.world : 'button' in b && a.button.text === b.button.text && a.button.y === b.button.y)
 
 const AHEAD = new Vector3(0, 0, -1), V = new Vector3(), W = new Vector3(), T = new Vector3()
+const stick = (axis: number) => Math.sign(axis) * Math.max(0, (Math.abs(axis) - 0.15) / 0.85)

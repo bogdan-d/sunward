@@ -21,7 +21,8 @@ bun dev        # then open http://localhost:5173
 
 Sunward opens with the whole solar system in view, running in real time. Choosing a world keeps your speed. The clock pauses while you aim a throw and returns to its previous setting when you launch or cancel.
 
-- **Fly anywhere.** 53 places: the Sun, 8 planets, 28 moons, 5 dwarf planets, comets, asteroids and spacecraft. Click one, pick it from the list, or press `/` and type.
+- **Visit a world.** Choose from 53 places including the Sun, 8 planets, 28 moons, 5 dwarf planets, comets, asteroids and spacecraft. Click one, pick it from the list, or press `/` and type.
+- **Free roam.** Press `F` or choose **View → Free roam** to take over where you are, even halfway through a flight. Drag to look around. Use `W A S D` to fly and strafe, `Q` to descend, `E` to rise and `Shift` to boost. On a touchscreen use the pad and the up and down arrows. Scrolling or pinching moves you along your line of sight.
 - **Run time** forwards or backwards with the lever, from real time to six months per second, or click the date to jump between 1600 and 2400.
 - **Slide from Model to Real.** The model enlarges worlds so you can see them. Real shows how empty space is.
 - **Relive moments** such as the 2027 eclipse over Egypt, Venus crossing the Sun, or the Pale Blue Dot.
@@ -29,6 +30,8 @@ Sunward opens with the whole solar system in view, running in real time. Choosin
 - **Throw something in.** Press to place a comet, planet, red dwarf or black hole, drag to aim, and let go. Gravity takes over from there.
 - **See it from Earth**, as through a telescope.
 - **Step inside** with a VR headset.
+
+In free roam you slow down near a world and speed up in open space. Use `−` and `+` to adjust **Flight speed** from ¼× to 4× independently of the clock. **Face Sun** turns you in place. Press `F` again to return, pick a world to follow it or press `Esc` for the whole system. While flying, use **View** for asteroids and clouds because `A` and `E` steer.
 
 To watch the Sun come apart, choose **Throw → A black hole → Tear apart the Sun**. At **10 minutes per second**, the black hole reaches the Sun in about 14 seconds. Drag to look along the edge of the disk, reverse time to replay the encounter, or choose **Put everything back** to reset. The same throw is available in a headset.
 
@@ -39,6 +42,7 @@ To watch the Sun come apart, choose **Throw → A black hole → Tear apart the 
 | `1` to `9`, `0` | Mercury to Pluto, Sun | `t` | tour |
 | `[` `]` | previous, next world | `o` `n` `a` `c` `e` | orbits, names, asteroids, constellations, clouds |
 | arrows, `+` `-` | turn, zoom | `p` `h` | save a picture, hide the controls |
+| `f` | enter or leave free roam | `w` `a` `s` `d` `q` `e` | move in free roam |
 
 ## In a headset
 
@@ -59,6 +63,8 @@ The world in focus floats before you, about an arm's length away. Walk around it
 With bare hands, a pinch does what the trigger does, and a pinch that pulls does what the grip does.
 
 The menu is to your left. **View → Names** switches the planet names in the whole-system view on and off. The sign to your right tells you about the world in view.
+
+Choose **View → Free roam** to fly where you look. Use the left stick to move forward, back or sideways and the right stick to rise or descend. With both grips held or both hands pinching, spread your hands to go forward or bring them together to back away. Change flight speed in **View**, select a world to orbit it or press B or Y to return to the whole system.
 
 To **Throw** something in, choose a comet, planet, red dwarf or black hole. Point among the orbits until you see a coloured dot. Hold the trigger or pinch to set the starting point. Move your hand to aim, even above or below the orbits. The farther you move the dot, the faster the throw. The dotted line shows the predicted path. Let go to launch, or select **Cancel throw** with your other hand. You can also choose **Throw for me**.
 

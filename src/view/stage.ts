@@ -248,9 +248,9 @@ export class Stage {
     this.textures.tick()
     this.place()
     const { rig, headset } = this, cut = rig.flying // with a headset on, flights are over in no time
-    rig.update(dt)
+    rig.update(dt, this.camera.quaternion)
     if (headset.on) {
-      headset.follow(rig.eye, this.get(rig.focus).size, cut, dt)
+      headset.follow(rig.eye, rig.roam ? 0 : this.get(rig.focus).size, cut, dt)
       this.fit(headset.full.x, headset.full.y, headset.share)
     }
     this.face.value = headset.on ? 0.2 * headset.seat.metre : 0
@@ -288,6 +288,13 @@ export class Stage {
     if (V.z > -camera.near) return null
     V.applyMatrix4(camera.projectionMatrix)
     return [(V.x * 0.5 + 0.5) * this.width, (0.5 - V.y * 0.5) * this.height]
+  }
+
+  rescale(value: number) {
+    this.rig.rescale(() => {
+      this.scale.realism = value
+      if (this.rig.roam) this.place() // free flight needs the new locations before it can restore a close-up
+    })
   }
 
   /** Work out where everything is drawn. */
@@ -334,7 +341,7 @@ export class Stage {
 
   /** Are we close enough to a planet for its moons to be worth naming and clicking? */
   isOpen(planet: BodyId): boolean {
-    return systemOf(this.rig.focus) === planet || this.get(planet).pixels > 40
+    return systemOf(this.rig.roam?.nearest ?? this.rig.focus) === planet || this.get(planet).pixels > 40
   }
 
   /** There to be seen: not destroyed, not launched later, and not the ground the telescope stands on. */
@@ -368,7 +375,7 @@ export class Stage {
   private updateViews(dt: number) {
     const { world, rig, show, eye } = this
     const tt = world.ut + 0.0008 // terrestrial time runs about 69 s ahead; close enough for the drift of a line
-    const focusSystem = systemOf(rig.focus)
+    const nearby = rig.roam?.nearest ?? rig.focus, focusSystem = systemOf(nearby)
 
     const sun = this.get('sun')
     this.updateSun(dt)
@@ -410,13 +417,13 @@ export class Stage {
       const position = world.get(id).position
       view.group.position.copy(d.rel)
       view.update(V.subVectors(world.get('earth').position, position).normalize(), d.size, this.exists(d) && this.sight.has(d.rel, d.size) ? d.pixels : 0)
-      if (id !== rig.focus) continue
+      if (id !== nearby) continue
       this.lamp.position.copy(position).normalize().negate()
       this.lamp.intensity = LAMP * this.daylight(id)
     }
 
     const width = eye.length()
-    const near = 1 - smoothstep(width / this.get(rig.focus).size, 12, 60)
+    const near = 1 - smoothstep(width / this.get(nearby).size, 12, 60)
     for (const p of this.paths) {
       const d = this.get(p.body.id)
       const { kind, parent, id } = p.body
@@ -426,7 +433,7 @@ export class Stage {
         if (kind === 'planet') want = 0.62 * (1 - 0.72 * near)
         else if (kind === 'moon') want = parent === focusSystem || (parent && this.get(parent).pixels > 30) ? 0.42 * smoothstep(span, 0.05, 0.2) * (1 - 0.35 * near) : 0
         else want = (kind === 'craft' ? 0.16 : 0.20) * (1 - 0.8 * near)
-        if (id === this.hovered || id === rig.focus) want = Math.max(want * 1.6, kind === 'moon' ? 0.5 : 0.45 * (1 - 0.55 * near))
+        if (id === this.hovered || (!rig.roam && id === rig.focus)) want = Math.max(want * 1.6, kind === 'moon' ? 0.5 : 0.45 * (1 - 0.55 * near))
         if (kind === 'guest') want = 0.8
         // a line that passes its body by would only confuse; those of spacecraft go astray with them
         if (!world.get(id).exists || rig.telescope || (kind === 'craft' ? world.sandbox : d.astray)) want = 0
@@ -484,7 +491,7 @@ export class Stage {
   /** Keep full-size maps for the body in focus and anything large on screen. */
   private streamTextures() {
     if (this.frame % 12) return
-    const { focus } = this.rig
+    const focus = this.rig.roam ? null : this.rig.focus
     /** size on screen of whatever is on screen */
     const size = (id: BodyId) => {
       const d = this.get(id)

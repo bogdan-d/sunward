@@ -28,7 +28,7 @@ export function menu(app: App, quiet: () => void, throwSheet: HTMLElement) {
     app.stage.render()
     app.stage.renderer.domElement.toBlob((blob) => {
       if (!blob) return
-      const a = h('a', { href: URL.createObjectURL(blob), download: `sunward-${app.wide ? 'overview' : app.focus}.png` })
+      const a = h('a', { href: URL.createObjectURL(blob), download: `sunward-${app.roaming ? 'free-roam' : app.wide ? 'overview' : app.focus}.png` })
       a.click()
       setTimeout(() => URL.revokeObjectURL(a.href), 5000)
     })
@@ -39,7 +39,13 @@ export function menu(app: App, quiet: () => void, throwSheet: HTMLElement) {
   const credits = h('div', { class: 'sheet credits', attr: { popover: 'auto', id: 'credits', 'aria-label': 'Credits' } },
     h('ul', {}, ...CREDITS.map((c) => h('li', {}, h('span', {}, c.what), away(c.link, c.who), c.licence ? h('small', {}, c.terms ? away(c.terms, c.licence) : c.licence) : null))),
     h('p', {}, 'Maps were resized, recoloured and, where data was missing, filled in. Nobody named here endorses this. ', away(`${import.meta.env.BASE_URL}licences.txt`, 'Read the other licences')))
-  const view = h('div', { class: 'sheet view', attr: { popover: 'auto', id: 'view', 'aria-label': 'View' } }, ...checks.map((c) => c.row), h('hr'), h('button', { on: { click: picture } }, h('span', {}, 'Save a picture'), shortcut('P')), h('button', { on: { click: () => { view.hidePopover(); quiet() } } }, h('span', {}, 'Hide the controls'), shortcut('H')), h('button', { on: { click: () => { view.hidePopover(); credits.showPopover() } } }, 'Credits'))
+  const roam = h('span')
+  const view = h('div', { class: 'sheet view', attr: { popover: 'auto', id: 'view', 'aria-label': 'View' } },
+    h('button', { attr: { 'aria-keyshortcuts': 'F' }, on: { click: () => { view.hidePopover(); void app.toggleRoam() } } }, roam, shortcut('F')),
+    h('hr'), ...checks.map((c) => c.row), h('hr'),
+    h('button', { on: { click: picture } }, h('span', {}, 'Save a picture'), shortcut('P')),
+    h('button', { on: { click: () => { view.hidePopover(); quiet() } } }, h('span', {}, 'Hide the controls'), shortcut('H')),
+    h('button', { on: { click: () => { view.hidePopover(); credits.showPopover() } } }, 'Credits'))
   const opener = (name: string, target: string) => h('button', { attr: { popovertarget: target } }, name)
   const tour = h('button', { attr: { 'aria-pressed': 'false' }, on: { click: () => app.tour(!app.touring) } }, 'Tour')
   const trouble = h('div', { class: 'sheet', style: 'max-width: 340px', attr: { popover: 'auto', role: 'alert' } })
@@ -74,6 +80,7 @@ export function menu(app: App, quiet: () => void, throwSheet: HTMLElement) {
       for (const { box, get } of checks) box.checked = get() // the menu of a headset has the same switches
       vr.update()
       mixed.update()
+      roam.textContent = app.roaming ? 'Exit free roam' : 'Free roam'
       tour.replaceChildren(...(app.touring ? ['Stop', h('span', { class: 'rest' }, ' the tour')] : ['Tour']))
       tour.setAttribute('aria-pressed', String(app.touring))
     },

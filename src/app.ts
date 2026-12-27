@@ -54,6 +54,10 @@ export class App {
     return this.stage.rig.telescope
   }
 
+  get roaming() {
+    return this.stage.rig.roam !== null
+  }
+
   // --- setting out ---
 
   /** Put away what was going on and overtake any trip still on its way. Returns the number of the new one. */
@@ -109,6 +113,7 @@ export class App {
       this.stage.place()
       rig.place(id, rig.compose(id))
     } else rig.place('sun', this.stage.wideShot())
+    rig.update(0) // the overview check needs a camera distance even on the first frame
     this.onChange()
   }
 
@@ -133,6 +138,26 @@ export class App {
     if (!(await this.stepBack(this.setOut()))) return
     this.wide = true
     this.stage.rig.fly('sun', this.stage.wideShot(), seconds)
+    this.onChange()
+  }
+
+  /** Leave orbit where we are, or return to the world we were exploring. */
+  async toggleRoam() {
+    const { stage } = this, { rig } = stage
+    if (rig.roam) {
+      const { from } = rig.roam
+      return from && this.world.get(from).exists ? this.visit(from) : this.overview()
+    }
+    this.touring = false
+    const telescope = this.telescope
+    const trip = this.setOut()
+    if (telescope) {
+      if (!(await this.stepBack(trip))) return
+      stage.place()
+      rig.update(0)
+    }
+    rig.detach(this.wide ? null : this.focus, stage.drawn)
+    this.wide = true
     this.onChange()
   }
 
@@ -207,7 +232,7 @@ export class App {
     if (!(await this.stepBack(trip))) return
     this.moment = m
     // run the clock, then go and look
-    if (far && !lost) this.pullBack()
+    if ((far || this.roaming) && !lost) this.pullBack()
     this.changed()
     await this.clock.travel(ut, calm.matches ? 0 : far ? 2.6 : 1.2)
     if (trip !== this.trip) return
@@ -251,7 +276,7 @@ export class App {
     this.clock.set(this.clock.ut) // if it was on its way to some date, this is far enough
     this.before.paused = this.clock.paused
     this.clock.paused = true
-    if (!this.wide || this.stage.rig.pitch < (calm.headset ? 0.3 : 0.6)) {
+    if (this.roaming || !this.wide || this.stage.rig.pitch < (calm.headset ? 0.3 : 0.6)) {
       this.wide = true
       this.stage.rig.fly('sun', { ...this.stage.wideShot('planets'), pitch: 0.72 }, 1.6)
     }
@@ -326,7 +351,7 @@ export class App {
     await this.clock.travel(dateToUt(date), calm.matches ? 0 : 2)
     // the planets are somewhere else now, so turn to where most of them can be seen
     const { rig } = this.stage
-    if (trip === this.trip && this.wide) rig.fly('sun', { yaw: this.stage.wideShot().yaw, pitch: rig.pitch, reach: rig.distance }, 1.4)
+    if (trip === this.trip && this.wide && !this.roaming) rig.fly('sun', { yaw: this.stage.wideShot().yaw, pitch: rig.pitch, reach: rig.distance }, 1.4)
   }
 
   backToNow() {
@@ -340,7 +365,7 @@ export class App {
   /** 0 is the model, 1 is real proportions. */
   setRealism(x: number) {
     this.morph = null
-    this.stage.rig.rescale(() => (this.stage.scale.realism = MathUtils.clamp(x, 0, 1)))
+    this.stage.rescale(MathUtils.clamp(x, 0, 1))
   }
 
   morphTo(x: number) {
@@ -402,12 +427,12 @@ export class App {
       const m = this.morph
       m.t = calm.matches ? 1 : Math.min(1, m.t + dt / 2.6)
       const x = MathUtils.lerp(m.from, m.to, ease(m.t))
-      stage.rig.rescale(() => (stage.scale.realism = x))
+      stage.rescale(x)
       if (m.t === 1) this.morph = null
     }
     if (this.touring) this.stepTour(dt)
     // the overview and a visit to the Sun are the same place, from further away or closer by
-    if (this.focus === 'sun' && !this.aiming && !this.telescope && !stage.rig.flying && world.get('sun').exists) {
+    if (this.focus === 'sun' && !this.roaming && !this.aiming && !this.telescope && !stage.rig.flying && world.get('sun').exists) {
       const wide = stage.rig.distance > stage.get('sun').size * (this.wide ? 6 : 14)
       if (wide !== this.wide) {
         this.wide = wide

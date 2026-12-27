@@ -17,9 +17,16 @@ export function sign(app: App) {
     tick(news: string) {
       const sticks = [...renderer.xr.getSession()!.inputSources].some((s) => !s.hand)
       const { moment, aiming } = app, note = noteFor(app.focus, app.world)
-      const name = aiming ? body(aiming).name : moment?.title ?? (app.wide ? 'The solar system' : body(app.focus).name)
+      const name = app.roaming ? 'Free roam' : aiming ? body(aiming).name : moment?.title ?? (app.wide ? 'The solar system' : body(app.focus).name)
       let text: string[] = []
-      if (aiming) text = [
+      if (app.roaming) text = [
+        ...(sticks
+          ? ['Use the left stick to fly where you look or move sideways.', 'Push the right stick up or down to rise or descend. Use a grip to turn.']
+          : ['Pinch and pull to turn. Spread both hands apart to fly forward, or bring them together to back away.']),
+        'You slow down near a world. Change flight speed in View.',
+        'Pick a world to follow it again.',
+      ]
+      else if (aiming) text = [
         sticks ? 'Hold the trigger where you want to start.' : 'Pinch where you want to start.',
         'Move the tip of the ray to aim. The farther you move it, the faster the throw.',
         'Let go to launch, or select Cancel throw with your other hand.',

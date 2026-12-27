@@ -119,10 +119,14 @@ export function label(app: App) {
     if (app.moment) {
       const m = app.moment
       element.replaceChildren(h('p', { class: 'date' }, day(new Date(m.when))), h('h1', { class: 'event' }, m.title), h('p', { class: 'line' }, m.text), ...(b.id === m.focus ? [h('div', { class: 'actions' }, h('button', { on: { click: () => app.dismiss() } }, `About ${called(b.id)}`))] : []))
+    } else if (app.roaming) {
+      element.hidden = true
+      element.replaceChildren()
     } else if (app.wide) {
       // the welcome makes room once someone starts throwing things, and on a phone once they have been somewhere
       element.hidden = !!app.aiming || !!app.world.sandbox || (FINGERS && travelled)
-      element.replaceChildren(h('p', { class: 'hint' }, `Drag to look around, ${FINGERS ? 'pinch to zoom, and tap' : 'scroll to zoom, and pick'} any world to fly there. Each one is where it really is on this date.`))
+      element.replaceChildren(h('p', { class: 'hint' }, `Drag to look around, ${FINGERS ? 'pinch' : 'scroll'} to zoom, or pick a world to fly there. `,
+        h('button', { on: { click: () => void app.toggleRoam() } }, 'Try free roam')))
     } else if (app.opened) {
       element.replaceChildren(
         h('h1', {}, b.name),
@@ -157,7 +161,7 @@ export function label(app: App) {
       render()
       // a button that changes what is written here should not lose the keyboard's place
       if (pressed >= 0) buttons().at(Math.min(pressed, buttons().length - 1))?.focus()
-      const says = [...element.querySelectorAll('h1, .line')].map((el) => el.textContent).join('. ') || 'The whole solar system'
+      const says = app.roaming ? 'Free roam' : [...element.querySelectorAll('h1, .line')].map((el) => el.textContent).join('. ') || 'The whole solar system'
       if (says !== spoken.textContent) spoken.textContent = says
     },
     /** refresh the numbers that change with time */

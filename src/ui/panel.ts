@@ -66,7 +66,7 @@ export function panel(app: App) {
       }
       const systems = BODIES.filter((b) => (b.kind === 'star' || b.kind === 'planet') && exists(b))
       column(left, half, [
-        { text: 'Solar System', on: app.wide, press: () => void app.overview() },
+        { text: 'Solar System', on: app.wide && !app.roaming, press: () => void app.overview() },
         ...systems.map((b) => go(b, 0, 0, 0)),
         ...groups.map(({ name }) => ({ text: name, on: open === name, press: () => (open = name) })),
       ])
@@ -91,9 +91,15 @@ export function panel(app: App) {
       ])
       column(right, half, [
         { text: 'Tour', on: app.touring, press: () => app.tour(!app.touring) },
+        { text: app.roaming ? 'Exit free roam' : 'Free roam', on: app.roaming, press: () => void app.toggleRoam() },
         !app.wide && INSIDES[focus] ? { text: 'Look inside', on: app.opened, press: () => app.lookInside(!app.opened) } : null,
         !app.wide && under && planets.has(focus) && !app.opened ? { text: under.label, on: app.unveiled, press: () => app.unveil(!app.unveiled) } : null,
         app.world.sandbox ? { text: 'Back to the real courses', press: () => app.restore() } : null,
+        null,
+        ...[0.5, 1, 2].map((speed) => {
+          const roam = app.stage.rig.roam
+          return roam && { text: `Fly at ${speed}×`, on: roam.speed === speed, press: () => (roam.speed = speed) }
+        }),
       ])
     }
     const quarter = (WIDTH - 2 * PAD) / 4, y = HEIGHT - ROW - 14

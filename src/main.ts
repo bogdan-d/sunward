@@ -12,6 +12,7 @@ import { label } from './ui/label.ts'
 import { menu } from './ui/menu.ts'
 import { names } from './ui/names.ts'
 import { panel } from './ui/panel.ts'
+import { roamControls } from './ui/roam.ts'
 import { scale } from './ui/scale.ts'
 import { sign } from './ui/sign.ts'
 import { thrower } from './ui/throw.ts'
@@ -51,18 +52,20 @@ const clockwork = time(app)
 const ruler = scale(app)
 const hurl = thrower(app)
 const bar = menu(app, quiet, hurl.sheet)
+const roam = roamControls(app)
 const curtain = h('div', { class: 'curtain' })
-document.body.append(tags.element, index.element, wall.element, wall.spoken, h('div', { class: 'foot' }, clockwork.element, ruler.element), hurl.element, bar.element, h('button', { class: 'reveal', on: { click: quiet } }, 'Show the controls'), curtain)
+document.body.append(tags.element, index.element, wall.element, wall.spoken, h('div', { class: 'foot' }, clockwork.element, ruler.element), hurl.element, bar.element, roam.element, h('button', { class: 'reveal', on: { click: quiet } }, 'Show the controls'), curtain)
 
 app.onChange = () => {
   index.update()
   wall.update()
   bar.update()
   hurl.update()
+  roam.update()
   document.body.toggleAttribute('data-wide', app.wide)
   document.body.toggleAttribute('data-aiming', !!app.aiming)
   history.replaceState(null, '', app.wide ? location.pathname : `#${app.focus}`)
-  document.title = app.wide ? 'Sunward' : `${app.moment?.title ?? body(app.focus).name} | Sunward`
+  document.title = app.roaming ? 'Free roam | Sunward' : app.wide ? 'Sunward' : `${app.moment?.title ?? body(app.focus).name} | Sunward`
 }
 app.curtain = (closed) => {
   curtain.toggleAttribute('data-closed', closed)
@@ -70,7 +73,7 @@ app.curtain = (closed) => {
   return stage.headset.on ? Promise.resolve() : new Promise((done) => setTimeout(done, closed ? 320 : 0))
 }
 pointer(app, canvas, tags.at)
-keyboard(app, { find: () => index.field.focus(), quiet, menuKey: bar.key })
+keyboard(app, { find: () => index.field.focus(), quiet, throttle: roam.throttle, menuKey: bar.key })
 
 // --- the picture ---
 
@@ -84,16 +87,18 @@ addEventListener('resize', () => {
   // when a phone is turned, the whole system wants another view
   const turned = tall !== innerHeight > innerWidth
   tall = innerHeight > innerWidth
-  if (turned && app.wide && !app.aiming && !app.clock.travelling) void app.overview(1)
+  if (turned && app.wide && !app.roaming && !app.aiming && !app.clock.travelling) void app.overview(1)
 })
 resize()
 stage.headset.onChange = (worn) => {
   stage.wear(stage.headset.on)
+  stage.rig.roam?.stop()
   resize()
   bar.update()
+  roam.update()
   if (!worn) return
   stage.rig.release(0, 0) // the last push of a mouse must not keep turning the world around them
-  if (app.wide) stage.rig.fly('sun', stage.wideShot()) // a headset has its own view of the whole
+  if (app.wide && !app.roaming) stage.rig.fly('sun', stage.wideShot()) // a headset has its own view of the whole
 }
 
 function govern(dt: number) {

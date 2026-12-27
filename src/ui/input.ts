@@ -15,6 +15,7 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
   const grip = () => DRAG / stage.height
 
   canvas.addEventListener('pointerdown', (e) => {
+    if (e.button === 2) return
     canvas.setPointerCapture(e.pointerId)
     down.set(e.pointerId, { x: e.clientX, y: e.clientY })
     if (down.size === 1) moved = 0
@@ -94,11 +95,43 @@ const NUMBERS: BodyId[] = ['sun', 'mercury', 'venus', 'earth', 'mars', 'jupiter'
 export interface KeyHooks {
   find: () => void
   quiet: () => void
+  throttle: (faster: boolean) => void
   menuKey: (key: string) => boolean
 }
 
 export function keyboard(app: App, hooks: KeyHooks) {
   const { rig } = app.stage
+  const held = new Set<string>()
+  let steering = rig.roam
+  const steer = () => {
+    if (!steering) return
+    const axis = (plus: string, minus: string) => Number(held.has(plus)) - Number(held.has(minus))
+    steering.input.set(axis('d', 'a'), axis('e', 'q'), axis('s', 'w'))
+    steering.boost = held.has('shift')
+  }
+  const stop = () => {
+    held.clear()
+    steering = null
+    rig.roam?.stop()
+  }
+  window.addEventListener('blur', stop)
+  document.addEventListener('visibilitychange', stop)
+  document.addEventListener('beforetoggle', stop, true)
+  // The browser menu can take the key release without blurring the window.
+  document.addEventListener('contextmenu', stop, true)
+  // Firefox skips contextmenu on Shift + right-click, including while boosting.
+  document.addEventListener('mousedown', (e) => {
+    if (e.button === 2) stop()
+  }, true)
+  document.addEventListener('focusin', (e) => {
+    if ((e.target as HTMLElement).matches('input')) stop()
+  })
+  document.addEventListener('keyup', (e) => {
+    if (held.delete(e.key.toLowerCase())) {
+      steer()
+      if (!held.size) steering = null
+    }
+  })
   // someone who clicks with a mouse expects the space bar to pause, not to press that button again
   document.addEventListener('click', (e) => {
     if (e.detail > 0) (e.target as HTMLElement).closest<HTMLElement>('button, input[type=range]')?.blur()
@@ -108,7 +141,20 @@ export function keyboard(app: App, hooks: KeyHooks) {
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || el.matches('input[type=search], input[type=datetime-local]')) return
     const key = e.key.toLowerCase()
     if (el.matches('input[type=range]') && /^(arrow|home|end|page)/.test(key)) return // sliders have their own use for these
-    if (key === ' ' && !el.matches('button, input[type=checkbox]')) app.pause()
+    if (key === 'f' && !app.aiming) {
+      if (!e.repeat) {
+        document.querySelector<HTMLElement>(':popover-open')?.hidePopover()
+        void app.toggleRoam()
+      }
+    } else if (rig.roam && /^(?:[wasdqe]|shift)$/.test(key) && !document.querySelector(':popover-open')) {
+      if (e.repeat) return
+      if (steering !== rig.roam) {
+        held.clear()
+        steering = rig.roam
+      }
+      held.add(key)
+      steer()
+    } else if (key === ' ' && !el.matches('button, input[type=checkbox]')) app.pause()
     else if (key === ',' || key === '.') app.shift(key === '.' ? 1 : -1)
     else if (key === '[' || key === ']') app.neighbour(key === ']' ? 1 : -1)
     else if (/^[0-9]$/.test(key)) void app.visit(NUMBERS[Number(key)]!)
@@ -119,10 +165,14 @@ export function keyboard(app: App, hooks: KeyHooks) {
     else if (key === 'escape' && app.aiming) void app.aim(null)
     else if (key === 'enter' && app.aiming && !el.matches('button')) app.toss()
     else if (key === 'home' || (key === 'escape' && !document.querySelector(':popover-open'))) void (app.telescope ? app.visit(app.focus) : app.overview())
-    else if (key === '+' || key === '=') rig.zoom(0.85)
-    else if (key === '-') rig.zoom(1.18)
-    else if (key.startsWith('arrow')) rig.turn(key === 'arrowleft' ? 0.09 : key === 'arrowright' ? -0.09 : 0, key === 'arrowup' ? 0.07 : key === 'arrowdown' ? -0.07 : 0)
-    else if (!hooks.menuKey(key)) return
+    else if (key === '+' || key === '=' || key === '-') {
+      if (rig.roam) hooks.throttle(key !== '-')
+      else rig.zoom(key === '-' ? 1.18 : 0.85)
+    }
+    else if (key.startsWith('arrow')) {
+      const step = rig.roam ? -0.08 : 0.08
+      rig.turn(key === 'arrowleft' ? step : key === 'arrowright' ? -step : 0, key === 'arrowup' ? step : key === 'arrowdown' ? -step : 0)
+    } else if (e.repeat || !hooks.menuKey(key)) return
     e.preventDefault()
   })
 }
