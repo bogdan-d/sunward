@@ -43,15 +43,20 @@ Try a lunar orbit. Select **Moon** under Navigation and press **Warp**. Set flig
 | Drag or arrows | Pitch and yaw |
 | `Z` / `X` | Roll |
 | `W` / `S`, `A` / `D`, `Q` / `E` | Forward / reverse, strafe, descend / rise |
+| `−` / `+` | Reduce / increase engine power |
+| `I` / `R` | Toggle inertial dampeners / rotation assist |
+| `K` / `O` | Hold position / stabilize orbit |
 | Hold `Shift` with thrust | Boost |
 | Hold `Space` | Brake relative to the world named under Speed |
 | `[` / `]`, then `G` | Select a destination, then warp into orbit |
 | `T` / `P` | Cycle flight time through 1×, 10× and 100× / pause |
 | `V` / `Esc` | Switch camera / exit ship |
 
-Flight uses real distances and Newtonian gravity. Turning changes where thrust points. Release thrust and you coast. Speed and altitude refer to the body exerting the strongest pull. Navigation shows the distance to the target's centre and how quickly you are closing on it. Flight starts at 1× and runs independently of the timeline. Leaving restores the original date, speed, scale and experiment.
+Flight uses real distances and Newtonian gravity. Turning changes where thrust points. Speed and altitude refer to the body exerting the strongest pull unless you pin a world in **Helm**. Pin Earth, then select the Moon to see how fast you're approaching it while keeping Earth as your braking reference. Flight starts at 1× and runs independently of the timeline. Leaving restores the original date, speed, scale and experiment.
 
-Ordinary thrust is 1 g. The high-power boost and braking jets and the two-second warp jump are fictional. Warp places you in a new orbit with the destination's motion plus circular orbital speed. Contact with a body's spherical surface stops flight. Warp to recover. The ship has no effect on other bodies, consumes no fuel and does not model atmospheric drag or landings.
+On screen and in VR, open **Helm** to adjust engine power and flight assistance. You start at 1 g with rotation assist on and linear coasting. With rotation assist off, a stick or arrow adds spin and opposite input arrests it. **Dampeners** gradually match the reference world's velocity when you release thrust. **Hold position** keeps your offset from that world's centre as it moves. **Stabilize orbit** steers velocity toward a circular orbit in the current plane. Both holds pin the reference and disengage on manual thrust or braking. **Full brake** estimates stopping distance at maximum thrust, ignoring changes in gravity.
+
+The high-power boost and braking jets and the two-second warp jump are fictional. Warp places you in a new orbit with the destination's motion plus circular orbital speed. Contact with a body's spherical surface stops flight. Warp to recover. The ship has no effect on other bodies, consumes no fuel and does not model atmospheric drag or landings.
 
 ### Experiments
 

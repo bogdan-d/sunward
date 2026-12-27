@@ -6,7 +6,8 @@ import { LOOKS } from '../data/looks.ts'
 import { MOMENTS } from '../data/moments.ts'
 import { GEARS, utToDate } from '../sim/clock.ts'
 import { Board, EMBER, INK, SOFT } from './board.ts'
-import { day } from './dom.ts'
+import { day, distance } from './dom.ts'
+import { G } from '../sim/propulsion.ts'
 import { collapsedSun, guest, horizon, isHole, massLabel, openLongitude, orbitAround, PRESETS, relativeVelocity } from '../sim/experiment.ts'
 import { AU } from '../sim/world.ts'
 import { defaults, SCENARIOS, YEAR, type Scenario } from '../sim/scenarios.ts'
@@ -68,6 +69,8 @@ export function panel(app: App) {
   const subject = () => app.world.get(app.wide && app.world.get('earth').exists ? 'earth' : app.focus).body
   const clear = () => { changing = false; tuning = null; confirming = null; offset = 0; scenario = null }
 
+  let shipPage: 'Flight' | 'Helm' = 'Flight'
+
   function lay(): Button[] {
     const pages = PAGES.filter((p) => p !== 'Replay' || app.history)
     if (page === 'Replay' && !app.history) page = 'Experiment'
@@ -84,8 +87,23 @@ export function panel(app: App) {
       const worlds = ship.destinations
       if (offset >= worlds.length) offset = 0
       list.length = 0
-      list.push({ x: left, y: 14, w: WIDTH - 2 * PAD, text: 'Asteria    /    ' + ship.target.body.name, press: () => offset = 0 })
-      column(left, half, [
+      const tabs = ['Flight', 'Helm'] as const
+      const w = (WIDTH - 2 * PAD) / tabs.length
+      tabs.forEach((text, i) => list.push({ x: left + i * w, w, y: 14, text, on: shipPage === text, press: () => shipPage = text }))
+      if (shipPage === 'Helm') column(left, half, [
+        { text: '−  Power', press: () => ship.adjustPower(-5) },
+        { text: '+  Power', hint: (ship.acceleration / G).toFixed(1) + ' g', press: () => ship.adjustPower(5) },
+        { text: 'Rotation assist', on: ship.rotationAssist, press: () => ship.rotationAssist = !ship.rotationAssist },
+        null,
+        { text: 'Coast', on: ship.assist === 'coast', press: () => ship.setAssist('coast') },
+        { text: 'Dampeners', on: ship.assist === 'damp', press: () => ship.setAssist('damp') },
+        { text: 'Hold position', on: ship.assist === 'hold', press: () => ship.setAssist('hold') },
+        { text: 'Stabilize orbit', on: ship.assist === 'orbit', press: () => ship.setAssist('orbit') },
+        null,
+        { text: 'Auto reference', on: !ship.pinned, press: () => ship.setReference(null) },
+        { text: 'Pin ' + ship.target.body.name, on: ship.pinned === ship.target, press: () => ship.setReference(ship.target) },
+      ])
+      else column(left, half, [
         { text: ship.impact ? 'Recover in orbit' : 'Warp to target', on: !!ship.warp, press: () => ship.jump() },
         { text: ship.external ? 'Cockpit' : 'Chase camera', press: () => ship.external = !ship.external },
         { text: ship.paused ? 'Resume flight' : 'Pause flight', press: () => ship.paused = !ship.paused },
@@ -310,7 +328,7 @@ export function panel(app: App) {
       column(right, half, [
         { text: 'Tour', on: app.touring, press: () => app.tour(!app.touring) },
         { text: app.roaming ? 'Exit free roam' : 'Free roam', on: app.roaming, press: () => void app.toggleRoam() },
-        { text: 'Pilot ship', press: () => { clear(); void app.pilot() } },
+        { text: 'Pilot ship', press: () => { clear(); shipPage = 'Flight'; void app.pilot() } },
         !app.wide && INSIDES[focus] && !app.world.get(focus).body.stellar ? { text: 'Look inside', on: app.opened, press: () => app.lookInside(!app.opened) } : null,
         !app.wide && under && planets.has(focus) && !app.opened ? { text: under.label, on: app.unveiled, press: () => app.unveil(!app.unveiled) } : null,
         app.world.sandbox ? { text: 'Back to the real courses', press: () => app.restore() } : null,
@@ -337,7 +355,7 @@ export function panel(app: App) {
     const object = !app.ship && page === 'Experiment' ? (app.draft ?? (changing ? subject() : null)) : null
     const mass = object && massLabel(object.gm ?? 0)
     const climate = object && tuning === object.id ? climateReadings(object) : []
-    board.write(mass + '\n' + climate.join('\n') + '\n' + buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on}`).join('\n'), (ink) => {
+    board.write((app.ship?.reference.body.id ?? '') + mass + '\n' + climate.join('\n') + '\n' + buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on}`).join('\n'), (ink) => {
       ink.fillStyle = 'rgb(245 242 238 / 0.16)'
       for (const y of [14 + ROW + 5, HEIGHT - FOOT]) ink.fillRect(PAD, y, WIDTH - 2 * PAD, 2)
       for (const { x, y, w, text, lead, on, hint } of buttons) {
@@ -356,7 +374,8 @@ export function panel(app: App) {
         board.line(value, WIDTH / 2 + 236, y, 34, INK, 200)
       })
       if (app.ship) {
-        board.line('Select a world, then warp into orbit.', PAD + 22, HEIGHT - ROW - 14, 36, SOFT)
+        const note = shipPage === 'Helm' ? 'Frame · ' + app.ship.reference.body.name : 'Target · ' + app.ship.target.body.name
+        board.line(note, PAD + 22, HEIGHT - ROW - 14, 36, SOFT)
       } else if (scenario) {
         const x = WIDTH / 2 + 22, room = WIDTH / 2 - 2 * PAD
         board.paragraph(scenario.description, x, 114, 35, INK, room)
@@ -414,7 +433,7 @@ export function panel(app: App) {
       const { name } = GEARS[Math.abs(clock.gear)]!
       const speed = clock.travelling ? 'travelling' : clock.paused ? 'paused' : clock.gear < 0 ? `${name}, backwards` : name.toLowerCase()
       const dateText = page === 'Replay' && app.history ? elapsed(clock.ut - app.history.start) : day(utToDate(clock.ut))
-      const when = app.ship ? app.ship.paused ? 'Paused' : 'Flight   ' + app.ship.rate + '×' : `${dateText}, ${speed}${app.slow ? ' · ¼×' : ''}`
+      const when = app.ship ? app.ship.paused ? 'Paused' : 'Flight   ' + app.ship.rate + '×  ·  Brake ≈ ' + distance(app.ship.stoppingDistance) : `${dateText}, ${speed}${app.slow ? ' · ¼×' : ''}`
       const how = `${headset.rate} fps, ${Math.round(headset.share * 100)}%, ${Math.round(headset.work)} ms`
       date.write(when + how, () => {
         date.line(when, PAD + 22, ROW / 2, 36, SOFT, WIDTH - 380)

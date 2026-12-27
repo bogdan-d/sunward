@@ -68,3 +68,62 @@ test('a pass through a moving moon within one step stops at first contact, then 
   const radius = ship.position.distanceTo(ship.reference.position)
   expect(ship.velocity.distanceTo(ship.world.velocity('mars')) ** 2 * radius).toBeCloseTo(ship.reference.body.gm!, 3)
 })
+
+test('throttle spans trim to impulse, and free rotation continues until the jets arrest it', () => {
+  const ship = launch()
+  ship.power = 2
+  expect(ship.acceleration).toBeLessThan(0.001)
+  ship.power = 100
+  expect(ship.acceleration).toBeCloseTo(2)
+  ship.rotationAssist = false
+  ship.turn.y = 1
+  ship.step(0.1)
+  ship.turn.y = 0
+  const pose = ship.attitude.clone()
+  ship.step(0.1)
+  expect(ship.attitude.angleTo(pose)).toBeGreaterThan(0.01)
+  ship.rotationAssist = true
+  for (let i = 0; i < 20; i++) ship.step(0.1)
+  pose.copy(ship.attitude)
+  ship.step(0.1)
+  expect(ship.attitude.angleTo(pose)).toBeLessThan(0.00001)
+})
+
+test('dampeners bleed speed in the chosen frame and hold resists gravity at accelerated time', () => {
+  const ship = launch()
+  const earth = ship.reference
+  ship.setReference(earth)
+  ship.target = ship.world.get('moon')
+  const speed = () => ship.velocity.distanceTo(ship.world.velocity('earth'))
+  expect(ship.stoppingDistance).toBeCloseTo(speed() ** 2 / 4, 5)
+  ship.setAssist('damp')
+  const initial = speed()
+  ship.step(0.1)
+  expect(speed()).toBeCloseTo(initial - 0.025, 4)
+  ship.rate = 100
+  for (let i = 0; i < 20; i++) ship.step(0.02)
+  expect(speed()).toBeLessThan(0.00001)
+  const location = ship.position.clone().sub(earth.position)
+  ship.setAssist('hold')
+  ship.velocity.y += 0.03
+  for (let i = 0; i < 200; i++) ship.step(0.1)
+  expect(ship.position.clone().sub(earth.position).distanceTo(location)).toBeLessThan(0.001)
+  expect(ship.reference.body.id).toBe('earth')
+  ship.thrust.x = 1
+  ship.step(0.02)
+  expect(ship.assist).toBe('coast')
+})
+
+test('orbit stabilization from rest applies finite thrust and leaves a circular trajectory', () => {
+  const ship = launch(), earth = ship.reference
+  const center = ship.world.velocity('earth')
+  ship.velocity.copy(center)
+  ship.setAssist('orbit')
+  ship.step(0.1)
+  expect(ship.velocity.distanceTo(center)).toBeLessThan(0.201)
+  ship.rate = 10
+  for (let i = 0; i < 90; i++) ship.step(0.05)
+  const radial = ship.position.clone().sub(earth.position), v = ship.velocity.clone().sub(ship.world.velocity('earth'))
+  expect(v.lengthSq() * radial.length() / earth.body.gm!).toBeCloseTo(1, 5)
+  expect(v.dot(radial.normalize())).toBeCloseTo(0, 5)
+})

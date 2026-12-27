@@ -1,10 +1,11 @@
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three'
 import type { BodyId } from '../data/bodies.ts'
 import { isHole } from './experiment.ts'
+import { accelerationAt, type Assist, circularVelocity, gravityAt, IMPULSE } from './propulsion.ts'
 import { SECONDS_PER_DAY, type State, type World } from './world.ts'
 
 const NORTH = new Vector3(0, 1, 0)
-const G = 0.00980665, IMPULSE = 2 // km/s²
+const gravity = new Vector3(), relative = new Vector3(), desired = new Vector3()
 const delta = new Vector3(), step = new Vector3(), burn = new Vector3(), turn = new Euler(), rotation = new Quaternion()
 export const canOrbit = ({ exists, body }: State) => exists && !!body.gm && !isHole(body) && body.radius >= 1
 
@@ -19,12 +20,19 @@ export class Ship {
   private readonly previous = new Map<State, Vector3>()
   boost = false
   brake = false
+  power = 25
+  rotationAssist = true
+  assist: Assist = 'coast'
+  private readonly station = new Vector3()
+  /** Actual engine acceleration during the last step, km/s². */
+  output = 0
   paused = false
   rate: 1 | 10 | 100 = 1
   external = false
   impact: State | null = null
-  /** The source of the strongest local pull sets the speed and braking frame. */
-  reference: State
+  /** Keep a chosen frame independent of subsequent navigation selections. */
+  private primary: State
+  pinned: State | null = null
   clearance = Infinity
   target: State
   /** Seconds into a fictional jump, or zero in normal flight. */
@@ -34,13 +42,40 @@ export class Ship {
     const here = world.get(from)
     const home = [here, world.get('earth'), ...world.states].find(canOrbit)
     if (!home) throw new Error('No world available for orbit')
-    this.reference = this.target = home
+    this.primary = this.target = home
     for (const s of world.states) this.previous.set(s, new Vector3())
     this.orbit()
   }
 
   get destinations() {
     return this.world.states.filter(canOrbit)
+  }
+
+  get reference() { return this.pinned ?? this.primary }
+  get acceleration() { return this.boost ? IMPULSE : accelerationAt(this.power) }
+
+  /** Ideal full-brake distance in km, neglecting changes in external gravity. */
+  get stoppingDistance() {
+    return this.velocity.distanceToSquared(this.world.velocity(this.reference.body.id, relative)) / (2 * IMPULSE)
+  }
+
+  setReference(frame: State | null) {
+    if (this.warp || this.impact || (frame && !frame.exists)) return
+    this.pinned = frame
+    this.setAssist('coast')
+  }
+
+  setAssist(mode: Assist) {
+    if (this.warp || this.impact) return
+    this.assist = mode
+    if (mode === 'hold' || mode === 'orbit') {
+      this.pinned = this.reference
+      this.station.subVectors(this.position, this.reference.position)
+    }
+  }
+
+  adjustPower(by: number) {
+    this.power = Math.max(0, Math.min(100, this.power + by))
   }
 
   get altitude() {
@@ -73,6 +108,8 @@ export class Ship {
   jump() {
     if (this.warp || !canOrbit(this.target)) return
     this.stop()
+    this.assist = 'coast'
+    this.output = 0
     this.warp = 0.001
     this.paused = false
   }
@@ -91,21 +128,36 @@ export class Ship {
     this.stop()
     this.impact = null
     this.paused = false
-    this.reference = s
+    this.pinned = null
+    this.primary = s
     this.clearance = this.altitude
     // Leave room under the planet for the helm.
     this.attitude.multiply(rotation.setFromEuler(turn.set(-0.09, 0.13, 0)))
   }
 
-  /** Apply both the attraction at the ship and the opposite acceleration of the origin. */
-  private kick(seconds: number) {
-    for (const s of this.world.states) {
-      if (!s.exists || !s.body.gm) continue
-      const r = delta.subVectors(s.position, this.position).length()
-      if (r) this.velocity.addScaledVector(delta, seconds * s.body.gm / r ** 3)
-      const d = s.position.length()
-      if (d) this.velocity.addScaledVector(s.position, -seconds * s.body.gm / d ** 3)
+  /** Return a bounded change of velocity. Thrust takes over from position and orbit holds. */
+  private engines(seconds: number) {
+    const manual = this.thrust.lengthSq() > 0
+    if ((manual || this.brake) && this.assist !== 'damp') this.assist = 'coast'
+    if (!this.brake && (manual || this.assist === 'coast')) {
+      return burn.copy(this.thrust).clampLength(0, 1).applyQuaternion(this.attitude).multiplyScalar(seconds * this.acceleration)
     }
+    const host = this.reference
+    this.world.velocity(host.body.id, relative).sub(this.velocity).negate()
+    if (this.assist === 'orbit') {
+      // Natural gravity already supplies the centripetal acceleration.
+      circularVelocity(host, this.position, relative, desired)
+    } else {
+      // Match the translating frame, including the pull on both it and the ship.
+      gravityAt(this.world, host.position, desired).sub(gravity).multiplyScalar(seconds)
+      if (this.assist === 'hold') {
+        const offset = delta.subVectors(this.position, host.position).sub(this.station)
+        const speed = Math.min(offset.length() / Math.max(4, 2 * seconds), Math.sqrt(IMPULSE * offset.length()))
+        desired.sub(offset.setLength(speed))
+      }
+    }
+    const limit = this.assist === 'damp' && !this.brake ? 0.25 : IMPULSE
+    return burn.subVectors(desired, relative).clampLength(0, limit * seconds)
   }
 
   /** Sweep in each body's moving frame so a fast pass can't skip through a small moon. */
@@ -121,7 +173,7 @@ export class Ship {
       const pull = (s.body.gm ?? 0) / range ** 2
       if (pull > strongest) {
         strongest = pull
-        this.reference = s
+        this.primary = s
       }
       const begin = this.previous.get(s)!
       step.subVectors(end, begin)
@@ -136,7 +188,10 @@ export class Ship {
     if (this.impact) {
       const s = this.impact
       this.position.sub(s.position).lerp(this.previous.get(s)!, 1 - fraction).setLength(s.body.radius).add(s.position)
-      this.reference = s
+      this.pinned = null
+      this.primary = s
+      this.assist = 'coast'
+      this.output = 0
       this.clearance = this.altitude
       if (canOrbit(s)) this.target = s
       this.stop()
@@ -153,23 +208,23 @@ export class Ship {
     }
     if (this.impact) return
 
-    // Automatic attitude jets arrest rotation on release. Linear momentum is left alone.
-    this.angular.lerp(this.turn, 1 - Math.exp(-8 * dt))
+    if (this.rotationAssist) this.angular.lerp(this.turn, 1 - Math.exp(-8 * dt))
+    else this.angular.addScaledVector(this.turn, dt * 1.5).clampLength(0, 1.2)
     this.steer(this.angular.x * dt, this.angular.y * dt, this.angular.z * dt)
     // Speed up the trajectory alone. Sticks and head tracking still respond in real time.
     const seconds = dt * this.rate
     const { world, velocity } = this
-    if (this.brake) {
-      world.velocity(this.reference.body.id, burn).sub(velocity).clampLength(0, IMPULSE * seconds)
-    } else burn.copy(this.thrust).clampLength(0, 1).applyQuaternion(this.attitude).multiplyScalar(seconds * (this.boost ? IMPULSE : G))
-
+    gravityAt(world, this.position, gravity)
+    const impulse = this.engines(seconds)
+    this.output = impulse.length() / seconds
     for (const [s, p] of this.previous) p.subVectors(this.position, s.position)
-    this.kick(seconds / 2)
-    this.position.addScaledVector(velocity, seconds).addScaledVector(burn, seconds / 2)
-    velocity.add(burn)
+    velocity.addScaledVector(gravity, seconds / 2)
+    this.position.addScaledVector(velocity, seconds).addScaledVector(impulse, seconds / 2)
+    velocity.add(impulse)
     world.update(world.ut + seconds / SECONDS_PER_DAY, true)
     this.checkPath()
-    if (!this.impact) this.kick(seconds / 2)
+    if (!this.impact) velocity.addScaledVector(gravityAt(world, this.position, gravity), seconds / 2)
+    if (this.pinned && !this.pinned.exists) this.setReference(null)
     if (!canOrbit(this.target)) this.select(1)
   }
 }
