@@ -3,6 +3,7 @@ import { massLabel, relativeVelocity } from '../sim/experiment.ts'
 import { distance, number } from './dom.ts'
 import { readings, acceleration } from '../sim/observe.ts'
 import { starTemperature } from '../sim/thermal.ts'
+import { terrain } from '../view/terrain.ts'
 import { noteFor } from '../data/notes.ts'
 import { Board, EMBER, INK, SOFT } from './board.ts'
 
@@ -47,9 +48,11 @@ export function sign(app: App) {
           const orbit = readings(app.world, current)
           const heat = app.world.sandbox.climate(current.id)
           const star = starTemperature(current)
+          const surface = terrain(current).label
           metrics = [
             ...(heat ? [`${number(heat.kelvin - 273.15)} °C · ${heat.trend}`, `Equilibrium · ${number(heat.target - 273.15)} °C`]
               : star != null ? [`Surface · ${number(star)} K`] : []),
+            ...(surface ? [surface] : []),
             `Speed · ${number(relativeVelocity(app.world, current).length())} km/s`,
             `Acceleration · ${number(acceleration(app.world, current).length() * 1000)} m/s²`,
           ]
@@ -73,7 +76,8 @@ export function sign(app: App) {
         : ['Pinch: go to what you point at', 'Pinch and pull: turn everything around', 'Pull with both hands: larger, smaller']
       board.write([name, ...text, ...(text.length ? [] : hints)].join('\n'), () => {
         let y = board.paragraph(name, MARGIN, 30, 68, INK) + 14
-        for (const [i, t] of text.entries()) y = board.paragraph(t, MARGIN, y, text.length > 10 ? 35 : 38, i ? SOFT : INK) + (text.length > 10 ? 13 : 20)
+        const [size, gap]: [number, number] = text.length > 12 ? [33, 10] : text.length > 10 ? [35, 13] : [38, 20]
+        for (const [i, t] of text.entries()) y = board.paragraph(t, MARGIN, y, size, i ? SOFT : INK) + gap
         if (!text.length) for (const t of hints) y = board.paragraph(t, MARGIN, y, 40, t.startsWith('Trigger') || t.startsWith('Pinch: ') ? EMBER : SOFT) + 14
         board.ground(board.width, y + MARGIN - 14)
       })

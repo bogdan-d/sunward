@@ -58,6 +58,7 @@ function readLayout(raw: Layout): Layout {
     for (const s of streams) {
       check(ids.has(s.host) && date(s.ut) && (s.direction === 1 || s.direction === -1) && typeof s.hot === 'boolean')
       check(s.plume === undefined || (bounded(s.plume, 1) && s.plume >= 0))
+      check(s.site === undefined || vector(s.site))
       check(s.mu > 0 && bounded(s.mu, 1e17) && s.radius > 0 && bounded(s.radius, 1e11) && bounded(s.speed, 1e14))
       for (const a of [s.position, s.velocity]) check(Array.isArray(a) && a.length === 3 && a.every((v) => bounded(v, 1e28)))
     }

@@ -48,9 +48,16 @@ export function impact(a: Mass, b: Mass, all: Mass[], ut: number, direction: num
   const reduced = a.gm * share
   const energy = 0.5 * reduced / gm * speed ** 2
   const severity = energy / disruptionEnergy(a, b, reduced, offset)
-  const finish = (parts: Mass[], message: string) => ({
-    parts, text: message + detail, plume: severity > 0 ? ejecta(parts[0]!, b.radius, axis, speed, ut, direction, severity) : undefined,
-  })
+  const finish = (parts: Mass[], message: string) => {
+    // Measure the loss in the centre-of-mass frame, including recoil and escaping clumps.
+    // Illustrative 12% retained as heat, 1000 J/(kg K). Cap heating as vaporisation is unresolved.
+    const remaining = parts.reduce((e, m) => e + 0.5 * m.gm / gm * m.v.distanceToSquared(v), 0)
+    const rise = 120 * Math.max(0, energy - remaining)
+    for (const m of parts) if (m.temperature != null && m.temperature < 3500)
+      m.temperature = Math.min(3500, m.temperature + rise)
+    const plume = severity > 0 ? ejecta(parts[0]!, b.radius, axis, speed, ut, direction, severity) : undefined
+    return { parts, text: message + detail, plume }
+  }
 
   if (offset > a.radius / contact && severity < 1) {
     // Keep tangential motion. Dissipate most of the normal kinetic energy at contact.

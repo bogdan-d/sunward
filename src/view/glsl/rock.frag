@@ -7,6 +7,7 @@ uniform vec3 uEye;           // camera, in body radii from the centre, scene axe
 uniform mat3 uSpin;
 uniform vec3 uTint;
 uniform float uTime;
+uniform float uIceCover;     // change to the polar caps on Mars
 uniform float uRough;        // strength of invented detail once the map runs out of pixels
 uniform vec3 uShineDir;      // light reflected by the parent planet
 uniform vec3 uShine;
@@ -66,6 +67,15 @@ void surface() {
   vec3 north = cross(up, east);
   vec3 view = normalize(uEye - vPoint);
   vec3 albedo = texture2D(uMap, vUv).rgb * uTint;
+  if (uIceCover > 0.0) {
+    float frost = fbm(vLocal * 14.0, 3);
+    float edge = 1.03 - 1.22 * uIceCover;
+    float ice = smoothstep(edge - 0.04, edge + 0.04, abs(vLocal.y) + 0.19 * frost);
+    albedo = mix(albedo, vec3(0.6, 0.68, 0.78) * (1.0 + 0.45 * frost) + 0.16 * albedo, ice);
+  } else if (uIceCover < 0.0) {
+    float cap = smoothstep(0.91, 0.98, abs(vLocal.y)) * smoothstep(0.05, 0.27, albedo.b);
+    albedo = mix(albedo, vec3(0.31, 0.11, 0.043) * (1.0 + 0.3 * noise(vLocal * 36.0)), -uIceCover * cap);
+  }
   float stretch = max(length(dFdx(vUv) * uMapSize), length(dFdy(vUv) * uMapSize));
   vec3 n = up;
 #ifdef RELIEF
@@ -84,6 +94,7 @@ void surface() {
 
   vec3 light = uShine * max(dot(n, uShineDir), 0.0) + 0.0022;
   float mu = max(dot(n, view), 0.0);
+  if (uStarCount == 0) light += max(uIceCover, 0.0) * vec3(0.083, 0.125, 0.19) * (0.46 + 0.54 * mu);
   for (int i = 0; i < uStarCount; i++) {
     vec3 sun = uDirection[i];
     float phase = acos(clamp(dot(sun, view), -1.0, 1.0));

@@ -23,6 +23,8 @@ export interface Stream {
   hot: boolean
   /** Fraction of the disruption threshold reached in an impact, capped at one. */
   plume?: number
+  /** Impact direction in the rotating frame of the surviving surface. */
+  site?: number[]
 }
 
 export const STREAM_LIMIT = 12

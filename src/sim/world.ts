@@ -96,13 +96,13 @@ export class World {
         if (kind !== 'guest') truePosition(id, now, s.position)
       }
       s.turnLag = day ? holdBack(s.turnLag, step, Math.abs(day)) : 0
-      this.orient(s, before(s.turnLag))
+      World.orient(s, before(s.turnLag), this.sandbox?.spinSince(id), parent && this.get(parent).position)
     }
   }
 
-  private orient(s: State, time: AstroTime) {
+  /** Also used at the physical instant of impact, independent of any display lag. */
+  static orient(s: Pick<State, 'body' | 'position' | 'spin'>, time: AstroTime, since?: number, primary?: Vector3) {
     const { id, parent, pole, day } = s.body
-    const since = this.sandbox?.spinSince(id)
     if (since !== undefined) {
       const tilt = (s.body.tilt ?? 0) * DEG
       spinAbout(Y.set(Math.sin(tilt), Math.cos(tilt), 0), day ? (360 / day) * (time.ut - since) : 0, s.spin)
@@ -114,7 +114,7 @@ export class World {
       const axis = RotationAxis(ENGINE[id], time)
       spinFromPole(axis.ra * 15, axis.dec, axis.spin, s.spin)
     } else if (pole) spinFromPole(pole[0], pole[1], pole[2] + (360 / day!) * time.tt, s.spin)
-    else if (parent && !day && fixedOrbits.has(id)) facePlanet(s, this.get(parent).position)
+    else if (parent && primary && !day && fixedOrbits.has(id)) facePlanet(s, primary)
     // no published pole: turn about the orbit's axis, or for loners about any tilted one
     else if (day) spinAbout(fixedOrbits.get(id)?.normal ?? TILTED, (360 / day) * time.tt, s.spin)
   }
@@ -314,7 +314,7 @@ function spinFrom(north: Vector3, node: Vector3, degrees: number, out: Quaternio
 }
 
 /** Tidally locked: longitude 0 looks at the planet, and north is the pole on the planet's northern side. */
-function facePlanet(s: State, planet: Vector3) {
+function facePlanet(s: Pick<State, 'body' | 'position' | 'spin'>, planet: Vector3) {
   Y.copy(fixedOrbits.get(s.body.id)!.normal)
   // the IAU puts north on the ecliptic's north side for planets and their moons; Pluto's family uses the right-hand rule
   if (Y.y < 0 && s.body.parent !== 'pluto') Y.negate()

@@ -35,6 +35,7 @@ export function intervention(action: Change, name: string, centre: BodyId): Even
   if (action.kind === 'remove') return { kind, focus: centre, text: 'Removed ' + name }
   const verb = action.kind === 'edit' ? 'Changed' : action.kind === 'move' ? 'Moved' : 'Pushed'
   const detail = action.kind === 'push' ? ' by ' + +action.delta.length().toPrecision(4) + ' km/s'
+    : action.kind === 'edit' && action.values.temperature != null ? ` · ${+action.values.temperature.toPrecision(6)} K`
     : action.kind === 'edit' ? ' · ' + massLabel(action.values.gm ?? 0) : ''
   return { kind, focus: action.id, text: verb + ' ' + name + detail }
 }

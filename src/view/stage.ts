@@ -512,10 +512,14 @@ export class Stage {
       } else view.strain.set(0, 0, 0, 0)
       view.lighting.update(world)
       const birth = d.body.remnant === 'fragment' ? world.sandbox?.spinSince(id) : undefined
-      let embers = birth == null ? 0 : 0.48 * (1 - smoothstep(Math.abs(world.ut - birth), 0, 0.12))
+      const embers = birth == null ? 0 : 0.48 * (1 - smoothstep(Math.abs(world.ut - birth), 0, 0.12))
+      view.impact.w = 0
       if (world.sandbox && d.pixels > 1) for (const s of world.sandbox.streams) {
-        if (s.plume && s.plume > 0.0001 && s.hot && s.host === id)
-          embers = Math.max(embers, 0.6 * Math.sqrt(s.plume) * (1 - smoothstep(Math.abs(world.ut - s.ut), 0, 0.12)))
+        if (!s.site || !s.plume || s.host !== id) continue
+        // Show the largest remaining hot patch as its edge cools inwards.
+        const scale = Math.cbrt(s.plume)
+        const radius = scale * (1 - smoothstep(Math.abs(world.ut - s.ut), 0, 0.04 + 2 * scale))
+        if (radius > view.impact.w) view.impact.set(s.site[0]!, s.site[1]!, s.site[2]!, radius)
       }
       view.update(world.get(id), d.size, d.pixels, embers)
     }

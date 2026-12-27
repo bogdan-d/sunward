@@ -8,6 +8,7 @@ uniform mat3 uSpin;
 uniform float uTime;
 uniform float uCloudTurn;   // clouds drift over the ground
 uniform float uCloudCover;  // 0 lifts the clouds away
+uniform float uIceCover, uDry;
 varying vec2 vUv;
 #ifdef VEILED
 varying vec4 vAir; // colour of the air in front, and how much it blocks
@@ -35,7 +36,8 @@ void surface() {
   if (torn > 0.0) cloudUv += torn * vec2(noise(vLocal * 1300.0), noise(vLocal * 1300.0 + 31.0)) * 0.9 / squares;
   float cloud = textureGrad(uClouds, cloudUv, dFdx(vUv), dFdy(vUv)).r;
   if (close > 0.01) cloud = clamp(cloud + close * 0.55 * wisps(vLocal * 950.0, stretch * 0.73) * smoothstep(0.02, 0.35, cloud), 0.0, 1.0);
-  cloud *= uCloudCover;
+  float cover = uCloudCover * (1.0 - max(0.86 * uIceCover, uDry));
+  cloud *= cover;
 
   // ground
   vec3 relief = texture2D(uRelief, vUv).rgb;
@@ -44,6 +46,34 @@ void surface() {
   vec3 n = normalize(east * slope.x + north * slope.y + up * sqrt(max(0.1, 1.0 - dot(slope, slope))));
   vec3 albedo = texture2D(uMap, vUv).rgb;
   albedo = mix(albedo * 1.25, albedo * 1.4 + vec3(0.004, 0.018, 0.045), water);
+
+  float ice = 0.0;
+  if (uIceCover > 0.0) {
+    float grain = fbm(vLocal * 18.0, 4);
+    float latitude = abs(vLocal.y) + 0.15 * noise(vLocal * 7.0) + 0.16 * grain;
+    float edge = 1.08 - 1.32 * uIceCover;
+    ice = smoothstep(edge - 0.05, edge + 0.04, latitude) * smoothstep(0.0, 0.08, uIceCover);
+    vec3 snow = mix(vec3(0.74, 0.83, 0.88), vec3(0.26, 0.55, 0.74), water);
+    float ridge = noise(vLocal * 135.0);
+    float lead = abs(noise(vLocal * 30.0) + 0.17 * ridge);
+    snow *= 0.93 + 0.56 * grain + 0.14 * ridge;
+    snow *= 1.0 - 0.22 * water * (1.0 - smoothstep(0.0, 0.045, lead));
+    albedo = mix(albedo, snow + albedo * 0.12, ice);
+    water *= 1.0 - ice;
+  } else if (uIceCover < 0.0) {
+    // Reveal darker terrain where permanent ice is baked into the polar map.
+    float cap = smoothstep(0.75, 0.92, abs(vLocal.y)) * smoothstep(0.1, 0.55, albedo.b);
+    albedo = mix(albedo, mix(vec3(0.19, 0.15, 0.11), vec3(0.01, 0.04, 0.08), water), -uIceCover * cap);
+  }
+  if (uDry > 0.0) {
+    float grain = fbm(vLocal * 12.0, 4);
+    float level = uDry + 0.24 * grain - 0.22 * abs(vLocal.y);
+    float bare = smoothstep(0.05, 0.63, level) * smoothstep(0.0, 0.14, uDry);
+    vec3 salt = mix(vec3(0.13, 0.055, 0.028), vec3(0.52, 0.32, 0.16), smoothstep(-0.3, 0.32, grain));
+    vec3 land = vec3(0.12, 0.051, 0.018) + albedo.r * vec3(0.73, 0.34, 0.16);
+    albedo = mix(albedo, mix(land, salt, water), mix(uDry, bare, water));
+    water *= 1.0 - bare;
+  }
 
   vec3 color = vec3(0.0), white = vec3(0.0);
   float dusk = 1.0;
@@ -56,8 +86,8 @@ void surface() {
 
     vec2 sunward = ALONG(dir);
     float overhead = max(geo, 0.12);
-    float blocked = texture2D(uClouds, vUv + vec2(uCloudTurn, 0.0) + sunward * CLOUD_TOP / overhead).r * uCloudCover;
-    float thicker = texture2D(uClouds, cloudUv + sunward * 0.0016 / overhead).r * uCloudCover;
+    float blocked = texture2D(uClouds, vUv + vec2(uCloudTurn, 0.0) + sunward * CLOUD_TOP / overhead).r * cover;
+    float thicker = texture2D(uClouds, cloudUv + sunward * 0.0016 / overhead).r * cover;
 
     vec3 lit = albedo * ground * max(dot(n, dir), 0.0) * smoothstep(-0.02, 0.06, geo);
 
@@ -80,7 +110,12 @@ void surface() {
 
   // towns and cities
   float lamps = texture2D(uNight, vUv).r;
-  color += dusk * pow(lamps, 1.6) * vec3(1.0, 0.66, 0.32) * 1.9 * (1.0 - 0.85 * cloud);
+  float habitable = (1.0 - ice) * (1.0 - smoothstep(0.04, 0.48, uDry));
+  color += habitable * dusk * pow(lamps, 1.6) * vec3(1.0, 0.66, 0.32) * 1.9 * (1.0 - 0.85 * cloud);
+  // Lift the dark-adapted view just enough to follow the ice after the last star disappears.
+  if (uStarCount == 0) color += albedo * vec3(0.083, 0.125, 0.19) * (0.46 + 0.54 * mu);
+  float steam = 4.0 * uDry * (1.0 - uDry);
+  color = mix(color, white * vec3(1.0, 0.84, 0.66), steam * (0.08 + 0.24 * (1.0 - mu)) * uCloudCover);
 
   white += vec3(0.010, 0.013, 0.020) * 0.35;               // moonlight
   color = mix(color + vec3(0.0004, 0.0006, 0.0012), white, cloud * 0.94);

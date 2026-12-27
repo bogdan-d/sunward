@@ -49,10 +49,37 @@ function collide(normal: number, tangent = 0, direction = 1) {
   return { sim, history, copy, event: events[0]! }
 }
 
+test('only dissipated kinetic energy heats an impact, even in a moving frame', () => {
+  const a: Mass = { ...body('earth'), gm: 398600, temperature: 280, p: new Vector3(), v: new Vector3(30, 0, 0) }
+  const b: Mass = { ...a, id: 'guest4', temperature: 300, p: new Vector3(2 * a.radius, 0, 0), v: a.v.clone() }
+  const hit = (normal: number, tangent: number) => {
+    b.v.copy(a.v).add(new Vector3(-normal, tangent, 0))
+    return impact(a, b, [a, b], 0, 1)!.parts
+  }
+  expect(hit(0, 0)[0]!.temperature).toBe(290)
+  expect(hit(6, 0)[0]!.temperature).toBeCloseTo(290 + 120 * 6 ** 2 / 8)
+  const graze = hit(2, 20)
+  expect(graze).toHaveLength(2)
+  expect(graze[0]!.temperature).toBeCloseTo(280 + 120 * (2 ** 2 - 0.9 ** 2) / 8)
+  const split = hit(14, 0)
+  expect(split).toHaveLength(2)
+  for (const piece of split) expect(piece.temperature).toBeCloseTo(290 + 120 * 14 ** 2 / 16)
+})
+
 test('speed distinguishes merging, ejection and breakup for the same head-on encounter', () => {
   const slow = collide(6)
   expect(slow.sim.find('earth')!.gm).toBeCloseTo(2 * slow.copy.gm!, 6)
   expect(slow.sim.has(slow.copy.id)).toBeFalse()
+  const saved = unpack(JSON.parse(JSON.stringify(archive(slow.sim, 3, 'earth'))))
+  const frame = saved.history.frames.find((f) => f.events.some((e) => e.kind === 'impact'))!
+  const site = frame.layout.streams![0]!.site!
+  slow.sim.restore(frame)
+  const world = new World()
+  world.sandbox = slow.sim
+  world.update(frame.ut, true)
+  const direction = new Vector3().fromArray(site).applyQuaternion(world.get('earth').spin)
+  expect(direction.distanceTo(new Vector3(1, 0, 0))).toBeLessThan(0.001)
+  expect(slow.sim.climate('earth')!.kelvin).toBeGreaterThan(800)
   const partial = collide(14)
   expect(partial.sim.find('earth')!.remnant).toBe('core')
   expect(partial.sim.find(FRAGMENTS[0]!.id)!.remnant).toBe('fragment')

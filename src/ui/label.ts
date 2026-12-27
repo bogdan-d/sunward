@@ -7,6 +7,7 @@ import { noteFor } from '../data/notes.ts'
 import { isHole, massLabel, relativeVelocity, templateOf } from '../sim/experiment.ts'
 import { AU } from '../sim/world.ts'
 import { starTemperature } from '../sim/thermal.ts'
+import { terrain } from '../view/terrain.ts'
 import { acceleration, readings } from '../sim/observe.ts'
 import { day, distance, duration, FINGERS, h, integer, number } from './dom.ts'
 
@@ -69,6 +70,7 @@ export function label(app: App) {
         })
         row('Equilibrium', () => heat ? `${number(+(heat.target - 273.15).toFixed(1))} °C` : '—')
         row('Starlight', () => heat ? `${number(heat.flux)} W/m²` : '—')
+        if (terrain(b).label) row('Surface', () => terrain(state.body).label)
       } else if (starTemperature(b) != null) row('Surface', `${number(starTemperature(b)!)} K`)
       if (gm && !isHole(b)) row('Gravity', `${number(1000 * gm / b.radius ** 2)} m/s²`)
       row('Acceleration', () => `${number(acceleration(app.world, b).length() * 1000)} m/s²`)

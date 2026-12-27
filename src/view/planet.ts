@@ -9,6 +9,7 @@ import depthGlsl from './glsl/depth.glsl?raw'
 import earthFrag from './glsl/earth.frag?raw'
 import gasFrag from './glsl/gas.frag?raw'
 import lightGlsl from './glsl/light.glsl?raw'
+import mantleFrag from './glsl/mantle.frag?raw'
 import ringFrag from './glsl/ring.frag?raw'
 import ringVert from './glsl/ring.vert?raw'
 import rockFrag from './glsl/rock.frag?raw'
@@ -23,6 +24,7 @@ import type { Lighting } from './lighting.ts'
 import { order } from './loader.ts'
 import { noiseGlsl } from './noise.ts'
 import { paint } from './paint.ts'
+import { terrain } from './terrain.ts'
 import type { Kind, Textures } from './textures.ts'
 
 const BLACK = pixel(0, 0, 0)
@@ -54,6 +56,7 @@ export class PlanetView {
   private readonly eye = new Vector3()
   private readonly spin = new Matrix3()
   readonly strain = new Vector4(0, 0, 0, 0)
+  readonly impact = new Vector4(0, 0, 0, 0)
   private readonly uniforms: Uniforms
   private first: Promise<unknown> | null = null
   private ball = ROUND
@@ -82,12 +85,15 @@ export class PlanetView {
       this.atmosphere = textures.bake(airGlsl + depthGlsl, air, 128, 32)
       air.uSunlit!.value = this.atmosphere.texture
     }
-    const shared: Uniforms = { ...lighting.uniforms, ...cutaway, uCut: this.cut, uEye: { value: this.eye }, uSpin: { value: this.spin }, uAxes: { value: axes }, uTime: time }
+    const shared: Uniforms = { ...lighting.uniforms, ...cutaway, uCut: this.cut, uEye: { value: this.eye }, uSpin: { value: this.spin }, uAxes: { value: axes }, uTime: time, uDry: { value: 0 } }
     this.uniforms = {
       ...shared,
       ...air,
       uStrain: { value: this.strain },
       uEmbers: { value: 0 },
+      uImpact: { value: this.impact },
+      uIceCover: { value: 0 },
+      uMelt: { value: 0 },
       uShard: { value: 0 },
       uMap: { value: WHITE }, // a plain ball, until its map arrives
       uRelief: { value: FLAT },
@@ -118,20 +124,7 @@ export class PlanetView {
       this.uniforms.uRingSpan = { value: new Vector2() }
     }
     const surface = look.shader === 'earth' ? earthFrag : look.shader === 'gas' ? gasFrag : rockFrag
-    const frag = surface + `
-      uniform vec4 uStrain;
-      uniform float uEmbers;
-      void main() {
-        surface();
-        if (uStrain.w <= 0.0 && uEmbers <= 0.0) return;
-        // Incandescent seams on the stretched surface, fixed to the rotating crust.
-        float s = dot(vPoint, uStrain.xyz);
-        float crack = abs(noise(vLocal * 6.0) + 0.26 * noise(vLocal * 25.0) + 0.14 * s);
-        float heat = uStrain.w * uStrain.w + uEmbers;
-        float seam = 1.0 - smoothstep(0.0, 0.02 + 0.06 * heat + fwidth(crack), crack);
-        float crust = smoothstep(-0.45, 0.5, noise(vLocal * 2.3));
-        gl_FragColor.rgb += vec3(1.0, 0.22, 0.035) * heat * (0.08 + 4.0 * seam) * (0.2 + crust);
-      }`
+    const frag = surface + mantleFrag
     const needsAir = look.shader === 'earth' || 'AIR' in defines
     this.surface = new Mesh(ROUND.at(1), paint({ uniforms: this.uniforms, defines, vertexShader: (veiled ? lightGlsl + airGlsl + scatterGlsl : '') + bodyVert, fragmentShader: noiseGlsl + lightGlsl + cutGlsl + (needsAir ? airGlsl : '') + frag }))
     this.surface.scale.copy(axes)
@@ -247,6 +240,10 @@ export class PlanetView {
 
   /** `size` is its drawn radius, `pixels` its radius on screen. */
   update(state: State, size: number, pixels: number, embers = 0) {
+    const { ice, dry, melt } = terrain(state.body)
+    this.uniforms.uIceCover!.value = ice
+    this.uniforms.uDry!.value = dry
+    this.uniforms.uMelt!.value = melt
     this.uniforms.uEmbers!.value = embers
     this.uniforms.uShard!.value = state.body.remnant === 'fragment' ? 1 + (state.body.radius * 1.618 % 6.28) : 0
     this.group.scale.setScalar(size)
@@ -268,7 +265,8 @@ export class PlanetView {
       this.uniforms.uTint!.value.setRGB(...(this.bare ? [1, 1, 1] as const : this.look.tint!))
     }
     if (this.ringMesh) this.ringMesh.visible = pixels > 1.5 && this.strain.w < 0.1
-    if (this.wisps) this.wisps.visible = pixels > 20 && this.strain.w < 0.01
+    if (this.wisps) this.wisps.visible = pixels > 20 && this.strain.w < 0.01 && dry < 0.4 && melt === 0
+      && (this.body.id !== 'earth' || this.lighting.uniforms.uStarCount.value > 0)
   }
 
   set cloudCover(v: number) { this.uniforms.uCloudCover!.value = v }

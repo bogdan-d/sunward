@@ -1,4 +1,5 @@
-import { MathUtils, Vector3 } from 'three'
+import { MakeTime } from 'astronomy-engine'
+import { MathUtils, Quaternion, Vector3 } from 'three'
 import { BODIES, body, type Body, type BodyId } from '../data/bodies.ts'
 import { AU, SECONDS_PER_DAY, World } from './world.ts'
 import { EARLIEST, LATEST } from './clock.ts'
@@ -455,7 +456,14 @@ export class Sandbox {
       if (!graze) this.bound.delete(small.id)
       if (first.id !== big.id) this.bound.delete(big.id)
       for (const b of parts) if (b.id !== big.id && b.id !== small.id) this.spin.set(b.id, this.ut)
-      if (plume) this.streams = [...this.streams, plume].slice(-STREAM_LIMIT)
+      if (plume) {
+        if (plume.hot && first.remnant !== 'fragment') {
+          const spin = new Quaternion()
+          World.orient({ body: first, position: first.p, spin }, MakeTime(this.ut), this.spin.get(first.id), first.parent && this.find(first.parent)?.p)
+          plume.site = new Vector3().fromArray(plume.position).normalize().applyQuaternion(spin.invert()).toArray()
+        }
+        this.streams = [...this.streams, plume].slice(-STREAM_LIMIT)
+      }
       this.collisions.push({ lost: small.id, alsoLost: first.id !== big.id ? big.id : undefined, into: graze ? small.id : first.id, message: text })
       this.prepare()
       this.sample([{ kind: 'impact', focus: first.id, text }], true)

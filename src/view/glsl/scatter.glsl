@@ -5,6 +5,7 @@ uniform vec3 uAxes;
 uniform mat3 uSpin;
 uniform float uForward;  // how strongly haze throws light forwards
 uniform float uBounce;
+uniform float uDry;
 
 // Along the ray from o + d * t0 to o + d * t1, in a frame where the planet is a unit sphere; does it end on the ground?
 // Returns premultiplied colour and how much of the view it blocks.
@@ -45,5 +46,10 @@ vec4 scatter(vec3 o, vec3 d, float t0, float t1, bool ground, int steps) {
   vec4 seen = scatterFrom(o, d, t0, t1, ground, 0, steps);
   // Air blocks the view only once, regardless of how many sources illuminate it.
   if (uStarCount > 1) seen.rgb += scatterFrom(o, d, t0, t1, ground, 1, steps).rgb;
+  // Steam whitens Earth's blue limb, then dust tints the remaining haze.
+  if (uDry > 0.0) {
+    vec3 haze = mix(vec3(1.0), vec3(1.5, 0.74, 0.32), uDry);
+    seen.rgb = mix(seen.rgb, dot(seen.rgb, vec3(0.3333)) * haze, smoothstep(0.0, 0.5, uDry));
+  }
   return seen;
 }
