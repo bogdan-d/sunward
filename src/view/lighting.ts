@@ -3,6 +3,7 @@ import { BODIES, body, moonsOf, type Body } from '../data/bodies.ts'
 import { LOOKS, colorOf } from '../data/looks.ts'
 import { radiation, SOLAR_TEMPERATURE, starTemperature } from '../sim/thermal.ts'
 import { SOLAR_FLUX, type State, type World } from '../sim/world.ts'
+import { flashFlux } from '../sim/supernova.ts'
 
 const MAX_OCCLUDERS = 4
 const SUN = body('sun')
@@ -33,6 +34,18 @@ export function lightsAt(world: World, position: Vector3) {
     if (!r2 || !d.power) continue
     const intensity = d.power / (Math.max(r2, d.inner ** 2) * SOLAR_FLUX)
     lights.push({ source, intensity, kelvin: d.kelvin, radius: d.inner })
+  }
+  for (const m of sim.blasts) {
+    const source = world.get(m.id), blast = m.blast!
+    const r2 = source.position.distanceToSquared(position)
+    if (!r2) continue
+    const intensity = flashFlux(blast, world.ut, r2) / SOLAR_FLUX
+    if (!intensity) continue
+    const light = lights.find((l) => l.source === source)
+    if (light) {
+      if (intensity > light.intensity) { light.kelvin = 11000; light.radius = blast.radius }
+      light.intensity += intensity
+    } else lights.push({ source, intensity, kelvin: 11000, radius: blast.radius })
   }
   // Old saves only recorded the Sun's disruption animation.
   if (!sun.exists && !sim.accreting(sim.centreId) && world.sunlight > 0) {

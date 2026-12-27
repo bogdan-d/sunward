@@ -27,6 +27,7 @@ import { Post } from './post.ts'
 import { Scale } from './scale.ts'
 import { Sky } from './sky.ts'
 import { SunView } from './sun.ts'
+import { Ejecta } from './supernova.ts'
 import { Textures } from './textures.ts'
 
 const { clamp, damp, smoothstep } = MathUtils
@@ -100,6 +101,7 @@ export class Stage {
   private readonly belts: Belts
   private readonly gas = new Accretion()
   private readonly disks: Accretion[] = []
+  private readonly shells: Ejecta[] = []
   private readonly dust = new Dust(this.pixelScale)
   private readonly markers: Markers
   private readonly textures: Textures
@@ -589,6 +591,7 @@ export class Stage {
     this.belts.update(tt, world.sandbox)
     this.dust.update(this, world)
     this.updateDisks()
+    this.updateShells()
     this.observations.update(this, world)
 
     for (const d of this.drawn) {
@@ -622,6 +625,23 @@ export class Stage {
     if (tide?.visible && (present || !this.world.sandbox?.accreting(hole.body.id)) && tide.pull > 0.19 && this.sight.has(hole.rel, 10 * sun.size))
       this.gas.update(tide, hole.rel, sun.size, present ? hole.rel.distanceTo(sun.rel) / sun.size : 1)
     else this.gas.group.visible = false
+  }
+
+  private updateShells() {
+    let active = 0
+    for (const star of this.world.sandbox?.blasts ?? []) {
+      const state = this.scale.shell(star), d = this.get(star.id)
+      if (!state || !this.sight.has(d.rel, 1.25 * state.size) || d.pixels * state.size / d.size < 0.5) continue
+      let shell = this.shells[active++]
+      if (!shell) {
+        shell = new Ejecta()
+        if (this.headset.on) shell.group.traverse((o) => { if (o instanceof Mesh) blend(o.material, true) })
+        this.shells.push(shell)
+        this.scene.add(shell.group)
+      }
+      shell.update(d.rel, state.size, state.days, state.brightness)
+    }
+    for (let i = active; i < this.shells.length; i++) this.shells[i]!.group.visible = false
   }
 
   /** Reuse the gas, stream and jets for each visible feeding hole. */

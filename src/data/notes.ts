@@ -27,6 +27,10 @@ const DISRUPTED: Note = {
 export function noteFor(id: BodyId, world: World): Note {
   if (id === world.sandbox?.holeId && world.sandbox.tide?.pull) return world.get('sun').exists ? CLOSE_PASS : DISRUPTED
   const b = world.get(id).body
+  if (b.blast) return {
+    line: 'The core collapsed. Light from the explosion reaches other worlds ahead of the expanding gas.',
+    facts: ['The escaping shell carries away mass. Its gravity and impacts are omitted.'],
+  }
   if (b.stellar) return {
     line: 'The star’s size, light and gravity change as it ages.',
     facts: ['Stellar ages and mass loss follow an approximate track. Change the aging rate in Experiment.'],

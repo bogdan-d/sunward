@@ -53,10 +53,17 @@ function readLayout(raw: Layout): Layout {
     if (stellar !== undefined) {
       check(['sun', 'reddwarf'].includes(template ?? id) && !remnant)
       check(bounded(stellar.gm, 120 * SOLAR_GM) && stellar.gm >= 0.08 * SOLAR_GM && bounded(stellar.gained, 1e17) && stellar.gained >= 0)
+      if (stellar.wind !== undefined) check(bounded(stellar.wind, 1e17) && stellar.wind >= 0)
       check(bounded(stellar.radius, 1e9) && stellar.radius >= 1000 && bounded(stellar.kelvin, 1e9) && stellar.kelvin >= 0)
       check(bounded(stellar.age, massive(stellar) ? PEAK : END) && stellar.age >= 0 && RATES.some((r) => stellar.rate === r))
     }
-    return { ...original, name, template, gm, radius, day, material, temperature, tilt, remnant, stellar }
+    const { blast } = b
+    if (blast !== undefined) {
+      check(!stellar && (template === 'sun' || template === 'blackhole') && date(blast.ut))
+      check(bounded(blast.radius, 1e11) && blast.radius > 0 && bounded(blast.ejecta, 1e17) && blast.ejecta > 0)
+      check(bounded(blast.speed, 30000) && blast.speed > 0)
+    }
+    return { ...original, name, template, gm, radius, day, material, temperature, tilt, remnant, stellar, blast }
   })
   check(centre === 'sun' || (ids.has(centre) && !ids.has('sun')))
   if (disk) {
@@ -112,7 +119,7 @@ export function unpack(value: unknown) {
   check(Array.isArray(layouts) && layouts.length <= frames.length && Number.isInteger(cursor) && cursor >= 0 && cursor < frames.length)
   const scenes = layouts.map(readLayout)
   const sign = Math.sign(frames.at(-1)!.ut - frames[0]!.ut)
-  const samples = frames.map(({ ut, layout, state, temperatures, ringRadii, ages, events }, i): Frame => {
+  const samples = frames.map(({ ut, layout, state, temperatures, ringRadii, ages, winds, events }, i): Frame => {
     const scene = scenes[layout]
     check(Number.isInteger(layout) && scene && date(ut))
     if (i) {
@@ -129,7 +136,9 @@ export function unpack(value: unknown) {
     const stars = scene.bodies.filter((m) => m.stellar)
     if (stars.length || ages !== undefined) check(Array.isArray(ages) && ages.length === stars.length &&
       ages.every((age, k) => bounded(age, massive(stars[k]!.stellar!) ? PEAK : END) && age >= stars[k]!.stellar!.age))
-    return { ut, layout: scene, state, temperatures, ringRadii, ages, events }
+    if (winds !== undefined) check(Array.isArray(winds) && winds.length === stars.length &&
+      winds.every((gm, k) => bounded(gm, 1e17) && gm >= (stars[k]!.stellar!.wind ?? 0)))
+    return { ut, layout: scene, state, temperatures, ringRadii, ages, winds, events }
   })
   const history = new Recording(samples)
   history.select(cursor)

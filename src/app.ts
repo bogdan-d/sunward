@@ -3,7 +3,7 @@ import { BODIES, body, type Body, type BodyId } from './data/bodies.ts'
 import type { Moment } from './data/moments.ts'
 import { ease } from './ease.ts'
 import { Clock, dateToUt } from './sim/clock.ts'
-import { isHole, openLongitude, orbitAround, type Change } from './sim/experiment.ts'
+import { isHole, openLongitude, orbitAround, SOLAR_GM, type Change } from './sim/experiment.ts'
 import { Sandbox, type Collision } from './sim/sandbox.ts'
 import type { Recording } from './sim/history.ts'
 import { AU, World } from './sim/world.ts'
@@ -312,6 +312,22 @@ export class App {
     void this.go('earth', this.stage.rig.compose('earth', { radii: 6.1, pole }))
   }
 
+  get canExplodeStar() {
+    return this.tool === 'add' && this.draft?.template === 'sun' && this.draft.radius > 1000
+  }
+
+  /** Keep the initial star as its own replay step so the encounter can be branched before collapse. */
+  nearbySupernova() {
+    if (!this.canExplodeStar || !this.draft) return
+    const { id } = this.draft
+    const gm = this.draft.gm && this.draft.gm >= 8 * SOLAR_GM && this.draft.gm <= 120 * SOLAR_GM ? this.draft.gm : 12 * SOLAR_GM
+    this.draft = { ...this.draft, gm, radius: 5.2e6, temperature: 25000 }
+    const position = new Vector3(1, 0.35, -0.5).setLength(60 * AU)
+    this.launch(id, position, new Vector3())
+    this.apply({ kind: 'supernova', id })
+    void this.visit(id)
+  }
+
   /** Something to try a throw on before letting go. */
   rehearsal(): Sandbox {
     return this.world.sandbox ?? new Sandbox(this.world)
@@ -344,7 +360,7 @@ export class App {
     world.sandbox.change(change)
     world.update(world.ut)
     this.stage.place()
-    this.changed()
+    this.changed(change.kind === 'supernova' && change.id === 'sun' ? world.sandbox.centreId : undefined)
   }
 
   /** Interpolated playback is for viewing. Make edits and measurements on a real solver sample. */

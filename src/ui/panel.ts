@@ -170,6 +170,7 @@ export function panel(app: App) {
           ...(edit && b.id !== (app.world.sandbox?.centreId ?? 'sun') ? [{ text: 'Stop orbital motion', press: () => app.apply({ kind: 'push', id: b.id, delta: relativeVelocity(app.world, b).negate() }) }] : []),
           ...(!edit && isHole(b) && app.world.get('sun').exists ? [{ text: 'Tear apart the Sun', press: () => app.disruptSun() }] : []),
           ...(app.canSkimEarth ? [{ text: 'Close orbit around Earth', press: () => app.skimEarth() }] : []),
+          ...(app.canExplodeStar ? [{ text: 'Nearby supernova', press: () => app.nearbySupernova() }] : []),
           copy ? { text: 'Duplicate', press: () => select(copy) } : null,
           ...(hole ? [{ text: 'Replace with black hole', press: () => { clear(); app.apply({ kind: 'collapse', id: 'sun', object: hole }) } }] : []),
           edit ? { text: confirming === b.id ? `Remove ${b.name}?` : 'Remove', press: () => {

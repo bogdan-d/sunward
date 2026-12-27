@@ -9,7 +9,7 @@ import { AU } from '../sim/world.ts'
 import { starTemperature } from '../sim/thermal.ts'
 import { terrain } from '../view/terrain.ts'
 import { diskReadings } from './disk.ts'
-import { stellarReadings } from './stellar.ts'
+import { blastReadings, stellarReadings } from './stellar.ts'
 import { acceleration, readings } from '../sim/observe.ts'
 import { day, distance, duration, FINGERS, h, integer, number } from './dom.ts'
 
@@ -80,6 +80,13 @@ export function label(app: App) {
         }))
       }
       row(isHole(b) ? 'Horizon radius' : 'Radius', () => distance(state.body.radius))
+      if (b.blast) {
+        let data = blastReadings(b, app.world.ut)
+        data.forEach(([title], i) => row(title, () => {
+          if (i === 0 && state.body.blast) data = blastReadings(state.body, app.world.ut)
+          return data[i]![1]
+        }))
+      }
       let heat = app.world.sandbox.climate(b.id)
       if (heat) {
         row('Temperature', () => {

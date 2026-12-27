@@ -84,7 +84,7 @@ export class Rig {
   private flight: Flight | null = null
   private held = false
   /** how much further back the shape of the window made us stand, last frame */
-  private fitted: { id: BodyId; room: number; radius: number; evolving: boolean } | null = null
+  private fitted: { id: BodyId; room: number; radius: number; evolving: boolean; shell?: number } | null = null
   /** the direction to a planet being passed, last frame */
   private bearing: { id: BodyId; yaw: number; pitch: number } | null = null
 
@@ -105,7 +105,8 @@ export class Rig {
 
   /** On a tall screen the width sets how far back we need to stand to see all the orbits. */
   get farthest() {
-    return this.scale.distance(SUN, FARTHEST_AU * AU) / Math.min(1, this.camera.aspect)
+    const system = this.scale.distance(SUN, FARTHEST_AU * AU)
+    return Math.max(system, 8 * (this.fitted?.shell ?? 0)) / Math.min(1, this.camera.aspect)
   }
 
   // --- by hand ---
@@ -177,6 +178,11 @@ export class Rig {
       return
     }
     const shots = this.flight ? [this.now, this.goal, this.flight.end] : [this.now, this.goal]
+    if (this.fitted?.shell) {
+      change()
+      this.refit()
+      return
+    }
     const same = shots.map((s) => this.inModel(s.reach))
     change()
     shots.forEach((s, i) => (s.reach = this.within(this.fromModel(same[i]!))))
@@ -299,6 +305,8 @@ export class Rig {
     const s = this.world.get(id)
     const size = this.scale.radius(b)
     if (id === 'sun') return { yaw: this.now.yaw, pitch: 0.16, reach: size * 4.4 }
+    const shell = this.scale.shell(b)
+    if (shell) return { yaw: 0.6, pitch: 0.21, reach: 4.2 * shell.size * this.roomFor(id) }
     const tide = this.world.sandbox?.tide
     const gas = this.world.sandbox?.accreting(id)
     if (gas && gas.luminosity > 1e20) {
@@ -373,15 +381,20 @@ export class Rig {
     if (last?.id === this.focus && last.room !== room)
       for (const s of this.flight ? [this.now, this.goal, this.flight.end] : [this.now, this.goal]) s.reach = this.within((s.reach * room) / last.room)
     const b = this.world.get(this.focus).body
+    const shell = this.scale.shell(b)?.size
+    if (shell && last?.id === this.focus && last.shell !== shell) {
+      for (const shot of this.flight ? [this.flight.end] : [this.now, this.goal])
+        shot.reach = last.shell ? Math.max(this.nearest(this.focus), shot.reach * shell / last.shell) : 4.2 * shell * room
+    }
     // Keep an evolving star in frame without pulling an overview down to the surface.
-    if (last?.id === this.focus && last.radius !== b.radius && (b.stellar || last.evolving)) {
+    if (!shell && last?.id === this.focus && last.radius !== b.radius && (b.stellar || last.evolving)) {
       const size = this.scale.radius(b)
       const factor = (b.radius / last.radius) ** (0.5 + 0.5 * this.scale.realism)
       for (const shot of this.flight ? [this.flight.end] : [this.now, this.goal]) {
         shot.reach = shot.reach * factor < 14 * size ? this.within(shot.reach * factor) : Math.max(shot.reach, 14 * size)
       }
     }
-    this.fitted = { id: this.focus, room, radius: b.radius, evolving: !!b.stellar }
+    this.fitted = { id: this.focus, room, radius: b.radius, evolving: !!b.stellar, shell }
   }
 
   /** Stand between the Sun and a body, a little to one side, where shadows falling on it can be seen. */

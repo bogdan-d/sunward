@@ -1,6 +1,6 @@
 import { MakeTime } from 'astronomy-engine'
 import { MathUtils, Quaternion, Vector3 } from 'three'
-import { BODIES, FRAGMENTS, body, type Body, type BodyId } from '../data/bodies.ts'
+import { ADDITIONS, BODIES, FRAGMENTS, body, type Body, type BodyId } from '../data/bodies.ts'
 import { AU, SECONDS_PER_DAY, World } from './world.ts'
 import { EARLIEST, LATEST } from './clock.ts'
 import { DENSITY, horizon, isHole, type Change } from './experiment.ts'
@@ -12,7 +12,8 @@ import { diskAt, type AccretionState, type Disk } from './accretion.ts'
 import { canHostRing, formRing, ringAt, ringShade, type DebrisRing, type RingEvent } from './rings.ts'
 import { Recording, intervention, type Event, type Frame, type Layout } from './history.ts'
 import type { Request, Result } from './gravity.worker.ts'
-import { END, massive, PEAK, phase, stellarState, trackFor } from './stellar.ts'
+import { captureWind, END, massive, PEAK, phase, stellarState, trackFor } from './stellar.ts'
+import { collapse, flashFlux } from './supernova.ts'
 
 export interface Collision {
   lost: BodyId
@@ -70,6 +71,7 @@ export class SolarTide {
 export class Sandbox {
   private readonly masses: Mass[] = []
   stars: readonly Mass[] = []
+  blasts: readonly Mass[] = []
   revision = 0
   private centre: Mass
   private readonly collisions: Collision[] = []
@@ -115,6 +117,7 @@ export class Sandbox {
   private temperatures() {
     this.updateDisks()
     this.stars = this.masses.filter((m) => starTemperature(m) != null)
+    this.blasts = this.masses.filter((m) => m.blast)
     for (const m of this.masses) {
       if (m.temperature != null) continue
       const start = initialTemperature(m)
@@ -130,6 +133,8 @@ export class Sandbox {
     const light = (p: Vector3) => ring ? 1 - ringShade(ring, m.radius, p.x - m.p.x, p.y - m.p.y, p.z - m.p.z) : 1
     for (const star of this.stars)
       flux += light(star.p) * radiation(star.radius, starTemperature(star)!) / Math.max(star.radius ** 2, star.p.distanceToSquared(m.p))
+    for (const source of this.blasts)
+      flux += light(source.p) * flashFlux(source.blast!, this.ut, source.p.distanceToSquared(m.p))
     for (const d of this.accretion) {
       const p = this.find(d.disk.host)!.p
       flux += light(p) * d.power / Math.max(d.inner ** 2, p.distanceToSquared(m.p))
@@ -152,8 +157,10 @@ export class Sandbox {
       const b = particle(m, m.p, m.v), source = starTemperature(m), surface = reservoir(m)
       b.id = m.id
       if (source != null) b.power = radiation(m.radius, source)
-      if (m.stellar?.rate && this.aging && seconds) {
-        b.star = { track: { ...m.stellar }, pace: m.stellar.rate * this.aging / Math.abs(seconds) }
+      if (m.blast) b.flash = { source: m.blast, ut: this.ut }
+      if (source != null && this.aging && seconds) {
+        const track = trackFor(m)
+        if (track) b.star = { track: { ...track }, pace: track.rate * this.aging / Math.abs(seconds) }
       }
       if (b.hole) {
         const d = this.accreting(m.id)
@@ -171,17 +178,28 @@ export class Sandbox {
 
   private acceptProperties(bodies: Particle[], seconds: number) {
     let consumed = 0
+    const events: Event[] = []
     bodies.forEach(({ heat, ring, radius, star }, i) => {
       if (heat) this.masses[i]!.temperature = heat.kelvin
       if (ring) this.masses[i]!.radius = radius
-      if (star) {
+      if (star && (star.pace || star.donor)) {
         const m = this.masses[i]!
-        consumed = Math.abs(seconds) * star.pace / m.stellar!.rate
+        if (star.pace) consumed = Math.abs(seconds) * star.pace / m.stellar!.rate
+        if (star.donor && !m.stellar?.wind) {
+          this.layout = undefined
+          this.revision++
+          events.push(this.windEvent(m, this.find(star.donor)!))
+        }
         m.stellar = star.track
         Object.assign(m, stellarState(star.track))
       }
     })
     this.aging = Math.max(0, this.aging - consumed)
+    return events
+  }
+
+  private windEvent(receiver: Mass, donor: Mass): Event {
+    return { kind: 'orbit', focus: receiver.id, text: `${receiver.name} began capturing stellar wind from ${donor.name}` }
   }
 
   find(id: BodyId) {
@@ -209,8 +227,10 @@ export class Sandbox {
     this.centre.v.toArray(state, 3)
     this.masses.forEach(({ p, v }, i) => { p.toArray(state, 6 * i + 6); v.toArray(state, 6 * i + 9) })
     const ringRadii = this.rings.length ? this.rings.map((r) => this.find(r.host)!.radius) : undefined
-    const ages = this.stars.flatMap((m) => m.stellar ? [m.stellar.age] : [])
-    return { ut: this.ut, layout: this.layout, state, ringRadii, ages: ages.length ? ages : undefined, temperatures: this.masses.map((m) => m.temperature ?? null), events }
+    const tracks = this.stars.flatMap((m) => m.stellar ? [m.stellar] : [])
+    const ages = tracks.length ? tracks.map((t) => t.age) : undefined
+    const winds = tracks.some((t) => t.wind) ? tracks.map((t) => t.wind ?? 0) : undefined
+    return { ut: this.ut, layout: this.layout, state, ringRadii, ages, winds, temperatures: this.masses.map((m) => m.temperature ?? null), events }
   }
 
   restore(frame: Frame, seek = true) {
@@ -254,7 +274,9 @@ export class Sandbox {
       m.v.fromArray(state, 6 * i + 9)
       m.temperature = frame.temperatures?.[i] ?? layout.bodies[i]!.temperature
       if (m.stellar && frame.ages) {
-        m.stellar = { ...layout.bodies[i]!.stellar!, age: frame.ages[age++]! }
+        m.stellar = { ...layout.bodies[i]!.stellar!, age: frame.ages[age]! }
+        if (frame.winds) m.stellar.wind = frame.winds[age]
+        age++
         if (m.stellar.age >= (massive(m.stellar) ? PEAK : END)) m.stellar.rate = 0
         Object.assign(m, stellarState(m.stellar))
       }
@@ -292,10 +314,14 @@ export class Sandbox {
       const m = this.find(action.id)
       if (!m) throw new Error('That object is gone')
       switch (action.kind) {
+        case 'supernova':
+          this.explode(m, extra)
+          break
         case 'evolve': {
           const track = trackFor(m)
           if (!track) throw new Error('This object has no stellar evolution track')
           const limit = massive(track) ? PEAK : END
+          const previous = m.gm
           const age = Math.max(track.age, Math.min(limit, action.age ?? track.age))
           const rate = age >= limit ? 0 : action.rate ?? track.rate
           if (track.age < PEAK && age > PEAK) {
@@ -306,6 +332,16 @@ export class Sandbox {
           m.stellar = { ...(m.stellar ?? track), age, rate }
           Object.assign(m, stellarState(m.stellar))
           this.engulf(m, extra)
+          const lost = previous - m.gm + m.stellar.gained - track.gained
+          if (lost > 0) {
+            const companions = new Map(this.stars.map((s) => [s, trackFor(s)]))
+            const wind = captureWind(m, this.stars.filter((s) => companions.get(s) && this.has(s.id)), lost)
+            if (wind) {
+              const { receiver, gm } = wind, companion = companions.get(receiver)!
+              if (!companion.wind) extra.push(this.windEvent(receiver, m))
+              receiver.stellar = { ...companion, wind: (companion.wind ?? 0) + gm }
+            }
+          }
           break
         }
         case 'collapse':
@@ -335,7 +371,7 @@ export class Sandbox {
       }
     }
     if (action.kind !== 'add' && action.id === this.holeId && (action.kind === 'remove' || action.kind === 'edit')) this.contact = null
-    const events = [intervention(action, name, this.centreId), ...extra]
+    const events = action.kind === 'supernova' ? extra : [intervention(action, name, this.centreId), ...extra]
     this.prepare(events)
     this.sample(events, true)
   }
@@ -446,8 +482,7 @@ export class Sandbox {
         p.copy(bodies[i]!.p)
         v.copy(bodies[i]!.v)
       })
-      this.acceptProperties(bodies, job.ready.seconds)
-      this.accept(job.ready, job.to)
+      this.accept(job.ready, job.to, this.acceptProperties(bodies, job.ready.seconds))
       if (!this.recording) this.refresh()
       offset += job.offset
     }
@@ -479,8 +514,7 @@ export class Sandbox {
       const to = this.destination(ut)
       const bodies = this.particles((to - this.ut) * SECONDS_PER_DAY)
       const result = integrate(bodies, (to - this.ut) * SECONDS_PER_DAY, end - performance.now())
-      this.acceptProperties(bodies, result.seconds)
-      this.accept(result, to)
+      this.accept(result, to, this.acceptProperties(bodies, result.seconds))
       if (performance.now() >= end || (!result.hit && !result.tide && !result.seconds)) break
     }
     if (!this.recording) this.refresh()
@@ -496,13 +530,12 @@ export class Sandbox {
     return ut
   }
 
-  private accept({ seconds, hit, approach, tide, ring, stages }: Progress, to: number) {
+  private accept({ seconds, hit, approach, tide, ring, stages }: Progress, to: number, events: Event[]) {
     const direction = Math.sign(to - this.ut)
     if (!this.has(this.centre.id)) this.centre.p.addScaledVector(this.centre.v, seconds)
     this.ut = seconds === (to - this.ut) * SECONDS_PER_DAY ? to : this.ut + seconds / SECONDS_PER_DAY
     if (this.disks.length) this.updateDisks()
     if (this.recording && seconds) {
-      const events: Event[] = []
       for (const index of stages ?? []) {
         const m = this.masses[index]!
         events.push({ kind: 'orbit', focus: m.id, text: `${m.name} · ${phase(m.stellar!)}` })
@@ -515,6 +548,17 @@ export class Sandbox {
       }
       this.refresh(events)
       this.sample(events, !!hit || !!tide || !!ring || !!stages)
+    }
+    if (stages) {
+      const events: Event[] = []
+      for (const i of stages) {
+        const m = this.masses[i]!
+        if (m.stellar && massive(m.stellar) && m.stellar.age >= PEAK) this.explode(m, events)
+      }
+      if (events.length) {
+        this.prepare(events)
+        this.sample(events, true)
+      }
     }
     if (ring) return this.disturbRing(ring)
     if (tide) {
@@ -655,6 +699,26 @@ export class Sandbox {
     this.rings = this.rings.map((r) => r === ring ? next : r)
     this.prepare()
     this.sample(events, true)
+  }
+
+  private explode(star: Mass, events: Event[]) {
+    const remnant = collapse(star, this.ut)
+    if (!remnant) throw new Error('Core collapse requires a massive star')
+    // The catalogue Sun has a permanent surface mesh. Its successor needs a guest identity.
+    const free = (b: Body) => b.kind === 'guest' && !this.has(b.id)
+    const id = star.id === 'sun' ? (ADDITIONS.findLast(free) ?? FRAGMENTS.findLast(free))?.id : star.id
+    if (!id) {
+      events.push({ kind: 'orbit', focus: star.id, text: 'Remove an added object to make room for the remnant, then trigger core collapse' })
+      return
+    }
+    const core: Mass = { ...body(id), ...remnant, p: star.p, v: star.v }
+    this.masses[this.masses.indexOf(star)] = core
+    if (this.centre === star) this.centre = core
+    if (star.id !== id) this.bound.delete(star.id)
+    this.spin.set(id, this.ut)
+    const text = `${star.name} went supernova, leaving a ${isHole(core) ? 'black hole' : 'neutron star'}`
+    this.collisions.push({ lost: star.id, into: id, message: text })
+    events.push({ kind: 'impact', focus: id, text })
   }
 
   /** An instantaneous age jump still sweeps everything between the old and new photosphere. */

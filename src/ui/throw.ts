@@ -29,7 +29,11 @@ export function thrower(app: App) {
   dot.setAttribute('r', '5')
   const speed = h('span', { class: 'pace' })
   const help = h('p', { class: 'help', attr: { role: 'status' } })
-  const preset = h('button', { on: { click: () => app.canSkimEarth ? app.skimEarth() : app.disruptSun() } })
+  const preset = h('button', { on: { click: () => {
+    if (app.canExplodeStar) app.nearbySupernova()
+    else if (app.canSkimEarth) app.skimEarth()
+    else app.disruptSun()
+  } } })
   const cancel = h('button', { on: { click: () => void app.aim(null) } }, 'Never mind')
   const field = h('div', { class: 'field' })
   field.append(svg)
@@ -113,13 +117,14 @@ export function thrower(app: App) {
       drop()
       if (app.draft) {
         const skim = app.canSkimEarth
-        preset.hidden = !skim && (app.tool !== 'add' || !isHole(app.draft) || !app.world.get('sun').exists)
-        preset.textContent = skim ? 'Close orbit around Earth' : 'Tear apart the Sun'
+        preset.hidden = !skim && !app.canExplodeStar && (app.tool !== 'add' || !isHole(app.draft) || !app.world.get('sun').exists)
+        preset.textContent = skim ? 'Close orbit around Earth' : app.canExplodeStar ? 'Nearby supernova' : 'Tear apart the Sun'
         aim.style.setProperty('--tone', colorOf(templateOf(app.draft)))
         help.textContent = app.tool === 'move' ? `Point to a new position for ${app.draft.name}. Its velocity stays the same.`
           : app.tool === 'push' ? `Drag anywhere to push ${app.draft.name} in that direction.`
           : `Press to place ${app.draft.name}, then drag to throw it.${FINGERS ? '' : ' Or let Enter throw it for you.'}`
         if (skim) help.textContent += ' Try a close orbit at 1 hour per second to watch a ring form.'
+        else if (app.canExplodeStar) help.textContent += ' Try a massive star exploding 60 AU away at 6 hours per second.'
         else if (!preset.hidden) help.textContent += ' Try 10 minutes per second for the close-up.'
       }
       banner.hidden = app.unrealSince === null || !!app.aiming

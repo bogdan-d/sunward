@@ -1,4 +1,5 @@
 import type { StellarTrack } from '../sim/stellar.ts'
+import type { Blast } from '../sim/supernova.ts'
 
 /**
  * The catalogue. Radii are equatorial and in km, gravity (`gm`) in km^3/s^2, `day` is the sidereal
@@ -106,6 +107,7 @@ export interface Body extends Spec {
   material?: string
   remnant?: 'core' | 'fragment'
   stellar?: StellarTrack
+  blast?: Blast
 }
 
 // The marker and headset label buffers have a fixed size. Only active guests need a mesh or physics.

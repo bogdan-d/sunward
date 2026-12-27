@@ -3,6 +3,7 @@ import FACTS from '../data/facts.json'
 import type { Particle } from './gravity.ts'
 import { diskAt, horizon, SIGMA } from './accretion.ts'
 import { ringAt, ringEvent, ringShade, type RingState, type RingEvent } from './rings.ts'
+import { flashFlux } from './supernova.ts'
 
 export const SOLAR_TEMPERATURE = 5772
 
@@ -64,19 +65,21 @@ export function evolve(s: Heat, flux: number, seconds: number) {
   }
 }
 
-function incoming(target: Particle, stars: Particle[], ring?: RingState) {
+function incoming(target: Particle, stars: Particle[], ring?: RingState, seconds = 0) {
   let flux = 0
   for (const star of stars) {
     const x = target.p.x - star.p.x, y = target.p.y - star.p.y, z = target.p.z - star.p.z
     const light = ring ? 1 - ringShade(ring, target.radius, x, y, z) : 1
-    flux += light * star.power! / Math.max((star.disk ? 3 * star.radius : star.radius) ** 2, x * x + y * y + z * z)
+    const d2 = x * x + y * y + z * z
+    flux += light * (star.power ?? 0) / Math.max((star.disk ? 3 * star.radius : star.radius) ** 2, d2)
+    if (star.flash) flux += light * flashFlux(star.flash.source, star.flash.ut + seconds / 86400, d2)
   }
   return flux
 }
 
 /** Follow the gravity solver's actual drift intervals, including interrupted worker jobs. */
 export function heatStep(bodies: Particle[], moving: Particle[]) {
-  const stars = bodies.filter((b) => b.power || b.disk)
+  const stars = bodies.filter((b) => b.power || b.disk || b.flash)
   const disks = bodies.flatMap((b, i) => b.disk ? [{ b, i, start: b.disk.ut, disk: b.disk.source }] : [])
   const targets = bodies.filter((b) => b.heat)
   if (!targets.length && !disks.length) return
@@ -103,7 +106,7 @@ export function heatStep(bodies: Particle[], moving: Particle[]) {
         rings[i] = state
         event ??= ringEvent(state, index, bodies)
       }
-      const flux = incoming(target, stars, rings[i])
+      const flux = incoming(target, stars, rings[i], seconds)
       evolve(target.heat!, (previous[i]! + flux) / 2, elapsed)
       previous[i] = flux
     }

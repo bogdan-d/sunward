@@ -3,6 +3,7 @@ import { body, type Body } from '../data/bodies.ts'
 import { isHole } from '../sim/experiment.ts'
 import type { AccretionState } from '../sim/accretion.ts'
 import { starTemperature } from '../sim/thermal.ts'
+import { explosionAt } from '../sim/supernova.ts'
 import { AU, type World } from '../sim/world.ts'
 
 /** Scene units per astronomical unit. The same at every scale, so Earth's orbit never changes size. */
@@ -47,6 +48,15 @@ export class Scale {
     const x = (isHole(b) ? Math.max(2.6 * b.radius, lens) : b.radius) / EARTH_KM
     const real = (EARTH_KM / AU) * UNITS_PER_AU
     return EARTH_MODEL ** (1 - this.realism) * real ** this.realism * x ** mix(0.5, 1, this.realism)
+  }
+
+  /** Use the same distance law as the orbits. Only Real has a uniform scale across the shell. */
+  shell(b: Body) {
+    if (!b.blast || !this.world) return
+    const state = explosionAt(b.blast, this.world.ut)
+    if (state.days > 365) return
+    const size = Math.max(this.radius(b), UNITS_PER_AU * (state.radius / AU) ** this.exponent)
+    return { ...state, size }
   }
 
   /** Compress the enormous span between the shadow and the outer gas in the model. */

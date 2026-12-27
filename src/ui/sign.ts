@@ -5,7 +5,7 @@ import { readings, acceleration } from '../sim/observe.ts'
 import { starTemperature } from '../sim/thermal.ts'
 import { terrain } from '../view/terrain.ts'
 import { diskReadings } from './disk.ts'
-import { stellarReadings } from './stellar.ts'
+import { blastReadings, stellarReadings } from './stellar.ts'
 import { noteFor } from '../data/notes.ts'
 import { Board, EMBER, INK, SOFT } from './board.ts'
 
@@ -42,7 +42,7 @@ export function sign(app: App) {
         'Let go to launch, or select Cancel throw with your other hand.',
       ]
       else if (moment) text = [moment.text]
-      else if (app.world.sandbox && !app.wide && (current.id !== app.world.sandbox.holeId || app.world.sandbox.accreting(current.id))) {
+      else if (app.world.sandbox && !app.wide && (current.blast || current.id !== app.world.sandbox.holeId || app.world.sandbox.accreting(current.id))) {
         // Avoid uploading a whole sign every frame as the velocity changes.
         if (last !== app.focus || performance.now() - measured > 250) {
           last = app.focus
@@ -61,7 +61,8 @@ export function sign(app: App) {
           const disk = app.world.sandbox.accreting(current.id)
           const ring = app.world.sandbox.ringAt(current.id)
           if (ring) metrics.push(`Ring · ${distance(ring.outer - ring.inner)} wide · ${massLabel(ring.gm)}`)
-          if (disk) metrics = diskReadings(disk).map(([label, value]) => label + ' · ' + value)
+          if (current.blast) metrics = blastReadings(current, app.world.ut).map(([label, value]) => label + ' · ' + value)
+          else if (disk) metrics = diskReadings(disk).map(([label, value]) => label + ' · ' + value)
           else if (current.stellar) metrics.push(...stellarReadings(current, current.stellar).map(([label, value]) => label + ' · ' + value))
           else if (orbit) {
             metrics.push(`${orbit.bound ? 'Bound' : 'Unbound'} · e = ${+orbit.e.toPrecision(5)}`, `Closest · ${distance(orbit.near)}`,

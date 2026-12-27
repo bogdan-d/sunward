@@ -1,5 +1,6 @@
 import type { Body } from '../data/bodies.ts'
 import { SOLAR_GM } from './experiment.ts'
+import type { Particle } from './gravity.ts'
 
 /** Ages and rates are in main-sequence lifetimes and lifetimes per real second. */
 export interface StellarTrack {
@@ -9,6 +10,7 @@ export interface StellarTrack {
   age: number
   rate: number
   gained: number
+  wind?: number
 }
 
 export const GIANT = 1, PEAK = 1.2, DWARF = 1.22, END = 3
@@ -20,7 +22,7 @@ export const expands = (s: StellarTrack) => s.gm >= 0.5 * SOLAR_GM
 export function trackFor(b: Body): StellarTrack | undefined {
   if (b.stellar) return b.stellar
   const id = b.template ?? b.id
-  if (b.remnant || !b.gm || (id !== 'sun' && id !== 'reddwarf') || b.radius < 1000 || b.radius > 1e9) return
+  if (b.blast || b.remnant || !b.gm || (id !== 'sun' && id !== 'reddwarf') || b.radius < 1000 || b.radius > 1e9) return
   const mass = b.gm / SOLAR_GM
   if (mass < 0.08 || mass > 120) return
   return { gm: b.gm, radius: b.radius, kelvin: b.temperature ?? (id === 'sun' ? 5772 : 3200), age: 0.46, rate: 0, gained: 0 }
@@ -55,17 +57,46 @@ export function stellarState(s: StellarTrack) {
   const red = kelvin + (Math.min(kelvin, massive(s) ? 3700 : 3100) - kelvin) * giant
   const core = Math.min(0.95 * m, 0.43 + 0.11 * m, 1.35)
   const wind = s.gm * (1 - Math.min(0.33, 1 - core / m) * giant ** 4)
-  if (massive(s) || x < (expands(s) ? PEAK : GIANT)) return { gm: wind + s.gained, radius: large, temperature: red }
+  const gained = s.gained + (s.wind ?? 0)
+  if (massive(s) || x < (expands(s) ? PEAK : GIANT)) return { gm: wind + gained, radius: large, temperature: red }
 
   const small = 7200 * (0.6 / core) ** (1 / 3)
   const start = expands(s) ? PEAK : GIANT
   const shed = Math.min(1, (x - start) / (DWARF - start))
   const hot = 40000 / (1 + Math.max(0, x - DWARF) * lifetime(s) * 100) ** 0.32
   return {
-    gm: wind + (core * SOLAR_GM - wind) * shed + s.gained,
+    gm: wind + (core * SOLAR_GM - wind) * shed + gained,
     radius: large * (small / large) ** shed,
     temperature: red * (hot / Math.max(1, red)) ** shed,
   }
+}
+
+type WindStar = Pick<Particle, 'p' | 'v' | 'gm' | 'radius'>
+
+/** Approximate Bondi–Hoyle capture by the strongest bound companion. Only the uncaptured wind escapes. */
+export function captureWind<T extends WindStar>(donor: T, stars: readonly T[], lost: number) {
+  if (lost <= 0 || stars.length < 2) return
+  const speed = Math.max(15, 0.45 * Math.sqrt(2 * donor.gm / donor.radius))
+  let receiver: T | undefined, efficiency = 0, radial = 0
+  for (const b of stars) {
+    if (b === donor) continue
+    const r = Math.hypot(b.p.x - donor.p.x, b.p.y - donor.p.y, b.p.z - donor.p.z)
+    if (r <= donor.radius + b.radius) continue
+    const v2 = (b.v.x - donor.v.x) ** 2 + (b.v.y - donor.v.y) ** 2 + (b.v.z - donor.v.z) ** 2
+    if (r * v2 >= 2 * (b.gm + donor.gm)) continue
+    const fraction = 0.75 * (b.gm / r) ** 2 / (speed * (speed ** 2 + v2) ** 1.5)
+    if (fraction > efficiency) { receiver = b; efficiency = fraction; radial = speed / r }
+  }
+  if (!receiver) return
+  // Slow winds near contact exceed the fast-wind approximation. Limit their capture.
+  const gm = lost * Math.min(0.25, efficiency)
+  if (receiver.gm + gm === receiver.gm) return
+  receiver.gm += gm
+  for (const axis of ['x', 'y', 'z'] as const) {
+    const flow = donor.v[axis] + (receiver.p[axis] - donor.p[axis]) * radial
+    receiver.v[axis] += (flow - receiver.v[axis]) * gm / receiver.gm
+  }
+  return { receiver, gm }
 }
 
 export function ageLabel(s: StellarTrack) {

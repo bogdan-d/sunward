@@ -32,10 +32,12 @@ export interface Frame {
   ringRadii?: number[]
   /** One age per evolving star, in layout order. */
   ages?: number[]
+  /** Captured wind GM in the same order as stellar ages. */
+  winds?: number[]
   events: Event[]
 }
 
-export function intervention(action: Change, name: string, centre: BodyId): Event {
+export function intervention(action: Exclude<Change, { kind: 'supernova' }>, name: string, centre: BodyId): Event {
   const kind = 'change'
   if (action.kind === 'collapse') return { kind, focus: action.object.id, text: 'Replaced the Sun with a black hole' }
   if (action.kind === 'add') return { kind, focus: action.object.id, text: 'Added ' + action.object.name }
@@ -161,6 +163,7 @@ export class Recording {
     })
     const ringRadii = a.ringRadii?.map((r, i) => r + t * ((b.ringRadii?.[i] ?? r) - r))
     const ages = a.ages?.map((age, i) => age + t * ((b.ages?.[i] ?? age) - age))
-    return { ut, state, temperatures, ringRadii, ages, layout: a.layout, events: [] }
+    const winds = a.winds?.map((gm, i) => gm + t * ((b.winds?.[i] ?? gm) - gm))
+    return { ut, state, temperatures, ringRadii, ages, winds, layout: a.layout, events: [] }
   }
 }

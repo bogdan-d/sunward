@@ -1,8 +1,9 @@
 import { heatStep, radiation, type Heat } from './thermal.ts'
-import { END, massive, nextPhase, PEAK, phase, stellarState, type StellarTrack } from './stellar.ts'
+import { captureWind, END, massive, nextPhase, PEAK, phase, stellarState, type StellarTrack } from './stellar.ts'
 import type { Disk } from './accretion.ts'
 import type { DebrisRing, RingEvent } from './rings.ts'
 import type { BodyId } from '../data/bodies.ts'
+import type { Blast } from './supernova.ts'
 
 /** Kilometres, seconds and GM in km³/s². Plain coordinates also cross the worker boundary. */
 export interface Particle {
@@ -18,7 +19,8 @@ export interface Particle {
   power?: number
   disk?: { source: Disk; ut: number }
   ring?: { source: DebrisRing; ut: number }
-  star?: { track: StellarTrack; pace: number }
+  star?: { track: StellarTrack; pace: number; donor?: BodyId }
+  flash?: { source: Blast; ut: number }
   heat?: Heat
 }
 
@@ -73,6 +75,7 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity)
   const direction = Math.sign(seconds)
   const warm = heatStep(input, all)
   const stars = input.flatMap((b, i) => b.star?.pace ? [{ i, b, ...b.star }] : [])
+  const companions = stars.length ? input.filter((b) => b.star) : []
   // A fast pass can enter and leave the tidal zone between two rendered frames.
   const watches = input.flatMap((h, j) => !h.hole ? [] : input.flatMap((m, i) => {
     if (!m.binding || m.remnant || m.gm >= h.gm) return []
@@ -164,8 +167,16 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity)
       track.age = age >= end - 1e-12 ? end : age
       if (track.age >= (massive(track) ? PEAK : END)) track.rate = 0
       const state = stellarState(track)
+      const lost = b.gm - state.gm
       b.radius = all[i]!.radius = state.radius
       b.gm = all[i]!.gm = state.gm
+      const wind = captureWind(b, companions, lost)
+      if (wind) {
+        const { receiver, gm } = wind, star = receiver.star!
+        star.donor = b.id
+        star.track.wind = (star.track.wind ?? 0) + gm
+        all[input.indexOf(receiver)]!.gm = receiver.gm
+      }
       b.power = radiation(state.radius, state.temperature)
       if (before !== phase(track)) (stages ??= []).push(i)
     }

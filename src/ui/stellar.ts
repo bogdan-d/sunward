@@ -1,11 +1,28 @@
 import type { Body } from '../data/bodies.ts'
 import type { Change } from '../sim/experiment.ts'
+import { isHole, massLabel } from '../sim/experiment.ts'
+import { explosionAt } from '../sim/supernova.ts'
+import { distance, number } from './dom.ts'
 import { ageLabel, DWARF, END, expands, luminosity, massive, PEAK, phase, rateName, RATES, type StellarTrack } from '../sim/stellar.ts'
 
 export function stellarReadings(b: Body, s: StellarTrack): [string, string][] {
-  return [
+  const rows: [string, string][] = [
     ['Stage', phase(s)], ['Stellar age', ageLabel(s)], ['Luminosity', `${+luminosity(b).toPrecision(4)} L☉`],
     ['Aging', s.rate ? rateName(s.rate) : 'Held'],
+  ]
+  if (s.wind) rows.push(['Wind captured', massLabel(s.wind)])
+  return rows
+}
+
+export function blastReadings(b: Body, ut: number): [string, string][] {
+  const blast = b.blast!, { days, brightness, radius } = explosionAt(blast, ut)
+  return [
+    ['Remnant', isHole(b) ? 'Black hole' : 'Neutron star'],
+    ['Since collapse', days < 1 ? `${number(days * 24)} h` : `${number(days)} days`],
+    ['Ejected mass', massLabel(blast.ejecta)],
+    ['Shell radius', distance(radius)],
+    ['Expansion', `${number(blast.speed)} km/s`],
+    ['Flash', `${number(brightness)} L☉`],
   ]
 }
 
@@ -25,5 +42,6 @@ export function stellarActions(b: Body, s: StellarTrack, apply: (action: Change)
     }
     if (!massive(s)) step('Become a white dwarf', DWARF)
   }
+  if (massive(s)) actions.push({ text: 'Trigger core collapse', press: () => apply({ kind: 'supernova', id: b.id }) })
   return actions
 }
