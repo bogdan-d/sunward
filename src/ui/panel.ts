@@ -8,6 +8,7 @@ import { GEARS, utToDate } from '../sim/clock.ts'
 import { Board, EMBER, INK, SOFT } from './board.ts'
 import { day, distance } from './dom.ts'
 import { G } from '../sim/propulsion.ts'
+import { warpSpeed } from '../sim/warp.ts'
 import { collapsedSun, guest, horizon, isHole, massLabel, openLongitude, orbitAround, PRESETS, relativeVelocity } from '../sim/experiment.ts'
 import { AU } from '../sim/world.ts'
 import { defaults, SCENARIOS, YEAR, type Scenario } from '../sim/scenarios.ts'
@@ -102,12 +103,15 @@ export function panel(app: App) {
         null,
         { text: 'Auto reference', on: !ship.pinned, press: () => ship.setReference(null) },
         { text: 'Pin ' + ship.target.body.name, on: ship.pinned === ship.target, press: () => ship.setReference(ship.target) },
+        { text: '−  Warp speed', press: () => ship.drive.adjust(-5) },
+        { text: '+  Warp speed', hint: warpSpeed(ship.drive.requested), press: () => ship.drive.adjust(5) },
       ])
       else column(left, half, [
-        { text: ship.impact ? 'Recover in orbit' : 'Warp to target', on: !!ship.warp, press: () => ship.jump() },
+        { text: ship.impact ? 'Recover in orbit' : 'Jump to target', on: !!ship.jumpTime, press: () => ship.jump() },
+        { text: ship.drive.active ? 'Drop warp' : 'Manual warp', on: ship.drive.active, press: () => ship.toggleWarp() },
         { text: ship.external ? 'Cockpit' : 'Chase camera', press: () => ship.external = !ship.external },
         { text: ship.paused ? 'Resume flight' : 'Pause flight', press: () => ship.paused = !ship.paused },
-        { text: 'Flight time   ' + ship.rate + '×  ›', press: () => ship.cycleRate() },
+        ship.drive.active ? null : { text: 'Flight time   ' + ship.rate + '×  ›', press: () => ship.cycleRate() },
         null,
         { text: 'Previous target', press: () => ship.select(-1) },
         { text: 'Next target', press: () => ship.select(1) },
@@ -117,7 +121,7 @@ export function panel(app: App) {
       ])
       column(right, half, [
         ...worlds.slice(offset, offset + 12).map((s) => ({
-          text: s.body.name, on: ship.target === s, press: () => { if (!ship.warp) ship.target = s },
+          text: s.body.name, on: ship.target === s, press: () => { if (!ship.jumpTime) ship.target = s },
         })),
         ...(worlds.length > 12 ? [{ text: 'More targets…', press: () => offset += 12 }] : []),
       ])
@@ -433,7 +437,8 @@ export function panel(app: App) {
       const { name } = GEARS[Math.abs(clock.gear)]!
       const speed = clock.travelling ? 'travelling' : clock.paused ? 'paused' : clock.gear < 0 ? `${name}, backwards` : name.toLowerCase()
       const dateText = page === 'Replay' && app.history ? elapsed(clock.ut - app.history.start) : day(utToDate(clock.ut))
-      const when = app.ship ? app.ship.paused ? 'Paused' : 'Flight   ' + app.ship.rate + '×  ·  Brake ≈ ' + distance(app.ship.stoppingDistance) : `${dateText}, ${speed}${app.slow ? ' · ¼×' : ''}`
+      const when = app.ship ? app.ship.paused ? 'Paused' : app.ship.drive.active ? 'Warp   ' + warpSpeed(app.ship.drive.speed)
+        : 'Flight   ' + app.ship.rate + '×  ·  Brake ≈ ' + distance(app.ship.stoppingDistance) : `${dateText}, ${speed}${app.slow ? ' · ¼×' : ''}`
       const how = `${headset.rate} fps, ${Math.round(headset.share * 100)}%, ${Math.round(headset.work)} ms`
       date.write(when + how, () => {
         date.line(when, PAD + 22, ROW / 2, 36, SOFT, WIDTH - 380)

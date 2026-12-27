@@ -200,6 +200,7 @@ export function hands(app: App, menu: Panel) {
           x = stick(gamepad.axes[2] ?? 0)
           y = stick(gamepad.axes[3] ?? 0)
           brake = !!gamepad.buttons[1]?.pressed
+          if (gamepad.buttons[3]?.pressed) now.add('warp')
         }
         if (!menu.open) lift += (right ? 1 : -1) * stick(gamepad.buttons[0]?.value ?? 0)
       } else if (rig.roam && handedness === 'right') lift = -(gamepad.axes[3] ?? 0)
@@ -210,7 +211,8 @@ export function hands(app: App, menu: Panel) {
       for (const i of [4, 5]) if (gamepad.buttons[i]?.pressed) now.add(`${handedness} ${i}`)
     }
     for (const key of now) if (!down.has(key)) {
-      if (key.endsWith('4')) menu.show(!menu.open)
+      if (key === 'warp') ship?.toggleWarp()
+      else if (key.endsWith('4')) menu.show(!menu.open)
       else if (ship) { void app.pilot(); menu.show(true) }
       else void app.overview()
     }

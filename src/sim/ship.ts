@@ -3,9 +3,10 @@ import type { BodyId } from '../data/bodies.ts'
 import { isHole } from './experiment.ts'
 import { accelerationAt, type Assist, circularVelocity, gravityAt, IMPULSE } from './propulsion.ts'
 import { SECONDS_PER_DAY, type State, type World } from './world.ts'
+import { WarpDrive } from './warp.ts'
 
 const NORTH = new Vector3(0, 1, 0)
-const gravity = new Vector3(), relative = new Vector3(), desired = new Vector3()
+const gravity = new Vector3(), relative = new Vector3(), desired = new Vector3(), ahead = new Vector3()
 const delta = new Vector3(), step = new Vector3(), burn = new Vector3(), turn = new Euler(), rotation = new Quaternion()
 export const canOrbit = ({ exists, body }: State) => exists && !!body.gm && !isHole(body) && body.radius >= 1
 
@@ -35,8 +36,9 @@ export class Ship {
   pinned: State | null = null
   clearance = Infinity
   target: State
+  readonly drive = new WarpDrive()
   /** Seconds into a fictional jump, or zero in normal flight. */
-  warp = 0
+  jumpTime = 0
 
   constructor(readonly world: World, from: BodyId) {
     const here = world.get(from)
@@ -60,13 +62,14 @@ export class Ship {
   }
 
   setReference(frame: State | null) {
-    if (this.warp || this.impact || (frame && !frame.exists)) return
+    if (this.jumpTime || this.impact || (frame && !frame.exists)) return
     this.pinned = frame
     this.setAssist('coast')
   }
 
   setAssist(mode: Assist) {
-    if (this.warp || this.impact) return
+    if (this.jumpTime || this.impact) return
+    if (mode !== 'coast') this.drive.cut()
     this.assist = mode
     if (mode === 'hold' || mode === 'orbit') {
       this.pinned = this.reference
@@ -83,16 +86,18 @@ export class Ship {
   }
 
   cycleRate() {
+    if (this.drive.active) return
     this.rate = this.rate === 1 ? 10 : this.rate === 10 ? 100 : 1
   }
 
   select(amount: number) {
-    if (this.warp) return
+    if (this.jumpTime) return
     const list = this.destinations
     if (list.length) this.target = list[(list.indexOf(this.target) + amount + list.length) % list.length]!
   }
 
   stop() {
+    this.drive.cut()
     this.thrust.setScalar(0)
     this.turn.setScalar(0)
     this.angular.setScalar(0)
@@ -100,17 +105,23 @@ export class Ship {
   }
 
   steer(pitch: number, yaw: number, roll = 0) {
-    if (this.paused || this.impact || this.warp) return
+    if (this.paused || this.impact || this.jumpTime) return
     this.attitude.multiply(rotation.setFromEuler(turn.set(pitch, yaw, roll, 'YXZ'))).normalize()
+  }
+
+  toggleWarp() {
+    if (this.impact || this.jumpTime || this.paused) return
+    this.setAssist('coast')
+    this.drive.toggle()
   }
 
   /** A jump changes orbit at the midpoint. It never gives the ship a superluminal velocity. */
   jump() {
-    if (this.warp || !canOrbit(this.target)) return
+    if (this.jumpTime || !canOrbit(this.target)) return
     this.stop()
     this.assist = 'coast'
     this.output = 0
-    this.warp = 0.001
+    this.jumpTime = 0.001
     this.paused = false
   }
 
@@ -200,24 +211,33 @@ export class Ship {
 
   step(dt: number) {
     if (!dt || this.paused) return
-    if (this.warp) {
-      const elapsed = this.warp + dt
-      if (this.warp < 1 && elapsed >= 1) this.orbit()
-      this.warp = elapsed >= 2 ? 0 : elapsed
+    if (this.jumpTime) {
+      const elapsed = this.jumpTime + dt
+      if (this.jumpTime < 1 && elapsed >= 1) this.orbit()
+      this.jumpTime = elapsed >= 2 ? 0 : elapsed
       return
     }
     if (this.impact) return
 
+    this.drive.tick(dt)
     if (this.rotationAssist) this.angular.lerp(this.turn, 1 - Math.exp(-8 * dt))
     else this.angular.addScaledVector(this.turn, dt * 1.5).clampLength(0, 1.2)
     this.steer(this.angular.x * dt, this.angular.y * dt, this.angular.z * dt)
     // Speed up the trajectory alone. Sticks and head tracking still respond in real time.
-    const seconds = dt * this.rate
+    if (this.brake) this.drive.cut()
+    const cruising = this.drive.active
+    const seconds = cruising ? dt : dt * this.rate
     const { world, velocity } = this
     gravityAt(world, this.position, gravity)
-    const impulse = this.engines(seconds)
+    const impulse = cruising ? burn.setScalar(0) : this.engines(seconds)
     this.output = impulse.length() / seconds
     for (const [s, p] of this.previous) p.subVectors(this.position, s.position)
+    if (cruising) {
+      this.drive.adjust(-this.thrust.z * 28 * dt)
+      ahead.set(0, 0, -1).applyQuaternion(this.attitude)
+      const distance = this.drive.advance(world, this.position, ahead, dt)
+      this.position.addScaledVector(ahead, distance)
+    }
     velocity.addScaledVector(gravity, seconds / 2)
     this.position.addScaledVector(velocity, seconds).addScaledVector(impulse, seconds / 2)
     velocity.add(impulse)

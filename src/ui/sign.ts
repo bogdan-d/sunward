@@ -33,7 +33,7 @@ export function sign(app: App) {
       if (app.ship) text = [
         'Use controllers for manual flight. Look freely around the bridge.',
         'Left stick to thrust and strafe. Right stick to steer. Click and hold it while tilting sideways to roll.',
-        'Right grip to boost. Left grip to brake. Release to coast.',
+        'Right grip to boost. Left grip to brake. Click the left stick for warp and tilt to change speed.',
         'A or X hides the menu. With it hidden, left trigger lowers the ship and right raises it.',
         'B or Y exits the ship.',
       ]

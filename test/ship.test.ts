@@ -127,3 +127,41 @@ test('orbit stabilization from rest applies finite thrust and leaves a circular 
   expect(v.lengthSq() * radial.length() / earth.body.gm!).toBeCloseTo(1, 5)
   expect(v.dot(radial.normalize())).toBeCloseTo(0, 5)
 })
+
+test('manual warp traverses open space along the bow without transferring warp speed to the engines', () => {
+  const ship = launch()
+  ship.steer(0, Math.PI)
+  const start = ship.position.clone(), v = ship.velocity.clone()
+  const direction = start.clone().set(0, 0, -1).applyQuaternion(ship.attitude)
+  ship.toggleWarp()
+  for (let i = 0; i < 180; i++) ship.step(0.1)
+  expect(ship.position.clone().sub(start).dot(direction)).toBeGreaterThan(149597870)
+  expect(ship.drive.speed).toBeGreaterThan(299792)
+  ship.toggleWarp()
+  const before = ship.drive.speed
+  ship.step(0.1)
+  expect(ship.drive.speed).toBeGreaterThan(0)
+  expect(ship.drive.speed).toBeLessThan(before)
+  for (let i = 0; i < 5; i++) ship.step(0.1)
+  expect(ship.drive.active).toBe(false)
+  expect(ship.velocity.distanceTo(v)).toBeLessThan(0.1)
+})
+
+test('warp slows and disengages before striking a planet even at high flight time', () => {
+  for (const fps of [10, 72]) {
+    const ship = launch()
+    ship.rate = 100
+    ship.drive.level = 100
+    ship.toggleWarp()
+    let peak = 0
+    for (let i = 0; i < 4 * fps && ship.drive.active; i++) {
+      ship.step(1 / fps)
+      peak = Math.max(peak, ship.drive.speed)
+    }
+    expect(peak).toBeGreaterThan(1000)
+    expect(ship.drive.droppedAt?.body.id).toBe('earth')
+    expect(ship.impact).toBeNull()
+    expect(ship.altitude).toBeGreaterThan(3000)
+    expect(ship.altitude).toBeLessThan(4000)
+  }
+})

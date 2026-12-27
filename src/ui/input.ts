@@ -162,6 +162,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
         steer()
       } else if (key === 'v') ship.external = !ship.external
       else if (key === 'g') ship.jump()
+      else if (key === 'f') ship.toggleWarp()
       else if (key === '-' || key === '+' || key === '=') ship.adjustPower(key === '-' ? -5 : 5)
       else if (key === 'r') ship.rotationAssist = !ship.rotationAssist
       else if (key === 'i') ship.setAssist(ship.assist === 'damp' ? 'coast' : 'damp')

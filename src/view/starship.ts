@@ -1,6 +1,7 @@
 import { BackSide, Group, Mesh, PlaneGeometry, Quaternion, SphereGeometry, SRGBColorSpace, Vector3, type WebGLRenderer } from 'three'
 import type { Ship } from '../sim/ship.ts'
 import { G, IMPULSE } from '../sim/propulsion.ts'
+import { warpSpeed } from '../sim/warp.ts'
 import { Board } from '../ui/board.ts'
 import { distance } from '../ui/dom.ts'
 import { bridge, cruiser } from './hull.ts'
@@ -12,19 +13,22 @@ const speed = (v: number) => Math.abs(v) < 1 ? Math.round(v * 1000) + ' m/s' : v
 
 /** One shared instrument strip for both eyes, mounted on the sloping console. */
 function instruments(board: Board, ship: Ship, throttle: number) {
-  const { reference, target, world, position } = ship
+  const { reference, target, world, position, drive } = ship
   const v = ship.velocity.distanceTo(world.velocity(reference.body.id, relative))
   const alt = Math.max(0, ship.altitude)
   const to = bearing.subVectors(target.position, position)
   const range = distance(to.length())
   const closing = -to.normalize().dot(world.velocity(target.body.id, relative).sub(ship.velocity))
-  const state = ship.paused ? 'PAUSED' : ship.warp ? 'WARP' : ship.impact ? 'CONTACT' : ship.brake ? 'BRAKING' : ship.thrust.lengthSq() && throttle ? ship.boost ? 'IMPULSE' : 'THRUST' : ship.assist.toUpperCase()
+  const state = ship.paused ? 'PAUSED' : ship.jumpTime ? 'JUMP' : ship.impact ? 'CONTACT' : drive.active ? 'WARP' : ship.brake ? 'BRAKING' : ship.thrust.lengthSq() && throttle ? ship.boost ? 'IMPULSE' : 'THRUST' : ship.assist.toUpperCase()
   const warning = !!ship.impact || ship.brake || ship.paused
   const power = Math.round(throttle * 16)
-  const message = ship.impact ? 'Warp to recover' : ship.warp ? 'Orbit insertion' : speed(Math.abs(closing)) + (closing < -0.0005 ? ' receding' : ' closing')
-  const drive = (ship.acceleration / G).toFixed(1) + ' g' + (ship.rotationAssist ? '    AUTO ROT' : '    FREE ROT')
-  const stop = 'Brake ≈ ' + distance(ship.stoppingDistance)
-  board.write([state, ship.rate, target.body.id, reference.body.id, range, speed(v), distance(alt), message, power, drive, stop].join('|'), (c) => {
+  const message = ship.impact ? 'Jump to recover' : ship.jumpTime ? 'Orbit insertion'
+    : drive.active ? drive.limitedBy ? 'Limited · ' + drive.limitedBy.body.name : 'Manual warp'
+    : drive.droppedAt ? 'Warp cut · ' + drive.droppedAt.body.name : speed(Math.abs(closing)) + (closing < -0.0005 ? ' receding' : ' closing')
+  const engine = drive.active ? 'SET   ' + warpSpeed(drive.requested) : (ship.acceleration / G).toFixed(1) + ' g' + (ship.rotationAssist ? '    AUTO ROT' : '    FREE ROT')
+  const stop = drive.active ? 'Impulse · ' + speed(v) : 'Brake ≈ ' + distance(ship.stoppingDistance)
+  const reading = drive.active ? warpSpeed(drive.speed) : speed(v)
+  board.write([state, ship.rate, target.body.id, reference.body.id, range, reading, distance(alt), message, power, engine, stop].join('|'), (c) => {
     const rect = (x: number, y: number, w: number, h: number, color: string) => {
       c.fillStyle = color
       c.fillRect(x, y, w, h)
@@ -41,18 +45,18 @@ function instruments(board: Board, ship: Ship, throttle: number) {
       rect(x, 208, w, 2, '#395465')
     }
     label('A S T E R I A', 38, 77, 44, chalk)
-    label('SURVEY   07     /     ' + ship.rate + '×', 40, 130, 27, cyan)
+    label('SURVEY   07     /     ' + (drive.active ? 1 : ship.rate) + '×', 40, 130, 27, cyan)
     label(stop, 40, 175, 27, grey, 342)
-    label(ship.impact ? 'IMPACT SPEED' : 'SPEED', 439, 49, 25, cyan)
-    label(speed(v), 437, 112, 42, chalk, 239)
-    label('Rel. ' + reference.body.name, 439, 172, 28, grey, 238)
+    label(ship.impact ? 'IMPACT SPEED' : drive.active ? 'WARP SPEED' : 'SPEED', 439, 49, 25, cyan)
+    label(reading, 437, 112, 42, chalk, 239)
+    label(drive.active ? 'Set ' + warpSpeed(drive.requested) : 'Rel. ' + reference.body.name, 439, 172, 28, grey, 238)
     label('NAV   /   ' + target.body.name.toUpperCase(), 744, 52, 33, amber, 441)
     label(range, 743, 118, 49, chalk, 441)
     label(message, 745, 172, 30, ship.impact ? amber : grey, 441)
     label('ALTITUDE', 1250, 49, 25, cyan)
     label(distance(alt), 1249, 112, 40, chalk, 238)
     label(reference.body.name, 1250, 172, 28, grey, 238)
-    label(drive, 1550, 49, 25, grey)
+    label(engine, 1550, 49, 25, grey)
     label(state, 1549, 114, 46, warning ? amber : cyan)
     for (let i = 0; i < 16; i++) rect(1551 + i * 20, 148, 14, 29, i < power ? ship.boost || warning ? amber : cyan : '#214358')
   })
@@ -87,10 +91,10 @@ function locator(kind: 'bearing' | 'course' | 'nose') {
 /** A brief optical transition around the cut between two orbits. It never rotates the pilot's seat. */
 function corridor() {
   return new Mesh(new SphereGeometry(7, 32, 16), paint({
-    uniforms: { time: { value: 0 } },
+    uniforms: { time: { value: 0 }, cruise: { value: 0 } },
     vertexShader: `varying vec3 p; void main(){p = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader: `
-      varying vec3 p; uniform float time;
+      varying vec3 p; uniform float time, cruise;
       void main(){
         vec3 n = normalize(p);
         float a = atan(n.x,n.y) * 55.;
@@ -98,6 +102,11 @@ function corridor() {
         float streak = 1.-smoothstep(.01,.14,abs(fract(a)-.5));
         float r = length(n.xy);
         float tail = fract(seed*10. + time*(.4+seed) - n.z*.9);
+        if (cruise > 0.) {
+          float trace = streak * pow(tail,6.) * smoothstep(.16,.88,r);
+          gl_FragColor = vec4(vec3(.26,.65,1.),trace*cruise*.68);
+          return;
+        }
         float drive = smoothstep(0.,.86,1.-abs(time-1.));
         vec3 tunnel = vec3(.005,.019,.052) + vec3(.13,.5,1.) * (0.18*pow(1.-r,4.)+streak*pow(tail,9.)*r*2.);
         gl_FragColor = vec4(tunnel,drive);
@@ -116,6 +125,7 @@ export class Starship {
   private readonly jump = corridor()
   private readonly panel: Board
   private elapsed = 1
+  private travel = 0
 
   constructor(renderer: WebGLRenderer) {
     this.panel = new Board(renderer, 1920, 216, 1.92)
@@ -138,7 +148,8 @@ export class Starship {
     helm.visible = !pilot.external
     ship.visible = pilot.external
     const width = vr ? 1 : Math.min(1, aspect)
-    const power = pilot.paused || pilot.impact ? 0 : pilot.warp ? 1 : Math.log1p(pilot.output * 1000) / Math.log1p(IMPULSE * 1000)
+    const cruise = pilot.drive.active ? Math.log1p(pilot.drive.speed) / 20 : 0
+    const power = pilot.paused || pilot.impact ? 0 : pilot.jumpTime ? 1 : cruise || Math.log1p(pilot.output * 1000) / Math.log1p(IMPULSE * 1000)
     if (ship.visible) {
       ship.position.set(0, -0.44, -3.08)
       ship.scale.setScalar(0.65 * width)
@@ -163,9 +174,12 @@ export class Starship {
       this.elapsed = 0
     }
 
-    jump.visible = !!pilot.warp
-    jump.material.uniforms.time!.value = pilot.warp
-    this.nose.visible = nav.visible = !pilot.warp && !pilot.impact
+    if (!pilot.paused) this.travel += dt * cruise
+    jump.visible = !!pilot.jumpTime || !!cruise
+    jump.material.uniforms.time!.value = pilot.jumpTime || this.travel
+    jump.material.uniforms.cruise!.value = cruise
+    jump.renderOrder = cruise ? -1 : 20
+    this.nose.visible = nav.visible = !pilot.jumpTime && !pilot.impact
     const dir = bearing.subVectors(pilot.target.position, pilot.position).applyQuaternion(inverse.copy(pilot.attitude).invert())
     const edge = Math.max(Math.abs(dir.x) / (0.49 * (vr ? 1.25 : Math.min(1.48, aspect))), Math.abs(dir.y) / 0.34)
     const away = edge > -dir.z
@@ -175,7 +189,7 @@ export class Starship {
     nav.position.set(dir.x * scale, dir.y * scale, -3)
     // The prograde cue follows the actual velocity even while the nose turns away.
     const path = pilot.world.velocity(pilot.reference.body.id, relative).sub(pilot.velocity).negate().applyQuaternion(inverse)
-    course.visible = nav.visible && path.z < -0.001
+    course.visible = nav.visible && !pilot.drive.active && path.z < -0.001
     if (course.visible) course.position.copy(path).multiplyScalar(-3 / path.z)
   }
 }

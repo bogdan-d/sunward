@@ -36,7 +36,7 @@ In free roam you slow down near a world and speed up in open space. Use `−` an
 
 ### Flying Asteria
 
-Try a lunar orbit. Select **Moon** under Navigation and press **Warp**. Set flight time to **100×** and watch the Moon move across the window. Turn to follow it. Your nose points along the white sight, while the cyan marker shows your direction of travel when it's in view. The amber marker points to the navigation target.
+Try a lunar orbit. Select **Moon** under Navigation and press **Jump**. Set flight time to **100×** and watch the Moon move across the window. Turn to follow it. Your nose points along the white sight, while the cyan marker shows your direction of travel when it's in view. The amber marker points to the navigation target.
 
 | Desktop | Flight control |
 |---|---|
@@ -48,7 +48,8 @@ Try a lunar orbit. Select **Moon** under Navigation and press **Warp**. Set flig
 | `K` / `O` | Hold position / stabilize orbit |
 | Hold `Shift` with thrust | Boost |
 | Hold `Space` | Brake relative to the world named under Speed |
-| `[` / `]`, then `G` | Select a destination, then warp into orbit |
+| `F`, then `W` / `S` | Toggle manual warp, then increase / decrease warp speed |
+| `[` / `]`, then `G` | Select a destination, then jump into orbit |
 | `T` / `P` | Cycle flight time through 1×, 10× and 100× / pause |
 | `V` / `Esc` | Switch camera / exit ship |
 
@@ -56,7 +57,9 @@ Flight uses real distances and Newtonian gravity. Turning changes where thrust p
 
 On screen and in VR, open **Helm** to adjust engine power and flight assistance. You start at 1 g with rotation assist on and linear coasting. With rotation assist off, a stick or arrow adds spin and opposite input arrests it. **Dampeners** gradually match the reference world's velocity when you release thrust. **Hold position** keeps your offset from that world's centre as it moves. **Stabilize orbit** steers velocity toward a circular orbit in the current plane. Both holds pin the reference and disengage on manual thrust or braking. **Full brake** estimates stopping distance at maximum thrust, ignoring changes in gravity.
 
-The high-power boost and braking jets and the two-second warp jump are fictional. Warp places you in a new orbit with the destination's motion plus circular orbital speed. Contact with a body's spherical surface stops flight. Warp to recover. The ship has no effect on other bodies, consumes no fuel and does not model atmospheric drag or landings.
+**Warp** flies along the bow. Steer as usual, change your speed with the left stick in VR or the slider under **Helm**, and toggle warp again to slow to impulse. The ship limits warp near bodies and drops out on a close approach. Braking cuts warp immediately. Warp advances the world at 1× and preserves ordinary momentum. Speed settings span 10 km/s to 1,000 times the speed of light, marked `c`.
+
+**Jump** places you in a new orbit with the destination's motion plus circular orbital speed. Contact with a body's spherical surface stops flight. Jump to recover. The high-power boost, braking jets and both warp modes are fictional. The ship has no effect on other bodies, consumes no fuel and does not model atmospheric drag or landings.
 
 ### Experiments
 
@@ -175,11 +178,12 @@ With bare hands, a pinch does what the trigger does, and a pinch that pulls does
 
 The menu is to your left. **View → Names** switches the planet names in the whole-system view on and off. The sign to your right tells you about the world in view.
 
-Choose **View → Pilot ship** to sit on Asteria's bridge. Look around independently of steering. Choose a destination on the left panel, then **Warp to target**. The panel also switches between cockpit and chase views and changes flight time. Use controllers for manual flight.
+Choose **View → Pilot ship** to sit on Asteria's bridge. Look around independently of steering. Choose a destination on the left panel, then **Jump to target**. The panel also switches between cockpit and chase views and changes flight time. Use controllers for manual flight.
 
 | In the ship | Controller |
 |---|---|
 | Thrust and strafe | Left stick |
+| Toggle manual warp / adjust speed | Click the left stick / tilt it forward or back |
 | Pitch and yaw | Right stick |
 | Roll | Click and hold the right stick while tilting it sideways |
 | Boost while thrusting / brake | Right grip / left grip |

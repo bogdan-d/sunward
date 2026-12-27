@@ -1,5 +1,6 @@
 import type { App } from '../app.ts'
 import { G } from '../sim/propulsion.ts'
+import { warpSpeed } from '../sim/warp.ts'
 import { distance, FINGERS, h, mark } from './dom.ts'
 
 /** Screen controls. The headset has the same commands on the left panel. */
@@ -8,11 +9,12 @@ export function flight(app: App, vr: HTMLButtonElement) {
   target.onchange = () => {
     const { ship } = app
     const to = ship?.destinations.find((s) => s.body.id === target.value)
-    if (ship && to && !ship.warp) ship.target = to
+    if (ship && to && !ship.jumpTime) ship.target = to
     target.blur()
   }
   const action = (name: string, key: string, click: () => void) => h('button', { title: key, on: { click } }, name)
-  const jump = action('Warp', 'Jump into orbit · G', () => app.ship?.jump())
+  const jump = action('Jump', 'Jump into orbit · G', () => app.ship?.jump())
+  const warp = action('Warp', 'Manual warp · F', () => app.ship?.toggleWarp())
   const rate = action('1×', 'Flight time · T', () => app.ship?.cycleRate())
   const view = action('Chase', 'Switch camera · V', () => { if (app.ship) app.ship.external = !app.ship.external })
   const pause = action('Pause', 'Pause flight · P', () => { if (app.ship) app.ship.paused = !app.ship.paused })
@@ -21,6 +23,9 @@ export function flight(app: App, vr: HTMLButtonElement) {
   const thrust = h('input', { type: 'range', min: '0', max: '100', attr: { 'aria-label': 'Engine power' } })
   thrust.oninput = () => { if (app.ship) app.ship.power = thrust.valueAsNumber }
   const setting = h('output')
+  const limit = h('input', { type: 'range', min: '0', max: '100', attr: { 'aria-label': 'Warp speed' } })
+  limit.oninput = () => { if (app.ship) app.ship.drive.level = limit.valueAsNumber }
+  const cruise = h('output')
   const rotation = action('Rotation assist', 'Stabilize turns · R', () => { if (app.ship) app.ship.rotationAssist = !app.ship.rotationAssist })
   const modes = (['coast', 'damp', 'hold', 'orbit'] as const).map((mode, i) => {
     const button = action(['Coast', 'Dampeners', 'Hold position', 'Stabilize orbit'][i]!, ['Free flight', 'Match velocity on release · I', 'Keep this offset · K', 'Circularize here · O'][i]!, () => app.ship?.setAssist(mode))
@@ -31,6 +36,7 @@ export function flight(app: App, vr: HTMLButtonElement) {
   const braking = h('output')
   const helm = h('aside', { class: 'helm', hidden: true, attr: { 'aria-label': 'Helm' } },
     h('label', {}, 'Engine power', setting, thrust),
+    h('label', {}, 'Warp speed', cruise, limit),
     h('fieldset', {}, h('legend', {}, 'Flight assist'), rotation, ...modes.map(({ button }) => button)),
     h('fieldset', {}, h('legend', {}, 'Reference world'), frame, pin), braking)
   const toggle = action('Helm', 'Power and flight assist', () => { helm.hidden = !helm.hidden; mark(toggle, !helm.hidden) })
@@ -39,15 +45,15 @@ export function flight(app: App, vr: HTMLButtonElement) {
     h('dl', {}, ...[
       ['W S', 'Thrust forward / back'], ['A D', 'Strafe'], ['Q E', 'Descend / rise'], ['Drag or arrows', 'Steer'], ['Z X', 'Roll'],
       ['− +', 'Engine power'], ['R', 'Rotation assist'], ['I', 'Inertial dampeners'], ['K', 'Hold position'], ['O', 'Stabilize orbit'],
-      ['Shift', 'Boost while thrusting'], ['Space', 'Brake relative to the world under Speed'], ['[ ]', 'Change target'], ['G', 'Warp into orbit'], ['V', 'Cockpit / chase'], ['T', 'Flight time · 1× / 10× / 100×'], ['P', 'Pause flight'], ['Esc', 'Exit ship'],
+      ['Shift', 'Boost while thrusting'], ['Space', 'Cut warp and brake'], ['[ ]', 'Change target'], ['F', 'Manual warp · W / S for speed'], ['G', 'Jump into orbit'], ['V', 'Cockpit / chase'], ['T', 'Flight time · 1× / 10× / 100×'], ['P', 'Pause flight'], ['Esc', 'Exit ship'],
     ].flatMap(([key, label]) => [h('dt', {}, key!), h('dd', {}, label!)])),
-    h('p', {}, 'Release thrust to coast. Amber marks your target. The cyan circle shows the direction of travel when in view. Warp also recovers the ship after an impact.'),
+    h('p', {}, 'Release thrust to coast. Amber marks your target. The cyan circle shows the direction of travel when in view. Jump also recovers the ship after an impact.'),
     h('p', {}, 'Flight starts in real time. Your original timeline resumes when you leave.'))
   const status = h('div', { class: 'flight-status', attr: { role: 'status' } })
   const hint = h('p', { class: 'flight-hint' }, FINGERS ? 'Drag to steer • Hold thrust to accelerate' : 'W A S D to thrust   ·   Drag to steer   ·   Shift to boost   ·   Space to brake')
   const element = h('section', { class: 'flight', hidden: true, attr: { 'aria-label': 'Flight deck' } },
     h('div', { class: 'flight-bar' },
-      h('div', {}, h('span', {}, 'Navigation'), target, jump, rate),
+      h('div', {}, h('span', {}, 'Navigation'), target, jump, warp, rate),
       h('div', {}, toggle, view, pause, h('button', { attr: { popovertarget: 'flight-help' } }, 'Controls'), wear, leave)),
     helm, help, hint, status)
   if (FINGERS) {
@@ -69,9 +75,14 @@ export function flight(app: App, vr: HTMLButtonElement) {
     if (!ship) return
     if (wear.hidden !== vr.hidden) wear.hidden = vr.hidden
     if (target.value !== ship.target.body.id) target.value = ship.target.body.id
-    if (target.disabled !== !!ship.warp) target.disabled = jump.disabled = !!ship.warp
-    if (rate.textContent !== ship.rate + '×') rate.textContent = ship.rate + '×'
-    const state = ship.paused ? 'Flight paused' : ship.warp ? 'Warp   /   ' + ship.target.body.name : ship.impact ? 'Contact with ' + ship.impact.body.name + ' · Warp to return to orbit' : ''
+    if (target.disabled !== !!ship.jumpTime) target.disabled = jump.disabled = !!ship.jumpTime
+    const { drive } = ship
+    const pace = drive.active ? '1×' : ship.rate + '×'
+    if (rate.textContent !== pace) rate.textContent = pace
+    if (rate.disabled !== drive.active) rate.disabled = drive.active
+    const state = ship.paused ? 'Flight paused' : ship.jumpTime ? 'Jump   /   ' + ship.target.body.name : ship.impact ? 'Contact with ' + ship.impact.body.name + ' · Jump to return to orbit' : ''
+    const warpLabel = drive.active ? 'Drop warp' : 'Warp'
+    if (warp.textContent !== warpLabel) warp.textContent = warpLabel
     if (status.textContent !== state) status.textContent = state
     const camera = ship.external ? 'Cockpit' : 'Chase', time = ship.paused ? 'Resume' : 'Pause'
     if (view.textContent !== camera) view.textContent = camera
@@ -79,6 +90,8 @@ export function flight(app: App, vr: HTMLButtonElement) {
     if (!helm.hidden && performance.now() >= nextDisplay) {
       nextDisplay = performance.now() + 100
       if (thrust.valueAsNumber !== ship.power) thrust.valueAsNumber = ship.power
+      limit.valueAsNumber = Math.round(drive.level)
+      cruise.value = warpSpeed(drive.requested)
       const g = (ship.acceleration / G).toFixed(2) + ' g'
       if (setting.value !== g) setting.value = g
       mark(rotation, ship.rotationAssist)
