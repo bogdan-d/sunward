@@ -10,6 +10,9 @@ uniform vec4 uStorm;   // a rotating storm: centre (uv) and size (uv)
 uniform vec3 uTint;
 uniform float uStormy; // lightning and aurora on the night side
 varying vec2 vUv;
+#ifdef VEILED
+varying vec4 vAir; // colour of the air in front, and how much it blocks
+#endif
 varying vec3 vLocal, vPoint, vNormal;
 
 #ifdef RINGS
@@ -87,6 +90,9 @@ void main() {
     color += night * ring * (0.55 + 0.45 * noise(vLocal * 22.0 + uTime * 0.12)) * vec3(0.26, 0.20, 0.75) * 0.22;
   }
   gl_FragColor = vec4(color, 1.0);
+#ifdef VEILED
+  gl_FragColor.rgb = gl_FragColor.rgb * (1.0 - vAir.a) + vAir.rgb;
+#endif
   // last, because after leaving early a shader may no longer look at neighbouring pixels, which textures need
   if (inWedge(vPoint)) {
     vec4 seen = inside(uEye, vPoint, uTime);

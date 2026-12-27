@@ -13,11 +13,18 @@ void main() {
   vec3 d = normalize(vRay);
   vec3 nearest = uEye - d * dot(uEye, d);
   float r = length(nearest);
+#ifdef LEAN
+  if (r > 4.5) discard;
+#endif
   if (r > uExtent) discard;
   vec3 q = transpose(uSpin) * (nearest / r);
   float t = uTime * 0.02, high = max(r - 1.0, 0.0);
   float belt = 1.0 - 0.45 * q.y * q.y;                                         // streamers favour the equator
+#ifdef LEAN
+  vec3 sway = noises(q * 2.0 + high * 0.5 + t);
+#else
   vec3 sway = vec3(noise(q * 2.0 + high * 0.5 + t), noise(q * 2.0 + 11.0 - t), noise(q * 2.0 + high * 0.4 + 23.0));
+#endif
   float rays = clamp(0.62 + mix(1.15, 0.7, uDim) * fbm(q * 2.7 + sway * 0.35, 3) + mix(0.38, 0.16, uDim) * noise(q * 8.0 + sway * 0.8), 0.0, 2.0);
   float glow = 0.50 * exp(-high * 7.5) + 0.21 * exp(-high * 2.3) * rays + 0.055 / (1.0 + 5.0 * high * high) * rays * belt;
   glow *= 1.0 - smoothstep(uExtent * 0.3, uExtent, r);
@@ -29,5 +36,6 @@ void main() {
     color += vec3(1.0, 0.22, 0.03) * smoothstep(0.05, 0.55, lick + 0.24 - high * 11.0) * 0.85;
   }
   color = mix(color, vec3(dot(color, vec3(0.42, 0.36, 0.22))) * vec3(1.15, 1.0, 0.80), 0.55 * uDim);
+  color *= smoothstep(0.0, 0.5, -dot(normalize(uEye), d)); // from close by, let it end before the sheet does
   gl_FragColor = vec4(color * mix(0.9, 1.5, uDim) * uStar, 1.0);
 }

@@ -7,16 +7,20 @@ export class Ball {
   private readonly levels: readonly BufferGeometry[]
 
   constructor(points: BufferGeometry = new SphereGeometry(1, ACROSS, DOWN), private readonly rugged = false) {
-    this.levels = FACES.map((faces) => {
+    this.levels = FACES.map(([step, faces]) => {
       const g = new BufferGeometry()
       Object.entries(points.attributes).forEach(([name, a]) => g.setAttribute(name, a))
       g.setIndex(faces)
+      g.userData.gap = 3.1e-4 * step ** 2
       g.boundingSphere = ABOUT // or three would go through all points to find it
       return g
     })
   }
 
-  /** What to draw at a radius of so many pixels. */
+  /**
+   * What to draw at a radius of so many pixels. Its `userData.gap` says by how much its faces fall short of a sphere at most,
+   * as 1 minus the square of their distance from the middle.
+   */
   at(pixels: number): BufferGeometry {
     // straight edges may cut a third of a pixel off a round rim; the hills of a rugged one need a corner every six pixels
     const step = this.rugged ? 244 / pixels : 63 / Math.sqrt(pixels)
@@ -37,7 +41,7 @@ function faces(step: number) {
 }
 
 const ABOUT = new Sphere(new Vector3(), 2)
-const FACES = [1, 2, 4, 8].map(faces)
+const FACES = [1, 2, 4, 8].map((step) => [step, faces(step)] as const)
 export const ROUND = new Ball()
 
 /** Tells what can be seen at all, by one eye or by several. */

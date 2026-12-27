@@ -28,11 +28,17 @@ void main() {
   vec3 p = normalize(vLocal), view = normalize(uEye - vPoint);
   float mu = max(dot(normalize(vNormal), view), 0.0);
   float t = uTime * 0.03;
+#ifdef LEAN
+  const int FEW = 2, MANY = 3;
+  vec3 warp = noises(p * 5.0 + t), curl = noises(p * 17.0 + warp * 1.5 - t);
+#else
+  const int FEW = 3, MANY = 4;
   vec3 warp = vec3(noise(p * 5.0 + t), noise(p * 5.0 + 13.0 - t), noise(p * 5.0 + 29.0 + t));
   vec3 curl = vec3(noise(p * 17.0 + warp * 1.5 - t), noise(p * 17.0 + 7.0 + t), noise(p * 17.0 + 19.0 - t));
+#endif
 
-  float broad = fbm(p * 2.2 + warp * 0.3, 3);
-  float mottle = fbm(p * 9.0 + warp * 1.4 + t * 0.6, 4);
+  float broad = fbm(p * 2.2 + warp * 0.3, FEW);
+  float mottle = fbm(p * 9.0 + warp * 1.4 + t * 0.6, MANY);
   float web = ridge(p * 21.0 + warp * 2.0 + curl * 0.8 + t) * 0.6 + ridge(p * 47.0 + curl * 2.2 - t * 2.0) * 0.4;
   float grain = noise(p * 105.0 + curl * 3.0 + vec3(0.0, t * 12.0, 0.0)) * 0.55 + noise(p * 230.0 + curl * 4.0 - vec3(t * 20.0)) * 0.45;
 

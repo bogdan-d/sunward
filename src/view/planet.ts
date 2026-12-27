@@ -5,12 +5,14 @@ import type { State } from '../sim/world.ts'
 import airGlsl from './glsl/air.glsl?raw'
 import bodyVert from './glsl/body.vert?raw'
 import cutGlsl from './glsl/cut.glsl?raw'
+import depthGlsl from './glsl/depth.glsl?raw'
 import earthFrag from './glsl/earth.frag?raw'
 import gasFrag from './glsl/gas.frag?raw'
 import lightGlsl from './glsl/light.glsl?raw'
 import ringFrag from './glsl/ring.frag?raw'
 import ringVert from './glsl/ring.vert?raw'
 import rockFrag from './glsl/rock.frag?raw'
+import scatterGlsl from './glsl/scatter.glsl?raw'
 import shellFrag from './glsl/shell.frag?raw'
 import shellVert from './glsl/shell.vert?raw'
 import { Ball, ROUND } from './ball.ts'
@@ -73,6 +75,7 @@ export class PlanetView {
     const polar = look.shape ? 1 : 1 - (this.body.flattening ?? 0)
     const axes = new Vector3(1, polar, 1)
     const air = look.air && airUniforms(look.air)
+    if (air) air.uSunlit!.value = textures.bake(airGlsl + depthGlsl, air, 128, 32)
     const shared: Uniforms = { ...lighting.uniforms, ...cutaway, uCut: this.cut, uEye: { value: this.eye }, uSpin: { value: this.spin }, uAxes: { value: axes }, uTime: time }
     this.uniforms = {
       ...shared,
@@ -97,6 +100,8 @@ export class PlanetView {
     if (look.reliefMap) defines.RELIEF = ''
     if (look.shape) defines.SHAPED = ''
     if (air && look.shader === 'rock') defines.AIR = ''
+    const veiled = QUEST && !!air
+    if (veiled) defines.VEILED = ''
     // the other rings are drawn denser than life so they can be seen; only measured ones may cast a shadow
     if (typeof look.rings?.source === 'string') {
       defines.RINGS = ''
@@ -105,7 +110,7 @@ export class PlanetView {
     }
     const frag = look.shader === 'earth' ? earthFrag : look.shader === 'gas' ? gasFrag : rockFrag
     const needsAir = look.shader === 'earth' || 'AIR' in defines
-    this.surface = new Mesh(ROUND.at(1), paint({ uniforms: this.uniforms, defines, vertexShader: bodyVert, fragmentShader: noiseGlsl + lightGlsl + cutGlsl + (needsAir ? airGlsl : '') + frag }))
+    this.surface = new Mesh(ROUND.at(1), paint({ uniforms: this.uniforms, defines, vertexShader: (veiled ? lightGlsl + airGlsl + scatterGlsl : '') + bodyVert, fragmentShader: noiseGlsl + lightGlsl + cutGlsl + (needsAir ? airGlsl : '') + frag }))
     this.surface.scale.copy(axes)
     this.group.add(this.surface)
 
@@ -113,10 +118,11 @@ export class PlanetView {
       this.shell = new Mesh(
         ROUND.at(1),
         paint({
-          uniforms: { ...shared, ...air, uTop: { value: 1 + look.air.top }, uForward: { value: look.air.forward }, uBounce: { value: look.air.bounce } },
-          defines: { STEPS: QUEST ? 8 : id === 'earth' ? 22 : 16 },
+          uniforms: { ...shared, ...air, uGap: { value: 0 } },
+          // a headset gets by with half as many, except through thick haze
+          defines: veiled ? { STEPS: look.air.mie[0] > 0.3 ? 16 : 8, VEILED: '' } : { STEPS: id === 'earth' ? 22 : 16 },
           vertexShader: shellVert,
-          fragmentShader: lightGlsl + airGlsl + shellFrag,
+          fragmentShader: lightGlsl + airGlsl + scatterGlsl + shellFrag,
           side: FrontSide, depthWrite: false, transparent: true,
           blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
         }),
@@ -215,6 +221,8 @@ export class PlanetView {
     if (this.shell) {
       this.shell.visible = pixels > 3 && !this.bare
       this.shell.geometry = ROUND.at(pixels)
+      this.shell.material.uniforms.uGap!.value = this.shell.geometry.userData.gap
+      this.uniforms.uVeil!.value = this.shell.visible ? 1 : 0
     }
     if (this.look.surface) {
       // radar and infrared see through the clouds, to a map with its own colours that does not drift
@@ -282,7 +290,8 @@ const ROTATION = new Matrix4()
 const airUniforms = (a: Air): Uniforms => ({
   uRayleigh: { value: new Vector3(...a.rayleigh) }, uRayleighHeight: { value: a.rayleighHeight },
   uMie: { value: new Vector3(...a.mie) }, uMieAbsorb: { value: new Vector3(...a.mieAbsorb) }, uMieHeight: { value: a.mieHeight },
-  uOzone: { value: new Vector3(...(a.ozone ?? [0, 0, 0])) },
+  uOzone: { value: new Vector3(...(a.ozone ?? [0, 0, 0])) }, uAirTop: { value: a.top }, uSunlit: { value: null },
+  uTop: { value: 1 + a.top }, uForward: { value: a.forward }, uBounce: { value: a.bounce }, uVeil: { value: 0 },
 })
 
 function annulus(inner: number, outer: number): BufferGeometry {

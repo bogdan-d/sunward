@@ -11,6 +11,9 @@ uniform float uRough;        // strength of invented detail once the map runs ou
 uniform vec3 uShineDir;      // light reflected by the parent planet
 uniform vec3 uShine;
 varying vec2 vUv;
+#ifdef VEILED
+varying vec4 vAir; // colour of the air in front, and how much it blocks
+#endif
 varying vec3 vLocal, vPoint, vNormal;
 
 // Lunar soil scatters light back towards the Sun, which makes a full disc look flat rather than round.
@@ -20,6 +23,11 @@ float regolith(float mu0, float mu, float phase) {
 }
 
 #ifdef RELIEF
+#ifdef LEAN
+#define STEPS 9
+#else
+#define STEPS 18
+#endif
 // March over the height map towards the Sun: crater rims throw real shadows near the terminator.
 float castShadow(vec3 up, vec3 east, vec3 north) {
   float elevation = dot(up, uSunDir);
@@ -39,9 +47,9 @@ float castShadow(vec3 up, vec3 east, vec3 north) {
     float rise = elevation / flatness;
     vec2 perRadian = toward * vec2(0.5 / PI / max(sqrt(1.0 - vLocal.y * vLocal.y), 0.05), 1.0 / PI);
     float start = textureLod(uRelief, vUv, lod).b * uReliefDepth;
-    for (int i = 1; i <= 18; i++) {
-      float d = texel + 0.16 * pow(float(i) / 18.0, 2.0);
-      float ground = textureLod(uRelief, vUv + perRadian * d, lod + float(i) * 0.12).b * uReliefDepth;
+    for (int i = 1; i <= STEPS; i++) {
+      float s = float(i) / float(STEPS), d = texel + 0.16 * s * s;
+      float ground = textureLod(uRelief, vUv + perRadian * d, lod + s * 2.16).b * uReliefDepth;
       float ray = start + rise * d + 0.5 * d * d;
       shade = max(shade, (ground - ray) / (d * 0.035 + 0.0004));
     }
@@ -72,12 +80,9 @@ void main() {
   float close = uRough * (1.0 - smoothstep(0.12, 0.75, stretch));
   if (close > 0.01) {
     float scale = uMapSize.x * 0.16;
-    vec3 q = vLocal * scale;
-    vec3 e = vec3(0.35, 0.0, 0.0);
-    float h = fbm(q, 4);
-    vec3 grad = vec3(fbm(q + e.xyy, 4), fbm(q + e.yxy, 4), fbm(q + e.yyx, 4)) - h;
-    n = normalize(n - (uSpin * grad) * 0.9 * close);
-    albedo *= 1.0 + h * 0.5 * close;
+    vec4 hill = hills(vLocal * scale, 0.35, stretch);
+    n = normalize(n - (uSpin * hill.yzw) * 0.9 * close);
+    albedo *= 1.0 + hill.x * 0.5 * close;
   }
 
   float mu0 = dot(n, uSunDir), mu = max(dot(n, view), 0.0);
@@ -89,6 +94,9 @@ void main() {
   light *= mix(vec3(1.0), sunThroughAir(0.0, max(dot(up, uSunDir), -0.02)) * 1.12, 0.85);
 #endif
   gl_FragColor = vec4(albedo * light, 1.0);
+#ifdef VEILED
+  gl_FragColor.rgb = gl_FragColor.rgb * (1.0 - vAir.a) + vAir.rgb;
+#endif
   // last, because after leaving early a shader may no longer look at neighbouring pixels, which textures need
   if (inWedge(vPoint)) {
     vec4 seen = inside(uEye, vPoint, uTime);

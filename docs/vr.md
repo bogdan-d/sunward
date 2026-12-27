@@ -85,6 +85,33 @@ Milliseconds of GPU time on this PC for both eyes at full resolution, under stea
 
 A frame has about 130,000 triangles instead of 1.5 to 2 million, and with the processor slowed down four times, the page is done with it in about 1 ms instead of 3. In the first nine seconds after putting the headset on, two frames take longer than 25 ms instead of ten.
 
+Then it was tried on a Quest 3 again:
+
+| View | Readout |
+| --- | --- |
+| Whole system, Jupiter, Earth, Moon, a comet | 71 to 72 frames a second at 100% resolution |
+| Sun | 58 at 87%, then 70 at 95% |
+| Sun, close up | 71 at 53% |
+| Earth, close up | 28 to 54 at 50 to 89% |
+
+The page took 2 to 4 ms of each frame, so the graphics chip is what takes long. By this measure the headset manages about 0.9 ms of this PC's time. What was above that, with someone right in front of a world:
+
+| Close up, ms on this PC | Then | Now |
+| --- | --- | --- |
+| Earth | 2.7 | 1.3 |
+| Mars | 3.8 | 1.1 |
+| Jupiter | 2.2 | 1.0 |
+| Titan | 2.5 | 1.7 |
+| Moon | 1.5 | 1.0 |
+| Sun | 1.3 | 1.1 |
+
+- How sunlight comes down through the air is looked up in a small table for each world, on the ordinary page too.
+- The air in front of the ground is worked out at the corners of the ground's triangles, between which it hardly changes. Only the thin rim around it is still worked out for every pixel.
+- The invented relief of rocky worlds and Earth's finest clouds stop where they get finer than a pixel.
+- Once frames come late, the edges of the view get coarser too, for as long as one looks at the same world.
+
+Tried on the Quest 3 once more, close-ups were much better.
+
 The resolution still gives way when frames come late, but not below half, and if that brings no more frames it goes back to sharp. It does so with [`requestViewportScale`](https://www.w3.org/TR/webxr/#dom-xrview-requestviewportscale), which Chromium [honours for layers](https://chromium.googlesource.com/chromium/src/+/main/third_party/blink/renderer/modules/xr/xr_webgl_binding.cc). Should it be slow on a headset after all, look at these first:
 
 - Does the browser say `ignoreDepthValues: false` for its layer? Then three.js gives up the cheap way to smooth edges.

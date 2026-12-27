@@ -1,7 +1,8 @@
 import { shape, type Shape } from './shape.ts'
+import { tables, type Tables } from './tables.ts'
 
-/** Fetches maps, decodes them, shrinks those that are too large and cuts them up; and works out the shapes of small worlds. Each step would hold up the picture if the page did it. */
-export type Order = { url: string } & ({ kind: 'map'; widest: number } | { kind: 'shape' })
+/** Fetches maps, decodes them, shrinks those that are too large and cuts them up; and works out the shapes of small worlds, and noise for a headset. Each step would hold up the picture if the page did it. */
+export type Order = { url: string } & ({ kind: 'map'; widest: number } | { kind: 'shape' } | { kind: 'noise' })
 
 /** A map as strips, from the bottom up. */
 export interface Strips {
@@ -12,6 +13,7 @@ export interface Strips {
 export interface Goods {
   map: Strips
   shape: Shape
+  noise: Tables
 }
 export type Delivery = { id: number; goods: Goods[keyof Goods] } | { id: number; error: string }
 
@@ -32,6 +34,10 @@ async function map(blob: Blob, widest: number): Promise<Strips> {
 addEventListener('message', async ({ data }: MessageEvent<Order & { id: number }>) => {
   const { id, url } = data
   try {
+    if (data.kind === 'noise') {
+      const goods = tables()
+      return postMessage({ id, goods } satisfies Delivery, { transfer: [goods.noise.buffer, goods.slopes.buffer] })
+    }
     const answer = await fetch(url)
     if (!answer.ok) throw new Error(`${url} answered ${answer.status}`)
     const goods = data.kind === 'map' ? await map(await answer.blob(), data.widest) : shape(new Uint16Array(await answer.arrayBuffer()))

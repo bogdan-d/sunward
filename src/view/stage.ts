@@ -15,6 +15,7 @@ import { Headset } from './headset.ts'
 import { hole } from './hole.ts'
 import { Lighting } from './lighting.ts'
 import { Markers } from './markers.ts'
+import { loadNoise } from './noise.ts'
 import { blend, exposure } from './paint.ts'
 import { Path } from './paths.ts'
 import { PlanetView } from './planet.ts'
@@ -187,7 +188,7 @@ export class Stage {
   /** Load the sky, the planets, and whatever else we `start` at, reporting progress from 0 to 1. */
   async load(start: BodyId | null, progress: (share: number) => void) {
     const first = [...this.planets].filter(([id]) => body(id).kind === 'planet' || id === start).map(([, view]) => view.load())
-    const jobs = Promise.all([this.sky.load(), ...first])
+    const jobs = Promise.all([this.sky.load(), loadNoise(), ...first])
     let done = 0
     this.textures.onArrival = () => progress(++done / (this.textures.asked + 1))
     await jobs

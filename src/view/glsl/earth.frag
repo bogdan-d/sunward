@@ -9,6 +9,9 @@ uniform float uTime;
 uniform float uCloudTurn;   // clouds drift over the ground
 uniform float uCloudCover;  // 0 lifts the clouds away
 varying vec2 vUv;
+#ifdef VEILED
+varying vec4 vAir; // colour of the air in front, and how much it blocks
+#endif
 varying vec3 vLocal, vPoint, vNormal;
 
 const float CLOUD_TOP = 0.0021; // about twice the real height
@@ -28,10 +31,14 @@ void main() {
 
   // clouds, seen slightly displaced because they float above the map
   vec2 cloudUv = vUv + vec2(uCloudTurn, 0.0) + ALONG(view) * CLOUD_TOP / max(mu, 0.15);
-  float cloud = texture2D(uClouds, cloudUv).r;
   float stretch = max(length(dFdx(vUv) * uMapSize), length(dFdy(vUv) * uMapSize));
   float close = (1.0 - smoothstep(0.2, 0.9, stretch));
-  if (close > 0.01) cloud = clamp(cloud + close * 0.55 * fbm(vLocal * vec3(950.0), 4) * smoothstep(0.02, 0.35, cloud), 0.0, 1.0);
+  // so close that the squares of the map would show, look a little beside the point
+  vec2 squares = vec2(textureSize(uClouds, 0));
+  float torn = 1.0 - smoothstep(0.1, 0.35, max(length(dFdx(vUv) * squares), length(dFdy(vUv) * squares)));
+  if (torn > 0.0) cloudUv += torn * vec2(noise(vLocal * 1300.0), noise(vLocal * 1300.0 + 31.0)) * 0.9 / squares;
+  float cloud = textureGrad(uClouds, cloudUv, dFdx(vUv), dFdy(vUv)).r;
+  if (close > 0.01) cloud = clamp(cloud + close * 0.55 * wisps(vLocal * 950.0, stretch * 0.73) * smoothstep(0.02, 0.35, cloud), 0.0, 1.0);
   cloud *= uCloudCover;
   vec2 sunward = ALONG(uSunDir);
   float overhead = max(geo, 0.12);
@@ -48,11 +55,11 @@ void main() {
   vec3 color = albedo * ground * max(dot(n, uSunDir), 0.0) * smoothstep(-0.02, 0.06, geo);
 
   // sunlight glinting off the sea, broken up by wind
-  if (water > 0.0 && geo > -0.05) {
+  vec3 h = normalize(uSunDir + view);
+  float nh = max(dot(up, h), 0.0);
+  if (water > 0.0 && geo > -0.05 && nh > 0.75) {
     float gust = fbm(vLocal * 38.0 + uTime * 0.004, 4);
-    vec3 h = normalize(uSunDir + view);
-    float a = mix(0.17, 0.27, 0.5 + 0.8 * gust);
-    float nh = max(dot(up, h), 0.0), d = nh * nh * (a * a - 1.0) + 1.0;
+    float a = mix(0.17, 0.27, 0.5 + 0.8 * gust), d = nh * nh * (a * a - 1.0) + 1.0;
     float shine = a * a / (PI * d * d) * (0.02 + 0.98 * pow(1.0 - max(dot(h, view), 0.0), 5.0));
     color += water * ground * shine * max(geo, 0.0) * 1.6 / (4.0 * max(geo, 0.08) * max(mu, 0.08)) * max(geo, 0.0);
   }
@@ -77,6 +84,9 @@ void main() {
     color += dusk * strike * exp(-dot(c, c) * 14.0) * cloud * vec3(0.7, 0.8, 1.0) * 0.8;
   }
   gl_FragColor = vec4(color, 1.0);
+#ifdef VEILED
+  gl_FragColor.rgb = gl_FragColor.rgb * (1.0 - vAir.a) + vAir.rgb;
+#endif
   // last, because after leaving early a shader may no longer look at neighbouring pixels, which textures need
   if (inWedge(vPoint)) {
     vec4 seen = inside(uEye, vPoint, uTime);

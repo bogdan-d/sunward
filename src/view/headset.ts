@@ -10,6 +10,8 @@ export const QUEST = navigator.userAgent.includes('OculusBrowser')
 const RATE = 72
 /** Nothing closer to the eyes than this is drawn, metres. */
 const NEAR = 0.05
+/** How much coarser to draw towards the edges of the view, 0 to 1: as long as there is time enough, and in a view for which there is not. */
+const CALM = 0.5, PRESSED = 1
 /** Seconds it takes to grow light again after a cut. */
 const DAWN = 0.6
 
@@ -46,6 +48,8 @@ export class Headset {
   onChange: (worn: boolean) => void = () => {}
   /** the head, in the headset's own space */
   private readonly head = new Matrix4()
+  /** how finely the frame before this one was drawn */
+  private before = 1
   /** has yet to find out which way it faces */
   private lost = true
 
@@ -53,7 +57,7 @@ export class Headset {
     const { xr } = renderer
     xr.enabled = true
     xr.setReferenceSpaceType('local')
-    xr.setFoveation(0.5)
+    xr.setFoveation(CALM)
     xr.addEventListener('sessionstart', () => this.start())
     xr.addEventListener('sessionend', () => this.end())
     this.seat.home.visible = false
@@ -132,10 +136,17 @@ export class Headset {
     const { seat, pace, eyes } = this, { xr, capabilities } = this.renderer
     const dawn = this.dark > 0 && this.dark <= dt / DAWN
     this.dark = Math.max(0, this.dark - dt / DAWN)
-    if (dawn) pace.restart() // in the dark, frames may have been late only because a new world was arriving
+    if (pace.quality < this.before) xr.setFoveation(PRESSED)
+    this.before = pace.quality
+    if (dawn) {
+      // in the dark, frames may have been late only because a new world was arriving
+      pace.restart()
+      xr.setFoveation(CALM)
+    }
     if (cut || this.lost) {
       if (this.lost || seat.strayed(this.head)) seat.settle(this.head)
       pace.restart()
+      xr.setFoveation(CALM)
       this.lost = false
       this.dark = 1
     }

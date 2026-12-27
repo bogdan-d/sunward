@@ -10,6 +10,7 @@ import loopVert from './glsl/loop.vert?raw'
 import sunFrag from './glsl/sun.frag?raw'
 import { ROUND } from './ball.ts'
 import { trackEye } from './eye.ts'
+import { QUEST } from './headset.ts'
 import { noiseGlsl } from './noise.ts'
 import { additive, paint } from './paint.ts'
 
@@ -58,7 +59,7 @@ export class SunView {
 
     this.surface = new Mesh(ROUND.at(1), paint({ uniforms: { ...shared, uRegions: { value: regions } }, vertexShader: bodyVert, fragmentShader: noiseGlsl + cutGlsl + sunFrag }))
 
-    const corona = new Mesh(new PlaneGeometry(2, 2), paint({ uniforms: { ...shared, uExtent: { value: EXTENT } }, vertexShader: coronaVert, fragmentShader: noiseGlsl + coronaFrag, ...additive }))
+    const corona = new Mesh(new PlaneGeometry(2, 2), paint({ uniforms: { ...shared, uExtent: { value: EXTENT } }, vertexShader: (QUEST ? '#define LEAN\n' : '') + coronaVert, fragmentShader: noiseGlsl + coronaFrag, ...additive }))
     corona.renderOrder = 4
 
     const loops = (this.loops = new Mesh(archGeometry(regions, random), paint({ uniforms: shared, vertexShader: loopVert, fragmentShader: noiseGlsl + loopFrag, ...additive, side: 2 })))

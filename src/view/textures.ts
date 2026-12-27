@@ -1,4 +1,4 @@
-import { ClampToEdgeWrapping, DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RedFormat, RepeatWrapping, RGBAFormat, SRGBColorSpace, Texture, Vector2, WebGLCubeRenderTarget, type WebGLRenderer } from 'three'
+import { ClampToEdgeWrapping, DataTexture, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Mesh, NoColorSpace, OrthographicCamera, PlaneGeometry, RedFormat, RepeatWrapping, RGBAFormat, ShaderMaterial, SRGBColorSpace, Texture, Vector2, WebGLCubeRenderTarget, WebGLRenderTarget, type IUniform, type WebGLRenderer } from 'three'
 import { QUEST } from './headset.ts'
 import { order } from './loader.ts'
 
@@ -20,6 +20,7 @@ export class Textures {
   /** what waits for the next frame, once there are any */
   private readonly queue: (() => void)[] = []
   private running = false
+  private baker: ShaderMaterial | null = null
 
   constructor(private readonly renderer: WebGLRenderer) {}
 
@@ -62,7 +63,7 @@ export class Textures {
     t.magFilter = LinearFilter
     t.generateMipmaps = true
     t.mipmapsAutoUpdate = false // until all of it is there
-    t.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy())
+    t.anisotropy = Math.min(QUEST ? 4 : 8, this.renderer.capabilities.getMaxAnisotropy())
     t.source.dataReady = false // only make room for it
     try {
       for (const [i, strip] of strips.entries()) {
@@ -90,6 +91,21 @@ export class Textures {
     map.dispose()
     this.onSend()
     return cube
+  }
+
+  /** Have the graphics card work something out for every point of a small table. */
+  bake(fragmentShader: string, uniforms: Record<string, IUniform>, width: number, height: number): Texture {
+    const table = new WebGLRenderTarget(width, height, { type: HalfFloatType, depthBuffer: false })
+    const material = new ShaderMaterial({ uniforms, fragmentShader, vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', depthTest: false, depthWrite: false })
+    const sheet = new Mesh(new PlaneGeometry(2, 2), material)
+    this.renderer.setRenderTarget(table)
+    this.renderer.render(sheet, new OrthographicCamera())
+    this.renderer.setRenderTarget(null)
+    sheet.geometry.dispose()
+    // keep the last one, or its program would have to be compiled again for the next
+    this.baker?.dispose()
+    this.baker = material
+    return table.texture
   }
 
   /** Hand a texture to the graphics card now, rather than in the middle of the picture that first needs it. */
