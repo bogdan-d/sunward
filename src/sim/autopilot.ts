@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three'
-import { gravityAt, IMPULSE } from './propulsion.ts'
+import { gravityAt } from './propulsion.ts'
 import type { Ship } from './ship.ts'
 import type { State } from './world.ts'
 
@@ -72,6 +72,7 @@ export class Autopilot {
   update(ship: Ship, dt: number, gravity: Vector3, burn: Vector3) {
     const { world, position, velocity, drive } = ship
     const { goal, command } = this
+    const thrust = ship.systems.thrust
     const range = toward.subVectors(goal.position, position).length()
     toward.normalize()
     burn.setScalar(0)
@@ -87,7 +88,7 @@ export class Autopilot {
     const orbit = command === 'Enter orbit' || command === 'Return to Earth'
     const transfer = !local && !match
     // Allow time to bleed off the entire incoming velocity, including lateral drift.
-    const capture = 60 + relative.lengthSq() / IMPULSE + 3 * relative.length()
+    const capture = 60 + relative.lengthSq() / thrust + 3 * relative.length()
     // Once under impulse, shrinking brake distance must not keep re-engaging warp.
     if (error <= capture) this.captured = true
     if (transfer && !this.captured) {
@@ -108,8 +109,8 @@ export class Autopilot {
       const here = ship.reference
       const gap = ship.altitude
       world.motion(here.body.id, relative).sub(ship.velocity)
-      if (relative.lengthSq() / IMPULSE + 10 * relative.length() > gap && relative.dot(centre.subVectors(position, here.position)) > 0) {
-        burn.copy(relative).clampLength(0, IMPULSE * dt * ship.rate)
+      if (relative.lengthSq() / thrust + 10 * relative.length() > gap && relative.dot(centre.subVectors(position, here.position)) > 0) {
+        burn.copy(relative).clampLength(0, thrust * dt * ship.rate)
       }
       return burn
     }
@@ -123,7 +124,7 @@ export class Autopilot {
       if (relative.length() < 0.0005) ship.setReference(goal)
     } else {
       if (!local) point(ship, toward, dt)
-      const speed = Math.sign(error) * Math.min(Math.abs(error) / Math.max(1.5, 2 * seconds), Math.sqrt(1.25 * IMPULSE * Math.abs(error)))
+      const speed = Math.sign(error) * Math.min(Math.abs(error) / Math.max(1.5, 2 * seconds), Math.sqrt(1.25 * thrust * Math.abs(error)))
       this.phase = local ? 'Altitude' : this.arrived ? 'Follow' : closing > speed ? 'Brake' : 'Close'
       if (local) {
         // Preserve lateral velocity. Supply only the missing centripetal acceleration.
@@ -137,6 +138,6 @@ export class Autopilot {
         if (command !== 'Follow object') ship.setAssist(orbit ? 'orbit' : command === 'Approach' ? 'hold' : 'coast')
       }
     }
-    return burn.copy(desired).sub(relative).addScaledVector(compensation, seconds).clampLength(0, IMPULSE * seconds)
+    return burn.copy(desired).sub(relative).addScaledVector(compensation, seconds).clampLength(0, thrust * seconds)
   }
 }

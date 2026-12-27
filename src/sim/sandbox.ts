@@ -137,16 +137,21 @@ export class Sandbox {
   }
 
   private flux(m: Mass) {
+    return this.irradiance(m.p, m)
+  }
+
+  /** W/m² at an inertial point, including delayed flashes and accreting gas. */
+  irradiance(at: Vector3, surface?: Mass) {
     let flux = 0
-    const ring = this.ringAt(m.id)
-    const light = (p: Vector3) => ring ? 1 - ringShade(ring, m.radius, p.x - m.p.x, p.y - m.p.y, p.z - m.p.z) : 1
+    const ring = surface && this.ringAt(surface.id)
+    const light = (p: Vector3) => ring ? 1 - ringShade(ring, surface!.radius, p.x - at.x, p.y - at.y, p.z - at.z) : 1
     for (const star of this.stars)
-      flux += light(star.p) * radiation(star.radius, starTemperature(star)!) / Math.max(star.radius ** 2, star.p.distanceToSquared(m.p))
+      flux += light(star.p) * radiation(star.radius, starTemperature(star)!) / Math.max(star.radius ** 2, star.p.distanceToSquared(at))
     for (const source of this.blasts)
-      flux += light(source.p) * flashFlux(source.blast!, this.ut, source.p.distanceToSquared(m.p))
+      flux += light(source.p) * flashFlux(source.blast!, this.ut, source.p.distanceToSquared(at))
     for (const d of this.accretion) {
       const p = this.find(d.disk.host)!.p
-      flux += light(p) * d.power / Math.max(d.inner ** 2, p.distanceToSquared(m.p))
+      flux += light(p) * d.power / Math.max(d.inner ** 2, p.distanceToSquared(at))
     }
     return flux
   }

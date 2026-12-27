@@ -513,6 +513,9 @@ body[data-pilot] > :not(canvas, .flight, .curtain, .loading), body[data-pilot]::
 .orders p { color: #adc8dc; font-size: 15px; margin-top: 12px; }
 .orders fieldset { gap: 9px; }
 .orders > button { color: var(--ember); }
+.engineering dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 10px; font-size: 15px; color: #adc8dc; margin-top: 15px; }
+.engineering dd { text-align: right; color: #e2f5fc; font-variant-numeric: tabular-nums; }
+.flight button:disabled { opacity: 0.53; }
 .helm label output { float: right; color: #86daf6; }
 .helm label + label { display: block; margin-top: 12px; }
 .helm input { width: 100%; margin: 12px 0 0; accent-color: #86daf6; }
@@ -524,12 +527,16 @@ body[data-pilot] > :not(canvas, .flight, .curtain, .loading), body[data-pilot]::
 .flight-help dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 16px; }
 .flight-help dt { color: #86daf6; }
 .flight-help p { color: var(--soft); margin-top: 12px; }
+.helm:not([hidden]) ~ .flight-touch { display: none; }
 .flight-touch { position: absolute; inset: auto var(--edge) 23% var(--edge); justify-content: space-between; }
 .flight-touch button { padding: 10px 16px; border: 1px solid #93dcff60; background: #0e223ac9; border-radius: 6px; }
 @media (max-width: 1060px) {
   .launch-ship, .flight-bar span { display: none; }
   .flight-bar { font-size: 15px; flex-wrap: wrap; padding-block: 12px; justify-content: center; }
-  .flight-bar > div { gap: 14px; }
+  .flight-bar > div { gap: clamp(7px, 2.3vw, 14px); }
+  .flight-bar { padding-inline: 8px; }
+  .flight select { min-width: 52px; }
+  .flight button { white-space: nowrap; }
   .flight select { max-width: 45vw; }
   .flight-hint { font-size: 13px; }
   .flight-help, .helm { top: 95px; max-height: calc(100dvh - 110px); }

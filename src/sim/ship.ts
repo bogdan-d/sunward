@@ -4,6 +4,8 @@ import { isHole } from './experiment.ts'
 import { accelerationAt, type Assist, circularVelocity, gravityAt, IMPULSE } from './propulsion.ts'
 import { SECONDS_PER_DAY, type State, type World } from './world.ts'
 import { Autopilot, type Command } from './autopilot.ts'
+import { Field } from './field.ts'
+import { Systems } from './systems.ts'
 import { WarpDrive } from './warp.ts'
 import { flightReadings, type FlightReadings } from './navigation.ts'
 
@@ -72,10 +74,13 @@ export class Ship {
   clearance = Infinity
   target: State
   readonly drive = new WarpDrive()
+  readonly systems = new Systems()
+  field: Field | null = null
+  private training = false
   autopilot: Autopilot | null = null
 
   available(order: Command) {
-    return !this.jumpTime && !this.impact && (order !== 'Return to Earth' || canOrbit(this.world.get('earth')))
+    return !this.jumpTime && !this.impact && !this.systems.offline && (order !== 'Return to Earth' || canOrbit(this.world.get('earth')))
   }
 
   takeControl() {
@@ -108,11 +113,12 @@ export class Ship {
     }
     return this.sample
   }
+
   get alert() {
     if (this.impact) return 'impact' as const
     const { danger } = this.navigation
     if (danger && danger.seconds < 60 && this.assist === 'coast' && !this.autopilot) return 'collision' as const
-    return null
+    return this.systems.warning
   }
 
   /** Seconds into a fictional jump, or zero in normal flight. */
@@ -132,11 +138,11 @@ export class Ship {
   }
 
   get reference() { return this.pinned ?? this.primary }
-  get acceleration() { return this.boost ? IMPULSE : accelerationAt(this.power) }
+  get acceleration() { return Math.min(this.systems.thrust, this.boost ? IMPULSE : accelerationAt(this.power)) }
 
   /** Ideal full-brake distance in km, neglecting changes in external gravity. */
   get stoppingDistance() {
-    return this.velocity.distanceToSquared(this.world.motion(this.reference.body.id, relative)) / (2 * IMPULSE)
+    return this.systems.offline ? Infinity : this.velocity.distanceToSquared(this.world.motion(this.reference.body.id, relative)) / (2 * this.systems.thrust)
   }
 
   setReference(frame: State | null) {
@@ -146,7 +152,7 @@ export class Ship {
   }
 
   setAssist(mode: Assist) {
-    if (this.jumpTime || this.impact) return
+    if (this.jumpTime || this.impact || (mode !== 'coast' && this.systems.offline)) return
     this.command(null)
     if (mode !== 'coast') this.drive.cut()
     this.assist = mode
@@ -191,10 +197,20 @@ export class Ship {
   }
 
   toggleWarp() {
-    if (this.impact || this.jumpTime || this.paused) return
+    if (this.impact || this.jumpTime || this.paused || this.systems.offline) return
     if (this.autopilot && this.drive.active) return this.command(null)
     this.setAssist('coast')
     this.drive.toggle()
+  }
+
+  flyField() {
+    if (this.jumpTime) return
+    if (this.field) { this.field = null; return }
+    const host = this.world.get('vesta')
+    if (!canOrbit(host)) return
+    this.target = host
+    this.training = true
+    this.jump()
   }
 
   /** A jump changes orbit at the midpoint. It never gives the ship a superluminal velocity. */
@@ -217,6 +233,9 @@ export class Ship {
     this.position.copy(s.position).add(radial)
     const tangent = delta.crossVectors(NORTH, radial).setLength(Math.sqrt(s.body.gm! / r))
     this.world.motion(s.body.id, this.velocity).add(tangent)
+    this.field = this.training ? new Field(s, this.position, tangent, this.world.ut) : null
+    this.training = false
+    if (this.impact || this.systems.lost) this.systems.restore()
     this.attitude.setFromRotationMatrix(new Matrix4().lookAt(this.position, s.position, NORTH))
     this.stop()
     this.impact = null
@@ -254,7 +273,7 @@ export class Ship {
   }
 
   /** Sweep in each body's moving frame so a fast pass can't skip through a small moon. */
-  private checkPath() {
+  private checkPath(seconds: number) {
     let fraction = Infinity, strongest = 0
     this.clearance = Infinity
     for (const s of this.world.states) {
@@ -269,6 +288,7 @@ export class Ship {
         this.primary = s
       }
       const begin = this.previous.get(s)!
+      this.systems.space.sweep(this.world, s, begin, end, seconds)
       step.subVectors(end, begin)
       const a = step.lengthSq(), b = begin.dot(step), c = begin.lengthSq() - r * r
       if (c > 0 && (b >= 0 || b * b < a * c)) continue
@@ -283,6 +303,7 @@ export class Ship {
       this.position.sub(s.position).lerp(this.previous.get(s)!, 1 - fraction).setLength(s.body.radius).add(s.position)
       this.pinned = null
       this.primary = s
+      if (this.systems.simulation) this.systems.hull = 0
       this.assist = 'coast'
       this.output = 0
       this.clearance = this.altitude
@@ -300,7 +321,7 @@ export class Ship {
       this.jumpTime = elapsed >= 2 ? 0 : elapsed
       return
     }
-    if (this.impact) return
+    if (this.impact || this.systems.lost) return
 
     this.drive.tick(dt)
     if (this.autopilot && (!this.autopilot.goal.exists || (this.autopilot.command !== 'Maintain altitude' && this.target !== this.autopilot.goal) ||
@@ -316,7 +337,11 @@ export class Ship {
     const cruising = this.drive.active
     const seconds = cruising ? dt : dt * this.rate
     const impulse = guided ?? (cruising ? burn.setScalar(0) : this.engines(seconds))
+    const { systems } = this
+    impulse.clampLength(0, systems.thrust * seconds)
     this.output = impulse.length() / seconds
+    systems.space.sample(this, seconds)
+    if (systems.simulation) impulse.add(systems.space.drag)
     for (const [s, p] of this.previous) p.subVectors(this.position, s.position)
     if (cruising) {
       this.drive.adjust(-this.thrust.z * 28 * dt)
@@ -328,7 +353,21 @@ export class Ship {
     this.position.addScaledVector(velocity, seconds).addScaledVector(impulse, seconds / 2)
     velocity.add(impulse)
     world.update(world.ut + seconds / SECONDS_PER_DAY, true)
-    this.checkPath()
+    this.checkPath(seconds)
+    let strike = 0
+    if (this.field && !this.field.host.exists) this.field = null
+    if (this.field) {
+      const host = this.field.host
+      strike = this.field.sweep(this.previous.get(host)!, delta.subVectors(this.position, host.position), world.ut)
+      this.clearance = Math.min(this.clearance, this.field.nearest)
+    }
+    systems.update(seconds, this.output, cruising, strike)
+    if (systems.offline || strike) {
+      this.drive.cut()
+      this.command(null)
+      this.assist = 'coast'
+      if (systems.lost) this.stop()
+    }
     if (!this.impact) velocity.addScaledVector(gravityAt(world, this.position, gravity), seconds / 2)
     if (this.pinned && !this.pinned.exists) this.setReference(null)
     if (!canOrbit(this.target)) this.select(1)

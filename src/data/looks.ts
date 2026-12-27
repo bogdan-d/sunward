@@ -29,6 +29,8 @@ export interface RingBand {
 export interface Rings {
   /** a measured profile in public/data, or bands to paint */
   source: string | readonly RingBand[]
+  /** Loaded RGBA profile, shared with the ship’s particle sensors. */
+  profile?: Uint8Array
   /** km */
   span: readonly [number, number]
   color?: RGB

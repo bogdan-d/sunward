@@ -1,0 +1,137 @@
+import { Vector3 } from 'three'
+import type { Body, BodyId } from '../data/bodies.ts'
+import { LOOKS, type Rings } from '../data/looks.ts'
+import { conditions } from './environment.ts'
+import { templateOf } from './experiment.ts'
+import { G } from './propulsion.ts'
+import type { RingState } from './rings.ts'
+import type { Ship } from './ship.ts'
+import { explosionAt } from './supernova.ts'
+import { AU, SECONDS_PER_DAY, SOLAR_FLUX, type State, type World } from './world.ts'
+
+const pole = new Vector3(), radial = new Vector3(), air = new Vector3(), side = new Vector3()
+const path = new Vector3(), hit = new Vector3(), tangent = new Vector3()
+
+// Approximate density at the datum (kg/m³), scale height (km) and pressure (bar).
+// The visible atmosphere is deliberately exaggerated and isn't a density profile.
+const AIR: Partial<Record<BodyId, readonly [number, number, number]>> = {
+  earth: [1.22, 8.5, 1.01], mars: [0.02, 11, 0.0061], venus: [65, 16, 92],
+  titan: [5.3, 21, 1.47], jupiter: [0.16, 27, 1], saturn: [0.19, 60, 1],
+  neptune: [0.45, 20, 1], uranus: [0.42, 27, 1], pluto: [0.00006, 50, 0.00001], triton: [0.00008, 25, 0.000014],
+}
+
+export function densityAt(body: Body, altitude: number) {
+  const profile = AIR[templateOf(body)]
+  if (!profile && !body.environment) return 0
+  const [density, height, normal] = profile ?? AIR.earth!
+  if (altitude > 16 * height) return 0
+  const pressure = conditions(body)?.pressure ?? normal
+  return density * pressure / normal * Math.exp(-Math.max(0, altitude) / height)
+}
+
+/** Velocity of a point fixed to a rotating body. Offset and result are in world axes. */
+export function surfaceMotion(world: World, s: State, offset: Vector3, out: Vector3) {
+  const days = s.body.day ?? (s.body.parent ? world.orbit(s.body.id)?.period : undefined)
+  world.motion(s.body.id, out)
+  if (days) out.addScaledVector(side.set(0, 1, 0).applyQuaternion(s.spin).cross(offset), 2 * Math.PI / (days * SECONDS_PER_DAY))
+  return out
+}
+
+function bandOpacity(rings: Rings, r: number) {
+  const { span: [a, b], profile, source } = rings
+  if (r < a || r > b) return 0
+  if (profile) return profile[4 * Math.round((r - a) / (b - a) * (profile.length / 4 - 1)) + 3]! / 255
+  if (typeof source !== 'string') return source.find((band) => r >= band.inner && r <= band.outer)?.opacity ?? 0
+  // Only until Saturn's measured optical depth profile arrives.
+  return r < 74658 ? 0.01 : r < 92000 ? 0.1 : r < 117600 ? 0.85 : r < 122000 ? 0.05 : r < 137000 ? 0.5 : 0
+}
+
+function debrisOpacity(state: RingState, r: number) {
+  const { ring, coverage, inner, outer, phase, strength } = state
+  if (r < inner || r > outer) return 0
+  if (coverage < 1) {
+    const shear = ((r - inner) / (outer - inner) - 0.5) * coverage * 4
+    radial.fromArray(ring.radial).applyAxisAngle(pole, phase - shear)
+    if (radial.angleTo(hit) > Math.PI * coverage) return 0
+  }
+  const gap = ring.gap
+  return state.opacity * (gap && Math.abs(r - gap.radius) < gap.width ? 1 - strength : 1)
+}
+
+/** Column swept through a thin ring, including crossings faster than one frame. */
+function ringStrike(start: Vector3, end: Vector3, seconds: number, gm: number, rings: Rings | RingState) {
+  const a = start.dot(pole), b = end.dot(pole), thick = 0.1
+  if (Math.min(a, b) > thick || Math.max(a, b) < -thick) return 0
+  const rate = b - a
+  const centre = rate ? -a / rate : 0.5, half = rate ? thick / Math.abs(rate) : 0.5
+  const first = Math.max(0, centre - half), last = Math.min(1, centre + half)
+  if (last <= first) return 0
+  hit.lerpVectors(start, end, (first + last) / 2)
+  const r = hit.addScaledVector(pole, -hit.dot(pole)).length()
+  const opacity = 'ring' in rings ? debrisOpacity(rings, r) : bandOpacity(rings, r)
+  if (!opacity) return 0
+  tangent.crossVectors(pole, hit).setLength(Math.sqrt(gm / r))
+  const speed = path.subVectors(end, start).divideScalar(seconds).sub(tangent).length()
+  const column = Math.min(20, speed * (last - first) * seconds / (2 * thick))
+  return opacity * column * Math.min(10, (speed / 28) ** 2)
+}
+
+/** External conditions are measured even with damage disabled. Accelerations are km/s². */
+export class Exposure {
+  readonly drag = new Vector3()
+  density = 0
+  airspeed = 0
+  pressure = 0
+  flux = 0
+  tides = 0
+  belts = 0
+  particles = 0
+  ejecta = 0
+
+  sample(ship: Ship, seconds: number) {
+    const { world, position, velocity } = ship, sim = world.sandbox
+    this.flux = sim ? sim.irradiance(radial.addVectors(position, sim.origin))
+      : SOLAR_FLUX * AU ** 2 / Math.max(world.get('sun').body.radius ** 2, position.lengthSq())
+    this.density = this.airspeed = this.pressure = this.tides = this.belts = this.particles = this.ejecta = 0
+    this.drag.setScalar(0)
+    for (const s of world.states) {
+      const { body } = s
+      if (!s.exists || !body.gm) continue
+      const d = radial.subVectors(position, s.position).length()
+      // Differential acceleration in g over a 60 m hull, even while freely falling.
+      this.tides = Math.max(this.tides, 2 * body.gm * 0.06 / (Math.max(d, body.radius) ** 3 * G))
+      if (templateOf(body) === 'jupiter') this.belts += (3 * body.radius / Math.max(d, body.radius)) ** 3
+      if (d > body.radius + 1000) continue
+      const density = densityAt(body, d - body.radius)
+      if (density <= this.density || density < 1e-8) continue
+      this.density = density
+      surfaceMotion(world, s, radial, air).sub(velocity)
+      const speed = this.airspeed = air.length() * 1000
+      this.pressure = 0.5 * density * speed ** 2
+      // Integrate quadratic drag analytically at local density. Even at 100× it cannot reverse the airflow.
+      const k = density * speed * seconds / (2 * 12000)
+      this.drag.copy(air).multiplyScalar(k / (1 + k))
+      const t = world.ut * SECONDS_PER_DAY
+      const buffeting = Math.min(0.002, 0.08 * this.drag.length() / seconds)
+      this.drag.addScaledVector(side.crossVectors(radial, air).normalize(), seconds * buffeting * (Math.sin(t * 3.2) + 0.45 * Math.sin(t * 11.7)))
+    }
+  }
+
+  sweep(world: World, s: State, start: Vector3, end: Vector3, seconds: number) {
+    const b = s.body, rings = LOOKS[templateOf(b)]?.rings
+    if (rings) {
+      pole.set(0, 1, 0).applyQuaternion(s.spin)
+      this.particles += ringStrike(start, end, seconds, b.gm!, rings)
+    }
+    const debris = world.sandbox?.ringAt(b.id)
+    if (debris) {
+      pole.fromArray(debris.ring.pole)
+      this.particles += ringStrike(start, end, seconds, b.gm!, debris)
+    }
+    if (b.blast) {
+      const shell = explosionAt(b.blast, world.ut)
+      const before = start.length() - (shell.radius - b.blast.speed * seconds)
+      if (before * (end.length() - shell.radius) <= 0) this.ejecta += (AU / shell.radius) ** 2 * (b.blast.speed / 2000) ** 2
+    }
+  }
+}

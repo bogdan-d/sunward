@@ -61,14 +61,14 @@ function plot(c: CanvasRenderingContext2D, reading: FlightReadings) {
   c.restore()
 }
 
-export function drawNavigation(board: Board, reading: FlightReadings, warp: boolean) {
+export function drawNavigation(board: Board, reading: FlightReadings, warp: boolean, drag: boolean) {
   const { course, host, target, eta, heading, roll, pitch, danger } = reading
   const radius = host.body.radius
   const near = !course ? '—' : course.near < radius ? 'Below surface' : distance(course.near - radius)
   const far = !course ? '—' : course.bound ? distance(course.far - radius) : 'Open'
-  const note = danger ? 'Coast · ' + danger.body.body.name + ' impact in ' + countdown(danger.seconds)
+  const note = danger ? (drag ? 'Vacuum · ' : 'Coast · ') + danger.body.body.name + ' impact in ' + countdown(danger.seconds)
     : 'ETA · ' + target.body.name + '   ' + (Number.isFinite(eta) ? '≈ ' + countdown(eta) : '—')
-  board.write([host.body.name, warp, degrees(heading), degrees(roll), degrees(pitch), near, far, note, reading.p.length().toPrecision(5), reading.v.length().toPrecision(5), course?.inbound].join('|'), (c) => {
+  board.write([host.body.name, warp, drag, degrees(heading), degrees(roll), degrees(pitch), near, far, note, reading.p.length().toPrecision(5), reading.v.length().toPrecision(5), course?.inbound].join('|'), (c) => {
     c.fillStyle = '#071424'
     c.fillRect(0, 0, board.width, board.height)
     c.fillStyle = cyan
@@ -87,7 +87,7 @@ export function drawNavigation(board: Board, reading: FlightReadings, warp: bool
       label(name, 310, 145 + i * 70, 28, grey)
       label([String(Math.round(heading) % 360).padStart(3, '0') + '°', degrees(pitch), degrees(roll)][i]!, 433, 146 + i * 70, 43)
     }
-    label(warp ? 'AT IMPULSE   /   COAST' : 'COAST   /   ALTITUDES', 28, 380, 30, cyan)
+    label(warp ? 'AT IMPULSE   /   COAST' : drag ? 'VACUUM ESTIMATE' : 'COAST   /   ALTITUDES', 28, 380, 30, cyan)
     plot(c, reading)
     label('PERIAPSIS', 302, 441, 28, grey)
     label(near, 302, 490, 38, Number.isFinite(reading.hit) ? amber : chalk, 268)

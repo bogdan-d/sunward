@@ -78,7 +78,18 @@ Turn on **Bridge sound** in **Helm** (in VR, **Seat**) to hear the engines behin
 | Face target | Turn to track the target while coasting. |
 | Maintain altitude / Hold position | Maintain altitude preserves sideways travel. Hold position keeps your offset from the reference world. |
 
-**Jump** places you in a new orbit with the destination's motion plus circular orbital speed. Contact with a body's spherical surface stops flight. Jump to recover. The high-power boost, braking jets and both warp modes are fictional. The ship has no effect on other bodies, consumes no fuel and does not model atmospheric drag or landings.
+**Jump** places you in a new orbit with the destination's motion plus circular orbital speed. Jump again to recover after an impact or hull loss. The ship has no effect on other bodies. The boost, braking jets, warp and onboard systems are fictional.
+
+### Ship systems
+
+Open **Systems** on screen or in VR. **Exploration** starts with unlimited power, protected hull and vacuum flight. **Simulation** enables atmospheric drag and turbulence, finite power, thermal limits and damage. Changing modes restores the ship. The engineering console shows shield strength, hull, power reserve and temperature. The menu adds live sensor values and controls for cooling and shields.
+
+- High thrust and warp can outpace the reactor. Coast to recharge. Heat or low power can shut down the engines until the ship cools or recovers enough charge. Damaged ships generate less power.
+- Atmospheric drag uses velocity relative to rotating air and an exponential density estimate. Heating rises with airspeed and dynamic pressure. The navigation plot still assumes a vacuum.
+- Near the Sun or an accretion disk, watch irradiance and temperature. Jupiter's radiation belts drain shields. Black hole tides can damage the hull directly. A supernova's light and expanding shell reach you separately.
+- A ring crossing depends on angle, speed relative to the grains and density. Saturn uses the visible opacity profile once loaded. **Vesta fly-through** jumps to a fictional swarm in the main belt. Fly between its orbiting rocks or select **Clear practice field**. The distant asteroid catalogue remains a point display.
+
+Atmospheric profiles, radiation belts, particle loads and failure thresholds are approximations for flight. They don't predict survival times for real vehicles.
 
 ### Experiments
 

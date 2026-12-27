@@ -48,7 +48,7 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
   const electrical = bed(ctx, effects, console.node, 0.1, 5)
   let speaking: AudioBufferSourceNode | null = null, pending: Announcement | null = 'online'
   let alarm = 0, next = 0
-  let warp = false, jumping = false, guiding = '', inOrbit = false, phase = '', alert: Announcement | null = null
+  let atmosphere = false, warp = false, jumping = false, guiding = '', inOrbit = false, phase = '', alert: Announcement | null = null
 
   function play(buffer: AudioBuffer, out: AudioNode, offset: number, seconds: number, level: number) {
     const source = ctx.createBufferSource(), gain = ctx.createGain()
@@ -83,6 +83,7 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
     }
     const driving = ship.drive.active, jump = !!ship.jumpTime, order = ship.autopilot?.command ?? ''
     const stage = ship.autopilot?.phase ?? '', warning = ship.alert
+    const entry = ship.systems.space.density > 0.000002
     const stable = ship.assist === 'orbit' && (inOrbit || (ship.navigation.course?.e ?? 1) < 0.01)
     if ((driving && !warp) || (jump && !jumping)) play(effects, aft.node, 17.7, 2.7, 0.66)
     if ((!driving && warp) || (!jump && jumping)) play(effects, aft.node, 20.6, 1.5, 0.62)
@@ -93,6 +94,7 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
       alarm = 0
     } else if (!warning) {
       if (jumping && !jump) pending = 'jump'
+      else if (entry && !atmosphere) pending = 'atmosphere'
       else if (stable && !inOrbit) pending = 'orbit'
       else if (warp && !driving && order) pending = 'approach'
       else if (driving !== warp) pending = driving ? 'warp' : 'drop'
@@ -116,6 +118,7 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
       speaking = play(voice, console.node, lines.indexOf(pending) * 2.5, 2.5, 1)
       pending = null
     }
+    atmosphere = entry
     warp = driving
     jumping = jump
     guiding = order
@@ -123,14 +126,14 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
     phase = stage
     alert = warning
 
-    const thrust = Math.sqrt(ship.output / IMPULSE)
+    const thrust = Math.sqrt(ship.output / IMPULSE), air = Math.min(1, ship.systems.space.pressure / 120000)
     const power = jump ? 1 : driving ? Math.min(1, Math.log1p(ship.drive.speed) / 19) : 0.52 * thrust
     smooth(main.gain, volume * (ship.external ? 0.52 : 1), t)
     smooth(background.gain, speaking ? 0.38 : 1, t)
     fan(t, 0.055, 0.96)
-    engine(t, 0.25 + power * 0.26, 1.15 + power * 1.55)
+    engine(t, ship.systems.offline ? 0.035 : 0.25 + power * 0.26, 1.15 + power * 1.55)
     impulse(t, 0.43 * thrust, 0.62 + 0.6 * thrust)
-    tremor(t, 0.34 * Math.max(thrust ** 3, power * 0.62), 0.32 + power * 0.11)
+    tremor(t, 0.34 * Math.max(thrust ** 3, power * 0.62, air), 0.32 + power * 0.11)
     electrical(t, 0.023 + power * 0.01, 5.4)
   }
 }

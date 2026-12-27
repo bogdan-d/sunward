@@ -346,6 +346,7 @@ export class PlanetView {
       ? new Uint8Array(await (await fetch(`${import.meta.env.BASE_URL}data/${rings.source}.bin`)).arrayBuffer())
       : paintBands(rings.source, rings.span, rings.color ?? [1, 1, 1])
     if (this.disposed) return
+    rings.profile = data
     const map = new DataTexture(data, data.length / 4, 1, RGBAFormat)
     map.minFilter = LinearMipmapLinearFilter
     map.magFilter = LinearFilter

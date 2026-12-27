@@ -20,6 +20,7 @@ import { elapsed } from './timeline.ts'
 import { OVERLAYS } from '../view/observations.ts'
 import { trackFor } from '../sim/stellar.ts'
 import { stellarActions } from './stellar.ts'
+import { telemetry } from './systems.ts'
 import { climateReadings } from './environment.ts'
 
 interface Button {
@@ -71,7 +72,7 @@ export function panel(app: App) {
   const subject = () => app.world.get(app.wide && app.world.get('earth').exists ? 'earth' : app.focus).body
   const clear = () => { changing = false; tuning = null; confirming = null; offset = 0; scenario = null }
 
-  const tabs = ['Flight', 'Helm', 'Autopilot', 'Seat'] as const
+  const tabs = ['Flight', 'Helm', 'Autopilot', 'Systems', 'Seat'] as const
   let shipPage: typeof tabs[number] = 'Flight'
 
   function lay(): Button[] {
@@ -92,6 +93,20 @@ export function panel(app: App) {
       list.length = 0
       const w = (WIDTH - 2 * PAD) / tabs.length
       tabs.forEach((text, i) => list.push({ x: left + i * w, w, y: 14, text, on: shipPage === text, press: () => shipPage = text }))
+      if (shipPage === 'Systems') {
+        const s = ship.systems
+        column(left, half, [
+          { text: 'Exploration', on: !s.simulation, press: () => s.mode(false) },
+          { text: 'Simulation', on: s.simulation, press: () => s.mode(true) },
+          null,
+          s.simulation ? { text: 'Shields', on: s.shields, press: () => s.shields = !s.shields } : null,
+          s.simulation ? { text: 'Active cooling', on: s.cooling, press: () => s.cooling = !s.cooling } : null,
+          null,
+          ship.world.get('vesta').exists ? { text: ship.field ? 'Clear practice field' : 'Vesta fly-through', press: () => ship.flyField() } : null,
+          s.lost ? { text: 'Recover in orbit', press: () => ship.jump() } : null,
+        ])
+        return list
+      }
       if (shipPage === 'Seat') column(left, half, [
         { text: 'Recenter seat', press: () => { ship.centerView(); headset.recenter() } },
         { text: 'Armrest controls', on: ship.controls, press: () => ship.controls = !ship.controls },
@@ -131,7 +146,7 @@ export function panel(app: App) {
         { text: '+  Warp speed', hint: warpSpeed(ship.drive.requested), press: () => ship.drive.adjust(5) },
       ])
       else column(left, half, [
-        { text: ship.impact ? 'Recover in orbit' : 'Jump to target', on: !!ship.jumpTime, press: () => ship.jump() },
+        { text: ship.impact || ship.systems.lost ? 'Recover in orbit' : 'Jump to target', on: !!ship.jumpTime, press: () => ship.jump() },
         { text: ship.drive.active ? 'Drop warp' : 'Manual warp', on: ship.drive.active, press: () => ship.toggleWarp() },
         { text: ship.external ? 'Cockpit' : 'Chase camera', press: () => ship.external = !ship.external },
         { text: ship.paused ? 'Resume flight' : 'Pause flight', press: () => ship.paused = !ship.paused },
@@ -385,7 +400,8 @@ export function panel(app: App) {
     const object = !app.ship && page === 'Experiment' ? (app.draft ?? (changing ? subject() : null)) : null
     const mass = object && massLabel(object.gm ?? 0)
     const climate = object && tuning === object.id ? climateReadings(object) : []
-    board.write((app.ship?.reference.body.id ?? '') + (app.ship?.target.body.id ?? '') + (app.ship?.autopilot?.phase ?? '') + mass + '\n' + climate.join('\n') + '\n' + buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on} ${b.hint ?? ''}`).join('\n'), (ink) => {
+    const systems = app.ship && shipPage === 'Systems' ? telemetry(app.ship) : null
+    board.write((systems ? systems.join() + app.ship!.systems.status : '') + (app.ship?.reference.body.id ?? '') + (app.ship?.target.body.id ?? '') + (app.ship?.autopilot?.phase ?? '') + mass + '\n' + climate.join('\n') + '\n' + buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on} ${b.hint ?? ''}`).join('\n'), (ink) => {
       ink.fillStyle = 'rgb(245 242 238 / 0.16)'
       for (const y of [14 + ROW + 5, HEIGHT - FOOT]) ink.fillRect(PAD, y, WIDTH - 2 * PAD, 2)
       for (const { x, y, w, text, lead, on, hint } of buttons) {
@@ -404,7 +420,15 @@ export function panel(app: App) {
         board.line(value, WIDTH / 2 + 236, y, 34, INK, 200)
       })
       if (app.ship) {
-        const note = shipPage === 'Helm' ? 'Frame · ' + app.ship.reference.body.name
+        if (systems) {
+          systems.forEach(([key, value], i) => {
+            const y = 100 + (i + 0.5) * ROW
+            board.line(key, WIDTH / 2 + 20, y, 34, SOFT, 200)
+            board.line(value, WIDTH / 2 + 230, y, 34, INK, 225)
+          })
+          board.paragraph(app.ship.systems.simulation ? 'Power and cooling are finite. Coast to recharge. Jump to recover a lost ship.' : 'Unlimited power and protection. Try flying through the practice asteroid field at Vesta.', PAD + 22, 100 + 8.5 * ROW, 35, SOFT, 410)
+        }
+        const note = systems ? app.ship.systems.status : shipPage === 'Helm' ? 'Frame · ' + app.ship.reference.body.name
           : app.ship.autopilot ? app.ship.autopilot.phase + ' · ' + app.ship.autopilot.goal.body.name : 'Target · ' + app.ship.target.body.name
         board.line(note, PAD + 22, HEIGHT - ROW - 14, 36, SOFT)
       } else if (scenario) {
@@ -464,7 +488,7 @@ export function panel(app: App) {
       const { name } = GEARS[Math.abs(clock.gear)]!
       const speed = clock.travelling ? 'travelling' : clock.paused ? 'paused' : clock.gear < 0 ? `${name}, backwards` : name.toLowerCase()
       const dateText = page === 'Replay' && app.history ? elapsed(clock.ut - app.history.start) : day(utToDate(clock.ut))
-      const when = app.ship ? app.ship.paused ? 'Paused' : app.ship.drive.active ? 'Warp   ' + warpSpeed(app.ship.drive.speed)
+      const when = app.ship ? app.ship.paused ? 'Paused' : app.ship.systems.offline ? 'Drives offline' : app.ship.drive.active ? 'Warp   ' + warpSpeed(app.ship.drive.speed)
         : 'Flight   ' + app.ship.rate + '×  ·  Brake ≈ ' + distance(app.ship.stoppingDistance) : `${dateText}, ${speed}${app.slow ? ' · ¼×' : ''}`
       const how = `${headset.rate} fps, ${Math.round(headset.share * 100)}%, ${Math.round(headset.work)} ms`
       date.write(when + how, () => {

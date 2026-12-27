@@ -5,6 +5,7 @@ import { templateOf } from '../sim/experiment.ts'
 import type { Ship } from '../sim/ship.ts'
 import { AU, type State } from '../sim/world.ts'
 import type { Board } from '../ui/board.ts'
+import { percent as pct } from '../sim/systems.ts'
 import { G } from '../sim/propulsion.ts'
 import { warpSpeed } from '../sim/warp.ts'
 import { paint } from './paint.ts'
@@ -85,7 +86,13 @@ export function engineering(board: Board, ship: Ship, power: number, alert: bool
   const name = ship.target.body.name, thrust = (ship.output / G).toFixed(2) + ' g'
   const mode = ship.jumpTime ? 'Jump' : ship.drive.active ? warpSpeed(ship.drive.speed) : ship.autopilot?.command ?? 'Impulse'
   const percent = Math.round(power * 100)
-  board.write([name, thrust, mode, percent, alert, ship.impact, ship.paused, ship.rotationAssist].join('|'), (c) => {
+  const sys = ship.systems
+  const metrics = sys.simulation ? [
+    ['SHIELD', sys.shields ? pct(sys.shield) : 'OFF'], ['HULL', pct(sys.hull)],
+    ['POWER', pct(sys.energy)], ['TEMP', Math.round(sys.kelvin) + ' K'],
+  ] as const : null
+  const status = ship.impact ? 'CONTACT' : ship.alert === 'collision' ? 'PROXIMITY ALERT' : ship.paused ? 'STANDBY' : sys.status.toUpperCase()
+  board.write([name, thrust, mode, percent, alert, status, metrics, ship.rotationAssist].join('|'), (c) => {
     const aqua = '#77e6ff', amber = '#ffae5d', chalk = '#e2f5fc'
     c.fillStyle = '#071424'
     c.fillRect(0, 0, 600, 860)
@@ -112,12 +119,20 @@ export function engineering(board: Board, ship: Ship, power: number, alert: bool
       c.fillStyle = i * 100 < percent * 27 ? i > 19 ? amber : aqua : '#1e4057'
       c.fillRect(30 + i * 20, 560, 15, 42)
     }
-    label('DRIVE', 28, 665, 27, '#92b4cb')
-    label(mode, 236, 665, 35, chalk, 336)
-    label('ASSIST', 28, 737, 27, '#92b4cb')
-    label(ship.rotationAssist ? 'Stabilized' : 'Free rotation', 236, 737, 35, chalk, 336)
+    if (metrics) {
+      metrics.forEach(([key, value], i) => {
+        const x = 28 + (i % 2) * 277, y = 665 + Math.floor(i / 2) * 72
+        label(key, x, y, 26, '#92b4cb', 108)
+        label(value, x + 120, y, 35, i === 3 && sys.kelvin > 870 ? amber : chalk, 142)
+      })
+    } else {
+      label('DRIVE', 28, 665, 27, '#92b4cb')
+      label(mode, 236, 665, 35, chalk, 336)
+      label('ASSIST', 28, 737, 27, '#92b4cb')
+      label(ship.rotationAssist ? 'Stabilized' : 'Free rotation', 236, 737, 35, chalk, 336)
+    }
     c.fillStyle = alert ? '#702425' : '#102d40'
     c.fillRect(0, 780, 600, 80)
-    label(alert ? ship.impact ? 'CONTACT' : 'PROXIMITY ALERT' : ship.paused ? 'STANDBY' : 'SYSTEMS NOMINAL', 28, 833, 34, alert ? '#ffd4bc' : chalk)
+    label(status, 28, 833, 34, alert ? '#ffd4bc' : chalk)
   })
 }

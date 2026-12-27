@@ -2,6 +2,7 @@ import type { App } from '../app.ts'
 import { COMMANDS } from '../sim/autopilot.ts'
 import { G } from '../sim/propulsion.ts'
 import { warpSpeed } from '../sim/warp.ts'
+import { telemetry } from './systems.ts'
 import { distance, FINGERS, h, mark } from './dom.ts'
 
 /** Screen controls. The headset has the same commands on the left panel. */
@@ -61,15 +62,31 @@ export function flight(app: App, vr: HTMLButtonElement) {
   const orders = h('aside', { class: 'helm orders', hidden: true, attr: { 'aria-label': 'Autopilot' } },
     progress, h('fieldset', {}, h('legend', {}, 'Flight plan'), ...commands.map(({ button }) => button)),
     cancel, h('p', {}, 'Long trips use warp. Steer, thrust or brake to take control.'))
+  const explore = action('Exploration', 'Unlimited reserves and hull', () => app.ship?.systems.mode(false))
+  const simulate = action('Simulation', 'Enable heat, power drain and damage', () => app.ship?.systems.mode(true))
+  const shields = action('Shields', 'Protect against radiation and impacts', () => {
+    const s = app.ship?.systems
+    if (s) s.shields = !s.shields
+  })
+  const cooling = action('Active cooling', 'Use reactor power to pump heat away', () => {
+    const s = app.ship?.systems
+    if (s) s.cooling = !s.cooling
+  })
+  const field = action('Vesta fly-through', 'Jump into a practice asteroid field', () => app.ship?.flyField())
+  const summary = h('output'), sensors = h('dl'), description = h('p')
+  const systems = h('aside', { class: 'helm orders engineering', hidden: true, attr: { 'aria-label': 'Ship systems' } },
+    summary, h('fieldset', {}, h('legend', {}, 'Flight mode'), explore, simulate), description, sensors,
+    h('fieldset', {}, h('legend', {}, 'Engineering'), shields, cooling, field))
   function show(panel: HTMLElement) {
     const open = panel.hidden
-    helm.hidden = panel !== helm || !open
-    orders.hidden = panel !== orders || !open
-    mark(toggle, !helm.hidden)
-    mark(auto, !orders.hidden)
+    for (const [page, button] of [[helm, toggle], [orders, auto], [systems, engineering]] as const) {
+      page.hidden = page !== panel || !open
+      mark(button, !page.hidden)
+    }
   }
   const toggle = action('Helm', 'Power and flight assist', () => show(helm))
   const auto = action('Autopilot', 'Choose a flight plan', () => show(orders))
+  const engineering = action('Systems', 'Ship systems and environmental sensors', () => show(systems))
   const help = h('div', { class: 'sheet flight-help', attr: { id: 'flight-help', popover: 'auto' } },
     h('strong', {}, 'Flight controls'),
     h('dl', {}, ...[
@@ -84,8 +101,8 @@ export function flight(app: App, vr: HTMLButtonElement) {
   const element = h('section', { class: 'flight', hidden: true, attr: { 'aria-label': 'Flight deck' } },
     h('div', { class: 'flight-bar' },
       h('div', {}, h('span', {}, 'Navigation'), target, jump, warp, rate, auto),
-      h('div', {}, toggle, view, pause, h('button', { attr: { popovertarget: 'flight-help' } }, 'Controls'), wear, leave)),
-    helm, orders, help, hint, status)
+      h('div', {}, toggle, engineering, view, pause, h('button', { attr: { popovertarget: 'flight-help' } }, 'Controls'), wear, leave)),
+    helm, orders, systems, help, hint, status)
   if (FINGERS) {
     const press = (label: string, drive: (on: boolean) => void) => {
       const button = h('button', {}, label)
@@ -106,17 +123,36 @@ export function flight(app: App, vr: HTMLButtonElement) {
     if (wear.hidden !== vr.hidden) wear.hidden = vr.hidden
     if (target.value !== ship.target.body.id) target.value = ship.target.body.id
     if (target.disabled !== !!ship.jumpTime) target.disabled = jump.disabled = !!ship.jumpTime
-    const { drive } = ship
+    const { drive, systems: s } = ship
+    if (warp.disabled !== s.offline) warp.disabled = s.offline
     const pace = drive.active ? '1×' : ship.rate + '×'
     if (rate.textContent !== pace) rate.textContent = pace
     if (rate.disabled !== drive.active) rate.disabled = drive.active
-    const state = ship.paused ? 'Flight paused' : ship.jumpTime ? 'Jump   /   ' + ship.target.body.name : ship.impact ? 'Contact with ' + ship.impact.body.name + ' · Jump to return to orbit' : ''
+    const state = ship.paused ? 'Flight paused' : ship.jumpTime ? 'Jump   /   ' + ship.target.body.name : ship.impact ? 'Contact with ' + ship.impact.body.name + ' · Jump to return to orbit' : s.warning || s.offline ? s.status : ''
     const warpLabel = drive.active ? 'Drop warp' : 'Warp'
     if (warp.textContent !== warpLabel) warp.textContent = warpLabel
     if (status.textContent !== state) status.textContent = state
     const camera = ship.external ? 'Cockpit' : 'Chase', time = ship.paused ? 'Resume' : 'Pause'
     if (view.textContent !== camera) view.textContent = camera
     if (pause.textContent !== time) pause.textContent = time
+    if (!systems.hidden && performance.now() >= nextDisplay) {
+      nextDisplay = performance.now() + 150
+      mark(explore, !s.simulation)
+      mark(simulate, s.simulation)
+      mark(shields, s.shields)
+      mark(cooling, s.cooling)
+      shields.hidden = cooling.hidden = !s.simulation
+      field.disabled = !!ship.jumpTime || !ship.world.get('vesta').exists
+      field.textContent = ship.field ? 'Clear practice field' : 'Vesta fly-through'
+      summary.value = s.status
+      description.textContent = s.simulation ? 'Power and cooling are finite. Coast to recharge. Jump to recover a lost ship.' : 'Unlimited power and protection. Vesta fly-through adds a practice asteroid field.'
+      const readings = telemetry(ship)
+      if (sensors.children.length !== readings.length * 2) sensors.replaceChildren(...readings.flatMap(() => [h('dt'), h('dd')]))
+      readings.flat().forEach((value, i) => {
+        const cell = sensors.children[i]!
+        if (cell.textContent !== value) cell.textContent = value
+      })
+    }
     if (!orders.hidden && performance.now() >= nextDisplay) {
       nextDisplay = performance.now() + 100
       const reading = ship.autopilot ? ship.autopilot.phase + ' · ' + ship.autopilot.goal.body.name
@@ -150,7 +186,7 @@ export function flight(app: App, vr: HTMLButtonElement) {
       const to = 'Pin ' + ship.target.body.name
       if (frame.textContent !== name) frame.textContent = name
       if (pin.textContent !== to) pin.textContent = to
-      const stop = 'Full brake ≈ ' + distance(ship.stoppingDistance)
+      const stop = s.offline ? 'Drives offline' : 'Full brake ≈ ' + distance(ship.stoppingDistance)
       if (braking.value !== stop) braking.value = stop
     }
   }
