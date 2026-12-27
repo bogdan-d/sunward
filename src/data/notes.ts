@@ -33,6 +33,10 @@ export function noteFor(id: BodyId, world: World): Note {
     line: 'Debris has fed this black hole. Its accretion disk fades as the material drains inward.',
     facts: ['The hole and its disk exert gravity as one mass. The disk mass is an estimate.'],
   }
+  if (world.sandbox?.rings.some((r) => r.host === id)) return {
+    line: 'Orbiting debris is spreading into a ring. Some of it slowly falls back.',
+    facts: ['The mass shown for this world includes its new ring.'],
+  }
   if (world.sandbox) return { line: b.kind === 'guest' ? 'Added to this experiment.' : 'Moving under the gravity of the experiment.', facts: [] }
   return NOTES[id as Template]
 }

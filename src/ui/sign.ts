@@ -58,6 +58,8 @@ export function sign(app: App) {
             `Acceleration · ${number(acceleration(app.world, current).length() * 1000)} m/s²`,
           ]
           const disk = app.world.sandbox.accreting(current.id)
+          const ring = app.world.sandbox.ringAt(current.id)
+          if (ring) metrics.push(`Ring · ${distance(ring.outer - ring.inner)} wide · ${massLabel(ring.gm)}`)
           if (disk) metrics = diskReadings(disk).map(([label, value]) => label + ' · ' + value)
           else if (orbit) {
             metrics.push(`${orbit.bound ? 'Bound' : 'Unbound'} · e = ${+orbit.e.toPrecision(5)}`, `Closest · ${distance(orbit.near)}`,

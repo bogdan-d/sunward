@@ -25,11 +25,19 @@ float planetShadow(vec3 p, vec3 sun) {
 
 void main() {
   float r = length(vPlane);
+  #ifdef DEBRIS
+  vec3 axis = uDebrisFrame[1];
+  vec4 ring = vec4(mix(vec3(0.54, 0.40, 0.30), vec3(0.86, 0.89, 0.93), uIce), debrisOpacity(vPlane));
+  float pixel = fwidth(r);
+  if (ring.a <= 0.0) discard;
+  #else
+  vec3 axis = uSpin[1];
   float x = (r - uRingSpan.x) / (uRingSpan.y - uRingSpan.x);
   vec4 ring = texture2D(uRingMap, vec2(x, 0.5));
   float pixel = fwidth(r);
   if (x < 0.0 || x > 1.0) discard;
   ring.rgb = pow(ring.rgb, vec3(2.2));
+  #endif
   float opacity = ring.a;
 
   float angle = atan(vPlane.y, vPlane.x);
@@ -46,7 +54,7 @@ void main() {
     opacity *= mix(1.0, 0.35 + 2.6 * clump, outer);
   }
 
-  vec3 axis = uSpin[1], view = normalize(uEye - vPoint);
+  vec3 view = normalize(uEye - vPoint);
   float up = dot(view, axis), mu = max(abs(up), 0.012);
   float tau = -log(1.0 - min(opacity, 0.9975));
   vec3 light = vec3(0.0);
@@ -64,9 +72,16 @@ void main() {
     float lumps = 0.42 * (sin(phase) + (PI - phase) * cosine) * (1.0 + 0.35 * exp(-phase * 9.0));
     float dust = 0.9 * pow(max(1.36 + 1.2 * cosine, 0.05), -1.5);   // fine grains glow when backlit
     float scatter = mix(dust, lumps + 0.10 * dust, uIce);
+    #ifdef DEBRIS
+    // Fine dust above the orbital plane still catches light at grazing incidence.
+    scattered += 0.12 * opacity;
+    #endif
     light += sunlight(vPoint, i) * planetShadow(vPoint, sun) * scattered * scatter;
   }
   vec3 color = ring.rgb * (uBright * light + 0.0015 * opacity);
+  #ifdef DEBRIS
+  color *= 0.56 + 0.85 * opacity;
+  #endif
   // pure dust, Jupiter's, is drawn far denser than life to be seen at all: it may glow, but not hide anything
   gl_FragColor = vec4(color, uIce > 0.0 ? 1.0 - exp(-tau / mu) : 0.0);
 }

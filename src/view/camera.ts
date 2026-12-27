@@ -294,7 +294,7 @@ export class Rig {
    * rings seen from their sunlit side, and as little turning as possible. `beside` asks for another world in view,
    * `radii` for a certain distance.
    */
-  compose(id: BodyId, { beside, radii }: { beside?: BodyId; radii?: number } = {}): Shot {
+  compose(id: BodyId, { beside, radii, pole }: { beside?: BodyId; radii?: number; pole?: Vector3 } = {}): Shot {
     const b = this.world.get(id).body
     const s = this.world.get(id)
     const size = this.scale.radius(b)
@@ -319,8 +319,10 @@ export class Rig {
     const key = lightsAt(this.world, s.position)[0]?.source.position
     const sun = (key ? key.clone().sub(s.position) : s.position.clone().negate()).normalize()
     const look = LOOKS[templateOf(b)]
+    const debris = this.world.sandbox?.ringAt(id)?.ring
     const ringed = hasBroadRings(templateOf(b))
-    const north = new Vector3(0, 1, 0).applyQuaternion(s.spin)
+    const north = pole ?? (debris ? new Vector3().fromArray(debris.pole) : new Vector3(0, 1, 0).applyQuaternion(s.spin))
+    const elevation = (debris || pole ? 0.42 : 0.30) * (Math.sign(sun.dot(north)) || 1)
     const host = beside ?? b.parent ?? s.passing?.planet
     const planet = host ? this.at(host).clone().sub(this.at(id)) : null
     const planetSize = planet ? this.scale.radius(this.world.get(host!).body) / planet.length() : 0
@@ -337,7 +339,7 @@ export class Rig {
         const phase = Math.acos(clamp(dir.dot(sun), -1, 1))
         let score = -Math.abs(phase - 0.98) * 2.2 - Math.abs(pitch - 0.14) * 0.9
         score -= Math.abs(((yaw - this.now.yaw) % TURN + TURN * 1.5) % TURN - Math.PI) * 0.10
-        if (ringed) score += -Math.abs(dir.dot(north) * Math.sign(sun.dot(north)) - 0.30) * 5
+        if (ringed || debris || pole) score -= Math.abs(dir.dot(north) - elevation) * 5
         if (planet) {
           // the planet should sit next to the moon, not behind or in front of it
           const behind = Math.acos(clamp(-dir.dot(planet), -1, 1))
@@ -353,14 +355,16 @@ export class Rig {
         }
         if (score > best.score) best = { score, yaw, pitch }
       }
-    const reach = radii ? size * radii : this.world.glows(id) ? 9 : size * (ringed || b.remnant || this.world.sandbox?.stretch.has(id) ? 8.2 : look?.shape || b.kind === 'craft' ? 5.5 : 4.3)
+    const fit = ringed || b.remnant || this.world.sandbox?.stretch.has(id) ? 8.2 : look?.shape || b.kind === 'craft' ? 5.5 : 4.3
+    const reach = radii ? size * radii : this.world.glows(id) ? 9 : size * Math.max(fit, debris ? 3.4 * (debris.radius + debris.width) / b.radius : 0)
     return { yaw: best.yaw, pitch: best.pitch, reach: reach * this.roomFor(id) }
   }
 
   /** How much further back to stand so that a world, with its rings, fits on a narrow screen. */
   private roomFor(id: BodyId) {
     if (calm.headset) return 1 // there is room all around
-    return Math.max(this.room.back, (hasBroadRings(templateOf(this.world.get(id).body)) ? 1.5 : 0.95) / this.camera.aspect)
+    const ringed = hasBroadRings(templateOf(this.world.get(id).body)) || this.world.sandbox?.rings.some((r) => r.host === id)
+    return Math.max(this.room.back, (ringed ? 1.5 : 0.95) / this.camera.aspect)
   }
 
   /** When the window changes shape, as when a phone is turned, keep the world as large as it was in the room there is. */

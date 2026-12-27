@@ -511,7 +511,9 @@ export class Stage {
       const d = this.get(id)
       view.group.position.copy(d.rel)
       const strain = world.sandbox?.stretch.get(id)
-      view.group.visible = d.pixels > 0.3 && this.exists(d) && this.sight.has(d.rel, d.size * (strain ? Math.max(view.reach, 2.6) : view.reach))
+      const ring = world.sandbox?.ringAt(id)
+      const reach = Math.max(view.reach, strain ? 2.6 : 0, ring ? ring.outer / d.body.radius : 0)
+      view.group.visible = d.pixels > 0.3 && this.exists(d) && this.sight.has(d.rel, d.size * reach)
       if (!view.group.visible) continue
       if (strain) {
         const axis = V.subVectors(this.get(strain.host).at, d.at).normalize()
@@ -528,7 +530,7 @@ export class Stage {
         const radius = scale * (1 - smoothstep(Math.abs(world.ut - s.ut), 0, 0.04 + 2 * scale))
         if (radius > view.impact.w) view.impact.set(s.site[0]!, s.site[1]!, s.site[2]!, radius)
       }
-      view.update(world.get(id), d.size, d.pixels, embers)
+      view.update(world.get(id), d.size, d.pixels, embers, ring)
     }
     const earth = this.planets.get('earth')!
     earth.cloudTurn = (this.time.value * 0.00006) % 1

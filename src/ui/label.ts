@@ -60,7 +60,15 @@ export function label(app: App) {
       const centre = app.world.get(b.parent ?? app.world.sandbox.centreId)
       const gm = b.gm ?? 0
       const disk = app.world.sandbox.accreting(b.id)
-      row(disk ? 'With disk' : 'Mass', () => massLabel(state.body.gm ?? 0))
+      let ring = app.world.sandbox.ringAt(b.id)
+      row(disk ? 'With disk' : ring ? 'With ring' : 'Mass', () => massLabel(state.body.gm ?? 0))
+      if (ring) {
+        row('In ring', () => {
+          ring = app.world.sandbox?.ringAt(b.id)
+          return ring ? massLabel(ring.gm) : '—'
+        })
+        row('Ring width', () => ring ? distance(ring.outer - ring.inner) : '—')
+      }
       if (disk) {
         let readings = diskReadings(disk)
         readings.forEach(([title], i) => row(title, () => {

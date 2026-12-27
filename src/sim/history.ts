@@ -3,6 +3,7 @@ import type { Change } from './experiment.ts'
 import { massLabel } from './experiment.ts'
 import type { Stream } from './debris.ts'
 import type { Disk } from './accretion.ts'
+import type { DebrisRing } from './rings.ts'
 
 /** All samples between physical changes share one layout. */
 export interface Layout {
@@ -12,6 +13,7 @@ export interface Layout {
   north: number[]
   streams?: Stream[]
   disks?: Disk[]
+  rings?: DebrisRing[]
   disk?: { ut: number; direction: number; pole: number[]; radial: number[]; spin: number; pull: number }
 }
 export interface Event {

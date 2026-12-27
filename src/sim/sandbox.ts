@@ -9,6 +9,7 @@ import { equilibrium, initialTemperature, radiation, reservoir, starTemperature 
 import { impact } from './impact.ts'
 import { binding, feed, particle, split, stream, STREAM_LIMIT, type Mass, type Stream } from './debris.ts'
 import { diskAt, type AccretionState, type Disk } from './accretion.ts'
+import { canHostRing, formRing, ringAt, type DebrisRing } from './rings.ts'
 import { Recording, intervention, type Event, type Frame, type Layout } from './history.ts'
 import type { Request, Result } from './gravity.worker.ts'
 
@@ -73,6 +74,7 @@ export class Sandbox {
   private readonly collisions: Collision[] = []
   streams: Stream[] = []
   disks: Disk[] = []
+  rings: DebrisRing[] = []
   readonly accretion: AccretionState[] = []
   readonly stretch = new Map<BodyId, { host: BodyId; pull: number }>()
   tide: SolarTide | null = null
@@ -175,7 +177,7 @@ export class Sandbox {
       this.layout = {
         bodies: this.masses.map(({ p, v, ...b }) => b), centre: this.centreId, north: this.solarNorth.toArray(),
         spin: this.masses.map((m) => this.spin.get(m.id) ?? null), disk,
-        streams: this.streams, disks: this.disks,
+        streams: this.streams, disks: this.disks, rings: this.rings,
       }
     }
     const state = new Array<number>(6 * (this.masses.length + 1))
@@ -197,6 +199,7 @@ export class Sandbox {
       this.layout = layout
       this.streams = layout.streams ?? []
       this.disks = layout.disks ?? []
+      this.rings = layout.rings ?? []
       this.solarNorth.fromArray(layout.north)
       this.masses.length = 0
       this.spin.clear()
@@ -259,6 +262,7 @@ export class Sandbox {
           break
         case 'edit':
           if (isHole(m) && m.gm !== action.values.gm) this.disks = this.disks.filter((d) => d.host !== m.id)
+          if (m.gm !== action.values.gm) this.rings = this.rings.filter((r) => r.host !== m.id)
           if (('tilt' in action.values && action.values.tilt !== m.tilt) || ('day' in action.values && action.values.day !== m.day)) this.spin.set(m.id, this.ut)
           Object.assign(m, action.values, { gm: action.values.gm ?? 0 })
           break
@@ -286,6 +290,10 @@ export class Sandbox {
   private prepare(events?: Event[]) {
     this.streams = this.streams.filter((s) => this.has(s.host))
     this.disks = this.disks.filter((d) => this.has(d.host))
+    this.rings = this.rings.filter((r) => {
+      const host = this.find(r.host)
+      return host && canHostRing(host) && host.gm > r.gm && r.radius > 1.003 * host.radius
+    })
     this.temperatures()
     this.layout = undefined
     this.revision++
@@ -520,6 +528,8 @@ export class Sandbox {
     const axis = m.p.clone().sub(host.p).normalize()
     const parts = split(m, this.masses, axis, direction * cloud.speed * 1.35, full ? 0.44 : 0.18, full)
     const first = parts[0]!
+    const ring = !this.rings.some((r) => r.host === host.id) && formRing(m, host, parts[1] ?? first, this.ut, direction)
+    if (ring) this.rings = [...this.rings, ring]
     this.masses.splice(this.masses.indexOf(m), 1, ...parts)
     if (m === this.centre) this.centre = first
     this.bound.delete(m.id)
@@ -527,7 +537,14 @@ export class Sandbox {
     const text = first.remnant === 'core' ? `${host.name} stripped 18% of ${m.name}` : `${host.name} tore ${m.name} apart`
     this.collisions.push({ lost: m.id, into: first.id, message: text })
     this.prepare()
-    this.sample([{ kind: 'tide', focus: first.id, text }], true)
+    const events: Event[] = [{ kind: 'tide', focus: first.id, text }]
+    if (ring) events.push({ kind: 'tide', focus: host.id, text: `${m.name} debris began forming a ring around ${host.name}` })
+    this.sample(events, true)
+  }
+
+  ringAt(id: BodyId) {
+    const ring = this.rings.find((r) => r.host === id)
+    if (ring) return ringAt(ring, this.find(id)!, this.ut)
   }
 
   private capture(big: Mass, small: Mass, direction: number) {

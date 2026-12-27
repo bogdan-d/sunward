@@ -3,6 +3,7 @@ import { EARLIEST, LATEST, TOP_GEAR } from './clock.ts'
 import { MAX_FRAMES, Recording, type Frame, type Layout } from './history.ts'
 import type { Sandbox } from './sandbox.ts'
 import { STREAM_LIMIT } from './debris.ts'
+import { canHostRing } from './rings.ts'
 
 /** One shared table of physical properties per configuration, even in a JSON file. */
 export function archive(sim: Sandbox, gear: number, focus?: BodyId) {
@@ -30,7 +31,7 @@ const known = (id: BodyId) => typeof id === 'string' && isBodyId(id)
 const short = (s: string) => typeof s === 'string' && s.length > 0 && s.length <= 160
 
 function readLayout(raw: Layout): Layout {
-  const { centre, bodies, spin, north, disk, disks, streams } = raw
+  const { centre, bodies, spin, north, disk, disks, streams, rings } = raw
   check(Array.isArray(bodies) && bodies.length <= BODIES.length && known(centre) && vector(north))
   check(Array.isArray(spin) && spin.length === bodies.length && spin.every((t) => t === null || date(t)))
   const ids = new Set<BodyId>()
@@ -74,7 +75,20 @@ function readLayout(raw: Layout): Layout {
       check(bounded(d.gm, host.gm!) && d.gm > 0 && vector(d.pole) && vector(d.radial) && d.spin >= 0 && bounded(d.spin, 1))
     }
   }
-  return { centre, bodies: clean, spin, north, disk, disks, streams }
+  if (rings !== undefined) {
+    check(Array.isArray(rings) && rings.length <= clean.length)
+    const hosts = new Set<BodyId>()
+    for (const r of rings) {
+      const host = clean.find((b) => b.id === r.host)
+      check(host && canHostRing(host) && !hosts.has(r.host) && date(r.ut) && (r.direction === -1 || r.direction === 1))
+      hosts.add(r.host)
+      check(r.gm > 0 && bounded(r.gm, host.gm!) && r.gm < host.gm! && typeof r.ice === 'boolean')
+      check(bounded(r.radius, 1e12) && r.radius > 1.003 * host.radius && bounded(r.width, r.radius * 0.25) && r.width > 0)
+      check(vector(r.pole) && vector(r.radial) && Math.abs(Math.hypot(...r.pole) - 1) < 0.001 && Math.abs(Math.hypot(...r.radial) - 1) < 0.001)
+      check(Math.abs(r.pole.reduce((sum, v, i) => sum + v * r.radial[i]!, 0)) < 0.001)
+    }
+  }
+  return { centre, bodies: clean, spin, north, disk, disks, streams, rings }
 }
 
 /** Validate the entire file before replacing a running experiment. */

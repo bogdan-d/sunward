@@ -79,12 +79,12 @@ export function direction(longitude: number, latitude = 0) {
 }
 
 /** Leave room for another object when repeating a placement while paused. */
-export function openLongitude(world: World, host: BodyId, object: Body, distance: number) {
-  for (let angle = 0; angle < 360; angle += 15) {
+export function openLongitude(world: World, host: BodyId, object: Body, distance: number, start = 0) {
+  for (let angle = start; angle < start + 360; angle += 15) {
     const at = direction(angle).multiplyScalar(distance).add(world.get(host).position)
     if (!world.states.some((s) => s.exists && s.body.id !== object.id && s.position.distanceTo(at) <= s.body.radius + object.radius)) return angle
   }
-  return 0
+  return start
 }
 
 /** Circular speed is relative to the moving host and includes both masses. */

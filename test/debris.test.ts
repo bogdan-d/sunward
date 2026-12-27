@@ -1,9 +1,11 @@
 import { expect, test } from 'bun:test'
 import { Vector3 } from 'three'
 import { body, FRAGMENTS } from '../src/data/bodies.ts'
+import { archive, unpack } from '../src/sim/archive.ts'
 import { binding, particle, split, type Mass } from '../src/sim/debris.ts'
 import { guest, orbitAround, PRESETS } from '../src/sim/experiment.ts'
 import { integrate } from '../src/sim/gravity.ts'
+import { formRing } from '../src/sim/rings.ts'
 import { Sandbox } from '../src/sim/sandbox.ts'
 import { World } from '../src/sim/world.ts'
 
@@ -41,4 +43,53 @@ test('a moon near Earth sheds an outer layer while a fast flyby at the same dist
   const result = integrate([target, fast], 400)
   expect(result.seconds).toBe(400)
   expect(fast.p.x).toBeGreaterThan(19000)
+})
+
+test('only bound debris that clears the surface feeds a ring, with no extra mass or momentum', () => {
+  const earth = { ...body('earth'), gm: 398600, p: new Vector3(), v: new Vector3() }
+  const moon = { ...body('moon'), gm: 4903, p: new Vector3(9200, 0, 0), v: new Vector3(-2, 0, 0) }
+  const piece = { ...moon, gm: 800, p: new Vector3(11000, 0, 0), v: new Vector3(2, 6, 1) }
+  expect(formRing(moon, earth, piece, 0, 1)).toBeUndefined()
+  moon.v.set(0, 10, 0)
+  expect(formRing(moon, earth, piece, 0, 1)).toBeUndefined()
+  expect(earth.gm).toBe(398600)
+  moon.v.set(0, 0, Math.sqrt((earth.gm + moon.gm) / 9200))
+  const ring = formRing(moon, earth, piece, 0, 1)!
+  expect(ring.radius).toBeCloseTo(9200, 6)
+  expect(ring.pole[1]).toBeCloseTo(-1, 8)
+  expect(earth.gm).toBe(398600 + ring.gm)
+  expect(earth.gm + piece.gm).toBe(398600 + 800)
+  for (const k of ['p', 'v'] as const) {
+    const balance = earth[k].clone().multiplyScalar(earth.gm).addScaledVector(piece[k], piece.gm - 800)
+    expect(balance.length()).toBeLessThan(1e-8)
+  }
+})
+
+test('a lunar ring spreads after the core falls in and survives saving and rewinding', () => {
+  const world = new World(), start = 9856.5
+  world.update(start, true)
+  const sim = world.sandbox = new Sandbox(world)
+  sim.record()
+  sim.change({ kind: 'move', id: 'moon', ...orbitAround(world, 'earth', body('moon'), 9200, 20, 30) })
+  world.update(start + 60 / 86400)
+  const arc = sim.ringAt('earth')!
+  expect(arc.coverage).toBeLessThan(1)
+  world.update(start + 1)
+  const belt = sim.ringAt('earth')!
+  expect(sim.has('moon')).toBeFalse()
+  expect(belt.coverage).toBe(1)
+  expect(belt.outer - belt.inner).toBeGreaterThan(arc.outer - arc.inner)
+  expect(belt.inner).toBeGreaterThan(sim.find('earth')!.radius)
+  expect(belt.gm).toBeLessThan(arc.gm)
+  const file = archive(sim, 3, 'earth')
+  const { history } = unpack(JSON.parse(JSON.stringify(file)))
+  sim.restore(history.select(1))
+  expect(sim.ringAt('earth')).toBeUndefined()
+  sim.restore(history.select(history.last))
+  expect(sim.ringAt('earth')).toEqual(belt)
+  sim.change({ kind: 'remove', id: 'earth' })
+  expect(sim.rings).toHaveLength(0)
+  const ring = file.layouts.find((l) => l.rings?.length)!.rings![0]!
+  ring.pole = ring.radial
+  expect(() => unpack(file)).toThrow()
 })

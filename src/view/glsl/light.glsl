@@ -11,6 +11,28 @@ uniform vec3 uRefracted;               // light bent into the shadow by the bloc
 
 const float PI = 3.14159265358979;
 
+#if defined(DEBRIS) || defined(DEBRIS_SHADOW)
+uniform vec4 uDebris;  // inner and outer radii, face-on opacity, fraction of an orbit filled
+uniform mat3 uDebrisFrame;
+
+// Keep the shadow aligned with the growing arc, including the gaps between strands.
+float debrisOpacity(vec2 p) {
+  float radius = length(p);
+  if (radius <= uDebris.x || radius >= uDebris.y) return 0.0;
+  float x = (radius - uDebris.x) / (uDebris.y - uDebris.x);
+  float strands = 0.56 + 0.18 * sin(24.0 * x + 1.4 * sin(12.0 * x)) + 0.12 * sin(87.0 * x) + 0.08 * sin(163.0 * x);
+  float opacity = uDebris.z * strands * smoothstep(0.0, 0.15, x) * smoothstep(0.0, 0.23, 1.0 - x);
+  opacity *= 0.06 + 0.94 * smoothstep(0.008, 0.045, abs(x - 0.65));
+  opacity *= 0.28 + 0.72 * smoothstep(0.0, 0.017, abs(x - 0.35));
+  if (uDebris.w < 1.0) {
+    float shear = (x - 0.5) * uDebris.w * 4.0;
+    float angle = acos(clamp(dot(p / radius, vec2(cos(shear), sin(shear))), -1.0, 1.0));
+    opacity *= 1.0 - smoothstep(PI * uDebris.w, PI * uDebris.w + 0.18, angle);
+  }
+  return opacity;
+}
+#endif
+
 // Share of a disc of radius 1 still visible behind a disc of radius b whose centre is d away.
 float uncovered(float b, float d) {
   if (d >= 1.0 + b) return 1.0;
@@ -35,5 +57,15 @@ vec3 sunlight(vec3 p, int star) {
     float seen = uncovered(asin(min(body.w / range, 1.0)) / uStarSize[star], apart / uStarSize[star]);
     light *= mix(uRefracted, vec3(1.0), seen);
   }
+  #ifdef DEBRIS_SHADOW
+  float up = dot(uDirection[star], uDebrisFrame[1]);
+  if (uDebris.z > 0.0 && abs(up) > 0.001) {
+    float t = -dot(p, uDebrisFrame[1]) / up;
+    if (t > 0.0) {
+      vec3 hit = transpose(uDebrisFrame) * (p + t * uDirection[star]);
+      light *= pow(1.0 - debrisOpacity(hit.xz), 1.0 / max(abs(up), 0.08));
+    }
+  }
+  #endif
   return light;
 }

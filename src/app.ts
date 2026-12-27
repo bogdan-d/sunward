@@ -3,11 +3,11 @@ import { BODIES, body, type Body, type BodyId } from './data/bodies.ts'
 import type { Moment } from './data/moments.ts'
 import { ease } from './ease.ts'
 import { Clock, dateToUt } from './sim/clock.ts'
-import { isHole, type Change } from './sim/experiment.ts'
+import { isHole, openLongitude, orbitAround, type Change } from './sim/experiment.ts'
 import { Sandbox, type Collision } from './sim/sandbox.ts'
 import type { Recording } from './sim/history.ts'
 import { AU, World } from './sim/world.ts'
-import { calm } from './view/camera.ts'
+import { calm, type Shot } from './view/camera.ts'
 import type { HeadsetMode } from './view/headset.ts'
 import { Stage } from './view/stage.ts'
 
@@ -127,12 +127,12 @@ export class App {
     return this.go(id)
   }
 
-  private async go(id: BodyId) {
+  private async go(id: BodyId, shot?: Shot) {
     if (!this.world.get(id).exists || !(await this.stepBack(this.setOut()))) return
     if (!this.world.get(id).exists) return this.changed()
     this.wide = false
     if (this.touring && !this.world.sandbox) this.clock.gear = this.world.glows(id) ? 5 : pace(id)
-    this.stage.rig.fly(id)
+    this.stage.rig.fly(id, shot)
     this.onChange()
   }
 
@@ -290,6 +290,26 @@ export class App {
     const { id } = this.draft
     this.launch(id, new Vector3(4.5e6, 0, 0), new Vector3(0, 0, -74))
     void this.visit(id)
+  }
+
+  get canSkimEarth() {
+    const earth = this.world.get('earth')
+    return this.tool === 'add' && this.draft?.template === 'moon' && earth.exists && !!earth.body.gm
+      && !earth.body.remnant && !this.world.sandbox?.ringAt('earth')
+  }
+
+  /** Launch a second moon on a close, tilted orbit. The usual tidal calculation decides its fate. */
+  skimEarth() {
+    if (!this.canSkimEarth || !this.draft) return
+    const earth = this.world.get('earth')
+    const distance = Math.max(9200, 1.02 * (earth.body.radius + this.draft.radius))
+    // Orient the orbit so sunlight catches the debris in any season.
+    const start = Math.atan2(-earth.position.z, earth.position.x) * MathUtils.RAD2DEG + 90
+    const longitude = openLongitude(this.world, 'earth', this.draft, distance, start)
+    const { at, velocity } = orbitAround(this.world, 'earth', this.draft, distance, longitude, 25)
+    const pole = at.clone().sub(earth.position).cross(velocity.clone().sub(this.world.velocity('earth'))).normalize()
+    this.launch(this.draft.id, at, velocity)
+    void this.go('earth', this.stage.rig.compose('earth', { radii: 6.1, pole }))
   }
 
   /** Something to try a throw on before letting go. */

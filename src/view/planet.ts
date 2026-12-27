@@ -2,6 +2,7 @@ import { BufferAttribute, BufferGeometry, Color, CustomBlending, DataTexture, Fr
 import { body, type Body, type BodyId } from '../data/bodies.ts'
 import { LOOKS, type Air, type Look, type RingBand, type Rings } from '../data/looks.ts'
 import type { State } from '../sim/world.ts'
+import type { RingState } from '../sim/rings.ts'
 import airGlsl from './glsl/air.glsl?raw'
 import bodyVert from './glsl/body.vert?raw'
 import cutGlsl from './glsl/cut.glsl?raw'
@@ -49,6 +50,7 @@ export class PlanetView {
   private readonly surface: Mesh<BufferGeometry, ShaderMaterial>
   private readonly shell?: Mesh<BufferGeometry, ShaderMaterial>
   private readonly ringMesh?: Mesh<BufferGeometry, ShaderMaterial>
+  private debris?: Mesh<BufferGeometry, ShaderMaterial>
   /** what glows above it */
   private readonly wisps?: Mesh
   private readonly atmosphere?: ReturnType<Textures['bake']>
@@ -164,6 +166,7 @@ export class PlanetView {
     this.call.abort()
     this.large.forEach((t) => t.dispose())
     this.ringMesh?.geometry.dispose()
+    this.debris?.geometry.dispose()
     const ringMap = this.ringMesh?.material.uniforms.uRingMap?.value
     if (ringMap && ringMap !== BLACK) ringMap.dispose()
     this.atmosphere?.dispose()
@@ -239,7 +242,7 @@ export class PlanetView {
   }
 
   /** `size` is its drawn radius, `pixels` its radius on screen. */
-  update(state: State, size: number, pixels: number, embers = 0) {
+  update(state: State, size: number, pixels: number, embers = 0, ring?: RingState) {
     const { ice, dry, melt } = terrain(state.body)
     this.uniforms.uIceCover!.value = ice
     this.uniforms.uDry!.value = dry
@@ -265,6 +268,7 @@ export class PlanetView {
       this.uniforms.uTint!.value.setRGB(...(this.bare ? [1, 1, 1] as const : this.look.tint!))
     }
     if (this.ringMesh) this.ringMesh.visible = pixels > 1.5 && this.strain.w < 0.1
+    if (ring || this.debris) this.updateDebris(pixels > 1.5 ? ring : undefined, state.body.radius)
     if (this.wisps) this.wisps.visible = pixels > 20 && this.strain.w < 0.01 && dry < 0.4 && melt === 0
       && (this.body.id !== 'earth' || this.lighting.uniforms.uStarCount.value > 0)
   }
@@ -272,16 +276,46 @@ export class PlanetView {
   set cloudCover(v: number) { this.uniforms.uCloudCover!.value = v }
   set cloudTurn(v: number) { this.uniforms.uCloudTurn!.value = v }
 
-  private makeRings(rings: Rings, shared: Uniforms) {
-    const [inner, outer] = [rings.span[0] / this.body.radius, rings.span[1] / this.body.radius]
+  private updateDebris(state: RingState | undefined, radius: number) {
+    if (!this.debris) {
+      if (!state) return
+      // Only a planet that acquires a ring needs the additional shadow calculation.
+      const uniforms = { uDebris: { value: new Vector4() }, uDebrisFrame: { value: new Matrix3() } }
+      for (const mesh of [this.surface, this.shell]) if (mesh) {
+        Object.assign(mesh.material.uniforms, uniforms)
+        mesh.material.defines.DEBRIS_SHADOW = ''
+        mesh.material.needsUpdate = true
+      }
+      this.debris = this.makeRings(undefined, { ...this.uniforms, ...uniforms })
+      this.debris.onBeforeRender = this.surface.onBeforeRender
+      this.debris.frustumCulled = false
+      this.group.add(this.debris)
+    }
+    const u = this.debris.material.uniforms
+    this.debris.visible = !!state
+    if (!state) {
+      u.uDebris!.value.z = 0
+      return
+    }
+    const { ring, inner, outer, opacity, coverage, phase } = state
+    const pole = POLE.fromArray(ring.pole)
+    const radial = RADIAL.fromArray(ring.radial).applyAxisAngle(pole, coverage < 1 ? phase : 0)
+    u.uDebrisFrame!.value.setFromMatrix4(ROTATION.makeBasis(radial, pole, ACROSS.crossVectors(radial, pole)))
+    u.uDebris!.value.set(inner / radius, outer / radius, opacity, coverage)
+    u.uIce!.value = ring.ice ? 0.9 : 0.38
+  }
+
+  private makeRings(rings: Rings | undefined, shared: Uniforms) {
+    const [inner, outer] = rings ? [rings.span[0] / this.body.radius, rings.span[1] / this.body.radius] : [1, 2]
     const mesh = new Mesh(
       annulus(inner, outer),
       paint({
+        defines: rings ? {} : { DEBRIS: '' },
         uniforms: {
           ...shared,
           uRingMap: { value: BLACK }, uRingSpan: { value: new Vector2(inner, outer) },
-          uIce: { value: rings.ice }, uBright: { value: rings.bright }, uGrain: { value: rings.grain ?? 0 }, uMeasured: { value: typeof rings.source === 'string' ? 1 : 0 },
-          uArcs: { value: rings.arcs ? new Vector4(...rings.arcs, 1) : new Vector4() },
+          uIce: { value: rings?.ice ?? 0 }, uBright: { value: rings?.bright ?? 1 }, uGrain: { value: rings ? rings.grain ?? 0 : 0.65 }, uMeasured: { value: typeof rings?.source === 'string' ? 1 : 0 },
+          uArcs: { value: rings?.arcs ? new Vector4(...rings.arcs, 1) : new Vector4() },
         },
         vertexShader: ringVert, fragmentShader: noiseGlsl + lightGlsl + ringFrag,
         side: DoubleSide, depthWrite: false, transparent: true,
@@ -324,6 +358,7 @@ export class PlanetView {
 }
 
 const ROTATION = new Matrix4()
+const POLE = new Vector3(), RADIAL = new Vector3(), ACROSS = new Vector3()
 
 const airUniforms = (a: Air): Uniforms => ({
   uRayleigh: { value: new Vector3(...a.rayleigh) }, uRayleighHeight: { value: a.rayleighHeight },
