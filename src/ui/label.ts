@@ -8,6 +8,7 @@ import { isHole, massLabel, relativeVelocity, templateOf } from '../sim/experime
 import { AU } from '../sim/world.ts'
 import { starTemperature } from '../sim/thermal.ts'
 import { terrain } from '../view/terrain.ts'
+import { diskReadings } from './disk.ts'
 import { acceleration, readings } from '../sim/observe.ts'
 import { day, distance, duration, FINGERS, h, integer, number } from './dom.ts'
 
@@ -58,10 +59,18 @@ export function label(app: App) {
     if (app.world.sandbox) {
       const centre = app.world.get(b.parent ?? app.world.sandbox.centreId)
       const gm = b.gm ?? 0
-      const disk = isHole(b) && app.world.sandbox.disks.some((d) => d.host === b.id)
-      row(disk ? 'With disk' : 'Mass', massLabel(gm))
-      if (disk) row('In disk', () => massLabel(app.world.sandbox!.diskGm(b.id)))
-      row(isHole(b) ? 'Horizon radius' : 'Radius', distance(b.radius))
+      const disk = app.world.sandbox.accreting(b.id)
+      row(disk ? 'With disk' : 'Mass', () => massLabel(state.body.gm ?? 0))
+      if (disk) {
+        let readings = diskReadings(disk)
+        readings.forEach(([title], i) => row(title, () => {
+          const current = app.world.sandbox?.accreting(b.id)
+          if (!current) return '—'
+          if (i === 0) readings = diskReadings(current)
+          return readings[i]![1]
+        }))
+      }
+      row(isHole(b) ? 'Horizon radius' : 'Radius', () => distance(state.body.radius))
       let heat = app.world.sandbox.climate(b.id)
       if (heat) {
         row('Temperature', () => {
@@ -69,7 +78,7 @@ export function label(app: App) {
           return heat ? `${number(+(heat.kelvin - 273.15).toFixed(1))} °C · ${heat.trend}` : '—'
         })
         row('Equilibrium', () => heat ? `${number(+(heat.target - 273.15).toFixed(1))} °C` : '—')
-        row('Starlight', () => heat ? `${number(heat.flux)} W/m²` : '—')
+        row('Irradiance', () => heat ? `${number(heat.flux)} W/m²` : '—')
         if (terrain(b).label) row('Surface', () => terrain(state.body).label)
       } else if (starTemperature(b) != null) row('Surface', `${number(starTemperature(b)!)} K`)
       if (gm && !isHole(b)) row('Gravity', `${number(1000 * gm / b.radius ** 2)} m/s²`)
@@ -212,7 +221,7 @@ export function label(app: App) {
     },
     /** refresh the numbers that change with time */
     tick() {
-      if (app.focus === app.world.sandbox?.holeId && note.line !== noteFor(app.focus, app.world).line) this.update()
+      if (app.world.sandbox && isHole(app.world.get(app.focus).body) && note.line !== noteFor(app.focus, app.world).line) this.update()
       for (const { row, value } of live) {
         const text = value()
         if (row.textContent !== text) row.textContent = text

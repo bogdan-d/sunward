@@ -7,7 +7,8 @@ import { horizon, isHole, type Change } from './experiment.ts'
 import { integrate, tidalLoad, type Particle, type Progress } from './gravity.ts'
 import { equilibrium, initialTemperature, radiation, reservoir, starTemperature } from './thermal.ts'
 import { impact } from './impact.ts'
-import { binding, diskMass, feed, particle, split, stream, STREAM_LIMIT, type Disk, type Mass, type Stream } from './debris.ts'
+import { binding, feed, particle, split, stream, STREAM_LIMIT, type Mass, type Stream } from './debris.ts'
+import { diskAt, type AccretionState, type Disk } from './accretion.ts'
 import { Recording, intervention, type Event, type Frame, type Layout } from './history.ts'
 import type { Request, Result } from './gravity.worker.ts'
 
@@ -72,11 +73,12 @@ export class Sandbox {
   private readonly collisions: Collision[] = []
   streams: Stream[] = []
   disks: Disk[] = []
+  readonly accretion: AccretionState[] = []
   readonly stretch = new Map<BodyId, { host: BodyId; pull: number }>()
   tide: SolarTide | null = null
   holeId: BodyId | null = null
   private readonly solarNorth = new Vector3(0, 1, 0)
-  private contact: { ut: number; direction: number; sun?: Mass; hole?: Mass } | null = null
+  private contact: { ut: number; direction: number; sun?: Mass; hole?: Mass; previous?: Disk[] } | null = null
   private readonly spin = new Map<BodyId, number>()
   private readonly bound = new Set<BodyId>()
   recording: Recording | null = null
@@ -106,6 +108,7 @@ export class Sandbox {
 
   /** Seed new worlds and pre-thermal recordings from the catalogue or their local flux. */
   private temperatures() {
+    this.updateDisks()
     this.stars = this.masses.filter((m) => starTemperature(m) != null)
     for (const m of this.masses) {
       if (m.temperature != null) continue
@@ -120,6 +123,8 @@ export class Sandbox {
     let flux = 0
     for (const star of this.stars)
       flux += radiation(star.radius, starTemperature(star)!) / Math.max(star.radius ** 2, star.p.distanceToSquared(m.p))
+    for (const d of this.accretion)
+      flux += d.power / Math.max(d.inner ** 2, this.find(d.disk.host)!.p.distanceToSquared(m.p))
     return flux
   }
 
@@ -137,6 +142,13 @@ export class Sandbox {
     return this.masses.map((m) => {
       const b = particle(m, m.p, m.v), source = starTemperature(m), surface = reservoir(m)
       if (source != null) b.power = radiation(m.radius, source)
+      if (b.hole) {
+        const d = this.accreting(m.id)
+        if (d) {
+          b.power = d.power
+          b.disk = { source: d.disk, ut: this.ut }
+        }
+      }
       if (surface) b.heat = { ...surface, kelvin: m.temperature! }
       return b
     })
@@ -246,9 +258,9 @@ export class Sandbox {
           this.masses[this.masses.indexOf(m)] = this.centre
           break
         case 'edit':
+          if (isHole(m) && m.gm !== action.values.gm) this.disks = this.disks.filter((d) => d.host !== m.id)
           if (('tilt' in action.values && action.values.tilt !== m.tilt) || ('day' in action.values && action.values.day !== m.day)) this.spin.set(m.id, this.ut)
           Object.assign(m, action.values, { gm: action.values.gm ?? 0 })
-          if (isHole(m)) this.disks = this.disks.filter((d) => d.host !== m.id)
           break
         case 'push': m.v.add(action.delta); break
         case 'move':
@@ -265,16 +277,16 @@ export class Sandbox {
           break
       }
     }
-    if (action.kind !== 'add' && action.id === this.holeId) this.contact = null
+    if (action.kind !== 'add' && action.id === this.holeId && (action.kind === 'remove' || action.kind === 'edit')) this.contact = null
     const events = [intervention(action, name, this.centreId)]
     this.prepare(events)
     this.sample(events, true)
   }
 
   private prepare(events?: Event[]) {
-    this.temperatures()
     this.streams = this.streams.filter((s) => this.has(s.host))
     this.disks = this.disks.filter((d) => this.has(d.host))
+    this.temperatures()
     this.layout = undefined
     this.revision++
     this.refresh(events)
@@ -307,9 +319,10 @@ export class Sandbox {
     for (const [i, m] of this.masses.entries()) {
       const resistance = binding(m)
       if (resistance && m.remnant !== 'fragment') {
+        const star = starTemperature(m) != null
         let strongest = 0.05
         for (const h of this.masses) {
-          if (h.gm <= m.gm) continue
+          if (h.gm <= m.gm && !(star && isHole(h))) continue
           const r = m.p.distanceTo(h.p)
           if (!r || 2 * h.gm < strongest * resistance * r ** 3) continue
           const load = tidalLoad(h.gm, resistance, r, m.v.distanceToSquared(h.v))
@@ -424,6 +437,7 @@ export class Sandbox {
     const direction = Math.sign(to - this.ut)
     if (!this.has(this.centre.id)) this.centre.p.addScaledVector(this.centre.v, seconds)
     this.ut = seconds === (to - this.ut) * SECONDS_PER_DAY ? to : this.ut + seconds / SECONDS_PER_DAY
+    if (this.disks.length) this.updateDisks()
     if (this.recording && seconds) {
       const events: Event[] = []
       if (approach) {
@@ -437,8 +451,21 @@ export class Sandbox {
     }
     if (tide) {
       const [i, j, response] = tide
-      if (response !== 'feed') {
-        this.disrupt(this.masses[i]!, this.masses[j]!, direction, response === 'break')
+      const m = this.masses[i]!, host = this.masses[j]!
+      const stellar = isHole(host) && starTemperature(m) != null && m.gm > 0
+      if (stellar && response === 'strip') {
+        // A grazing pass can return a luminous core. Transfer only the stripped envelope.
+        const gas = { ...m, gm: 0.18 * m.gm }
+        m.gm -= gas.gm
+        m.radius *= Math.cbrt(0.82)
+        m.remnant = 'core'
+        this.capture(host, gas, direction)
+        this.prepare()
+        this.sample([{ kind: 'tide', focus: m.id, text: `${host.name} stripped 18% of ${m.name} into its disk` }], true)
+        return
+      }
+      if (response !== 'feed' && !stellar) {
+        this.disrupt(m, host, direction, response === 'break')
         return
       }
       hit = [i, j]
@@ -446,7 +473,8 @@ export class Sandbox {
     if (!hit) return
     let big = this.masses[hit[0]]!, small = this.masses[hit[1]]!
     // On a tie keep the original world when it collides with its duplicate.
-    if (small.gm > big.gm || (small.gm === big.gm && (isHole(small) || (!isHole(big) && small.radius >= big.radius)))) [big, small] = [small, big]
+    if (isHole(small) !== isHole(big) ? isHole(small) : small.gm > big.gm || (small.gm === big.gm && small.radius >= big.radius))
+      [big, small] = [small, big]
     const result = impact(big, small, this.masses, this.ut, direction)
     if (result) {
       const { parts, text, plume } = result
@@ -473,23 +501,13 @@ export class Sandbox {
       this.holeId = big.id
       this.tide ??= new SolarTide(this.solarNorth)
       this.tide.approach(small, big)
-      this.contact = { ut: this.ut, direction, sun: small, hole: { ...big, p: big.p.clone(), v: big.v.clone() } }
+      this.contact = { ut: this.ut, direction, sun: small, hole: { ...big, p: big.p.clone(), v: big.v.clone() }, previous: this.disks }
     } else if (small.id === this.holeId) this.contact = null
-    if (isHole(big) && !isHole(small) && small.gm && small.id !== 'sun') {
-      const disk = feed(big, small, this.ut, direction, this.disks.find((d) => d.host === big.id))
-      this.disks = [...this.disks.filter((d) => d.host !== big.id), disk]
-    }
-    const sum = big.gm + small.gm
-    if (sum) {
-      big.p.lerp(small.p, small.gm / sum)
-      big.v.lerp(small.v, small.gm / sum)
-    }
-    big.gm = sum
-    if (isHole(big)) big.radius = horizon(sum)
-    else if (small.gm) big.radius = Math.cbrt(big.radius ** 3 + small.radius ** 3)
+    this.capture(big, small, direction)
     this.masses.splice(this.masses.indexOf(small), 1)
     this.bound.delete(small.id)
-    const message = tide ? `${small.name} joined the disk around ${big.name}` : undefined
+    const message = isHole(big) && small.id !== 'sun' && starTemperature(small) != null ? `${big.name} tore ${small.name} into a stream of gas`
+      : tide ? `${small.name} joined the disk around ${big.name}` : undefined
     this.collisions.push({ lost: small.id, into: big.id, ...(message && { message }) })
     if (small === this.centre) this.centre = big
     this.prepare()
@@ -512,19 +530,42 @@ export class Sandbox {
     this.sample([{ kind: 'tide', focus: first.id, text }], true)
   }
 
-  diskGm(id: BodyId) {
-    const disk = this.disks.find((d) => d.host === id)
-    return disk ? diskMass(disk, this.ut) : 0
+  private capture(big: Mass, small: Mass, direction: number) {
+    if (isHole(big) && !isHole(small) && small.gm && big.gm) {
+      const disk = feed(big, small, this.ut, direction, this.disks.find((d) => d.host === big.id))
+      this.disks = [...this.disks.filter((d) => d.host !== big.id), disk]
+    }
+    const sum = big.gm + small.gm
+    if (sum) {
+      big.p.lerp(small.p, small.gm / sum)
+      big.v.lerp(small.v, small.gm / sum)
+    }
+    big.gm = sum
+    if (isHole(big)) big.radius = horizon(sum)
+    else if (small.gm) big.radius = Math.cbrt(big.radius ** 3 + small.radius ** 3)
   }
 
+  private updateDisks() {
+    this.accretion.length = 0
+    for (const disk of this.disks) {
+      const host = this.find(disk.host)!
+      const d = diskAt(disk, host.gm, this.ut)
+      host.radius = horizon(d.hole)
+      this.accretion.push(d)
+    }
+  }
+
+  accreting(id: BodyId) { return this.accretion.find((d) => d.disk.host === id) }
+  diskGm(id: BodyId) { return this.accreting(id)?.gas ?? 0 }
+
   get diskLight() {
-    const gas = this.diskGm(this.centreId)
-    return Math.min(1, Math.sqrt(gas / 398600))
+    return Math.min(1, (this.accreting(this.centreId)?.luminosity ?? 0) / 3.828e26)
   }
 
   private separate(hit: NonNullable<Sandbox['contact']>) {
     const hole = hit.hole!, sun = hit.sun!
     Object.assign(this.centre, hole)
+    this.disks = hit.previous ?? []
     // Round-off at contact must not immediately merge them again on the way out.
     sun.p.sub(hole.p).setLength((sun.radius + hole.radius) * (1 + 1e-8)).add(hole.p)
     this.masses.unshift(sun)

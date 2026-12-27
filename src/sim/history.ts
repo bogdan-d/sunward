@@ -1,7 +1,8 @@
 import type { Body, BodyId } from '../data/bodies.ts'
 import type { Change } from './experiment.ts'
 import { massLabel } from './experiment.ts'
-import type { Disk, Stream } from './debris.ts'
+import type { Stream } from './debris.ts'
+import type { Disk } from './accretion.ts'
 
 /** All samples between physical changes share one layout. */
 export interface Layout {

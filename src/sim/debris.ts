@@ -1,6 +1,7 @@
 import { Vector3 } from 'three'
 import { FRAGMENTS, type Body, type BodyId } from '../data/bodies.ts'
 import { DENSITY, isHole, templateOf } from './experiment.ts'
+import { diskAt, horizon, type Disk } from './accretion.ts'
 import type { Particle } from './gravity.ts'
 
 export interface Mass extends Body {
@@ -28,16 +29,6 @@ export interface Stream {
 }
 
 export const STREAM_LIMIT = 12
-
-export interface Disk {
-  ut: number
-  direction: number
-  host: BodyId
-  gm: number
-  radial: number[]
-  pole: number[]
-  spin: number
-}
 
 /** Effective binding frequency squared. The cohesion term matters most for small solid objects.
  * For massless tracers, estimate binding from bulk density without giving them a gravitational pull. */
@@ -89,24 +80,24 @@ export function split(m: Mass, all: Mass[], axis: Vector3, relativeSpeed: number
   return [a, b]
 }
 
-/** The unresolved disk and hole gravitate as a single mass. Only the gas still outside emits light. */
-export function diskMass(d: Disk, ut: number) {
-  const hours = Math.max(0, (ut - d.ut) * d.direction * 24)
-  return d.gm * (1 + hours / (2 + 22 * d.spin)) ** (-5 / 3)
-}
-
 export function feed(hole: Mass, m: Mass, ut: number, direction: number, previous?: Disk): Disk {
   const radial = m.p.clone().sub(hole.p)
   const pole = radial.clone().cross(m.v.clone().sub(hole.v))
-  const spin = Math.min(1, pole.length() / Math.sqrt(hole.gm * Math.max(radial.length(), 1)))
-  const left = previous ? diskMass(previous, ut) : 0
-  if (previous) pole.normalize().multiplyScalar(m.gm * spin).addScaledVector(new Vector3().fromArray(previous.pole), left * previous.spin)
+  const distance = Math.max(radial.length(), 1)
+  const spin = Math.min(1, pole.length() / Math.sqrt(hole.gm * distance))
+  const old = previous && diskAt(previous, hole.gm, ut)
+  const left = old?.gas ?? 0, gm = left + m.gm
+  const orbit = Math.max(12 * horizon(hole.gm), distance * spin ** 2, 0.3 * m.radius)
+  pole.normalize().multiplyScalar(m.gm * spin)
+  if (previous) pole.addScaledVector(new Vector3().fromArray(previous.pole), left * previous.spin)
+  // Counter-rotating streams can cancel. A radial plunge still needs a stable drawing plane.
+  const rotation = Math.min(1, pole.length() / gm)
   if (pole.lengthSq() < 1e-14) pole.set(0, 1, 0)
   pole.normalize()
   radial.projectOnPlane(pole)
   if (radial.lengthSq() < 1e-12) radial.set(Math.abs(pole.x) < 0.9 ? 1 : 0, 0, 1).projectOnPlane(pole)
   return {
     ut, direction, host: hole.id, radial: radial.normalize().toArray(), pole: pole.toArray(),
-    gm: left + m.gm, spin: (left * (previous?.spin ?? 0) + m.gm * spin) / (left + m.gm),
+    gm, spin: rotation, radius: ((old?.radius ?? 0) * left + orbit * m.gm) / gm,
   }
 }

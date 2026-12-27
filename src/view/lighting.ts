@@ -27,7 +27,15 @@ export function lightsAt(world: World, position: Vector3) {
     const intensity = radiation(radius, kelvin) / (Math.max(r2, radius ** 2) * SOLAR_FLUX)
     lights.push({ source, intensity, kelvin, radius })
   }
-  if (!sun.exists && world.sunlight > 0) {
+  for (const d of sim.accretion) {
+    const source = world.get(d.disk.host)
+    const r2 = source.position.distanceToSquared(position)
+    if (!r2 || !d.power) continue
+    const intensity = d.power / (Math.max(r2, d.inner ** 2) * SOLAR_FLUX)
+    lights.push({ source, intensity, kelvin: d.kelvin, radius: d.inner })
+  }
+  // Old saves only recorded the Sun's disruption animation.
+  if (!sun.exists && !sim.accreting(sim.centreId) && world.sunlight > 0) {
     lights.push({ source: world.get(sim.centreId), intensity: world.sunlight, kelvin: SOLAR_TEMPERATURE, radius: SUN.radius })
   }
   lights.sort((a, b) => b.intensity - a.intensity)

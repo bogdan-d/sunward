@@ -1,4 +1,4 @@
-uniform float uTime, uLight;
+uniform float uTime, uLight, uTemperature;
 varying vec3 vGas;
 varying float vBeam;
 
@@ -22,7 +22,7 @@ void main() {
   float flow = t * 1.8;
   float gas = mix(eddies(d, r, flow, speed), eddies(d, r, flow + 0.5, speed), abs(2.0 * fract(flow) - 1.0));
   float spiral = turn(d, 1.25 * t - 8.0 * log(r + 0.20) + gas * 0.42).x;
-  float heat = 1.0 - r + 0.14 * gas;
+  float heat = 0.78 * (1.0 - r) + 0.54 * uTemperature - 0.29 + 0.12 * gas;
   float band = 0.58 + 0.34 * spiral + 0.65 * gas;
   float density = 0.10 + max(band, 0.0) * max(band, 0.0);
   // A crescent at first. The inner orbits fill in ahead of the cooler outer gas.
@@ -32,5 +32,8 @@ void main() {
   float light = arc * edge * uLight * density * (0.05 + 0.070 / (r * r + 0.065));
   vec3 color = mix(vec3(0.75, 0.038, 0.006), vec3(1.65, 0.54, 0.085), smoothstep(0.20, 0.74, heat));
   color = mix(color, vec3(1.15, 1.40, 2.20), smoothstep(0.73, 1.03, heat));
-  gl_FragColor = vec4(color * light * pow(1.0 + vBeam * 0.43, 3.0), 1.0);
+  // Faster inner orbits beam more strongly toward the observer.
+  float beta = 0.48 / sqrt(1.0 + 5.0 * r);
+  float doppler = sqrt(1.0 - beta * beta) / (1.0 - beta * vBeam);
+  gl_FragColor = vec4(color * light * doppler * doppler * doppler, 1.0);
 }

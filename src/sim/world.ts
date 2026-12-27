@@ -146,10 +146,12 @@ export class World {
 
   /** After disruption, the disk lights the planets until the gas runs out. */
   get sunlight(): number {
-    return this.get('sun').exists ? 1 : Math.max(this.sandbox?.tide?.light ?? 0, this.sandbox?.diskLight ?? 0)
+    if (this.get('sun').exists) return 1
+    const sim = this.sandbox
+    return sim?.accreting(sim.centreId) ? sim.diskLight : sim?.tide?.light ?? 0
   }
 
-  /** Distance from the Sun giving the same starlight as all the stars combined, in AU. */
+  /** Distance from the Sun giving the same irradiance as all the stars and disks combined, in AU. */
   solarDistance(id: BodyId) {
     if (!this.sandbox) return this.get(id).position.length() / AU
     const flux = this.sandbox.climate(id)?.flux

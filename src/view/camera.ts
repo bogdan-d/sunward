@@ -300,11 +300,13 @@ export class Rig {
     const size = this.scale.radius(b)
     if (id === 'sun') return { yaw: this.now.yaw, pitch: 0.16, reach: size * 4.4 }
     const tide = this.world.sandbox?.tide
-    const disk = this.world.sandbox?.disks.find((d) => d.host === id)
-    if (disk && this.world.sandbox!.diskGm(id) > 0.01) {
+    const gas = this.world.sandbox?.accreting(id)
+    if (gas && gas.luminosity > 1e20) {
+      const { disk } = gas
       const pole = new Vector3().fromArray(disk.pole)
       const eye = new Vector3().fromArray(disk.radial).cross(pole).addScaledVector(pole, 0.52).normalize()
-      return { yaw: Math.atan2(eye.x, eye.z), pitch: Math.asin(eye.y), reach: size * 8.7 * this.roomFor(id) }
+      const fit = calm.headset ? 1 : Math.max(this.room.back, 1.24 / this.camera.aspect)
+      return { yaw: Math.atan2(eye.x, eye.z), pitch: Math.asin(eye.y), reach: this.scale.diskRadius(b, gas) * (3.4 + 0.8 * gas.jet) * fit }
     }
     if (id === this.world.sandbox?.holeId && tide?.visible) {
       // Look across the line of approach and a little down onto the orbital plane.

@@ -1,6 +1,7 @@
 import type { Vector3 } from 'three'
 import { body, type Body } from '../data/bodies.ts'
 import { isHole } from '../sim/experiment.ts'
+import type { AccretionState } from '../sim/accretion.ts'
 import { starTemperature } from '../sim/thermal.ts'
 import { AU, type World } from '../sim/world.ts'
 
@@ -38,7 +39,7 @@ export class Scale {
     if (b.parent && !isHole(b)) {
       const planet = this.world?.get(b.parent).body ?? body(b.parent)
       // Capture by an extra star changes the orbit, not the planet's apparent size.
-      if (starTemperature(planet) == null)
+      if (!isHole(planet) && starTemperature(planet) == null)
         return this.radius(planet) * (b.radius / planet.radius) ** mix(0.75, 1, this.realism)
     }
     // A linear extrapolation of the enlarged lens would hide a planet before it broke apart.
@@ -46,6 +47,12 @@ export class Scale {
     const x = (isHole(b) ? Math.max(2.6 * b.radius, lens) : b.radius) / EARTH_KM
     const real = (EARTH_KM / AU) * UNITS_PER_AU
     return EARTH_MODEL ** (1 - this.realism) * real ** this.realism * x ** mix(0.5, 1, this.realism)
+  }
+
+  /** Compress the enormous span between the shadow and the outer gas in the model. */
+  diskRadius(hole: Body, d: AccretionState) {
+    const model = this.radius(hole) * (1.15 + 0.4 * Math.log1p(d.radius / d.inner))
+    return model * Math.max(1, UNITS_PER_AU * d.radius / (AU * model)) ** this.realism
   }
 
   /** Exponent applied to distances from the Sun. The asteroid shader uses the same one. */
@@ -69,14 +76,14 @@ export class Scale {
 
   /** Drawn distance from the centre of `from` to something truly `km` away. */
   distance(from: Body, km: number): number {
-    if (from.id === 'sun') return UNITS_PER_AU * (km / AU) ** this.exponent + this.offset
+    if (from.id === 'sun' || isHole(from)) return UNITS_PER_AU * (km / AU) ** this.exponent + this.offset
     const x = km / from.radius
     return this.radius(from) * (x < NEAR ? x : NEAR * (x / NEAR) ** this.spread)
   }
 
   /** Inverse of `distance`. */
   km(from: Body, drawn: number): number {
-    if (from.id === 'sun') return AU * (Math.max(drawn - this.offset, 1e-9) / UNITS_PER_AU) ** (1 / this.exponent)
+    if (from.id === 'sun' || isHole(from)) return AU * (Math.max(drawn - this.offset, 1e-9) / UNITS_PER_AU) ** (1 / this.exponent)
     const x = drawn / this.radius(from)
     return from.radius * (x < NEAR ? x : NEAR * (x / NEAR) ** (1 / this.spread))
   }

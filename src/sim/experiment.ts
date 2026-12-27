@@ -1,4 +1,5 @@
 import { Vector3 } from 'three'
+import { horizon } from './accretion.ts'
 import { ADDITIONS, body, type Body, type BodyId, type Template } from '../data/bodies.ts'
 import type { World } from './world.ts'
 
@@ -32,7 +33,7 @@ export const PRESETS: readonly Preset[] = [
 
 export const templateOf = (b: Body) => b.template ?? (b.id as Template)
 export const isHole = (b: Body) => templateOf(b) === 'blackhole'
-export const horizon = (gm: number) => 2 * gm / 299792.458 ** 2
+export { horizon }
 
 export function axialTilt(world: World, b: Body) {
   const pole = new Vector3(0, 1, 0).applyQuaternion(world.get(b.id).spin)

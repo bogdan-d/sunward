@@ -1,8 +1,8 @@
 import type { Body } from '../data/bodies.ts'
 import FACTS from '../data/facts.json'
 import type { Particle } from './gravity.ts'
+import { diskAt, horizon, SIGMA } from './accretion.ts'
 
-const SIGMA = 5.670374419e-8
 export const SOLAR_TEMPERATURE = 5772
 
 export function starTemperature(b: Body) {
@@ -67,18 +67,24 @@ function incoming(target: Particle, stars: Particle[]) {
   let flux = 0
   for (const star of stars) {
     const x = target.p.x - star.p.x, y = target.p.y - star.p.y, z = target.p.z - star.p.z
-    flux += star.power! / Math.max(star.radius ** 2, x * x + y * y + z * z)
+    flux += star.power! / Math.max((star.disk ? 3 * star.radius : star.radius) ** 2, x * x + y * y + z * z)
   }
   return flux
 }
 
 /** Follow the gravity solver's actual drift intervals, including interrupted worker jobs. */
-export function heatStep(bodies: Particle[]) {
-  const stars = bodies.filter((b) => b.power)
+export function heatStep(bodies: Particle[], moving: Particle[]) {
+  const stars = bodies.filter((b) => b.power || b.disk)
+  const disks = bodies.flatMap((b, i) => b.disk ? [{ b, i, start: b.disk.ut, disk: b.disk.source }] : [])
   const targets = bodies.filter((b) => b.heat)
-  if (!targets.length) return
+  if (!targets.length && !disks.length) return
   const previous = targets.map((b) => incoming(b, stars))
-  return (elapsed: number) => {
+  return (elapsed: number, seconds: number) => {
+    for (const { b, i, start, disk } of disks) {
+      const state = diskAt(disk, b.gm, start + seconds / 86400)
+      b.power = state.power
+      moving[i]!.radius = b.radius = horizon(state.hole)
+    }
     for (let i = 0; i < targets.length; i++) {
       const target = targets[i]!, flux = incoming(target, stars)
       evolve(target.heat!, (previous[i]! + flux) / 2, elapsed)

@@ -489,9 +489,16 @@ export class Stage {
       star.group.position.copy(d.rel)
       if (star.group.visible) {
         const tide = world.sandbox?.stretch.get(id)
-        const radial = tide && V.subVectors(d.at, this.get(tide.host).at).normalize()
-        star.update(world.get(id), eye.distanceTo(d.rel), d.size, d.pixels,
-          radial && tide ? { pull: tide.pull, radial, core: 1, spin: 0, pole: W.set(0, 1, 0) } : null)
+        const state = world.get(id)
+        let flow
+        if (tide) {
+          const host = world.get(tide.host)
+          const radial = V.subVectors(state.position, host.position)
+          const pole = W.crossVectors(radial, world.velocity(id).sub(world.velocity(tide.host)))
+          const spin = Math.min(1, pole.length() / Math.sqrt(host.body.gm! * Math.max(1, radial.length())))
+          flow = { pull: tide.pull, radial: radial.normalize(), core: 1, spin, pole: pole.normalize() }
+        }
+        star.update(state, eye.distanceTo(d.rel), d.size, d.pixels, flow)
       }
     }
     this.bendLight()
@@ -610,20 +617,20 @@ export class Stage {
     this.sun.group.visible = core > 0.001 && this.rig.telescope?.from !== 'sun' && this.sight.has(at, this.sun.reach(range, size))
     this.sun.exposed = damp(this.sun.exposed, this.sunExposure(this.sun.showing), 18, dt)
     if (this.sun.group.visible) this.sun.update(this.world.get('sun'), range, size, sun.pixels, tide)
-    if (tide?.visible && tide.pull > 0.19 && this.sight.has(hole.rel, 10 * sun.size))
+    if (tide?.visible && (present || !this.world.sandbox?.accreting(hole.body.id)) && tide.pull > 0.19 && this.sight.has(hole.rel, 10 * sun.size))
       this.gas.update(tide, hole.rel, sun.size, present ? hole.rel.distanceTo(sun.rel) / sun.size : 1)
     else this.gas.group.visible = false
   }
 
-  /** Reuse one pair of meshes per visible feeding hole. The disk drains in simulated time. */
+  /** Reuse the gas, stream and jets for each visible feeding hole. */
   private updateDisks() {
     let active = 0
     const sim = this.world.sandbox
-    if (sim) for (const disk of sim.disks) {
-      const hole = this.get(disk.host), size = 1.4 * hole.size
-      if (!this.sight.has(hole.rel, 6 * size)) continue
-      const gm = sim.diskGm(disk.host)
-      const light = Math.min(1.6, (gm / 12000) ** 0.35)
+    if (sim) for (const state of sim.accretion) {
+      const { disk, hours } = state
+      const hole = this.get(disk.host), size = this.scale.diskRadius(hole.body, state)
+      if (!this.sight.has(hole.rel, 6 * size) || hole.pixels * size / hole.size < 0.5) continue
+      const light = Math.min(2.4, (state.luminosity / 3.828e26) ** 0.18)
       if (light < 0.005) continue
       let gas = this.disks[active++]
       if (!gas) {
@@ -632,9 +639,8 @@ export class Stage {
         this.disks.push(gas)
         this.scene.add(gas.group)
       }
-      const hours = Math.max(0, (this.world.ut - disk.ut) * disk.direction * 24)
       gas.update({ radial: V.fromArray(disk.radial), pole: W.fromArray(disk.pole),
-        spin: disk.spin, pull: 1, hours, light }, hole.rel, size, 1)
+        spin: disk.spin, pull: 1, hours, light }, hole.rel, size, 1, state)
     }
     for (let i = active; i < this.disks.length; i++) this.disks[i]!.group.visible = false
   }
@@ -646,7 +652,12 @@ export class Stage {
     const primary = this.headset.on ? null : [...this.holes.keys()].map((id) => this.get(id)).filter((d) => d.visible).sort((a, b) => b.pixels - a.pixels)[0]
     for (const [id, lens] of this.holes) {
       const d = this.get(id)
-      if (d === primary) this.post.hole = { at: d.rel, ring: Math.max(0.010, (d.pixels * 0.9) / this.height) }
+      const state = this.world.sandbox?.accreting(id)
+      const u = lens.material.uniforms, pole: Vector3 = u.uPole!.value
+      if (state) pole.fromArray(state.disk.pole)
+      else pole.set(0, 0, 0)
+      const gas = u.uGas!.value = state ? Math.min(1, (state.luminosity / 3.828e26) ** 0.18) : 0
+      if (d === primary) this.post.hole = { at: d.rel, ring: clamp((d.pixels * 0.9) / this.height, 0.010, 1.9), pole, gas }
       lens.visible = d !== primary && this.exists(d)
       lens.position.copy(d.rel)
       lens.scale.setScalar(Math.max(d.size * 0.45, this.eye.distanceTo(d.rel) * 0.008))

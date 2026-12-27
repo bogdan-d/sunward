@@ -4,6 +4,7 @@ import { distance, number } from './dom.ts'
 import { readings, acceleration } from '../sim/observe.ts'
 import { starTemperature } from '../sim/thermal.ts'
 import { terrain } from '../view/terrain.ts'
+import { diskReadings } from './disk.ts'
 import { noteFor } from '../data/notes.ts'
 import { Board, EMBER, INK, SOFT } from './board.ts'
 
@@ -40,7 +41,7 @@ export function sign(app: App) {
         'Let go to launch, or select Cancel throw with your other hand.',
       ]
       else if (moment) text = [moment.text]
-      else if (app.world.sandbox && !app.wide && current.id !== app.world.sandbox.holeId) {
+      else if (app.world.sandbox && !app.wide && (current.id !== app.world.sandbox.holeId || app.world.sandbox.accreting(current.id))) {
         // Avoid uploading a whole sign every frame as the velocity changes.
         if (last !== app.focus || performance.now() - measured > 250) {
           last = app.focus
@@ -56,15 +57,16 @@ export function sign(app: App) {
             `Speed · ${number(relativeVelocity(app.world, current).length())} km/s`,
             `Acceleration · ${number(acceleration(app.world, current).length() * 1000)} m/s²`,
           ]
-          if (app.world.sandbox.diskGm(current.id)) metrics.push('Disk · ' + massLabel(app.world.sandbox.diskGm(current.id)))
-          if (orbit) {
+          const disk = app.world.sandbox.accreting(current.id)
+          if (disk) metrics = diskReadings(disk).map(([label, value]) => label + ' · ' + value)
+          else if (orbit) {
             metrics.push(`${orbit.bound ? 'Bound' : 'Unbound'} · e = ${+orbit.e.toPrecision(5)}`, `Closest · ${distance(orbit.near)}`,
               `Farthest · ${Number.isFinite(orbit.far) ? distance(orbit.far) : 'Open path'}`, `Escape · ${number(orbit.escape)} km/s`)
             if (orbit.limit) metrics.push(`Tidal limit · ${distance(Math.abs(orbit.margin))} ${orbit.margin < 0 ? 'inside' : 'outside'}`)
           }
         }
         text = [
-          massLabel(current.gm ?? 0), `Radius · ${number(current.radius)} km`,
+          (app.world.sandbox.accreting(current.id) ? 'Total · ' : '') + massLabel(current.gm ?? 0), `Radius · ${number(current.radius)} km`,
           current.parent ? `Orbiting ${app.world.get(current.parent).body.name}` : 'Independent motion',
           ...metrics,
         ]

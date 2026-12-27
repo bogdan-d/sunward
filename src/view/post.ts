@@ -33,28 +33,37 @@ const UP = `
 
 const FINISH = `
   uniform sampler2D uScene, uBloom; uniform float uGlow, uFrame; uniform vec2 uSize; uniform vec3 uLens; varying vec2 vUv;
+  uniform sampler2D uDepth;
+  uniform float uDepthSign, uLensDepth, uGas;
+  uniform vec3 uPole;
   ${FILM}
   float bell(float x, float at, float width) { float d = (x - at) / width; return exp(-d * d); }
   float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   void main() {
     vec2 uv = vUv;
     float inside = 0.0;
+    vec3 ring = vec3(0.0);
     if (uLens.z > 0.0) {
-      // a point mass shows us the light that would have arrived at angle b from a direction bent by E*E/b
       vec2 wide = vec2(uSize.x / uSize.y, 1.0), d = (vUv - uLens.xy) * wide;
-      float b = max(length(d), 1e-5);
-      uv = uLens.xy + d * (1.0 - uLens.z * uLens.z / (b * b)) / wide;
-      uv = 1.0 - abs(1.0 - mod(uv, 2.0));                 // mirror what lies beyond the frame
-      inside = 1.0 - smoothstep(uLens.z * 0.48, uLens.z * 0.52, b);
-    }
-    vec3 c = (max(texture2D(uScene, uv).rgb, 0.0) + texture2D(uBloom, vUv).rgb * uGlow) * (1.0 - inside);
-    if (uLens.z > 0.0) {
-      vec2 d = (vUv - uLens.xy) * vec2(uSize.x / uSize.y, 1.0);
       float b = length(d) / uLens.z;
-      // light that circled the hole before escaping, brighter on the side where gas swirls towards us
-      float swirl = 0.45 + 0.55 * d.x / max(length(d), 1e-5);
-      c += vec3(1.0, 0.70, 0.42) * (0.25 + 1.5 * swirl * swirl) * (0.9 * bell(b, 0.52, 0.010) + 0.16 * bell(b, 0.56, 0.045) + 0.030 * bell(b, 0.62, 0.14));
+      float aa = clamp(0.65 / (uSize.y * uLens.z), 0.002, 0.12);
+      if (b < 7.0 && uDepthSign * (texture2D(uDepth, vUv).r - uLensDepth) >= 0.0) {
+        // A weak point lens far out, with a steeper deflection near the critical curve.
+        float bend = 1.0 / max(b * b, 0.25) + 0.18 * exp(-6.0 * max(0.0, b - 0.5));
+        vec2 ray = vUv - d / wide * bend * (1.0 - smoothstep(4.0, 7.0, b));
+        // Never bend a foreground planet into the background or mirror the screen edges.
+        vec2 edge = min(ray, 1.0 - ray);
+        if (min(edge.x, edge.y) > 0.0 && uDepthSign * (texture2D(uDepth, ray).r - uLensDepth) >= 0.0)
+          uv = mix(vUv, ray, smoothstep(0.0, 0.03, min(edge.x, edge.y)));
+        inside = 1.0 - smoothstep(0.50 - aa, 0.50 + aa, b);
+        float approach = dot(d, vec2(-uPole.y, uPole.x)) / max(length(d), 1e-6);
+        float beam = 1.0 / pow(1.0 - 0.43 * approach, 3.0);
+        vec3 tint = mix(vec3(1.0, 0.54, 0.21), vec3(0.72, 0.9, 1.35), 0.5 + 0.5 * approach);
+        ring = tint * beam * (0.12 + uGas) * (0.84 * bell(b, 0.519, 0.009 + aa)
+          + 0.17 * bell(b, 0.552, 0.037 + aa) + 0.045 * bell(b, 0.59, 0.13));
+      }
     }
+    vec3 c = (max(texture2D(uScene, uv).rgb, 0.0) + texture2D(uBloom, uv).rgb * uGlow) * (1.0 - inside) + ring;
     c = film(c);
     vec2 p = (vUv - 0.5) * vec2(uSize.x / uSize.y, 1.0);
     c *= 1.0 - 0.22 * smoothstep(0.45, 1.15, length(p));
@@ -75,13 +84,16 @@ export class Post {
   private readonly flat = new OrthographicCamera()
   private readonly down = material(DOWN, { uFrom: { value: null }, uTexel: { value: new Vector2() }, uFirst: { value: true } })
   private readonly up = material(UP, { uFrom: { value: null }, uTexel: { value: new Vector2() }, uWeight: { value: 1 } })
-  private readonly finish = material(FINISH, { uScene: { value: null }, uBloom: { value: null }, uGlow: { value: 0.055 }, uFrame: { value: 0 }, uSize: { value: new Vector2() }, uLens: { value: new Vector3() } })
+  private readonly finish = material(FINISH, {
+    uScene: { value: null }, uBloom: { value: null }, uGlow: { value: 0.055 }, uFrame: { value: 0 }, uSize: { value: new Vector2() },
+    uLens: { value: new Vector3() }, uPole: { value: new Vector3() }, uGas: { value: 0 },
+    uDepth: { value: null }, uDepthSign: { value: 1 }, uLensDepth: { value: 0 },
+  })
   /** a black hole, which bends the light around it: where it is, and the radius of its ring as a share of the height of the picture */
-  hole: { at: Vector3; ring: number } | null = null
+  hole: { at: Vector3; ring: number; pole: Vector3; gas: number } | null = null
 
   constructor(private readonly renderer: WebGLRenderer) {
     // reversed depth only pays off with floating point: near is 1, infinity is 0, and precision follows distance
-    // nobody looks at the depth afterwards, so it need not be kept
     this.target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4, depthTexture: new DepthTexture(1, 1, FloatType), resolveDepthBuffer: false, storeMultisampledDepthBuffer: false })
     for (let i = 0; i < LEVELS; i++) this.mips.push(new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter }))
     this.up.blending = AdditiveBlending
@@ -101,6 +113,7 @@ export class Post {
   /** Draw a frame for the screen. */
   render(scene: Scene, camera: Camera, frame: number) {
     const { renderer: r, mips } = this, { width, height } = this.target
+    this.target.resolveDepthBuffer = !!this.hole
     r.setRenderTarget(this.target)
     r.clear()
     r.render(scene, camera)
@@ -118,6 +131,7 @@ export class Post {
 
     const f = this.finish.uniforms
     f.uScene!.value = this.target.texture
+    f.uDepth!.value = this.hole ? this.target.depthTexture : null
     f.uBloom!.value = mips[0]!.texture
     f.uFrame!.value = frame % 97
     f.uSize!.value.set(width, height)
@@ -130,6 +144,11 @@ export class Post {
     lens.set(0, 0, 0)
     if (!this.hole || AT.copy(this.hole.at).applyMatrix4(camera.matrixWorldInverse).z >= 0) return
     AT.applyMatrix4(camera.projectionMatrix)
+    const f = this.finish.uniforms, reversed = this.renderer.capabilities.reversedDepthBuffer
+    f.uDepthSign!.value = reversed ? -1 : 1
+    f.uLensDepth!.value = reversed ? AT.z : AT.z * 0.5 + 0.5
+    f.uPole!.value.copy(this.hole.pole).transformDirection(camera.matrixWorldInverse)
+    f.uGas!.value = this.hole.gas
     lens.set(AT.x * 0.5 + 0.5, AT.y * 0.5 + 0.5, this.hole.ring)
   }
 

@@ -65,9 +65,12 @@ function readLayout(raw: Layout): Layout {
   }
   if (disks !== undefined) {
     check(Array.isArray(disks) && disks.length <= clean.length)
+    const hosts = new Set<BodyId>()
     for (const d of disks) {
       const host = clean.find((b) => b.id === d.host)
-      check(host?.template === 'blackhole' && date(d.ut) && (d.direction === -1 || d.direction === 1))
+      check(host && (host.template ?? host.id) === 'blackhole' && !hosts.has(d.host) && date(d.ut) && (d.direction === -1 || d.direction === 1))
+      hosts.add(d.host)
+      check(d.radius === undefined || (d.radius > 0 && bounded(d.radius, 1e28)))
       check(bounded(d.gm, host.gm!) && d.gm > 0 && vector(d.pole) && vector(d.radial) && d.spin >= 0 && bounded(d.spin, 1))
     }
   }

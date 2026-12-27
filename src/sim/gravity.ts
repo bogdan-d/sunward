@@ -1,4 +1,5 @@
 import { heatStep, type Heat } from './thermal.ts'
+import type { Disk } from './accretion.ts'
 
 /** Kilometres, seconds and GM in km³/s². Plain coordinates also cross the worker boundary. */
 export interface Particle {
@@ -11,6 +12,7 @@ export interface Particle {
   binding?: number
   remnant?: 'core' | 'fragment'
   power?: number
+  disk?: { source: Disk; ut: number }
   heat?: Heat
 }
 
@@ -61,7 +63,7 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity)
 
   let elapsed = 0
   const direction = Math.sign(seconds)
-  const warm = heatStep(input)
+  const warm = heatStep(input, all)
   // A fast pass can enter and leave the tidal zone between two rendered frames.
   const watches = input.flatMap((h, j) => !h.hole ? [] : input.flatMap((m, i) => {
     if (!m.binding || m.remnant || m.gm >= h.gm) return []
@@ -138,8 +140,8 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity)
     drift(all, bins, deepest, direction * span)
     // A fresh run evolves dissipative processes along its chosen time direction.
     // Going back through recorded time restores samples instead.
-    warm?.(span)
     elapsed = span === Math.abs(seconds - elapsed) ? seconds : elapsed + direction * span
+    warm?.(span, elapsed)
     for (const w of watches) {
       const r = w.range(), inbound = w.closing()
       if (r <= w.limit && (w.r > w.limit || (w.inbound && !inbound)))
