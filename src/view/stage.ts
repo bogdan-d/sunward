@@ -194,7 +194,8 @@ export class Stage {
     await jobs
     this.textures.onArrival = () => {}
     this.renderer.setRenderTarget(this.post.sceneTarget)
-    await this.renderer.compileAsync(this.scene, this.rig.camera)
+    if (this.renderer.extensions.has('KHR_parallel_shader_compile')) await this.renderer.compileAsync(this.scene, this.rig.camera)
+    else this.renderer.compile(this.scene, this.rig.camera)
     progress(1)
   }
 

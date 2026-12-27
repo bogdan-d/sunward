@@ -1,4 +1,4 @@
-import { ClampToEdgeWrapping, DataTexture, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Mesh, NoColorSpace, OrthographicCamera, PlaneGeometry, RedFormat, RepeatWrapping, RGBAFormat, ShaderMaterial, SRGBColorSpace, Texture, Vector2, WebGLCubeRenderTarget, WebGLRenderTarget, type IUniform, type WebGLRenderer } from 'three'
+import { Box2, ClampToEdgeWrapping, DataTexture, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Mesh, NoColorSpace, OrthographicCamera, PlaneGeometry, RedFormat, RepeatWrapping, RGBAFormat, ShaderMaterial, SRGBColorSpace, Texture, WebGLCubeRenderTarget, WebGLRenderTarget, type IUniform, type WebGLRenderer } from 'three'
 import { QUEST } from './headset.ts'
 import { order } from './loader.ts'
 
@@ -53,7 +53,12 @@ export class Textures {
 
   private async load(url: string, kind: Kind, off?: AbortSignal): Promise<Texture> {
     off?.throwIfAborted()
-    const { width, height, strips } = await order({ kind: 'map', url, widest: Math.min(WIDEST, this.renderer.capabilities.maxTextureSize) })
+    const widest = Math.min(WIDEST, this.renderer.capabilities.maxTextureSize)
+    const image = await order({ kind: 'map', url, widest })
+    const { width, height } = image
+    // Firefox uploads cropped ImageBitmaps from row zero. Keep one bitmap and select the rows at upload time.
+    const source = new Texture(image), strip = new Box2()
+    const rows = Math.max(1, Math.floor((widest / 4) ** 2 / width)) // one megapixel per frame on a headset, four on desktop
     const t = new DataTexture(null, width, height)
     t.colorSpace = kind === 'color' ? SRGBColorSpace : NoColorSpace
     t.format = kind === 'grey' ? RedFormat : RGBAFormat
@@ -66,20 +71,22 @@ export class Textures {
     t.anisotropy = Math.min(QUEST ? 4 : 8, this.renderer.capabilities.getMaxAnisotropy())
     t.source.dataReady = false // only make room for it
     try {
-      for (const [i, strip] of strips.entries()) {
+      for (let y = 0; y < height; y += rows) {
         // one strip a frame, as all of a large map would hold up several
         if (this.running) await new Promise<void>((next) => this.queue.push(next))
         off?.throwIfAborted()
-        if (i === 0) this.send(t)
-        t.mipmapsAutoUpdate = i === strips.length - 1
-        this.renderer.copyTextureToTexture(new Texture(strip as unknown as HTMLImageElement), t, null, PLACE.set(0, i * strip.height))
+        if (y === 0) this.send(t)
+        strip.min.set(0, y)
+        strip.max.set(width, Math.min(height, y + rows))
+        t.mipmapsAutoUpdate = strip.max.y === height
+        this.renderer.copyTextureToTexture(source, t, strip, strip.min)
         this.onSend()
       }
     } catch (e) {
       t.dispose()
       throw e
     } finally {
-      strips.forEach((s) => s.close())
+      image.close()
     }
     return t
   }
@@ -115,5 +122,3 @@ export class Textures {
     this.onSend()
   }
 }
-
-const PLACE = new Vector2()
