@@ -21,6 +21,8 @@ export interface Hand {
   source: XRInputSource
   at: Vector3
   ahead: Vector3
+  /** Fingertip or controller grip in the seated frame. */
+  touch: Vector3
 }
 
 /** A headset, and the two eyes in it. While it is on, it decides where the scene is seen from. */
@@ -95,6 +97,10 @@ export class Headset {
     void this.renderer.xr.getSession()?.end()
   }
 
+  recenter() {
+    this.lost = true
+  }
+
   private start() {
     const { xr } = this.renderer, session = xr.getSession()!
     if (session.supportedFrameRates?.includes(RATE)) session.updateTargetFrameRate(RATE).catch(() => {})
@@ -121,7 +127,11 @@ export class Headset {
       const ray = source.targetRayMode === 'tracked-pointer' && frame.getPose(source.targetRaySpace, space)
       if (!ray) return []
       seat.from(M.fromArray(ray.transform.matrix))
-      return { source, at: new Vector3().setFromMatrixPosition(M), ahead: new Vector3(0, 0, -1).transformDirection(M) }
+      const at = new Vector3().setFromMatrixPosition(M), ahead = new Vector3(0, 0, -1).transformDirection(M)
+      const finger = source.hand?.get('index-finger-tip')
+      const contact = finger ? frame.getJointPose?.(finger, space) : source.gripSpace && frame.getPose(source.gripSpace, space)
+      const touch = contact ? new Vector3().setFromMatrixPosition(seat.from(M.fromArray(contact.transform.matrix))) : at
+      return { source, at, ahead, touch }
     })
     for (const view of pose.views) view.requestViewportScale?.(this.pace.quality) // from the next frame on
     const { counted } = this

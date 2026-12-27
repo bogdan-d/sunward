@@ -197,6 +197,10 @@ The menu is to your left. **View → Names** switches the planet names in the wh
 
 Choose **View → Pilot ship** to sit on Asteria's bridge. Look around independently of steering. Choose a destination on the left panel, then **Jump to target**. The panel also switches between cockpit and chase views and changes flight time. In **Chase camera**, enable **Inspect hull** and use the right stick to orbit and the left to zoom. Select **Inspect hull** again to return to the flight controls. Use controllers for manual flight.
 
+The armrests also work by touch. Hold a trigger while pointing at a lever, squeeze a nearby grip, or pinch with a tracked hand. Push the left throttle forward or back, and move the right joystick to steer. Release to center the control. Use **−** and **+** to adjust engine power or warp speed. **Chart** brings the model within reach. Touch a planet or point and select to target it, then choose **Orbit** to fly there. With hands alone, pinch empty space to show or hide the menu.
+
+Under **Seat**, recenter at your current seated height and heading, change turn speed, switch to 30° snap turns, dim the edges during turns or disable the armrest controls. Controller haptics and hand tracking depend on headset support.
+
 | In the ship | Controller |
 |---|---|
 | Thrust and strafe | Left stick |

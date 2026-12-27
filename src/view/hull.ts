@@ -7,7 +7,7 @@ const shadow = 0x182637, graphite = 0x394857, steel = 0x728396, pearl = 0xc3cbd2
 const ice = 0x48ceff, ember = 0xff9942, white = 0xfff0ce
 
 /** Bake the plates, ribs and running lights together. Each view costs one draw per eye. */
-function parts() {
+export function parts() {
   const pieces: BufferGeometry[] = []
   function add(g: BufferGeometry, tint: number) {
     const light = tint === ice || tint === ember || tint === white

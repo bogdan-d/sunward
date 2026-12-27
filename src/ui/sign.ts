@@ -30,12 +30,18 @@ export function sign(app: App) {
       const { moment, aiming } = app, note = noteFor(app.focus, app.world)
       const name = app.ship ? 'Flight controls' : app.roaming ? 'Free roam' : aiming ? app.draft!.name : moment?.title ?? (app.wide ? 'The solar system' : current.name)
       let text: string[] = []
-      if (app.ship) text = [
+      if (app.ship && (!sticks || app.ship.controls && app.ship.chartClose)) text = [
+        'Pinch or hold a trigger on the throttle or joystick, then move your hand. Release to coast.',
+        'Choose Chart on the right armrest to bring the planets closer. Touch or point to a planet to target it.',
+        'Menu on the armrest opens or hides these panels. With bare hands, pinch empty space to do the same.',
+        'Use Seat to recenter and adjust turn speed.',
+      ]
+      else if (app.ship) text = [
         app.ship.inspecting ? 'Inspect hull uses the right stick to orbit and the left to zoom. Select it again to fly.' : 'Use controllers for manual flight. Look freely around the bridge.',
         'Left stick to thrust and strafe. Right stick to steer. Click and hold it while tilting sideways to roll.',
         'Right grip to boost. Left grip to brake. Click the left stick for warp and tilt to change speed.',
         'A or X hides the menu. With it hidden, left trigger lowers the ship and right raises it.',
-        'B or Y exits the ship.',
+        'Hold a trigger on a lever to grab it. Seat adjusts comfort. B or Y exits the ship.',
       ]
       else if (app.roaming) text = [
         ...(sticks

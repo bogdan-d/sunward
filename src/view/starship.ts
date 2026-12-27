@@ -6,6 +6,7 @@ import { Board } from '../ui/board.ts'
 import { distance } from '../ui/dom.ts'
 import { countdown, drawNavigation } from './instruments.ts'
 import { AU } from '../sim/world.ts'
+import { Armrests, blinders } from './armrests.ts'
 import { Chart, engineering } from './chart.ts'
 import { lightsAt, starColor } from './lighting.ts'
 import { bridge, cruiser, exhaust } from './hull.ts'
@@ -125,6 +126,9 @@ function corridor() {
 export class Starship {
   readonly root = new Group()
   readonly chart = new Chart()
+  readonly arms: Armrests
+  private readonly shade = blinders()
+  private readonly last = new Quaternion()
   private readonly helm = bridge()
   private readonly ship = cruiser()
   private readonly jets = exhaust()
@@ -140,6 +144,8 @@ export class Starship {
   private travel = 0
 
   constructor(renderer: WebGLRenderer) {
+    this.arms = new Armrests(renderer)
+    this.root.add(this.arms.root, this.shade)
     this.ship.add(this.jets)
     this.panel = new Board(renderer, 1920, 216, 1.92)
     const { mesh } = this.panel
@@ -165,6 +171,13 @@ export class Starship {
     root.scale.setScalar(eye.length())
     helm.visible = !pilot.external
     ship.visible = pilot.external
+    this.arms.root.visible = helm.visible
+    if (helm.visible) this.arms.update(pilot)
+    const amount = this.shade.material.uniforms.amount!
+    const rate = this.last.angleTo(pilot.view) / Math.max(dt, 0.001)
+    this.last.copy(pilot.view)
+    amount.value += (Math.min(0.9, rate * 1.6) - amount.value) * (1 - Math.exp(-dt * 8))
+    this.shade.visible = vr && pilot.vignette && amount.value > 0.01
     const width = vr ? 1 : Math.min(1, aspect)
     const cruise = pilot.drive.active ? Math.log1p(pilot.drive.speed) / 20 : 0
     const power = pilot.paused || pilot.impact ? 0 : pilot.jumpTime ? 1 : cruise || Math.log1p(pilot.output * 1000) / Math.log1p(IMPULSE * 1000)
@@ -215,12 +228,18 @@ export class Starship {
     chart.root.scale.setScalar(size)
     chart.root.position.set(portrait ? 0 : 0.532 * ratio, 0.098 * size - 0.018, -0.731)
     chart.root.rotation.set(0.69, portrait ? 0 : -0.62 * ratio, 0, 'YXZ')
+    if (vr && pilot.chartClose && pilot.controls) {
+      systems.mesh.visible = false
+      chart.root.position.set(0.25, -0.084, -0.445)
+      chart.root.rotation.set(0.48, -0.44, 0, 'YXZ')
+      chart.root.scale.setScalar(1.3)
+    }
     this.elapsed += dt
     if (this.elapsed >= 0.12) {
       instruments(panel, pilot, power)
       if (chart.root.visible) {
         chart.update(pilot)
-        engineering(systems, pilot, power, alert)
+        if (systems.mesh.visible) engineering(systems, pilot, power, alert)
       }
       if (display.mesh.visible) drawNavigation(display, pilot.navigation, pilot.drive.active)
       this.elapsed = 0

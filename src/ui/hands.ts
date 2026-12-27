@@ -5,6 +5,8 @@ import { colorOf } from '../data/looks.ts'
 import { templateOf } from '../sim/experiment.ts'
 import type { Hand } from '../view/headset.ts'
 import { paint } from '../view/paint.ts'
+import type { Contact } from '../view/armrests.ts'
+import { deckInput, pulse } from './deck.ts'
 import { Board, INK } from './board.ts'
 import { worldAt } from './input.ts'
 import type { Button, Panel } from './panel.ts'
@@ -20,7 +22,7 @@ const TURN = 2.6
 /** How far a pinched hand has to pull before that means turning, metres at the far end of its ray. */
 const PULL = 0.12
 
-type Target = { button: Button } | { world: BodyId } | null
+type Target = { button: Button } | { world: BodyId } | { deck: Contact } | null
 interface Held {
   /** what it was pointing at when it was pressed */
   target: Target
@@ -67,7 +69,7 @@ export function hands(app: App, menu: Panel) {
   tag.mesh.geometry.translate(0.5, 0, 0)
   home.add(ring, tag.mesh)
 
-  const pulse = ({ gamepad }: XRInputSource, strength: number, ms: number) => void gamepad?.hapticActuators?.[0]?.pulse?.(strength, ms)?.catch(() => {})
+  const deck = deckInput(app, menu)
   const end = ({ at, ahead }: Hand) => at.clone().addScaledVector(ahead, 1.2)
 
   /** What a hand points at, and how far away that is. */
@@ -75,7 +77,11 @@ export function hands(app: App, menu: Panel) {
     const { at, ahead } = hand
     const hit = menu.hit(at, ahead)
     if (hit) return { target: hit.button && { button: hit.button }, range: hit.range }
-    if (app.ship || throwing.source) return { target: null, range: REACH }
+    if (app.ship) {
+      const touch = deck.grabs.get(hand.source) ?? deck.hit(hand)
+      return touch ? { target: { deck: touch }, range: touch.range } : { target: null, range: REACH }
+    }
+    if (throwing.source) return { target: null, range: REACH }
     if (app.aiming) {
       const range = throwing.range(hand)
       return { target: null, range: range ?? REACH, spot: range !== null }
@@ -95,20 +101,22 @@ export function hands(app: App, menu: Panel) {
     if ('button' in target) {
       if (throwing.source) throwing.end(throwing.source, false)
       menu.press(target.button)
-    } else void app.visit(target.world)
+    } else if ('world' in target) void app.visit(target.world)
   }
 
   xr.addEventListener('sessionstart', () => {
     const session = xr.getSession()!, find = (e: XRInputSourceEvent) => headset.hands.find((h) => h.source === e.inputSource)
     pushed = false
     down = new Set()
+    deck.reset()
     held.clear()
     menu.show(true)
     const hold = (hand: Hand, target: Target, turning: boolean) => held.set(hand.source, { target, from: end(hand), end: end(hand), turning })
     session.addEventListener('selectstart', (e) => {
       const hand = find(e)
-      if (!hand || throwing.source === hand.source) return
+      if (!hand || throwing.source === hand.source || session.visibilityState !== 'visible') return
       const { target, range, spot } = aim(hand)
+      if (target && 'deck' in target) return deck.begin(hand, target.deck, false)
       if (spot) {
         held.clear()
         pulse(hand.source, 0.4, 20)
@@ -126,25 +134,38 @@ export function hands(app: App, menu: Panel) {
         return throwing.end(e.inputSource, true)
       }
       const h = e.inputSource.hand && held.get(e.inputSource)
-      if (h && !h.turning) press(h.target)
+      if (h && !h.turning) {
+        if (app.ship && !h.target) menu.show(!menu.open)
+        else press(h.target)
+      }
     })
     session.addEventListener('selectend', (e) => {
+      deck.end(e.inputSource, false)
       throwing.end(e.inputSource, false)
       if (e.inputSource.hand) held.delete(e.inputSource)
     })
     session.addEventListener('squeezestart', (e) => {
       const hand = find(e)
-      if (hand && !app.ship && !throwing.source) hold(hand, null, true)
+      if (hand && app.ship) {
+        const handle = deck.hit(hand)
+        if (handle) deck.begin(hand, handle, true)
+      } else if (hand && !throwing.source) hold(hand, null, true)
     })
-    session.addEventListener('squeezeend', (e) => void held.delete(e.inputSource))
+    session.addEventListener('squeezeend', (e) => {
+      deck.end(e.inputSource, true)
+      held.delete(e.inputSource)
+    })
     session.addEventListener('visibilitychange', () => {
       if (session.visibilityState === 'visible') return
       rig.roam?.stop()
       app.ship?.stop()
+      deck.reset()
       held.clear()
       if (throwing.source) throwing.end(throwing.source, false)
     })
     session.addEventListener('end', () => {
+      app.ship?.stop()
+      deck.reset()
       if (throwing.source) throwing.end(throwing.source, false)
       if (app.aiming) void app.aim(null)
       stage.hovered = null
@@ -184,25 +205,30 @@ export function hands(app: App, menu: Panel) {
     let pitch = 0, yaw = 0, roll = 0, boost = false, brake = false
     const { ship } = app
     const now = new Set<string>(), { hands } = headset
-    if (hands.length && hands.every((h) => h.source.hand)) menu.show(true) // they have no button to bring it back with
+    if (!ship && hands.length && hands.every((h) => h.source.hand)) menu.show(true) // they have no button to bring it back with
     // the first two axes are for touchpads, which these controllers do not have
-    for (const { gamepad, handedness, hand } of xr.getSession()!.inputSources) {
+    for (const source of xr.getSession()!.inputSources) {
+      const { gamepad, handedness, hand } = source
       if (!gamepad || hand) continue
       if (ship) {
+        const tracked = hands.find((h) => h.source === source)
+        if (!tracked) continue
+        const capture = deck.grabs.get(source)
         const right = handedness === 'right'
         if (right) {
           pitch = -stick(gamepad.axes[3] ?? 0)
           const across = -stick(gamepad.axes[2] ?? 0)
           if (gamepad.buttons[3]?.pressed) roll = across
           else yaw = across
-          boost = !!gamepad.buttons[1]?.pressed
+          boost = !capture?.grip && !!gamepad.buttons[1]?.pressed
         } else {
           x = stick(gamepad.axes[2] ?? 0)
           y = stick(gamepad.axes[3] ?? 0)
-          brake = !!gamepad.buttons[1]?.pressed
+          brake = !capture?.grip && !!gamepad.buttons[1]?.pressed
           if (gamepad.buttons[3]?.pressed) now.add('warp')
         }
-        if (!menu.open) lift += (right ? 1 : -1) * stick(gamepad.buttons[0]?.value ?? 0)
+        const trigger = stick(gamepad.buttons[0]?.value ?? 0)
+        if (trigger && !menu.open && !capture && !deck.hit(tracked)) lift += (right ? 1 : -1) * trigger
       } else if (rig.roam && handedness === 'right') lift = -(gamepad.axes[3] ?? 0)
       else {
         x += gamepad.axes[2] ?? 0
@@ -224,7 +250,8 @@ export function hands(app: App, menu: Panel) {
         x = y = pitch = yaw = roll = 0
       }
       ship.thrust.set(x, lift, y)
-      ship.turn.set(pitch, yaw, roll).multiplyScalar(0.64)
+      ship.turn.set(pitch, yaw, roll)
+      deck.apply(ship)
       ship.boost = boost
       ship.brake = brake
       return
@@ -249,17 +276,20 @@ export function hands(app: App, menu: Panel) {
     const shot = throwing.tick()
     rays.forEach((ray, i) => {
       const { group, beam, dot } = ray, hand = headset.hands[i]
-      group.visible = dot.visible = !!hand && (!app.ship || menu.open)
-      if (!hand || !group.visible) return void (ray.on = null)
+      group.visible = dot.visible = false
+      if (!hand) return void (ray.on = null)
       const casting = shot?.source === hand.source
       const { target: on, range, spot } = casting || held.get(hand.source)?.turning
         ? { target: null, range: casting ? shot.range : REACH, spot: casting } : aim(hand)
+      const contact = on && 'deck' in on ? on.deck : null
+      group.visible = !contact?.direct && (!app.ship || menu.open || !!contact)
       group.position.copy(hand.at)
       group.quaternion.setFromUnitVectors(AHEAD, hand.ahead)
       beam.scale.set(1, 1, range)
-      dot.visible = !!spot || range < REACH
+      dot.visible = !!spot || range < REACH || !!(app.ship && hand.source.hand)
       dot.material.color.set(spot && app.draft ? colorOf(templateOf(app.draft)) : INK)
-      dot.position.copy(hand.at).addScaledVector(hand.ahead, range)
+      if (contact?.direct || (!group.visible && hand.source.hand)) dot.position.copy(hand.touch)
+      else dot.position.copy(hand.at).addScaledVector(hand.ahead, range)
       dot.scale.setScalar((spot ? 0.009 : 0.005) * dot.position.distanceTo(headset.face))
       if (on && !same(on, ray.on)) {
         lead = i
@@ -272,6 +302,22 @@ export function hands(app: App, menu: Panel) {
     menu.mark(targets.flatMap((t) => ('button' in t ? [t.button] : []))[0] ?? null)
     stage.hovered = targets.flatMap((t) => ('world' in t ? [t.world] : []))[0] ?? null
     ring.visible = tag.mesh.visible = stage.hovered !== null
+    if (app.ship && stage.vessel) {
+      const target = targets.flatMap((t) => 'deck' in t ? [t.deck] : [])[0]
+      stage.vessel.arms.hover = target?.control ?? null
+      if (!target) return
+      const name = typeof target.control === 'string' ? target.control : target.control.body.name
+      tag.write(name, (ink) => {
+        tag.line(name, 24, 46, 50, INK, 512)
+        tag.ground(Math.min(tag.width, ink.measureText(name).width + 48), 88, 20)
+      })
+      tag.mesh.visible = true
+      tag.mesh.position.copy(target.point)
+      tag.mesh.position.y += 0.045
+      tag.mesh.lookAt(home.localToWorld(V.copy(headset.face)))
+      tag.mesh.scale.setScalar(0.202)
+      return
+    }
     if (!stage.hovered) return
     const d = stage.get(stage.hovered), { name } = d.body
     home.worldToLocal(ring.position.copy(d.rel))
@@ -293,6 +339,7 @@ export function hands(app: App, menu: Panel) {
     tick(dt: number) {
       if (piloting !== !!app.ship) {
         piloting = !!app.ship
+        deck.reset()
         held.clear()
         apart = 0
       }
@@ -303,7 +350,12 @@ export function hands(app: App, menu: Panel) {
   }
 }
 
-const same = (a: NonNullable<Target>, b: Target) => !!b && ('world' in a ? 'world' in b && a.world === b.world : 'button' in b && a.button.text === b.button.text && a.button.y === b.button.y)
+function same(a: NonNullable<Target>, b: Target) {
+  if (!b) return false
+  if ('deck' in a) return 'deck' in b && a.deck.control === b.deck.control
+  if ('world' in a) return 'world' in b && a.world === b.world
+  return 'button' in b && a.button.text === b.button.text && a.button.y === b.button.y
+}
 
 const AHEAD = new Vector3(0, 0, -1), V = new Vector3(), W = new Vector3(), T = new Vector3()
 const stick = (axis: number) => Math.sign(axis) * Math.max(0, (Math.abs(axis) - 0.15) / 0.85)

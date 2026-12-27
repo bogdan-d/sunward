@@ -32,6 +32,11 @@ export class Ship {
   paused = false
   rate: 1 | 10 | 100 = 1
   chart = true
+  chartClose = false
+  controls = true
+  sensitivity = 1
+  snapTurns = false
+  vignette = false
   private outside = false
   private readonly camera = new Quaternion()
   private readonly angles = new Euler(0, 0, 0, 'YXZ')

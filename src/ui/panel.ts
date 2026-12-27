@@ -71,7 +71,7 @@ export function panel(app: App) {
   const subject = () => app.world.get(app.wide && app.world.get('earth').exists ? 'earth' : app.focus).body
   const clear = () => { changing = false; tuning = null; confirming = null; offset = 0; scenario = null }
 
-  const tabs = ['Flight', 'Helm', 'Autopilot'] as const
+  const tabs = ['Flight', 'Helm', 'Autopilot', 'Seat'] as const
   let shipPage: typeof tabs[number] = 'Flight'
 
   function lay(): Button[] {
@@ -92,7 +92,17 @@ export function panel(app: App) {
       list.length = 0
       const w = (WIDTH - 2 * PAD) / tabs.length
       tabs.forEach((text, i) => list.push({ x: left + i * w, w, y: 14, text, on: shipPage === text, press: () => shipPage = text }))
-      if (shipPage === 'Autopilot') column(left, half, [
+      if (shipPage === 'Seat') column(left, half, [
+        { text: 'Recenter seat', press: () => { ship.centerView(); headset.recenter() } },
+        { text: 'Armrest controls', on: ship.controls, press: () => ship.controls = !ship.controls },
+        ship.controls ? { text: 'Chart in reach', on: ship.chartClose, press: () => { ship.chart = true; ship.chartClose = !ship.chartClose } } : null,
+        null,
+        { text: 'Slower turns', press: () => ship.sensitivity = Math.max(0.25, ship.sensitivity - 0.25) },
+        { text: 'Faster turns', hint: ship.sensitivity * 100 + '%', press: () => ship.sensitivity = Math.min(2, ship.sensitivity + 0.25) },
+        { text: 'Snap turns  ·  30°', on: ship.snapTurns, press: () => ship.snapTurns = !ship.snapTurns },
+        { text: 'Motion vignette', on: ship.vignette, press: () => ship.vignette = !ship.vignette },
+      ])
+      else if (shipPage === 'Autopilot') column(left, half, [
         ...COMMANDS.map((order) => ship.available(order) ? {
           text: order, on: ship.autopilot?.command === order || (order === 'Hold position' && ship.assist === 'hold'),
           press: () => ship.command(order),
@@ -126,7 +136,7 @@ export function panel(app: App) {
           : { text: 'Instruments', on: ship.instruments, press: () => ship.instruments = !ship.instruments },
         { text: 'Previous target', press: () => ship.select(-1) },
         { text: 'Next target', press: () => ship.select(1) },
-        ship.external ? null : { text: 'Star chart', on: ship.chart, press: () => ship.chart = !ship.chart },
+        ship.external ? null : { text: 'Star chart', on: ship.chart, press: () => { ship.chart = !ship.chart; ship.chartClose = false } },
         { text: 'Exit ship', press: () => void app.pilot() },
         { text: headset.mixed ? 'Leave mixed reality' : 'Leave VR', press: () => headset.leave() },
       ])
