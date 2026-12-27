@@ -17,6 +17,7 @@ import { elapsed } from './timeline.ts'
 import { OVERLAYS } from '../view/observations.ts'
 import { trackFor } from '../sim/stellar.ts'
 import { stellarActions } from './stellar.ts'
+import { climateReadings } from './environment.ts'
 
 interface Button {
   x: number
@@ -308,7 +309,8 @@ export function panel(app: App) {
     buttons = lay()
     const object = page === 'Experiment' ? (app.draft ?? (changing ? subject() : null)) : null
     const mass = object && massLabel(object.gm ?? 0)
-    board.write(mass + '\n' + buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on}`).join('\n'), (ink) => {
+    const climate = object && tuning === object.id ? climateReadings(object) : []
+    board.write(mass + '\n' + climate.join('\n') + '\n' + buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on}`).join('\n'), (ink) => {
       ink.fillStyle = 'rgb(245 242 238 / 0.16)'
       for (const y of [14 + ROW + 5, HEIGHT - FOOT]) ink.fillRect(PAD, y, WIDTH - 2 * PAD, 2)
       for (const { x, y, w, text, lead, on, hint } of buttons) {
@@ -321,6 +323,11 @@ export function panel(app: App) {
         if (hint) board.line(hint, x + 296, middle, 34, SOFT, w - 308)
         board.line(text, x + 22 + indent, middle, 40, on ? EMBER : INK, w - 34 - indent)
       }
+      climate.forEach(([label, value], i) => {
+        const y = 100 + (6.25 + i * 0.9) * ROW
+        board.line(label, WIDTH / 2 + 22, y, 34, SOFT, 200)
+        board.line(value, WIDTH / 2 + 236, y, 34, INK, 200)
+      })
       if (scenario) {
         const x = WIDTH / 2 + 22, room = WIDTH / 2 - 2 * PAD
         board.paragraph(scenario.description, x, 114, 35, INK, room)

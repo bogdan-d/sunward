@@ -1,6 +1,26 @@
 import type { Vector3 } from 'three'
 import { binding, split, type Mass, type Stream } from './debris.ts'
 import { DENSITY, templateOf } from './experiment.ts'
+import { environmentState } from './environment.ts'
+
+/** Mix the inventories by surface area, then estimate the fraction of gas and
+ * steam unbound by the shock from the dissipated energy per unit mass. */
+function stripAtmosphere(target: Mass, sources: Mass[], dissipated: number) {
+  if (!target.environment || target.remnant === 'fragment') return 0
+  const loss = Math.min(1, 2 * dissipated / (target.gm / target.radius))
+  const retained = target.gm / sources.reduce((sum, b) => sum + b.gm, 0)
+  let gas = 0, carbon = 0, water = 0, steam = 0
+  for (const b of sources) {
+    if (!b.environment) continue
+    const area = (b.radius / target.radius) ** 2 * retained
+    gas += area * b.environment.gas
+    carbon += area * b.environment.gas * b.environment.co2
+    water += area * b.environment.water
+    steam += area * environmentState(b, b.environment, b.temperature!, templateOf(b)).vapour
+  }
+  target.environment = { gas: gas * (1 - loss), co2: gas ? Math.min(1, carbon / gas) : 0, water: Math.max(0, water - steam * loss) }
+  return gas + steam > 0 ? loss : 0
+}
 
 function planetOrRock(m: Mass) {
   return m.gm > 0 && m.kind !== 'craft' && !['sun', 'reddwarf', 'blackhole'].includes(templateOf(m))
@@ -52,11 +72,15 @@ export function impact(a: Mass, b: Mass, all: Mass[], ut: number, direction: num
     // Measure the loss in the centre-of-mass frame, including recoil and escaping clumps.
     // Illustrative 12% retained as heat, 1000 J/(kg K). Cap heating as vaporisation is unresolved.
     const remaining = parts.reduce((e, m) => e + 0.5 * m.gm / gm * m.v.distanceToSquared(v), 0)
-    const rise = 120 * Math.max(0, energy - remaining)
+    const dissipated = Math.max(0, energy - remaining)
+    const rise = 120 * dissipated
+    const graze = parts[1]?.id === b.id
+    const loss = stripAtmosphere(parts[0]!, graze ? [a] : [a, b], dissipated)
+    const secondaryLoss = graze ? stripAtmosphere(parts[1]!, [b], dissipated) : 0
     for (const m of parts) if (m.temperature != null && m.temperature < 3500)
       m.temperature = Math.min(3500, m.temperature + rise)
     const plume = severity > 0 ? ejecta(parts[0]!, b.radius, axis, speed, ut, direction, severity) : undefined
-    return { parts, text: message + detail, plume }
+    return { parts, text: message + detail, plume, loss, secondaryLoss }
   }
 
   if (offset > a.radius / contact && severity < 1) {

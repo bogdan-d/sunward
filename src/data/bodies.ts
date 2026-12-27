@@ -106,6 +106,8 @@ export interface Body extends Spec {
   tilt?: number
   temperature?: number
   environment?: Environment
+  /** Largest surviving impact basin, fixed in the rotating surface frame. */
+  scar?: { site: number[]; radius: number }
   material?: string
   remnant?: 'core' | 'fragment'
   stellar?: StellarTrack

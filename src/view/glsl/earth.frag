@@ -8,7 +8,7 @@ uniform mat3 uSpin;
 uniform float uTime;
 uniform float uCloudTurn;   // clouds drift over the ground
 uniform float uCloudCover;  // 0 lifts the clouds away
-uniform float uIceCover, uDry;
+uniform float uIceCover, uDry, uSteam, uMoisture;
 varying vec2 vUv;
 #ifdef VEILED
 varying vec4 vAir; // colour of the air in front, and how much it blocks
@@ -36,7 +36,7 @@ void surface() {
   if (torn > 0.0) cloudUv += torn * vec2(noise(vLocal * 1300.0), noise(vLocal * 1300.0 + 31.0)) * 0.9 / squares;
   float cloud = textureGrad(uClouds, cloudUv, dFdx(vUv), dFdy(vUv)).r;
   if (close > 0.01) cloud = clamp(cloud + close * 0.55 * wisps(vLocal * 950.0, stretch * 0.73) * smoothstep(0.02, 0.35, cloud), 0.0, 1.0);
-  float cover = uCloudCover * (1.0 - max(0.86 * uIceCover, uDry));
+  float cover = uCloudCover * uMoisture;
   cloud *= cover;
 
   // ground
@@ -110,12 +110,11 @@ void surface() {
 
   // towns and cities
   float lamps = texture2D(uNight, vUv).r;
-  float habitable = (1.0 - ice) * (1.0 - smoothstep(0.04, 0.48, uDry));
+  float habitable = (1.0 - ice) * (1.0 - smoothstep(0.04, 0.48, uDry)) * smoothstep(0.1, 0.7, uAirScale) * (1.0 - uSteam);
   color += habitable * dusk * pow(lamps, 1.6) * vec3(1.0, 0.66, 0.32) * 1.9 * (1.0 - 0.85 * cloud);
   // Lift the dark-adapted view just enough to follow the ice after the last star disappears.
   if (uStarCount == 0) color += albedo * vec3(0.083, 0.125, 0.19) * (0.46 + 0.54 * mu);
-  float steam = 4.0 * uDry * (1.0 - uDry);
-  color = mix(color, white * vec3(1.0, 0.84, 0.66), steam * (0.08 + 0.24 * (1.0 - mu)) * uCloudCover);
+  color = mix(color, white * vec3(1.0, 0.88, 0.74), uSteam * (0.16 + 0.36 * (1.0 - mu)) * uCloudCover);
 
   white += vec3(0.010, 0.013, 0.020) * 0.35;               // moonlight
   color = mix(color + vec3(0.0004, 0.0006, 0.0012), white, cloud * 0.94);

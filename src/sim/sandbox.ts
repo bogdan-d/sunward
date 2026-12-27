@@ -6,7 +6,7 @@ import { EARLIEST, LATEST } from './clock.ts'
 import { DENSITY, horizon, isHole, type Change } from './experiment.ts'
 import { integrate, tidalLoad, type Particle, type Progress } from './gravity.ts'
 import { equilibrium, initialTemperature, radiation, reservoir, starTemperature } from './thermal.ts'
-import { adjustEnvironment, environmentFor } from './environment.ts'
+import { adjustEnvironment, climateTransition, environmentFor } from './environment.ts'
 import { impact } from './impact.ts'
 import { binding, feed, particle, split, stream, STREAM_LIMIT, type Mass, type Stream } from './debris.ts'
 import { diskAt, type AccretionState, type Disk } from './accretion.ts'
@@ -15,6 +15,13 @@ import { Recording, intervention, type Event, type Frame, type Layout } from './
 import type { Request, Result } from './gravity.worker.ts'
 import { captureWind, END, massive, PEAK, phase, stellarState, trackFor } from './stellar.ts'
 import { collapse, flashFlux } from './supernova.ts'
+
+function climateEvent(events: Event[], before: Body, after: Body, loss = 0) {
+  if (loss >= 0.01) events.push({ kind: 'climate', focus: after.id,
+    text: `${after.name} · impact stripped ${+(100 * loss).toPrecision(3)}% of the atmosphere` })
+  const transition = climateTransition(before, after)
+  if (transition) events.push({ kind: 'climate', focus: after.id, text: `${after.name} · ${transition}` })
+}
 
 export interface Collision {
   lost: BodyId
@@ -183,8 +190,10 @@ export class Sandbox {
     const events: Event[] = []
     bodies.forEach(({ heat, ring, radius, star }, i) => {
       if (heat) {
-        this.masses[i]!.temperature = heat.kelvin
-        this.masses[i]!.environment = heat.environment
+        const m = this.masses[i]!
+        if (heat.environment && this.recording) climateEvent(events, m, { ...m, temperature: heat.kelvin, environment: heat.environment })
+        m.temperature = heat.kelvin
+        m.environment = heat.environment
       }
       if (ring) this.masses[i]!.radius = radius
       if (star && (star.pace || star.donor)) {
@@ -356,14 +365,17 @@ export class Sandbox {
           this.centre = { ...action.object, gm: m.gm, p: m.p, v: m.v }
           this.masses[this.masses.indexOf(m)] = this.centre
           break
-        case 'edit':
+        case 'edit': {
+          const before = { ...m }
           if (m.stellar && (m.gm !== action.values.gm || m.radius !== action.values.radius || action.values.temperature != null)) m.stellar = undefined
           if (isHole(m) && m.gm !== action.values.gm) this.disks = this.disks.filter((d) => d.host !== m.id)
           if (m.gm !== action.values.gm) this.rings = this.rings.filter((r) => r.host !== m.id)
           if (('tilt' in action.values && action.values.tilt !== m.tilt) || ('day' in action.values && action.values.day !== m.day)) this.spin.set(m.id, this.ut)
           m.environment = action.values.environment ?? adjustEnvironment(m, action.values)
           Object.assign(m, action.values, { gm: action.values.gm ?? 0 })
+          climateEvent(extra, before, m)
           break
+        }
         case 'push': m.v.add(action.delta); break
         case 'move':
           // Move a system in one intervention, without recording spurious escapes and recaptures.
@@ -605,7 +617,7 @@ export class Sandbox {
       [big, small] = [small, big]
     const result = impact(big, small, this.masses, this.ut, direction)
     if (result) {
-      const { parts, text, plume } = result
+      const { parts, text, plume, loss } = result
       const first = parts[0]!, graze = parts[1]?.id === small.id
       this.masses.splice(this.masses.indexOf(small), 1)
       this.masses.splice(this.masses.indexOf(big), 1, ...parts)
@@ -617,12 +629,17 @@ export class Sandbox {
           const spin = new Quaternion()
           World.orient({ body: first, position: first.p, spin }, MakeTime(this.ut), this.spin.get(first.id), first.parent && this.find(first.parent)?.p)
           plume.site = new Vector3().fromArray(plume.position).normalize().applyQuaternion(spin.invert()).toArray()
+          const radius = Math.cbrt(plume.plume!)
+          if (radius > (first.scar?.radius ?? 0)) first.scar = { site: plume.site, radius }
         }
         this.streams = [...this.streams, plume].slice(-STREAM_LIMIT)
       }
       this.collisions.push({ lost: small.id, alsoLost: first.id !== big.id ? big.id : undefined, into: graze ? small.id : first.id, message: text })
       this.prepare()
-      this.sample([{ kind: 'impact', focus: first.id, text }], true)
+      const changes: Event[] = [{ kind: 'impact', focus: first.id, text }]
+      climateEvent(changes, big, first, loss)
+      if (graze) climateEvent(changes, small, parts[1]!, result.secondaryLoss)
+      this.sample(changes, true)
       return
     }
     if (isHole(big) && small.id === 'sun') {

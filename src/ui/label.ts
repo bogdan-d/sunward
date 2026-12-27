@@ -9,6 +9,8 @@ import { AU } from '../sim/world.ts'
 import { starTemperature } from '../sim/thermal.ts'
 import { terrain } from '../view/terrain.ts'
 import { diskReadings } from './disk.ts'
+import { climateReadings } from './environment.ts'
+import { conditions } from '../sim/environment.ts'
 import { blastReadings, stellarReadings } from './stellar.ts'
 import { acceleration, readings } from '../sim/observe.ts'
 import { day, distance, duration, FINGERS, h, integer, number } from './dom.ts'
@@ -44,6 +46,7 @@ export function label(app: App) {
   const element = h('aside', { class: 'label', attr: { 'aria-label': 'About this world' } })
   let live: { row: HTMLElement; value: () => string }[] = []
   let status: HTMLElement | null = null
+  let environmentOpen = false
   let travelled = false
   let note = noteFor(app.focus, app.world)
 
@@ -131,6 +134,33 @@ export function label(app: App) {
       if (b.day != null && !isHole(b)) row('Rotation', b.day === 0 ? 'Stopped' : duration(Math.abs(b.day) * 86400) + (b.day < 0 ? ' retrograde' : ''))
       if (b.tilt != null && !isHole(b)) row('Axial tilt', `${number(b.tilt)}°`)
       if (b.material) row('Composition', b.material)
+      if (b.environment) {
+        const head = h('span'), composition = h('div', { class: 'water-share', attr: { 'aria-hidden': 'true' } })
+        const values = h('dl')
+        let data = climateReadings(b)
+        const refresh = () => {
+          data = climateReadings(state.body)
+          const water = conditions(state.body)
+          const total = state.body.environment?.water
+          composition.hidden = !water || !total
+          if (water && total) {
+            composition.style.setProperty('--liquid', water.liquid / total * 100 + '%')
+            composition.style.setProperty('--condensed', (water.liquid + water.ice) / total * 100 + '%')
+          }
+          return data[0]?.[1] ?? '—'
+        }
+        head.textContent = refresh()
+        live.push({ row: head, value: refresh })
+        data.slice(1).forEach(([name, text], i) => {
+          const dd = h('dd', {}, text)
+          values.append(h('dt', {}, name), dd)
+          live.push({ row: dd, value: () => data[i + 1]?.[1] ?? '—' })
+        })
+        const panel = h('details', { class: 'environment', open: environmentOpen },
+          h('summary', {}, 'Environment', head), composition, values)
+        panel.ontoggle = () => { environmentOpen = panel.open }
+        return h('div', {}, panel, list)
+      }
       return list
     }
     const [sun, earth] = [app.world.get('sun'), app.world.get('earth')]

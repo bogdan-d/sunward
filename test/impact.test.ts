@@ -110,6 +110,29 @@ test('fast glancing shots separate once in either time direction and retain both
   }
 })
 
+test('a merger loses atmosphere, retains condensed water and leaves a replayable impact basin', () => {
+  const { sim, copy } = collide(6)
+  const saved = archive(sim, 3)
+  const { history } = unpack(JSON.parse(JSON.stringify(saved)))
+  const i = history.frames.findIndex((f) => f.events.some((e) => e.kind === 'impact'))
+  sim.restore(history.select(i - 1))
+  const a = sim.find('earth')!, b = sim.find(copy.id)!
+  expect(a.scar).toBeUndefined()
+  const gas = a.environment!.gas * a.radius ** 2 + b.environment!.gas * b.radius ** 2
+  const water = a.environment!.water * a.radius ** 2 + b.environment!.water * b.radius ** 2
+  sim.restore(history.select(i))
+  const survivor = sim.find('earth')!
+  const retained = survivor.environment!.gas * survivor.radius ** 2 / gas
+  expect(retained).toBeGreaterThan(0)
+  expect(retained).toBeLessThan(0.99)
+  expect(survivor.environment!.water * survivor.radius ** 2 / water).toBeCloseTo(1, 4)
+  expect(history.frames[i]!.events.some((e) => e.kind === 'climate' && e.text.includes('stripped'))).toBeTrue()
+  expect(survivor.scar!.site).toEqual(sim.streams[0]!.site!)
+  const scar = saved.layouts.flatMap((l) => l.bodies).find((b) => b.scar)!.scar!
+  scar.radius = NaN
+  expect(() => unpack(saved)).toThrow()
+})
+
 test('cohesion matters for slow collisions between small objects of equal size and mass', () => {
   function ejecta(material: string) {
     const a: Mass = { ...body('vesta'), gm: 0.00008, material, radius: 5, p: new Vector3(), v: new Vector3() }

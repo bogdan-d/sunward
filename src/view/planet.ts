@@ -59,6 +59,8 @@ export class PlanetView {
   private readonly spin = new Matrix3()
   readonly strain = new Vector4(0, 0, 0, 0)
   readonly impact = new Vector4(0, 0, 0, 0)
+  private readonly scar = new Vector4(0, 0, 0, 0)
+  private stripped = false
   private readonly uniforms: Uniforms
   private first: Promise<unknown> | null = null
   private ball = ROUND
@@ -82,7 +84,8 @@ export class PlanetView {
     const look = (this.look = LOOKS[id]!)
     const polar = look.shape ? 1 : 1 - (this.body.flattening ?? 0)
     const axes = new Vector3(1, polar, 1)
-    const air = look.air && airUniforms(look.air)
+    const profile = look.air ?? (id === 'moon' || id === 'mercury' ? LOOKS.earth!.air : undefined)
+    const air = profile && airUniforms(profile)
     if (air) {
       this.atmosphere = textures.bake(airGlsl + depthGlsl, air, 128, 32)
       air.uSunlit!.value = this.atmosphere.texture
@@ -94,6 +97,9 @@ export class PlanetView {
       uStrain: { value: this.strain },
       uEmbers: { value: 0 },
       uImpact: { value: this.impact },
+      uScar: { value: this.scar },
+      uMoisture: { value: 1 },
+      uSteam: { value: 0 },
       uIceCover: { value: 0 },
       uMelt: { value: 0 },
       uShard: { value: 0 },
@@ -132,13 +138,13 @@ export class PlanetView {
     this.surface.scale.copy(axes)
     this.group.add(this.surface)
 
-    if (look.air) {
+    if (profile) {
       this.shell = new Mesh(
         ROUND.at(1),
         paint({
           uniforms: { ...shared, ...air, uGap: { value: 0 } },
           // a headset gets by with half as many, except through thick haze
-          defines: veiled ? { STEPS: look.air.mie[0] > 0.3 ? 16 : 8, VEILED: '' } : { STEPS: id === 'earth' ? 22 : 16 },
+          defines: veiled ? { STEPS: profile.mie[0] > 0.3 ? 16 : 8, VEILED: '' } : { STEPS: id === 'earth' ? 22 : 16 },
           vertexShader: shellVert,
           fragmentShader: lightGlsl + airGlsl + scatterGlsl + shellFrag,
           side: FrontSide, depthWrite: false, transparent: true,
@@ -155,7 +161,7 @@ export class PlanetView {
     }
     if (id === 'earth') this.group.add((this.wisps = aurora(shared)))
     if (id === 'enceladus') this.group.add((this.wisps = geysers(shared)))
-    this.reach = Math.max(look.shape ? 2 : 1.1, look.air ? 1 + look.air.top : 0, look.rings ? look.rings.span[1] / this.body.radius : 0, id === 'enceladus' ? 2.3 : 0)
+    this.reach = Math.max(look.shape ? 2 : 1.1, profile ? 1 + profile.top : 0, look.rings ? look.rings.span[1] / this.body.radius : 0, id === 'enceladus' ? 2.3 : 0)
     this.group.traverse((o) => (o.frustumCulled = false))
     trackEye(this.group, this.eye)
   }
@@ -184,7 +190,7 @@ export class PlanetView {
   detail(want: boolean) {
     if (want && !this.first) this.load().catch(() => {})
     if (!want) this.unveiled = false
-    const maps = want ? (this.unveiled ? 'under' : 'full') : 'small'
+    const maps = want ? (this.unveiled || this.stripped ? 'under' : 'full') : 'small'
     if (this.retry === null ? maps === this.wanted : performance.now() < this.retry) return
     this.ask(maps).catch(() => {}) // the ones already showing will do for a while
   }
@@ -243,7 +249,13 @@ export class PlanetView {
 
   /** `size` is its drawn radius, `pixels` its radius on screen. */
   update(state: State, size: number, pixels: number, embers = 0, ring?: RingState) {
-    const { ice, dry, melt } = terrain(state.body)
+    const { ice, dry, melt, steam, clouds, air } = terrain(state.body)
+    const scar = state.body.scar
+    if (scar) this.scar.set(scar.site[0]!, scar.site[1]!, scar.site[2]!, scar.radius)
+    else this.scar.w = 0
+    this.uniforms.uSteam!.value = steam
+    this.uniforms.uMoisture!.value = clouds
+    this.stripped = this.body.id === 'venus' && air < 0.10
     this.uniforms.uIceCover!.value = ice
     this.uniforms.uDry!.value = dry
     this.uniforms.uMelt!.value = melt
@@ -257,7 +269,8 @@ export class PlanetView {
     this.surface.geometry = this.ball.at(pixels)
     this.surface.visible = pixels > 0.4
     if (this.shell) {
-      this.shell.visible = pixels > 3 && !this.bare && this.strain.w < 0.01
+      this.uniforms.uAirScale!.value = air
+      this.shell.visible = air > 0.001 && pixels > 3 && !this.bare && this.strain.w < 0.01
       this.shell.geometry = ROUND.at(pixels)
       this.shell.material.uniforms.uGap!.value = this.shell.geometry.userData.gap
       this.uniforms.uVeil!.value = this.shell.visible ? 1 : 0
@@ -270,7 +283,7 @@ export class PlanetView {
     if (this.ringMesh) this.ringMesh.visible = pixels > 1.5 && this.strain.w < 0.1
     if (ring || this.debris) this.updateDebris(pixels > 1.5 ? ring : undefined, state.body.radius)
     if (this.wisps) this.wisps.visible = pixels > 20 && this.strain.w < 0.01 && dry < 0.4 && melt === 0
-      && (this.body.id !== 'earth' || this.lighting.uniforms.uStarCount.value > 0)
+      && (this.body.id !== 'earth' || (air > 0.1 && this.lighting.uniforms.uStarCount.value > 0))
   }
 
   set cloudCover(v: number) { this.uniforms.uCloudCover!.value = v }
@@ -363,6 +376,7 @@ const ROTATION = new Matrix4()
 const POLE = new Vector3(), RADIAL = new Vector3(), ACROSS = new Vector3()
 
 const airUniforms = (a: Air): Uniforms => ({
+  uAirScale: { value: 1 },
   uRayleigh: { value: new Vector3(...a.rayleigh) }, uRayleighHeight: { value: a.rayleighHeight },
   uMie: { value: new Vector3(...a.mie) }, uMieAbsorb: { value: new Vector3(...a.mieAbsorb) }, uMieHeight: { value: a.mieHeight },
   uOzone: { value: new Vector3(...(a.ozone ?? [0, 0, 0])) }, uAirTop: { value: a.top }, uSunlit: { value: null },

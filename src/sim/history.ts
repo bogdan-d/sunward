@@ -19,7 +19,7 @@ export interface Layout {
 export interface Event {
   text: string
   focus: BodyId
-  kind: 'change' | 'impact' | 'orbit' | 'tide'
+  kind: 'change' | 'impact' | 'orbit' | 'tide' | 'climate'
   outcome?: 'capture' | 'escape'
 }
 export interface Frame {

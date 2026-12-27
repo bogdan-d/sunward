@@ -64,6 +64,25 @@ export function environmentState(b: WorldSize, env: Environment, t: number, id: 
   return { ...water, pressure, albedo, emission }
 }
 
+export function conditions(b: Body) {
+  if (b.environment && b.temperature != null)
+    return environmentState(b, b.environment, b.temperature, b.template ?? b.id)
+}
+
+/** Report completed transitions, avoiding a stream of events for partial ice or cloud cover. */
+export function climateTransition(before: Body, after: Body) {
+  const a = conditions(before), b = conditions(after)
+  if (!a || !b) return
+  const t = before.temperature!, next = after.temperature!
+  if (a.pressure >= 0.001 && b.pressure < 0.001) return 'pressure fell below 1 millibar'
+  if (t < 1500 && next >= 1500) return 'widespread surface melting'
+  if (t >= 1050 && next < 1050) return 'the crust solidified'
+  if (before.environment!.water > 0 && !after.environment!.water) return 'lost the last of its water'
+  if (a.liquid > 0 && !b.liquid && b.ice > 0) return 'surface water froze over'
+  if (a.liquid > 0 && !b.liquid && b.vapour > 0) return 'all surface water evaporated'
+  if (!a.liquid && b.liquid > 0) return a.ice ? 'ice began to thaw' : 'liquid water appeared'
+}
+
 /** One implicit global energy balance over the actual gravity step. Phase changes
  * consume or return latent heat. Only gas and vapour can leave the planet. */
 export function evolveEnvironment(b: WorldSize, id: BodyId, env: Environment, kelvin: number, flux: number, seconds: number) {

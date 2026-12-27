@@ -104,7 +104,7 @@ void surface() {
     direct *= mix(1.0, castShadow(up, east, north, sun), smoothstep(0.06, 0.30, dot(up, view)));
 #endif
 #ifdef AIR
-    direct *= mix(vec3(1.0), sunThroughAir(0.0, max(dot(up, sun), -0.02)) * 1.12, 0.85);
+    if (uAirScale > 0.0) direct *= mix(vec3(1.0), sunThroughAir(0.0, max(dot(up, sun), -0.02)) * 1.12, 0.85);
 #endif
     light += direct;
   }

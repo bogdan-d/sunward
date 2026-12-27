@@ -62,7 +62,8 @@ export function guest(world: World, source: Preset | Body): Body | null {
   const tilt = 'id' in source ? axialTilt(world, source) : 0
   const day = source.day ?? ('id' in source ? world.orbit(source.id)?.period : undefined)
   const environment = 'id' in source ? source.environment : undefined
-  return { id, template, kind: 'guest', name, gm, radius: template === 'blackhole' ? horizon(gm!) : radius, day: Number.isFinite(day) ? day : 0, material, temperature, tilt, environment }
+  const scar = 'id' in source ? source.scar : undefined
+  return { id, template, kind: 'guest', name, gm, radius: template === 'blackhole' ? horizon(gm!) : radius, day: Number.isFinite(day) ? day : 0, material, temperature, tilt, environment, scar }
 }
 
 export type Change =

@@ -8,6 +8,7 @@ import { guest } from '../src/sim/experiment.ts'
 import { prepareScenario, SCENARIOS } from '../src/sim/scenarios.ts'
 import { Sandbox } from '../src/sim/sandbox.ts'
 import { World } from '../src/sim/world.ts'
+import { terrain } from '../src/view/terrain.ts'
 
 const earth = body('earth'), air = environmentFor(earth)!
 const day = 86400
@@ -88,4 +89,25 @@ test('flash losses rewind, older saves seed defaults, and import rejects damaged
   for (const frame of file.frames) delete frame.environments
   sim.restore(unpack(file).history.select(0))
   expect(sim.find('earth')!.environment).toEqual(air)
+})
+
+test('cooling returns condensed water only if the planet still has some, including after a rewind', () => {
+  const world = new World()
+  world.update(9856.5, true)
+  const sim = new Sandbox(world), history = sim.record()
+  const set = (temperature: number, water: number) => sim.change({ kind: 'edit', id: 'earth', values: {
+    gm: earth.gm, radius: earth.radius, temperature, environment: { ...air, water, gas: water ? air.gas : 0 },
+  } })
+  set(680, air.water)
+  expect(terrain(sim.find('earth')!).dry).toBe(1)
+  set(240, air.water)
+  expect(terrain(sim.find('earth')!).ice).toBeGreaterThan(0.9)
+  set(240, 0)
+  const dry = terrain(sim.find('earth')!)
+  expect(dry.clouds + dry.air).toBe(0)
+  expect(dry.dry).toBe(1)
+  expect(dry.ice).toBeLessThanOrEqual(0)
+  expect(history.frames[1]!.events.some((e) => e.kind === 'climate')).toBeTrue()
+  sim.restore(history.select(0))
+  expect(terrain(sim.find('earth')!).dry).toBe(0)
 })

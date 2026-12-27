@@ -67,7 +67,9 @@ function readLayout(raw: Layout): Layout {
       check(bounded(blast.radius, 1e11) && blast.radius > 0 && bounded(blast.ejecta, 1e17) && blast.ejecta > 0)
       check(bounded(blast.speed, 30000) && blast.speed > 0)
     }
-    return { ...original, name, template, gm, radius, day, material, temperature, tilt, remnant, stellar, blast }
+    const { scar } = b
+    if (scar !== undefined) check(scar && vector(scar.site) && bounded(scar.radius, 1) && scar.radius > 0)
+    return { ...original, name, template, gm, radius, day, material, temperature, tilt, remnant, stellar, blast, scar }
   })
   check(centre === 'sun' || (ids.has(centre) && !ids.has('sun')))
   if (disk) {
@@ -163,9 +165,9 @@ function decode(frames: Archive['frames'], cursor: number, scenes: Layout[]) {
       check(!dt || Math.sign(dt) === sign)
     }
     check(Array.isArray(state) && state.length === 6 * (scene.bodies.length + 1) && state.every((x) => bounded(x, 1e28)))
-    check(Array.isArray(events) && events.length <= 2 * BODIES.length + 1)
+    check(Array.isArray(events) && events.length <= 3 * BODIES.length + 1)
     for (const e of events) {
-      check(['change', 'impact', 'orbit', 'tide'].includes(e.kind) && known(e.focus) && short(e.text))
+      check(['change', 'impact', 'orbit', 'tide', 'climate'].includes(e.kind) && known(e.focus) && short(e.text))
       if (e.outcome !== undefined) check(e.outcome === 'capture' || e.outcome === 'escape')
     }
     if (temperatures !== undefined) check(Array.isArray(temperatures) && temperatures.length === scene.bodies.length

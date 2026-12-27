@@ -17,7 +17,7 @@ vec4 scatterFrom(vec3 o, vec3 d, float t0, float t1, bool ground, int star, int 
     // put the samples where the air is densest: by the ground, or at the ray's lowest point
     float s = float(i) / float(steps), x = 2.0 * s - 1.0;
     s = ground ? 1.0 - (1.0 - s) * (1.0 - s) : 0.5 + 0.5 * sign(x) * pow(abs(x), 1.6);
-    float t = t0 + (t1 - t0) * s, dt = t - last;
+    float t = t0 + (t1 - t0) * s, dt = (t - last) * uAirScale;
     vec3 p = o + d * (last + 0.5 * dt);
     last = t;
     float r = length(p), h = max(r - 1.0, 0.0), c = dot(p, sun) / r;

@@ -2,7 +2,7 @@ import { Vector3 } from 'three'
 import type { Body, BodyId } from '../data/bodies.ts'
 import { diskAt } from './accretion.ts'
 import { EARTH_GM } from './experiment.ts'
-import { environmentState } from './environment.ts'
+import { conditions } from './environment.ts'
 import type { Frame } from './history.ts'
 import { ringAt } from './rings.ts'
 import { stellarState } from './stellar.ts'
@@ -20,10 +20,10 @@ export type Metric = keyof typeof METRICS
 function reading(body: Body, position: Vector3, velocity: Vector3, centreGm: number, flux: () => number | undefined) {
   const radius = position.length(), speed = velocity.length()
   const env = body.environment
-  const state = env && body.temperature != null ? environmentState(body, env, body.temperature, body.template ?? body.id) : undefined
+  const state = conditions(body)
   return {
     body, position, radius, speed, mass: body.gm == null ? undefined : body.gm / EARTH_GM, temperature: body.temperature,
-    pressure: state?.pressure, co2: env && env.co2 * 100, water: env && env.water / 1000,
+    pressure: state?.pressure, co2: env?.gas ? env.co2 * 100 : undefined, water: env && env.water / 1000,
     liquid: state ? state.liquid / 1000 : undefined, ice: state ? state.ice / 1000 : undefined,
     vapour: state ? state.vapour / 1000 : undefined, albedo: state ? state.albedo * 100 : undefined,
     greenhouse: state ? body.temperature! * (1 - state.emission ** 0.25) : undefined,
