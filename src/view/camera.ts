@@ -84,7 +84,7 @@ export class Rig {
   private flight: Flight | null = null
   private held = false
   /** how much further back the shape of the window made us stand, last frame */
-  private fitted: { id: BodyId; room: number } | null = null
+  private fitted: { id: BodyId; room: number; radius: number; evolving: boolean } | null = null
   /** the direction to a planet being passed, last frame */
   private bearing: { id: BodyId; yaw: number; pitch: number } | null = null
 
@@ -372,7 +372,16 @@ export class Rig {
     const room = this.roomFor(this.focus), last = this.fitted
     if (last?.id === this.focus && last.room !== room)
       for (const s of this.flight ? [this.now, this.goal, this.flight.end] : [this.now, this.goal]) s.reach = this.within((s.reach * room) / last.room)
-    this.fitted = { id: this.focus, room }
+    const b = this.world.get(this.focus).body
+    // Keep an evolving star in frame without pulling an overview down to the surface.
+    if (last?.id === this.focus && last.radius !== b.radius && (b.stellar || last.evolving)) {
+      const size = this.scale.radius(b)
+      const factor = (b.radius / last.radius) ** (0.5 + 0.5 * this.scale.realism)
+      for (const shot of this.flight ? [this.flight.end] : [this.now, this.goal]) {
+        shot.reach = shot.reach * factor < 14 * size ? this.within(shot.reach * factor) : Math.max(shot.reach, 14 * size)
+      }
+    }
+    this.fitted = { id: this.focus, room, radius: b.radius, evolving: !!b.stellar }
   }
 
   /** Stand between the Sun and a body, a little to one side, where shadows falling on it can be seen. */

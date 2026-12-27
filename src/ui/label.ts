@@ -9,6 +9,7 @@ import { AU } from '../sim/world.ts'
 import { starTemperature } from '../sim/thermal.ts'
 import { terrain } from '../view/terrain.ts'
 import { diskReadings } from './disk.ts'
+import { stellarReadings } from './stellar.ts'
 import { acceleration, readings } from '../sim/observe.ts'
 import { day, distance, duration, FINGERS, h, integer, number } from './dom.ts'
 
@@ -88,8 +89,17 @@ export function label(app: App) {
         row('Equilibrium', () => heat ? `${number(+(heat.target - 273.15).toFixed(1))} °C` : '—')
         row('Irradiance', () => heat ? `${number(heat.flux)} W/m²` : '—')
         if (terrain(b).label) row('Surface', () => terrain(state.body).label)
-      } else if (starTemperature(b) != null) row('Surface', `${number(starTemperature(b)!)} K`)
-      if (gm && !isHole(b)) row('Gravity', `${number(1000 * gm / b.radius ** 2)} m/s²`)
+      } else if (starTemperature(b) != null) {
+        if (b.stellar) {
+          let data = stellarReadings(b, b.stellar)
+          data.forEach(([title], i) => row(title, () => {
+            if (i === 0 && state.body.stellar) data = stellarReadings(state.body, state.body.stellar)
+            return data[i]![1]
+          }))
+        }
+        row('Surface', () => `${number(starTemperature(state.body)!)} K`)
+      }
+      if (gm && !isHole(b)) row('Gravity', () => `${number(1000 * state.body.gm! / state.body.radius ** 2)} m/s²`)
       row('Acceleration', () => `${number(acceleration(app.world, b).length() * 1000)} m/s²`)
       if (b.id !== centre.body.id) {
         if (centre.exists) row(`From ${centre.body.name}`, () => distance(state.position.distanceTo(centre.position)))
@@ -150,7 +160,7 @@ export function label(app: App) {
 
   function actions(b: Body): HTMLElement {
     const box = h('div', { class: 'actions' })
-    if (INSIDES[b.id] && !app.telescope) box.append(h('button', { attr: { 'aria-pressed': String(app.opened) }, on: { click: () => app.lookInside(!app.opened) } }, app.opened ? 'Close it up' : 'Look inside'))
+    if (INSIDES[b.id] && !b.stellar && !app.telescope) box.append(h('button', { attr: { 'aria-pressed': String(app.opened) }, on: { click: () => app.lookInside(!app.opened) } }, app.opened ? 'Close it up' : 'Look inside'))
     if (app.opened) return box
     const under = LOOKS[b.id]?.surface
     if (under) {

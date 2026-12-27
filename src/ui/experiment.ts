@@ -6,6 +6,8 @@ import { AU } from '../sim/world.ts'
 import { initialTemperature, starTemperature } from '../sim/thermal.ts'
 import { h, number } from './dom.ts'
 import { saved } from './saved.ts'
+import { ageLabel, phase, trackFor, type StellarTrack } from '../sim/stellar.ts'
+import { stellarActions } from './stellar.ts'
 
 const button = (text: string, click: () => void, cls = '') => h('button', { type: 'button', class: cls, on: { click } }, text)
 const decimal = (value: number, precision = 10) => Number.isFinite(value) ? String(+value.toPrecision(precision)) : ''
@@ -76,11 +78,13 @@ export function experiment(app: App) {
     selected.onchange = () => edit(selected.value as BodyId)
     const copy = guest(world, here)
     const hole = id === 'sun' && collapsedSun(world)
+    const star = trackFor(here)
     const motion = relativeVelocity(world, here)
     const stop = button('Stop orbital motion', () => run({ kind: 'push', id, delta: motion.negate() }))
     stop.disabled = !motion.lengthSq()
     const actions = h('div', { class: 'tools' },
       button('Edit properties', () => properties(here, false)),
+      star ? button('Stellar evolution', () => evolution(here, star)) : null,
       button('Move', () => position(here, false)),
       button('Push', () => push(here)), stop,
       copy && button('Duplicate', () => properties(copy, true)),
@@ -95,6 +99,22 @@ export function experiment(app: App) {
   function origin(b: Body) {
     const centre = world.get(b.parent ?? world.sandbox?.centreId ?? 'sun')
     return centre.exists ? centre.body.name : 'the original frame'
+  }
+
+  function evolution(b: Body, star: StellarTrack) {
+    const actions = stellarActions(b, star, run)
+    const tools = (rates: boolean) => h('div', { class: 'tools stellar' }, ...actions.filter((a) => (a.on !== undefined) === rates).map((a) => {
+      const option = button(a.text, a.press)
+      if (a.on) option.setAttribute('aria-current', 'true')
+      return option
+    }))
+    const header = title(b, () => edit(b.id))
+    const info = help(`${phase(star)} · ${ageLabel(star)}. Estimated main-sequence lifetime of ${ageLabel({ ...star, age: 1 })}.`)
+    if (!actions.length) return show(header, info, help('This star has reached the end of the current model. Rewind to return to an earlier stage.'))
+    show(header, info,
+      help('Choose how fast this star ages while the simulation runs. Orbital speed stays unchanged.'), tools(true),
+      help(`Each 10% step advances the star by about ${ageLabel({ ...star, age: 0.1 })}. Expansion can engulf nearby worlds.`), tools(false),
+      help('Ages, stages and mass loss are estimates. Rewind to return to an earlier stage.'))
   }
 
   function title(b: Body, back: () => void) {

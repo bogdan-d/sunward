@@ -8,6 +8,7 @@ uniform vec4 uRegions[REGIONS]; // active regions: direction and size
 uniform float uDim;             // 1 far away and blinding, towards 0 up close
 uniform vec4 uTide;
 uniform float uCore;
+uniform float uCompact;
 varying vec3 vLocal, vPoint, vNormal;
 
 vec3 plasma(float t) {
@@ -30,6 +31,13 @@ void main() {
   vec3 p = normalize(vLocal), view = normalize(uEye - vPoint);
   float mu = max(dot(normalize(vNormal), view), 0.0);
   float t = uTime * 0.03 + 0.19 * uTide.w + 0.10 * (1.0 - uCore);
+  // A compact photosphere has a smooth, hot continuum with a dim limb.
+  if (uCompact > 0.99 && uTide.w < 0.05) {
+    float cells = noise(p * 18.0 + t) * 0.12 + noise(p * 82.0 - t) * 0.07;
+    float light = (0.25 + 0.95 * mu + cells) * (1.0 + 1.7 * uDim);
+    gl_FragColor = vec4(uStar * light * mix(vec3(0.55, 0.75, 1.0), vec3(1.0), mu), 1.0);
+    return;
+  }
 #ifdef LEAN
   const int FEW = 2, MANY = 3;
   vec3 warp = noises(p * 5.0 + t), curl = noises(p * 17.0 + warp * 1.5 - t);

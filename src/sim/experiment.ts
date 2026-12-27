@@ -65,6 +65,7 @@ export function guest(world: World, source: Preset | Body): Body | null {
 }
 
 export type Change =
+  | { kind: 'evolve'; id: BodyId; age?: number; rate?: number }
   | { kind: 'add'; object: Body; at: Vector3; velocity: Vector3 }
   | { kind: 'edit'; id: BodyId; values: Pick<Body, 'gm' | 'radius' | 'day' | 'tilt' | 'temperature' | 'material'> }
   | { kind: 'move'; id: BodyId; at: Vector3; velocity?: Vector3 }

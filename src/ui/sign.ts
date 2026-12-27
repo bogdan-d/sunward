@@ -5,6 +5,7 @@ import { readings, acceleration } from '../sim/observe.ts'
 import { starTemperature } from '../sim/thermal.ts'
 import { terrain } from '../view/terrain.ts'
 import { diskReadings } from './disk.ts'
+import { stellarReadings } from './stellar.ts'
 import { noteFor } from '../data/notes.ts'
 import { Board, EMBER, INK, SOFT } from './board.ts'
 
@@ -61,6 +62,7 @@ export function sign(app: App) {
           const ring = app.world.sandbox.ringAt(current.id)
           if (ring) metrics.push(`Ring · ${distance(ring.outer - ring.inner)} wide · ${massLabel(ring.gm)}`)
           if (disk) metrics = diskReadings(disk).map(([label, value]) => label + ' · ' + value)
+          else if (current.stellar) metrics.push(...stellarReadings(current, current.stellar).map(([label, value]) => label + ' · ' + value))
           else if (orbit) {
             metrics.push(`${orbit.bound ? 'Bound' : 'Unbound'} · e = ${+orbit.e.toPrecision(5)}`, `Closest · ${distance(orbit.near)}`,
               `Farthest · ${Number.isFinite(orbit.far) ? distance(orbit.far) : 'Open path'}`, `Escape · ${number(orbit.escape)} km/s`)

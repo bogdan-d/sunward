@@ -44,6 +44,7 @@ export class SunView {
   private readonly tide = new Vector4(0, 0, 0, 0)
   private readonly across = new Vector3()
   private readonly core = { value: 1 }
+  private readonly compact = { value: 0 }
   private readonly dim = { value: 0 }
   private readonly strength = { value: 1 }
   private readonly surface: Mesh
@@ -62,7 +63,7 @@ export class SunView {
       const lon = (i / REGIONS + random() * 0.09) * 2 * Math.PI
       return new Vector4(Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon), 0.07 + random() * 0.09)
     })
-    const shared = { ...cutaway, uCut: this.cut, uTime: time, uEye: { value: this.eye }, uSpin: { value: this.spin }, uDim: this.dim, uTide: { value: this.tide }, uStar: { value: tint } }
+    const shared = { ...cutaway, uCut: this.cut, uTime: time, uEye: { value: this.eye }, uSpin: { value: this.spin }, uDim: this.dim, uTide: { value: this.tide }, uStar: { value: tint }, uCompact: this.compact }
 
     this.surface = new Mesh(ROUND.at(1), paint({ uniforms: { ...shared, uAcross: { value: this.across }, uCore: this.core, uRegions: { value: regions } }, vertexShader: sunVert, fragmentShader: noiseGlsl + cutGlsl + sunFrag }))
 
@@ -95,6 +96,7 @@ export class SunView {
   /** `range` is how far away the camera is, `size` its drawn radius, `pixels` its radius on screen. */
   update(state: State, range: number, size: number, pixels: number, tide?: Pick<SolarTide, 'core' | 'pull' | 'radial' | 'pole' | 'spin'> | null) {
     const kelvin = starTemperature(state.body) ?? SOLAR_TEMPERATURE
+    this.compact.value = 1 - MathUtils.smoothstep(state.body.radius, 20000, 70000)
     starColor(kelvin, this.tint).multiplyScalar(Math.min(2, kelvin / SOLAR_TEMPERATURE))
     this.core.value = tide?.core ?? 1
     this.group.scale.setScalar(size * (0.55 + 0.45 * this.core.value))
@@ -108,7 +110,7 @@ export class SunView {
     this.dim.value = 1 - MathUtils.smoothstep(Math.log(pixels), Math.log(14), Math.log(230))
     this.dim.value *= 1 - MathUtils.smoothstep(this.tide.w, 0, 0.5)
     this.corona.visible = this.tide.w < 0.45
-    this.loops.visible = this.dim.value < 1 && this.tide.w < 0.08
+    this.loops.visible = this.compact.value < 0.1 && this.dim.value < 1 && this.tide.w < 0.08
     // up close the glare would drown the surface
     this.strength.value = this.exposed * this.dim.value * (1 - this.tide.w) ** 3
     this.glare.visible = this.strength.value > 0

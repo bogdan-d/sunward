@@ -6,6 +6,7 @@ import orbitData from '../data/orbits.json'
 import { eclipticToScene, Orbit, type Elements } from './kepler.ts'
 import type { Sandbox } from './sandbox.ts'
 import { radiation, SOLAR_TEMPERATURE } from './thermal.ts'
+import { luminosity } from './stellar.ts'
 
 export const AU = 149597870.7
 export const SOLAR_FLUX = radiation(body('sun').radius, SOLAR_TEMPERATURE) / AU ** 2
@@ -70,8 +71,8 @@ export class World {
   }
 
   /** Pass `exact` to put every moon in its true place at once, instead of letting fast ones catch up. */
-  update(ut: number, exact = false, frame = false) {
-    if (this.sandbox) ut = frame ? this.sandbox.tick(ut) : this.sandbox.advance(ut)
+  update(ut: number, exact = false, frame = false, elapsed = 0) {
+    if (this.sandbox) ut = frame ? this.sandbox.tick(ut, elapsed) : this.sandbox.advance(ut)
     const step = exact ? Infinity : ut - this.ut
     this.ut = ut
     const now = MakeTime(ut)
@@ -146,7 +147,8 @@ export class World {
 
   /** After disruption, the disk lights the planets until the gas runs out. */
   get sunlight(): number {
-    if (this.get('sun').exists) return 1
+    const sun = this.get('sun')
+    if (sun.exists) return sun.body.stellar ? Math.min(5, luminosity(sun.body) ** 0.22) : 1
     const sim = this.sandbox
     return sim?.accreting(sim.centreId) ? sim.diskLight : sim?.tide?.light ?? 0
   }

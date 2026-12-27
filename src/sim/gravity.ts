@@ -1,4 +1,5 @@
-import { heatStep, type Heat } from './thermal.ts'
+import { heatStep, radiation, type Heat } from './thermal.ts'
+import { END, massive, nextPhase, PEAK, phase, stellarState, type StellarTrack } from './stellar.ts'
 import type { Disk } from './accretion.ts'
 import type { DebrisRing, RingEvent } from './rings.ts'
 import type { BodyId } from '../data/bodies.ts'
@@ -17,6 +18,7 @@ export interface Particle {
   power?: number
   disk?: { source: Disk; ut: number }
   ring?: { source: DebrisRing; ut: number }
+  star?: { track: StellarTrack; pace: number }
   heat?: Heat
 }
 
@@ -32,6 +34,7 @@ interface Pair {
 export interface Progress {
   seconds: number
   ring?: RingEvent
+  stages?: number[]
   hit?: [number, number]
   /** Body, black hole, true at closest approach or false on entering the tidal radius. */
   approach?: [number, number, boolean]
@@ -69,6 +72,7 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity)
   let elapsed = 0
   const direction = Math.sign(seconds)
   const warm = heatStep(input, all)
+  const stars = input.flatMap((b, i) => b.star?.pace ? [{ i, b, ...b.star }] : [])
   // A fast pass can enter and leave the tidal zone between two rendered frames.
   const watches = input.flatMap((h, j) => !h.hole ? [] : input.flatMap((m, i) => {
     if (!m.binding || m.remnant || m.gm >= h.gm) return []
@@ -80,6 +84,11 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity)
   do {
     // Reassess the hierarchy at least four times a day, sooner for a fast approach.
     let span = Math.min(21600, Math.abs(seconds - elapsed))
+    for (const { track, pace } of stars) if (track.rate) {
+      // Resolve the peak even when the requested interval spans the entire envelope loss.
+      const step = Math.min(track.age >= 1.2 ? 0.0005 : 0.003, nextPhase(track) - track.age)
+      if (step > 0) span = Math.min(span, step / pace)
+    }
     for (let k = 0; k < pairs.length; k++) {
       const pair = pairs[k]!
       const { a, b } = pair
@@ -148,8 +157,20 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity)
     // A fresh run evolves dissipative processes along its chosen time direction.
     // Going back through recorded time restores samples instead.
     elapsed = span === Math.abs(seconds - elapsed) ? seconds : elapsed + direction * span
+    let stages: number[] | undefined
+    for (const { i, b, track, pace } of stars) {
+      const before = phase(track), end = nextPhase(track)
+      const age = track.age + span * pace
+      track.age = age >= end - 1e-12 ? end : age
+      if (track.age >= (massive(track) ? PEAK : END)) track.rate = 0
+      const state = stellarState(track)
+      b.radius = all[i]!.radius = state.radius
+      b.gm = all[i]!.gm = state.gm
+      b.power = radiation(state.radius, state.temperature)
+      if (before !== phase(track)) (stages ??= []).push(i)
+    }
     const ring = warm?.(span, elapsed)
-    if (ring) return { seconds: elapsed, ring }
+    if (ring || stages) return { seconds: elapsed, ring, stages }
     for (const w of watches) {
       const r = w.range(), inbound = w.closing()
       if (r <= w.limit && (w.r > w.limit || (w.inbound && !inbound)))

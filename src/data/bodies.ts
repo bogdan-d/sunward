@@ -1,3 +1,5 @@
+import type { StellarTrack } from '../sim/stellar.ts'
+
 /**
  * The catalogue. Radii are equatorial and in km, gravity (`gm`) in km^3/s^2, `day` is the sidereal
  * rotation in days (negative when retrograde). A moon without a `day` keeps one face to its planet.
@@ -103,6 +105,7 @@ export interface Body extends Spec {
   temperature?: number
   material?: string
   remnant?: 'core' | 'fragment'
+  stellar?: StellarTrack
 }
 
 // The marker and headset label buffers have a fixed size. Only active guests need a mesh or physics.

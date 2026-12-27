@@ -30,6 +30,8 @@ export interface Frame {
   temperatures?: (number | null)[]
   /** Radii including settled dust, in layout ring order. */
   ringRadii?: number[]
+  /** One age per evolving star, in layout order. */
+  ages?: number[]
   events: Event[]
 }
 
@@ -38,6 +40,8 @@ export function intervention(action: Change, name: string, centre: BodyId): Even
   if (action.kind === 'collapse') return { kind, focus: action.object.id, text: 'Replaced the Sun with a black hole' }
   if (action.kind === 'add') return { kind, focus: action.object.id, text: 'Added ' + action.object.name }
   if (action.kind === 'remove') return { kind, focus: centre, text: 'Removed ' + name }
+  if (action.kind === 'evolve') return { kind, focus: action.id, text: action.age != null ? `Advanced ${name} to ${+(100 * action.age).toPrecision(5)}% of its main-sequence lifetime`
+    : action.rate ? `Set ${name} to age at ${100 * action.rate}% per second` : `Held ${name}’s stellar age` }
   const verb = action.kind === 'edit' ? 'Changed' : action.kind === 'move' ? 'Moved' : 'Pushed'
   const detail = action.kind === 'push' ? ' by ' + +action.delta.length().toPrecision(4) + ' km/s'
     : action.kind === 'edit' && action.values.temperature != null ? ` · ${+action.values.temperature.toPrecision(6)} K`
@@ -156,6 +160,7 @@ export class Recording {
       return v == null || end == null ? v : v + t * (end - v)
     })
     const ringRadii = a.ringRadii?.map((r, i) => r + t * ((b.ringRadii?.[i] ?? r) - r))
-    return { ut, state, temperatures, ringRadii, layout: a.layout, events: [] }
+    const ages = a.ages?.map((age, i) => age + t * ((b.ages?.[i] ?? age) - age))
+    return { ut, state, temperatures, ringRadii, ages, layout: a.layout, events: [] }
   }
 }

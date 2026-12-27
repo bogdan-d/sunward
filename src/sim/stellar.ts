@@ -1,0 +1,78 @@
+import type { Body } from '../data/bodies.ts'
+import { SOLAR_GM } from './experiment.ts'
+
+/** Ages and rates are in main-sequence lifetimes and lifetimes per real second. */
+export interface StellarTrack {
+  gm: number
+  radius: number
+  kelvin: number
+  age: number
+  rate: number
+  gained: number
+}
+
+export const GIANT = 1, PEAK = 1.2, DWARF = 1.22, END = 3
+export const RATES = [0, 0.001, 0.01, 0.05] as const
+export const rateName = (rate: number) => rate ? `${rate * 100}% of lifetime / sec` : 'Hold stellar age'
+export const massive = (s: StellarTrack) => s.gm >= 8 * SOLAR_GM
+export const expands = (s: StellarTrack) => s.gm >= 0.5 * SOLAR_GM
+
+export function trackFor(b: Body): StellarTrack | undefined {
+  if (b.stellar) return b.stellar
+  const id = b.template ?? b.id
+  if (b.remnant || !b.gm || (id !== 'sun' && id !== 'reddwarf') || b.radius < 1000 || b.radius > 1e9) return
+  const mass = b.gm / SOLAR_GM
+  if (mass < 0.08 || mass > 120) return
+  return { gm: b.gm, radius: b.radius, kelvin: b.temperature ?? (id === 'sun' ? 5772 : 3200), age: 0.46, rate: 0, gained: 0 }
+}
+
+/** Smooth illustrative tracks anchored to the user's starting star, not an atmosphere or wind solver. */
+export function lifetime(s: StellarTrack) {
+  const m = s.gm / SOLAR_GM
+  return 10 * Math.min(m, 10) ** -2.5 * Math.max(1, m / 10) ** -1.15 // billion years
+}
+
+export function phase(s: StellarTrack) {
+  if (s.age < GIANT) return 'Main sequence'
+  if (massive(s)) return s.age >= PEAK ? 'Ready for collapse' : 'Red supergiant'
+  if (s.age >= DWARF) return 'White dwarf'
+  if (s.age >= PEAK || !expands(s)) return 'Shedding envelope'
+  return 'Red giant'
+}
+
+export function nextPhase(s: StellarTrack) {
+  return s.age < GIANT ? GIANT : s.age < PEAK && expands(s) ? PEAK : massive(s) ? PEAK : s.age < DWARF ? DWARF : END
+}
+
+export function stellarState(s: StellarTrack) {
+  const m = s.gm / SOLAR_GM, x = s.age
+  const main = Math.min(1, x) - 0.46
+  const radius = s.radius * (1 + 0.18 * main)
+  const kelvin = s.kelvin * ((1 - 0.4 * main) * (radius / s.radius) ** 2) ** -0.25
+  const giant = expands(s) ? Math.min(1, Math.max(0, (x - GIANT) / (PEAK - GIANT))) : 0
+  const peak = Math.min(2e9, 1.78e8 * m ** 0.43)
+  const large = radius * (Math.max(1, peak / radius) ** giant)
+  const red = kelvin + (Math.min(kelvin, massive(s) ? 3700 : 3100) - kelvin) * giant
+  const core = Math.min(0.95 * m, 0.43 + 0.11 * m, 1.35)
+  const wind = s.gm * (1 - Math.min(0.33, 1 - core / m) * giant ** 4)
+  if (massive(s) || x < (expands(s) ? PEAK : GIANT)) return { gm: wind + s.gained, radius: large, temperature: red }
+
+  const small = 7200 * (0.6 / core) ** (1 / 3)
+  const start = expands(s) ? PEAK : GIANT
+  const shed = Math.min(1, (x - start) / (DWARF - start))
+  const hot = 40000 / (1 + Math.max(0, x - DWARF) * lifetime(s) * 100) ** 0.32
+  return {
+    gm: wind + (core * SOLAR_GM - wind) * shed + s.gained,
+    radius: large * (small / large) ** shed,
+    temperature: red * (hot / Math.max(1, red)) ** shed,
+  }
+}
+
+export function ageLabel(s: StellarTrack) {
+  const gyr = s.age * lifetime(s)
+  return gyr < 1 ? `${+(gyr * 1000).toPrecision(5)} million yr` : `${+gyr.toPrecision(5)} billion yr`
+}
+
+export function luminosity(b: Body) {
+  return (b.radius / 695700) ** 2 * ((b.temperature ?? 5772) / 5772) ** 4
+}

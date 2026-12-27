@@ -13,6 +13,8 @@ import { initialTemperature, starTemperature } from '../sim/thermal.ts'
 import { GROUPS } from './worlds.ts'
 import { elapsed } from './timeline.ts'
 import { OVERLAYS } from '../view/observations.ts'
+import { trackFor } from '../sim/stellar.ts'
+import { stellarActions } from './stellar.ts'
 
 interface Button {
   x: number
@@ -51,11 +53,12 @@ export function panel(app: App) {
 
   const go = (b: Body, x: number, y: number, w: number): Button => ({ x, y, w, text: b.name, on: !app.wide && b.id === app.focus, press: () => void app.visit(b.id) })
   let changing = false, confirming: BodyId | null = null, offset = 0
+  let evolving: BodyId | null = null
   let branchAt = -1
   let host: BodyId = 'sun', radii = 8
   const active = () => app.world.states.filter((s) => s.exists).map((s) => s.body)
   const subject = () => app.world.get(app.wide && app.world.get('earth').exists ? 'earth' : app.focus).body
-  const clear = () => { changing = false; confirming = null; offset = 0; branchAt = -1 }
+  const clear = () => { changing = false; evolving = null; confirming = null; offset = 0; branchAt = -1 }
 
   function lay(): Button[] {
     const pages = PAGES.filter((p) => p !== 'Replay' || app.history)
@@ -107,6 +110,7 @@ export function panel(app: App) {
       }
       const edit = changing && !draft && app.world.get(focus.id).exists
       const b = edit ? focus : draft
+      const starTrack = edit && trackFor(focus)
       column(left, half, [
         ...PRESETS.map((preset) => {
           const object = guest(app.world, preset)
@@ -115,12 +119,16 @@ export function panel(app: App) {
         app.world.get(focus.id).exists ? { text: `Change ${focus.name}`, on: !!edit, press: () => {
           if (app.aiming) void app.aim(null)
           changing = !edit
+          evolving = null
           confirming = null
           host = focus.parent ?? 'sun'
         } } : null,
         app.world.sandbox && !draft ? { text: 'Put everything back', press: () => { clear(); app.restore() } } : null,
+        starTrack ? { text: 'Stellar evolution', on: evolving === focus.id, press: () => { evolving = evolving === focus.id ? null : focus.id } } : null,
       ])
-      if (b && (edit || app.tool === 'add')) {
+      if (starTrack && evolving === focus.id) {
+        column(right, half, [null, ...stellarActions(focus, starTrack, (a) => app.apply(a)), { text: '‹ Back', press: () => { evolving = null } }])
+      } else if (b && (edit || app.tool === 'add')) {
         const adjust = (property: 'gm' | 'radius', factor: number) => {
           const value = (b[property] ?? 1) * factor
           const values = { gm: b.gm, radius: b.radius, [property]: value }
@@ -219,7 +227,7 @@ export function panel(app: App) {
       column(right, half, [
         { text: 'Tour', on: app.touring, press: () => app.tour(!app.touring) },
         { text: app.roaming ? 'Exit free roam' : 'Free roam', on: app.roaming, press: () => void app.toggleRoam() },
-        !app.wide && INSIDES[focus] ? { text: 'Look inside', on: app.opened, press: () => app.lookInside(!app.opened) } : null,
+        !app.wide && INSIDES[focus] && !app.world.get(focus).body.stellar ? { text: 'Look inside', on: app.opened, press: () => app.lookInside(!app.opened) } : null,
         !app.wide && under && planets.has(focus) && !app.opened ? { text: under.label, on: app.unveiled, press: () => app.unveil(!app.unveiled) } : null,
         app.world.sandbox ? { text: 'Back to the real courses', press: () => app.restore() } : null,
         null,

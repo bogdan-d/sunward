@@ -4,6 +4,8 @@ import { MAX_FRAMES, Recording, type Frame, type Layout } from './history.ts'
 import type { Sandbox } from './sandbox.ts'
 import { STREAM_LIMIT } from './debris.ts'
 import { canHostRing } from './rings.ts'
+import { END, massive, PEAK, RATES } from './stellar.ts'
+import { SOLAR_GM } from './experiment.ts'
 
 /** One shared table of physical properties per configuration, even in a JSON file. */
 export function archive(sim: Sandbox, gear: number, focus?: BodyId) {
@@ -47,7 +49,14 @@ function readLayout(raw: Layout): Layout {
     check((tilt == null || bounded(tilt, 180)) && (temperature == null || (temperature >= 0 && bounded(temperature, 1e9))))
     check(material == null || short(material))
     check(remnant == null || remnant === 'core' || remnant === 'fragment')
-    return { ...original, name, template, gm, radius, day, material, temperature, tilt, remnant }
+    const { stellar } = b
+    if (stellar !== undefined) {
+      check(['sun', 'reddwarf'].includes(template ?? id) && !remnant)
+      check(bounded(stellar.gm, 120 * SOLAR_GM) && stellar.gm >= 0.08 * SOLAR_GM && bounded(stellar.gained, 1e17) && stellar.gained >= 0)
+      check(bounded(stellar.radius, 1e9) && stellar.radius >= 1000 && bounded(stellar.kelvin, 1e9) && stellar.kelvin >= 0)
+      check(bounded(stellar.age, massive(stellar) ? PEAK : END) && stellar.age >= 0 && RATES.some((r) => stellar.rate === r))
+    }
+    return { ...original, name, template, gm, radius, day, material, temperature, tilt, remnant, stellar }
   })
   check(centre === 'sun' || (ids.has(centre) && !ids.has('sun')))
   if (disk) {
@@ -103,7 +112,7 @@ export function unpack(value: unknown) {
   check(Array.isArray(layouts) && layouts.length <= frames.length && Number.isInteger(cursor) && cursor >= 0 && cursor < frames.length)
   const scenes = layouts.map(readLayout)
   const sign = Math.sign(frames.at(-1)!.ut - frames[0]!.ut)
-  const samples = frames.map(({ ut, layout, state, temperatures, ringRadii, events }, i): Frame => {
+  const samples = frames.map(({ ut, layout, state, temperatures, ringRadii, ages, events }, i): Frame => {
     const scene = scenes[layout]
     check(Number.isInteger(layout) && scene && date(ut))
     if (i) {
@@ -117,7 +126,10 @@ export function unpack(value: unknown) {
       && temperatures.every((t) => t === null || (bounded(t, 1e9) && t >= 0)))
     if (ringRadii !== undefined) check(Array.isArray(ringRadii) && ringRadii.length === scene.rings?.length
       && ringRadii.every((r, i) => bounded(r, 1e11) && r > 0 && r < scene.rings![i]!.radius))
-    return { ut, layout: scene, state, temperatures, ringRadii, events }
+    const stars = scene.bodies.filter((m) => m.stellar)
+    if (stars.length || ages !== undefined) check(Array.isArray(ages) && ages.length === stars.length &&
+      ages.every((age, k) => bounded(age, massive(stars[k]!.stellar!) ? PEAK : END) && age >= stars[k]!.stellar!.age))
+    return { ut, layout: scene, state, temperatures, ringRadii, ages, events }
   })
   const history = new Recording(samples)
   history.select(cursor)

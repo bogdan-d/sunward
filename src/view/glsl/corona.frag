@@ -1,6 +1,7 @@
 // The Sun's outer atmosphere on a camera-facing sheet. Brightness depends on where the ray passes closest
 // to the Sun, so streamers stay fixed in space as the camera moves around them.
 uniform float uTime;
+uniform float uCompact;
 uniform vec3 uStar; // colour of the star
 
 uniform vec3 uEye;
@@ -18,6 +19,10 @@ void main() {
   if (r > 4.5) discard;
 #endif
   if (r > uExtent) discard;
+  if (uCompact > 0.99) {
+    gl_FragColor = vec4(uStar * (0.14 * exp(-12.0 * abs(r - 1.0)) + 0.024 * exp(-2.8 * abs(r - 1.0))), 1.0);
+    return;
+  }
   vec3 q = transpose(uSpin) * (nearest / r);
   float t = uTime * 0.02, high = max(r - 1.0, 0.0);
   float belt = 1.0 - 0.45 * q.y * q.y;                                         // streamers favour the equator

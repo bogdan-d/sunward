@@ -62,6 +62,8 @@ export class Scale {
 
   /** Added to every distance from the Sun so that its drawn surface is where its true surface is. */
   get offset() {
+    const sun = this.world?.get('sun')
+    if (sun?.exists && sun.body.stellar) return this.radius(sun.body) - UNITS_PER_AU * (sun.body.radius / AU) ** this.exponent
     return this.sunOffset
   }
 
@@ -90,7 +92,7 @@ export class Scale {
 
   /** Turn the spot picked among the orbits into km. Even a drop right on the Sun starts clear of it. */
   launchPosition(point: Vector3): Vector3 {
-    const drawn = Math.max(point.length(), this.radius(SUN) * 1.3)
+    const drawn = Math.max(point.length(), this.radius(this.world?.get('sun').body ?? SUN) * 1.3)
     if (!point.lengthSq()) point.set(1, 0, 0)
     return point.setLength(Math.min(this.km(SUN, drawn), 45 * AU))
   }

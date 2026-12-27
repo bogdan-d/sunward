@@ -493,7 +493,7 @@ export class App {
     if (!this.editing) clock.tick(this.slow ? dt / 4 : dt)
     const previous = world.ut, revision = world.sandbox?.revision
     let successor = this.focus
-    world.update(clock.ut, false, true)
+    world.update(clock.ut, false, true, this.editing || clock.paused ? 0 : this.slow ? dt / 4 : dt)
     if (world.sandbox) {
       const history = this.history
       if (history && history.direction * (clock.ut - previous) < 0 && world.ut === history.start) clock.paused = true

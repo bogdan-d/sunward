@@ -205,7 +205,9 @@ body:has(:popover-open)::before { visibility: visible; transition: none; }
 .experiment .hand { color: var(--ember); padding-top: 6px; }
 .experiment .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; }
 .experiment .tools button { color: var(--ink); min-height: 42px; }
-.experiment .tools button:last-child { color: #ffa58c; }
+.experiment .tools:not(.stellar) button:last-child { color: #ffa58c; }
+.experiment .stellar button { border: 1px solid rgb(245 242 238 / 15%); padding: 6px; border-radius: 6px; }
+.experiment .stellar button[aria-current], .experiment .stellar button:hover { color: var(--ember); border-color: currentColor; }
 @media (max-width: 420px) {
   .experiment { padding: 12px 14px; }
   .experiment .modes { gap: 10px; }
