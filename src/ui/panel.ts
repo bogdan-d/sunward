@@ -9,6 +9,7 @@ import { Board, EMBER, INK, SOFT } from './board.ts'
 import { day } from './dom.ts'
 import { collapsedSun, guest, horizon, isHole, massLabel, openLongitude, orbitAround, PRESETS, relativeVelocity } from '../sim/experiment.ts'
 import { AU } from '../sim/world.ts'
+import { initialTemperature, starTemperature } from '../sim/thermal.ts'
 import { GROUPS } from './worlds.ts'
 import { elapsed } from './timeline.ts'
 import { OVERLAYS } from '../view/observations.ts'
@@ -132,12 +133,21 @@ export function panel(app: App) {
         const around = hosts.find((o) => o.id === host) ?? hosts[0]
         const copy = edit && guest(app.world, b)
         const hole = edit && b.id === 'sun' && collapsedSun(app.world)
+        const star = starTemperature(b) != null
+        const presets = star ? [1400, 3200, 4500, 5772, 8000, 12000, 30000] : [100, 200, 250, 288, 350, 500, 1000, 1800, 2500]
+        const current = Math.round(initialTemperature(b) ?? 0)
+        const temperature = presets.find((t) => t > current) ?? presets[0]!
+        const changeHeat = () => {
+          if (edit) app.apply({ kind: 'edit', id: b.id, values: { gm: b.gm, radius: b.radius, temperature } })
+          else b.temperature = temperature
+        }
         column(right, half, [
           null,
           { text: 'Double mass', press: () => adjust('gm', 2) },
           { text: 'Halve mass', press: () => adjust('gm', 0.5) },
           !isHole(b) ? { text: 'Double radius', press: () => adjust('radius', 2) } : null,
           !isHole(b) ? { text: 'Halve radius', press: () => adjust('radius', 0.5) } : null,
+          ...(!isHole(b) && b.kind !== 'craft' ? [{ text: `Set to ${temperature} K  ›`, press: changeHeat }] : []),
           around ? { text: `Host · ${around.name}  ›`, press: () => { host = hosts[(hosts.indexOf(around) + 1) % hosts.length]!.id } } : null,
           around ? { text: `Distance · ${around.id === 'sun' ? radii / 8 + ' AU' : radii + ' radii'}  ›`, press: () => { radii = radii >= 128 ? 4 : radii * 2 } } : null,
           around ? { text: 'Place in circular orbit', press: () => {
@@ -149,8 +159,8 @@ export function panel(app: App) {
           } } : null,
           edit ? { text: 'Move by hand', press: () => void app.aim(b, 'move') } : null,
           edit ? { text: 'Push by hand', press: () => void app.aim(b, 'push') } : null,
-          edit ? (b.id === (app.world.sandbox?.centreId ?? 'sun') ? null : { text: 'Stop orbital motion', press: () => app.apply({ kind: 'push', id: b.id, delta: relativeVelocity(app.world, b).negate() }) })
-            : isHole(b) && app.world.get('sun').exists ? { text: 'Tear apart the Sun', press: () => app.disruptSun() } : null,
+          ...(edit && b.id !== (app.world.sandbox?.centreId ?? 'sun') ? [{ text: 'Stop orbital motion', press: () => app.apply({ kind: 'push', id: b.id, delta: relativeVelocity(app.world, b).negate() }) }] : []),
+          ...(!edit && isHole(b) && app.world.get('sun').exists ? [{ text: 'Tear apart the Sun', press: () => app.disruptSun() }] : []),
           copy ? { text: 'Duplicate', press: () => select(copy) } : null,
           ...(hole ? [{ text: 'Replace with black hole', press: () => { clear(); app.apply({ kind: 'collapse', id: 'sun', object: hole }) } }] : []),
           edit ? { text: confirming === b.id ? `Remove ${b.name}?` : 'Remove', press: () => {

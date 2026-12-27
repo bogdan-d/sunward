@@ -67,7 +67,7 @@ export function split(m: Mass, all: Mass[], axis: Vector3, relativeSpeed: number
   const free = FRAGMENTS.filter((slot) => !all.some((b) => b.id === slot.id))
   const piece = (index: number, share: number): Mass => ({
     ...free[index]!, template: 'vesta', name: m.name + ' fragment ' + (index + (m.remnant === 'core' ? 2 : 1)),
-    gm: m.gm * share, radius: m.radius * Math.cbrt(share), material: m.material, remnant: 'fragment',
+    gm: m.gm * share, radius: m.radius * Math.cbrt(share), material: m.material, temperature: m.temperature, remnant: 'fragment',
     p: m.p.clone(), v: m.v.clone(), day: m.day ?? 0.35,
   })
   // When the pool fills, carry the remaining debris as one gravitational aggregate.

@@ -3,6 +3,7 @@ import type { Body, BodyId } from '../data/bodies.ts'
 import { LOOKS, colorOf } from '../data/looks.ts'
 import { DENSITY, EARTH_GM, SOLAR_GM, PRESETS, axialTilt, collapsedSun, direction, guest, horizon, isHole, massLabel, openLongitude, orbitAround, relativeVelocity, templateOf, type Change } from '../sim/experiment.ts'
 import { AU } from '../sim/world.ts'
+import { initialTemperature, starTemperature } from '../sim/thermal.ts'
 import { h, number } from './dom.ts'
 import { saved } from './saved.ts'
 
@@ -149,15 +150,19 @@ export function experiment(app: App) {
     const period = world.orbit(b.id)?.period
     const spin = field((b.day ?? (period && Number.isFinite(period) ? period : 1)) * 24, -1e8, 1e8)
     const tilt = field(axialTilt(world, b), 0, 180)
-    const heat = field(b.temperature ?? 0, 0, 1e9)
-    if (b.temperature == null) { heat.value = ''; heat.placeholder = 'Unchanged'; heat.required = false }
+    const start = initialTemperature(b)
+    const heat = field(start ?? 0, 0, 1e9)
+    if (start == null) { heat.value = ''; heat.placeholder = 'Automatic'; heat.required = false }
+    else heat.value = decimal(start, 6)
+    heat.defaultValue = heat.value
     const material = h('input', { type: 'text', value: b.material ?? '', placeholder: 'Unchanged', maxLength: 32 })
     const save = () => {
       const changedSpin = spin.value !== spin.defaultValue || tilt.value !== tilt.defaultValue
       const values = {
         radius: hole ? horizon(gm()) : radius.valueAsNumber, gm: gm(),
         day: changedSpin ? spin.valueAsNumber / 24 : b.day, tilt: changedSpin ? tilt.valueAsNumber : b.tilt,
-        material: material.value.trim() || b.material, temperature: heat.value ? heat.valueAsNumber : b.temperature,
+        material: material.value.trim() || b.material,
+        ...(heat.value && heat.value !== heat.defaultValue ? { temperature: heat.valueAsNumber } : {}),
       }
       if (adding) position({ ...b, ...values, name: name.value.trim() }, true)
       else run({ kind: 'edit', id: b.id, values })
@@ -169,7 +174,9 @@ export function experiment(app: App) {
     if (hole) fields.push(help('The event horizon grows with mass. Orbits use Newtonian gravity.'))
     else fields.push(row('Density', density, 'g/cm³'), row('Rotation', spin, 'hours'), row('Axial tilt', tilt, '°'),
       help('Density changes mass at fixed radius. Use negative hours to reverse spin or zero to stop it.'),
-      h('details', {}, h('summary', {}, 'Composition and temperature'), row('Composition', material), row('Temperature', heat, 'K'), help('Ice, rock and iron affect how easily small bodies break apart. Impact glow is illustrative.')))
+      h('details', {}, h('summary', {}, 'Composition and temperature'), row('Composition', material), row('Temperature', heat, 'K'),
+        help(starTemperature(b) != null ? 'Radius and temperature set the light and heat this star gives off.'
+          : 'Temperature evolves with starlight. Ice, rock and iron affect how easily small bodies break apart.')))
     show(title(b, adding ? catalogue : () => edit(b.id)), form(adding ? 'Choose how to launch' : 'Apply changes', save, ...fields))
   }
 

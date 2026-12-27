@@ -23,6 +23,8 @@ export interface Frame {
   layout: Layout
   /** Inertial x,y,z and vx,vy,vz for the origin, then each body, in km and km/s. */
   state: number[]
+  /** Kelvin per body, aligned with the layout. Older recordings lack this channel. */
+  temperatures?: (number | null)[]
   events: Event[]
 }
 
@@ -143,6 +145,10 @@ export class Recording {
         state[k + 3] = v + t * (w - v) + (Math.abs(dt) < 1 ? 0 : 3 * t * (1 - t) * (2 * d / dt - v - w))
       }
     }
-    return { ut, state, layout: a.layout, events: [] }
+    const temperatures = a.temperatures?.map((v, i) => {
+      const end = b.temperatures?.[i]
+      return v == null || end == null ? v : v + t * (end - v)
+    })
+    return { ut, state, temperatures, layout: a.layout, events: [] }
   }
 }

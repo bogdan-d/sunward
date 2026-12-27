@@ -1,6 +1,7 @@
 import type { Vector3 } from 'three'
 import { body, type Body } from '../data/bodies.ts'
 import { isHole } from '../sim/experiment.ts'
+import { starTemperature } from '../sim/thermal.ts'
 import { AU, type World } from '../sim/world.ts'
 
 /** Scene units per astronomical unit. The same at every scale, so Earth's orbit never changes size. */
@@ -36,7 +37,9 @@ export class Scale {
   radius(b: Body): number {
     if (b.parent && !isHole(b)) {
       const planet = this.world?.get(b.parent).body ?? body(b.parent)
-      return this.radius(planet) * (b.radius / planet.radius) ** mix(0.75, 1, this.realism)
+      // Capture by an extra star changes the orbit, not the planet's apparent size.
+      if (starTemperature(planet) == null)
+        return this.radius(planet) * (b.radius / planet.radius) ** mix(0.75, 1, this.realism)
     }
     // A linear extrapolation of the enlarged lens would hide a planet before it broke apart.
     const lens = LENS_RADIUS * Math.min(b.radius / 30, Math.cbrt(b.radius / 30))

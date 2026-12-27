@@ -1,11 +1,12 @@
 // Sunlight, always worked out in true proportions: lengths are in radii of the body being shaded,
 // directions are along the scene axes. Eclipses are therefore exact even in the enlarged model.
 #define MAX_OCCLUDERS 4
-uniform vec3 uSunDir;                  // from the body's centre to the Sun
-uniform float uSunlight;               // fades with the disk after a disruption
-uniform float uSunSize;                // angular radius of the Sun seen from here
-uniform vec4 uOccluders[MAX_OCCLUDERS]; // centre and radius of bodies that may block it
-uniform int uOccluderCount;
+uniform int uStarCount;
+uniform vec3 uDirection[2];
+uniform vec3 uIntensity[2];
+uniform float uStarSize[2];
+uniform vec4 uOccluders[2 * MAX_OCCLUDERS];
+uniform int uOccluderCount[2];
 uniform vec3 uRefracted;               // light bent into the shadow by the blocking planet's air
 
 const float PI = 3.14159265358979;
@@ -22,15 +23,16 @@ float uncovered(float b, float d) {
 }
 
 // Sunlight reaching point p, 0 in full eclipse.
-vec3 sunlight(vec3 p) {
-  vec3 light = vec3(uSunlight);
-  for (int i = 0; i < uOccluderCount; i++) {
-    vec3 to = uOccluders[i].xyz - p;
+vec3 sunlight(vec3 p, int star) {
+  vec3 light = uIntensity[star];
+  for (int i = 0; i < uOccluderCount[star]; i++) {
+    vec4 body = uOccluders[star * MAX_OCCLUDERS + i];
+    vec3 to = body.xyz - p;
     float range = length(to);
     vec3 dir = to / range;
-    if (dot(dir, uSunDir) <= 0.0) continue;
-    float apart = 2.0 * asin(clamp(0.5 * length(dir - uSunDir), 0.0, 1.0));
-    float seen = uncovered(asin(min(uOccluders[i].w / range, 1.0)) / uSunSize, apart / uSunSize);
+    if (dot(dir, uDirection[star]) <= 0.0) continue;
+    float apart = 2.0 * asin(clamp(0.5 * length(dir - uDirection[star]), 0.0, 1.0));
+    float seen = uncovered(asin(min(body.w / range, 1.0)) / uStarSize[star], apart / uStarSize[star]);
     light *= mix(uRefracted, vec3(1.0), seen);
   }
   return light;

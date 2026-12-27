@@ -5,6 +5,7 @@ import { LOOKS } from '../data/looks.ts'
 import { isHole, templateOf } from '../sim/experiment.ts'
 import { AU, type World } from '../sim/world.ts'
 import { LENS_RADIUS, Scale } from './scale.ts'
+import { lightsAt } from './lighting.ts'
 import { level } from './seat.ts'
 import { Roam } from './roam.ts'
 import type { Drawn } from './stage.ts'
@@ -313,7 +314,8 @@ export class Rig {
       const reach = Math.max(radius * (4.6 + 2.4 * tide.spin), (gap + radius) * 2.4) * fit
       return { yaw: Math.atan2(eye.x, eye.z), pitch: Math.asin(eye.y), reach }
     }
-    const sun = s.position.clone().negate().normalize()
+    const key = lightsAt(this.world, s.position)[0]?.source.position
+    const sun = (key ? key.clone().sub(s.position) : s.position.clone().negate()).normalize()
     const look = LOOKS[templateOf(b)]
     const ringed = hasBroadRings(templateOf(b))
     const north = new Vector3(0, 1, 0).applyQuaternion(s.spin)

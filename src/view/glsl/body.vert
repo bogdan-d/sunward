@@ -28,7 +28,7 @@ void main() {
   vec3 p = toBody * vPoint / uAxes, eye = toBody * uEye / uAxes, d = normalize(p - eye);
   float b = dot(p, d);
   vAir = vec4(0.0);
-  if (b < 0.05 && uVeil > 0.0) vAir = scatter(p, d, max(-b - sqrt(b * b - 1.0 + uTop * uTop), -distance(p, eye)), 0.0, true, normalize(toBody * uSunDir / uAxes), 6);
+  if (b < 0.05 && uVeil > 0.0) vAir = scatter(p, d, max(-b - sqrt(b * b - 1.0 + uTop * uTop), -distance(p, eye)), 0.0, true, 6);
 #endif
   vec3 local = position;
   if (uShard > 0.0) {

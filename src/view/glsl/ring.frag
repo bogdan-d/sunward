@@ -14,9 +14,9 @@ varying vec3 vPoint;
 varying vec2 vPlane;
 
 // Does the planet stand between p and the Sun?
-float planetShadow(vec3 p) {
+float planetShadow(vec3 p, vec3 sun) {
   mat3 toBody = transpose(uSpin);
-  vec3 o = toBody * p / uAxes, d = normalize(toBody * uSunDir / uAxes);
+  vec3 o = toBody * p / uAxes, d = normalize(toBody * sun / uAxes);
   float along = dot(o, d);
   if (along > 0.0) return 1.0;
   float miss = sqrt(max(0.0, dot(o, o) - along * along));
@@ -47,22 +47,26 @@ void main() {
   }
 
   vec3 axis = uSpin[1], view = normalize(uEye - vPoint);
-  float up = dot(view, axis), sunUp = dot(uSunDir, axis);
-  float mu = max(abs(up), 0.012), mu0 = max(abs(sunUp), 0.02);
+  float up = dot(view, axis), mu = max(abs(up), 0.012);
   float tau = -log(1.0 - min(opacity, 0.9975));
-  // the sunlit face looks as photographed, brighter when the Sun stands higher over it; the dark face only
-  // shows light that made it through, so thin rings glow there and the dense B ring turns black
-  float scattered;
-  if (up * sunUp > 0.0) scattered = mix(1.0 - exp(-tau * (1.0 / mu + 1.0 / mu0)), 1.0, uMeasured) * mix(0.05, 1.0, smoothstep(0.0, 0.13, abs(sunUp))) * clamp(2.2 * mu0 / (mu + mu0), 0.55, 1.15);
-  else if (abs(mu - mu0) < 0.004) scattered = 0.8 * tau / mu * exp(-tau / mu);
-  else scattered = 0.8 * mu0 / (mu - mu0) * (exp(-tau / mu) - exp(-tau / mu0));
+  vec3 light = vec3(0.0);
+  for (int i = 0; i < uStarCount; i++) {
+    vec3 sun = uDirection[i];
+    float sunUp = dot(sun, axis), mu0 = max(abs(sunUp), 0.02);
+    // the sunlit face looks as photographed, brighter when the Sun stands higher over it; the dark face only
+    // shows light that made it through, so thin rings glow there and the dense B ring turns black
+    float scattered;
+    if (up * sunUp > 0.0) scattered = mix(1.0 - exp(-tau * (1.0 / mu + 1.0 / mu0)), 1.0, uMeasured) * mix(0.05, 1.0, smoothstep(0.0, 0.13, abs(sunUp))) * clamp(2.2 * mu0 / (mu + mu0), 0.55, 1.15);
+    else if (abs(mu - mu0) < 0.004) scattered = 0.8 * tau / mu * exp(-tau / mu);
+    else scattered = 0.8 * mu0 / (mu - mu0) * (exp(-tau / mu) - exp(-tau / mu0));
 
-  float cosine = dot(uSunDir, view), phase = acos(clamp(cosine, -1.0, 1.0));
-  float lumps = 0.42 * (sin(phase) + (PI - phase) * cosine) * (1.0 + 0.35 * exp(-phase * 9.0));
-  float dust = 0.9 * pow(max(1.36 + 1.2 * cosine, 0.05), -1.5);   // fine grains glow when backlit
-  float scatter = mix(dust, lumps + 0.10 * dust, uIce);
-  vec3 light = sunlight(vPoint) * planetShadow(vPoint);
-  vec3 color = ring.rgb * (scattered * scatter * uBright * light + 0.0015 * opacity);
+    float cosine = dot(sun, view), phase = acos(clamp(cosine, -1.0, 1.0));
+    float lumps = 0.42 * (sin(phase) + (PI - phase) * cosine) * (1.0 + 0.35 * exp(-phase * 9.0));
+    float dust = 0.9 * pow(max(1.36 + 1.2 * cosine, 0.05), -1.5);   // fine grains glow when backlit
+    float scatter = mix(dust, lumps + 0.10 * dust, uIce);
+    light += sunlight(vPoint, i) * planetShadow(vPoint, sun) * scattered * scatter;
+  }
+  vec3 color = ring.rgb * (uBright * light + 0.0015 * opacity);
   // pure dust, Jupiter's, is drawn far denser than life to be seen at all: it may glow, but not hide anything
   gl_FragColor = vec4(color, uIce > 0.0 ? 1.0 - exp(-tau / mu) : 0.0);
 }

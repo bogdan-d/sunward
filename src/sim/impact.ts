@@ -66,6 +66,7 @@ export function impact(a: Mass, b: Mass, all: Mass[], ut: number, direction: num
   }
 
   const merged = { ...a, gm, p, v, radius: Math.cbrt(a.radius ** 3 + b.radius ** 3) }
+  if (a.temperature != null && b.temperature != null) merged.temperature = a.temperature + share * (b.temperature - a.temperature)
   if (speed ** 2 <= escape2 || severity < 0.02) return finish([merged], `${b.name} merged with ${a.name}`)
 
   // Resolve down to 1% ejecta. Beyond half-mass disruption both clumps represent

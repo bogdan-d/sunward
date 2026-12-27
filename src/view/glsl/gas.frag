@@ -60,25 +60,31 @@ void surface() {
     color *= 1.0 + 0.16 * close * fbm(q, 4);
   }
 
-  float geo = dot(up, uSunDir), mu0 = max(geo, 0.0), mu = max(dot(up, view), 0.0);
-  float disc = mix(1.0, pow(mu + 0.02, 0.42), 0.72);        // limb darkening of a deep cloudy atmosphere
-  vec3 light = sunlight(vPoint) * pow(mu0, 0.88) * disc * 1.4;
+  float mu = max(dot(up, view), 0.0);
+  float disc = mix(1.0, pow(mu + 0.02, 0.42), 0.72);
+  vec3 total = vec3(0.0010);
+  float night = uStormy;
+  for (int i = 0; i < uStarCount; i++) {
+    vec3 dir = uDirection[i];
+    float geo = dot(up, dir);
+    vec3 light = sunlight(vPoint, i) * pow(max(geo, 0.0), 0.88) * disc * 1.4;
 
 #ifdef RINGS
-  vec3 axis = uSpin[1];
-  float tilt = dot(uSunDir, axis);
-  float t = -dot(vPoint, axis) / tilt;
-  float x = (length(vPoint + uSunDir * max(t, 0.0)) - uRingSpan.x) / (uRingSpan.y - uRingSpan.x);
-  float tau = -log(max(1.0 - texture2D(uRingMap, vec2(x, 0.5)).a, 0.004));
-  // near equinox the shadow shrinks to a line thinner than a pixel, which would only flicker
-  if (t > 0.0 && x > 0.0 && x < 1.0) light *= mix(1.0, exp(-tau / max(abs(tilt), 0.03)), smoothstep(0.003, 0.02, abs(tilt)));
-  // the lit face of the rings brightens the night side of the hemisphere it looks at
-  light += vec3(1.0, 0.92, 0.78) * 0.012 * smoothstep(-0.1, 0.5, dot(up, axis) * sign(tilt)) * smoothstep(0.0, 0.3, abs(tilt));
+    vec3 axis = uSpin[1];
+    float tilt = dot(dir, axis);
+    float t = -dot(vPoint, axis) / tilt;
+    float x = (length(vPoint + dir * max(t, 0.0)) - uRingSpan.x) / (uRingSpan.y - uRingSpan.x);
+    float tau = -log(max(1.0 - texture2D(uRingMap, vec2(x, 0.5)).a, 0.004));
+    // near equinox the shadow shrinks to a line thinner than a pixel, which would only flicker
+    if (t > 0.0 && x > 0.0 && x < 1.0) light *= mix(1.0, exp(-tau / max(abs(tilt), 0.03)), smoothstep(0.003, 0.02, abs(tilt)));
+    // the lit face of the rings brightens the night side of the hemisphere it looks at
+    light += uIntensity[i] * vec3(1.0, 0.92, 0.78) * 0.012 * smoothstep(-0.1, 0.5, dot(up, axis) * sign(tilt)) * smoothstep(0.0, 0.3, abs(tilt));
 #endif
-  light += 0.0010;
-  color *= light;
+    total += light;
+    night *= 1.0 - smoothstep(-0.16, 0.04, geo) * clamp(dot(uIntensity[i], vec3(0.3333)), 0.0, 1.0);
+  }
+  color *= total;
 
-  float night = (1.0 - smoothstep(-0.16, 0.04, geo)) * uStormy;
   if (night > 0.0) {
     vec3 cell = vLocal * vec3(26.0, 40.0, 26.0);
     float beat = floor(uTime * 5.0);

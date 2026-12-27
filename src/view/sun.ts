@@ -1,6 +1,8 @@
 import { BufferAttribute, BufferGeometry, Color, Group, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Matrix3, Matrix4, Mesh, PlaneGeometry, Vector3, Vector4, type IUniform } from 'three'
 import type { State } from '../sim/world.ts'
 import type { SolarTide } from '../sim/sandbox.ts'
+import { SOLAR_TEMPERATURE, starTemperature } from '../sim/thermal.ts'
+import { starColor } from './lighting.ts'
 import cutGlsl from './glsl/cut.glsl?raw'
 import coronaFrag from './glsl/corona.frag?raw'
 import coronaVert from './glsl/corona.vert?raw'
@@ -52,7 +54,7 @@ export class SunView {
   /** how far the star has been cut open, 0 to 1 */
   readonly cut: IUniform<number> = { value: 0 }
 
-  constructor(time: IUniform<number>, cutaway: Record<string, IUniform>, tint = new Color(1, 1, 1)) {
+  constructor(time: IUniform<number>, cutaway: Record<string, IUniform>, private readonly tint = new Color(1, 1, 1)) {
     const random = randoms(11)
     const regions = Array.from({ length: REGIONS }, (_, i) => {
       // sunspots keep to two belts either side of the equator
@@ -92,6 +94,8 @@ export class SunView {
 
   /** `range` is how far away the camera is, `size` its drawn radius, `pixels` its radius on screen. */
   update(state: State, range: number, size: number, pixels: number, tide?: Pick<SolarTide, 'core' | 'pull' | 'radial' | 'pole' | 'spin'> | null) {
+    const kelvin = starTemperature(state.body) ?? SOLAR_TEMPERATURE
+    starColor(kelvin, this.tint).multiplyScalar(Math.min(2, kelvin / SOLAR_TEMPERATURE))
     this.core.value = tide?.core ?? 1
     this.group.scale.setScalar(size * (0.55 + 0.45 * this.core.value))
     this.spin.setFromMatrix4(M.makeRotationFromQuaternion(state.spin))

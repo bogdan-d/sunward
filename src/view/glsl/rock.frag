@@ -29,8 +29,8 @@ float regolith(float mu0, float mu, float phase) {
 #define STEPS 18
 #endif
 // March over the height map towards the Sun: crater rims throw real shadows near the terminator.
-float castShadow(vec3 up, vec3 east, vec3 north) {
-  float elevation = dot(up, uSunDir);
+float castShadow(vec3 up, vec3 east, vec3 north, vec3 sun) {
+  float elevation = dot(up, sun);
   // From far away one pixel covers many texels, so read equally coarse heights and start one such texel away:
   // any closer, the march would only compare a height with itself. The map may still be the small preview.
   vec2 size = vec2(textureSize(uRelief, 0));
@@ -41,7 +41,7 @@ float castShadow(vec3 up, vec3 east, vec3 north) {
     * (1.0 - smoothstep(0.32, 0.42, elevation)) * step(-0.12, elevation);
   float shade = -4.0;                    // positive in shadow, negative in the light
   if (sure > 0.0) {
-    vec2 toward = vec2(dot(uSunDir, east), dot(uSunDir, north));
+    vec2 toward = vec2(dot(sun, east), dot(sun, north));
     float flatness = max(length(toward), 1e-3);
     toward /= flatness;
     float rise = elevation / flatness;
@@ -68,12 +68,9 @@ void surface() {
   vec3 albedo = texture2D(uMap, vUv).rgb * uTint;
   float stretch = max(length(dFdx(vUv) * uMapSize), length(dFdy(vUv) * uMapSize));
   vec3 n = up;
-  float shadow = 1.0;
 #ifdef RELIEF
   vec2 slope = texture2D(uRelief, vUv).rg * 2.0 - 1.0;
   n = normalize(east * slope.x + north * slope.y + up * sqrt(max(0.05, 1.0 - dot(slope, slope))));
-  shadow = castShadow(up, east, north);
-  shadow = mix(1.0, shadow, smoothstep(0.06, 0.30, dot(up, view)));                // too foreshortened to resolve at the rim
 #endif
 
   // past the map's resolution, carry on with invented grain and small craters
@@ -85,14 +82,21 @@ void surface() {
     albedo *= 1.0 + hill.x * 0.5 * close;
   }
 
-  float mu0 = dot(n, uSunDir), mu = max(dot(n, view), 0.0);
-  float phase = acos(clamp(dot(uSunDir, view), -1.0, 1.0));
-  float day = smoothstep(-0.03, 0.04, dot(up, uSunDir));
-  vec3 light = sunlight(vPoint) * regolith(max(mu0, 0.0), mu, phase) * shadow * day * 1.35;
-  light += uShine * max(dot(n, uShineDir), 0.0) + 0.0022;
-#ifdef AIR
-  light *= mix(vec3(1.0), sunThroughAir(0.0, max(dot(up, uSunDir), -0.02)) * 1.12, 0.85);
+  vec3 light = uShine * max(dot(n, uShineDir), 0.0) + 0.0022;
+  float mu = max(dot(n, view), 0.0);
+  for (int i = 0; i < uStarCount; i++) {
+    vec3 sun = uDirection[i];
+    float phase = acos(clamp(dot(sun, view), -1.0, 1.0));
+    float day = smoothstep(-0.03, 0.04, dot(up, sun));
+    vec3 direct = sunlight(vPoint, i) * regolith(max(dot(n, sun), 0.0), mu, phase) * day * 1.35;
+#ifdef RELIEF
+    direct *= mix(1.0, castShadow(up, east, north, sun), smoothstep(0.06, 0.30, dot(up, view)));
 #endif
+#ifdef AIR
+    direct *= mix(vec3(1.0), sunThroughAir(0.0, max(dot(up, sun), -0.02)) * 1.12, 0.85);
+#endif
+    light += direct;
+  }
   gl_FragColor = vec4(albedo * light, 1.0);
 #ifdef VEILED
   gl_FragColor.rgb = gl_FragColor.rgb * (1.0 - vAir.a) + vAir.rgb;

@@ -1,37 +1,72 @@
 import { Color, MathUtils, Vector3, Vector4 } from 'three'
 import { BODIES, body, moonsOf, type Body } from '../data/bodies.ts'
 import { LOOKS, colorOf } from '../data/looks.ts'
-import type { World } from '../sim/world.ts'
+import { radiation, SOLAR_TEMPERATURE, starTemperature } from '../sim/thermal.ts'
+import { SOLAR_FLUX, type State, type World } from '../sim/world.ts'
 
 const MAX_OCCLUDERS = 4
+const SUN = body('sun')
+
+/** Approximate display tint, white-balanced to the Sun. */
+export function starColor(kelvin: number, out: Color) {
+  const ratio = kelvin / SOLAR_TEMPERATURE
+  return ratio <= 1 ? out.setRGB(1, ratio ** 1.65, ratio ** 3.2)
+    : out.setRGB(Math.max(0.38, 1 / ratio), Math.max(0.66, 1 / Math.sqrt(ratio)), 1)
+}
+
+// The two brightest sources here get independent directions and shadow tests.
+// Exposure compresses the combined flux but preserves their relative brightness.
+export function lightsAt(world: World, position: Vector3) {
+  const sim = world.sandbox, sun = world.get('sun')
+  if (!sim) return [{ source: sun, intensity: 1, kelvin: SOLAR_TEMPERATURE, radius: SUN.radius }]
+  const lights: { source: State; intensity: number; kelvin: number; radius: number }[] = []
+  for (const star of sim.stars) {
+    const source = world.get(star.id), kelvin = starTemperature(star)!, radius = star.radius
+    const r2 = source.position.distanceToSquared(position)
+    if (!r2 || !kelvin) continue
+    const intensity = radiation(radius, kelvin) / (Math.max(r2, radius ** 2) * SOLAR_FLUX)
+    lights.push({ source, intensity, kelvin, radius })
+  }
+  if (!sun.exists && world.sunlight > 0) {
+    lights.push({ source: world.get(sim.centreId), intensity: world.sunlight, kelvin: SOLAR_TEMPERATURE, radius: SUN.radius })
+  }
+  lights.sort((a, b) => b.intensity - a.intensity)
+  if (lights.length > 2) lights.length = 2
+  if (lights.length) {
+    const total = lights[0]!.intensity + (lights[1]?.intensity ?? 0)
+    const exposure = Math.min(5, total ** 0.22) / total
+    for (const l of lights) l.intensity *= exposure
+  }
+  return lights
+}
 
 /** Bodies whose shadow can ever fall on this one: its planet, its moons and its fellow moons. */
 const family = (b: Body): Body[] => (b.parent ? [body(b.parent), ...moonsOf(b.parent).filter((m) => m !== b)] : moonsOf(b.id))
 const FAMILIES = new Map(BODIES.map((b) => [b.id, family(b)]))
-
 const to = new Vector3()
+const reflected = new Color()
 
-/** Sunlight, eclipses and planetshine for one body, computed from true positions. */
+/** Starlight, eclipses and planetshine in true proportions. */
 export class Lighting {
+  private readonly directions = [new Vector3(1, 0, 0), new Vector3(1, 0, 0)]
   readonly uniforms = {
-    uSunDir: { value: new Vector3(1, 0, 0) },
-    uSunlight: { value: 1 },
-    uSunSize: { value: 0.005 },
-    uOccluders: { value: Array.from({ length: MAX_OCCLUDERS }, () => new Vector4()) },
-    uOccluderCount: { value: 0 },
+    uSunDir: { value: this.directions[0]! }, // dominant source for aurora and geysers
+    uStarCount: { value: 1 },
+    uDirection: { value: this.directions },
+    uIntensity: { value: [new Color(), new Color()] },
+    uStarSize: { value: new Float32Array(2) },
+    uOccluders: { value: Array.from({ length: 2 * MAX_OCCLUDERS }, () => new Vector4()) },
+    uOccluderCount: { value: new Int32Array(2) },
     uRefracted: { value: new Color(0, 0, 0) },
     uShineDir: { value: new Vector3(0, 1, 0) },
     uShine: { value: new Color(0, 0, 0) },
   }
-  /** how deep a moon is in its planet's shadow, 0 to 1 */
   shade = 0
-  /** how far from the centre, in radii, a shadow still matters */
   private readonly reach: number
 
   constructor(private readonly body: Body) {
-    const rings = LOOKS[body.id]?.rings
+    const rings = LOOKS[body.template ?? body.id]?.rings
     this.reach = rings ? rings.span[1] / body.radius : 1
-    // sunlight bent through Earth's air paints an eclipsed Moon copper; other planets leave their moons a dim glow
     if (body.id === 'moon') this.uniforms.uRefracted.value.setRGB(0.085, 0.017, 0.005)
     else if (body.parent) this.uniforms.uRefracted.value.setRGB(0.030, 0.022, 0.016)
   }
@@ -39,40 +74,43 @@ export class Lighting {
   update(world: World) {
     const u = this.uniforms
     const { position, body: here } = world.get(this.body.id)
-    const sun = u.uSunDir.value.copy(position).negate()
-    const range = sun.length()
-    sun.divideScalar(range || 1)
-    u.uSunSize.value = world.get('sun').body.radius / (range || 1)
-    u.uSunlight.value = world.sunlight
-
-    let n = 0
+    const lights = lightsAt(world, position)
+    u.uStarCount.value = lights.length
     this.shade = 0
-    for (const candidate of world.sandbox ? BODIES : FAMILIES.get(this.body.id)!) {
-      const { exists, body: other } = world.get(candidate.id)
-      if (!exists || other.id === here.id || other.id === 'sun') continue
-      if (n === MAX_OCCLUDERS) break
-      to.subVectors(world.get(other.id).position, position)
-      const along = to.dot(sun)
-      if (along <= 0 || along >= range) continue
-      const aside = Math.sqrt(Math.max(0, to.lengthSq() - along * along))
-      if (aside > other.radius + this.reach * here.radius + along * u.uSunSize.value * 1.1) continue
-      const blur = along * u.uSunSize.value
-      if (other.id === here.parent) this.shade = 1 - MathUtils.smoothstep(aside, other.radius - blur, other.radius + blur)
-      u.uOccluders.value[n++]!.set(to.x, to.y, to.z, other.radius).divideScalar(here.radius)
+    u.uShine.value.setScalar(0)
+    const parent = here.parent && world.get(here.parent)
+    const dir = u.uShineDir.value
+    if (parent) dir.subVectors(parent.position, position).normalize()
+    let total = 0
+    for (const [i, { source, intensity, kelvin, radius }] of lights.entries()) {
+      const sun = this.directions[i]!.subVectors(source.position, position)
+      const range = sun.length()
+      sun.normalize()
+      const size = u.uStarSize.value[i] = Math.min(1, radius / (range || 1))
+      const color = starColor(kelvin, u.uIntensity.value[i]!).multiplyScalar(intensity)
+      total += intensity
+      let n = 0
+      for (const candidate of world.sandbox ? BODIES : FAMILIES.get(this.body.id)!) {
+        const { exists, body: other, position: centre } = world.get(candidate.id)
+        if (!exists || other.id === here.id || other.id === source.body.id) continue
+        if (n === MAX_OCCLUDERS) break
+        to.subVectors(centre, position)
+        const along = to.dot(sun)
+        if (along <= 0 || along >= range) continue
+        const aside = Math.sqrt(Math.max(0, to.lengthSq() - along * along))
+        const blur = along * size
+        if (aside > other.radius + this.reach * here.radius + blur * 1.1) continue
+        if (other.id === here.parent) this.shade += intensity * (1 - MathUtils.smoothstep(aside, other.radius - blur, other.radius + blur))
+        u.uOccluders.value[i * MAX_OCCLUDERS + n++]!.set(to.x, to.y, to.z, other.radius).divideScalar(here.radius)
+      }
+      u.uOccluderCount.value[i] = n
+      if (parent) {
+        const angular = parent.body.radius / Math.max(position.distanceTo(parent.position), parent.body.radius)
+        const phase = 0.5 - 0.5 * dir.dot(sun)
+        u.uShine.value.add(reflected.copy(color).multiplyScalar(0.34 * angular ** 1.25 * phase))
+      }
     }
-    u.uOccluderCount.value = n
-
-    if (here.parent) this.planetshine(world, position, world.get(here.parent).body)
-    else u.uShine.value.setScalar(0)
-  }
-
-  private planetshine(world: World, position: Vector3, parent: Body) {
-    const u = this.uniforms
-    const dir = u.uShineDir.value.subVectors(world.get(parent.id).position, position)
-    const size = parent.radius / Math.max(dir.length(), parent.radius)
-    dir.normalize()
-    // how much of the planet's day side faces this moon
-    const phase = 0.5 - 0.5 * dir.dot(u.uSunDir.value)
-    u.uShine.value.set(colorOf(parent.id)).multiplyScalar(0.34 * size ** 1.25 * phase * u.uSunlight.value)
+    if (parent) u.uShine.value.multiply(reflected.set(colorOf(parent.body.id)))
+    if (total) this.shade /= total
   }
 }

@@ -1,3 +1,5 @@
+import { heatStep, type Heat } from './thermal.ts'
+
 /** Kilometres, seconds and GM in km³/s². Plain coordinates also cross the worker boundary. */
 export interface Particle {
   p: { x: number; y: number; z: number }
@@ -8,6 +10,8 @@ export interface Particle {
   solar?: boolean
   binding?: number
   remnant?: 'core' | 'fragment'
+  power?: number
+  heat?: Heat
 }
 
 interface Pair {
@@ -57,6 +61,7 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity)
 
   let elapsed = 0
   const direction = Math.sign(seconds)
+  const warm = heatStep(input)
   // A fast pass can enter and leave the tidal zone between two rendered frames.
   const watches = input.flatMap((h, j) => !h.hole ? [] : input.flatMap((m, i) => {
     if (!m.binding || m.remnant || m.gm >= h.gm) return []
@@ -68,13 +73,22 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity)
   do {
     // Reassess the hierarchy at least four times a day, sooner for a fast approach.
     let span = Math.min(21600, Math.abs(seconds - elapsed))
-    for (const pair of pairs) {
+    for (let k = 0; k < pairs.length; k++) {
+      const pair = pairs[k]!
       const { a, b } = pair
       const x = b.p.x - a.p.x, y = b.p.y - a.p.y, z = b.p.z - a.p.z
       const r2 = x * x + y * y + z * z, radius = a.radius + b.radius
       if (r2 <= radius * radius) return { seconds: elapsed, hit: [all.indexOf(a), all.indexOf(b)] }
       const u = b.v.x - a.v.x, v = b.v.y - a.v.y, w = b.v.z - a.v.z
-      const r = Math.sqrt(r2), speed2 = u * u + v * v + w * w, circular2 = (a.gm + b.gm) / r
+      const speed2 = u * u + v * v + w * w, gm = a.gm + b.gm
+      const r = Math.sqrt(r2), cube = r2 * r
+      // Outside contact and tides, bound the shortest possible step by 0.005
+      // free-fall times and 0.15 crossing times. The block can only shrink.
+      if (r > 1.5 * radius && cube >= 3 * pair.zone && cube >= 40000 * gm * span * span && 0.0225 * r2 >= speed2 * span * span) {
+        pair.step = span
+        continue
+      }
+      const circular2 = gm / r
       const inward = -(x * u + y * v + z * w) * direction / r
       const timescale = r / Math.sqrt(circular2)
       if (pair.zone && r2 * r < 3 * pair.zone) {
@@ -111,28 +125,20 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity)
     }
     let deepest = 0
     for (const bin of bins) if (bin) bin.length = 0
-    for (const pair of pairs) {
+    for (let k = 0; k < pairs.length; k++) {
+      const pair = pairs[k]!
       if (!pair.a.gm && !pair.b.gm) continue
+      if (pair.step >= span) { (bins[0] ??= []).push(pair); continue }
       let level = 0
       for (let h = span; h > pair.step; h *= 0.5) level++
       const bin = bins[level] ??= []
       bin.push(pair)
       deepest = Math.max(deepest, level)
     }
-    const n = 1 << deepest, dt = direction * span / n
-    for (let i = 0; i <= n; i++) {
-      if (i) for (const { p, v } of all) {
-        p.x += v.x * dt
-        p.y += v.y * dt
-        p.z += v.z * dt
-      }
-      // Adjacent half kicks combine, except at the ends of the block.
-      const kick = i === 0 || i === n ? dt / 2 : dt
-      for (let level = deepest, stride = 1; level >= 0 && i % stride === 0; level--, stride *= 2) {
-        const bin = bins[level]
-        if (bin) apply(bin, kick * stride)
-      }
-    }
+    drift(all, bins, deepest, direction * span)
+    // A fresh run evolves dissipative processes along its chosen time direction.
+    // Going back through recorded time restores samples instead.
+    warm?.(span)
     elapsed = span === Math.abs(seconds - elapsed) ? seconds : elapsed + direction * span
     for (const w of watches) {
       const r = w.range(), inbound = w.closing()
@@ -145,8 +151,28 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity)
   return { seconds: elapsed }
 }
 
+/** Keep the high-frequency substeps independent of the encounter and thermal calculations. */
+function drift(all: Particle[], bins: Pair[][], deepest: number, seconds: number) {
+  const n = 1 << deepest, dt = seconds / n
+  for (let i = 0; i <= n; i++) {
+    if (i) for (let j = 0; j < all.length; j++) {
+      const { p, v } = all[j]!
+      p.x += v.x * dt
+      p.y += v.y * dt
+      p.z += v.z * dt
+    }
+    // Adjacent half kicks combine, except at the ends of the block.
+    const kick = i === 0 || i === n ? dt / 2 : dt
+    for (let level = deepest, stride = 1; level >= 0 && i % stride === 0; level--, stride *= 2) {
+      const bin = bins[level]
+      if (bin) apply(bin, kick * stride)
+    }
+  }
+}
+
 function apply(bin: Pair[], h: number) {
-  for (const { a, b } of bin) {
+  for (let j = 0; j < bin.length; j++) {
+    const { a, b } = bin[j]!
     const x = b.p.x - a.p.x, y = b.p.y - a.p.y, z = b.p.z - a.p.z
     const r2 = x * x + y * y + z * z
     const f = h / (r2 * Math.sqrt(r2))

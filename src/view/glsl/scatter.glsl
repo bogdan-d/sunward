@@ -8,7 +8,8 @@ uniform float uBounce;
 
 // Along the ray from o + d * t0 to o + d * t1, in a frame where the planet is a unit sphere; does it end on the ground?
 // Returns premultiplied colour and how much of the view it blocks.
-vec4 scatter(vec3 o, vec3 d, float t0, float t1, bool ground, vec3 sun, int steps) {
+vec4 scatterFrom(vec3 o, vec3 d, float t0, float t1, bool ground, int star, int steps) {
+  vec3 sun = normalize(transpose(uSpin) * uDirection[star] / uAxes);
   vec3 depth = vec3(0.0), single = vec3(0.0), singleMie = vec3(0.0), many = vec3(0.0);
   float last = t0;
   for (int i = 1; i <= steps; i++) {
@@ -35,6 +36,14 @@ vec4 scatter(vec3 o, vec3 d, float t0, float t1, bool ground, vec3 sun, int step
   float rayleigh = 0.0596831 * (1.0 + cosine * cosine);
   float mie = 0.1193662 * (1.0 - g * g) * (1.0 + cosine * cosine) / ((2.0 + g * g) * pow(max(1.0 + g * g - 2.0 * g * cosine, 1e-4), 1.5));
   vec3 middle = uSpin * ((o + d * mix(t0, t1, ground ? 1.0 : 0.5)) * uAxes);
-  vec3 color = (single * uRayleigh * rayleigh + singleMie * uMie * mie + many * uBounce * 0.0795775) * 4.24 * sunlight(middle);
+  vec3 color = (single * uRayleigh * rayleigh + singleMie * uMie * mie + many * uBounce * 0.0795775) * 4.24 * sunlight(middle, star);
   return vec4(color, 1.0 - dot(exp(-depth), vec3(0.3333)));
+}
+
+vec4 scatter(vec3 o, vec3 d, float t0, float t1, bool ground, int steps) {
+  if (uStarCount == 0) return vec4(0.0);
+  vec4 seen = scatterFrom(o, d, t0, t1, ground, 0, steps);
+  // Air blocks the view only once, regardless of how many sources illuminate it.
+  if (uStarCount > 1) seen.rgb += scatterFrom(o, d, t0, t1, ground, 1, steps).rgb;
+  return seen;
 }

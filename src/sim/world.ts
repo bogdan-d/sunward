@@ -5,8 +5,10 @@ import trackData from '../data/craft.json'
 import orbitData from '../data/orbits.json'
 import { eclipticToScene, Orbit, type Elements } from './kepler.ts'
 import type { Sandbox } from './sandbox.ts'
+import { radiation, SOLAR_TEMPERATURE } from './thermal.ts'
 
 export const AU = 149597870.7
+export const SOLAR_FLUX = radiation(body('sun').radius, SOLAR_TEMPERATURE) / AU ** 2
 export const SECONDS_PER_DAY = 86400
 const DEG = Math.PI / 180
 
@@ -147,9 +149,15 @@ export class World {
     return this.get('sun').exists ? 1 : Math.max(this.sandbox?.tide?.light ?? 0, this.sandbox?.diskLight ?? 0)
   }
 
-  /** Is this a comet, near enough to the Sun to have a head and tails? */
+  /** Distance from the Sun giving the same starlight as all the stars combined, in AU. */
+  solarDistance(id: BodyId) {
+    if (!this.sandbox) return this.get(id).position.length() / AU
+    const flux = this.sandbox.climate(id)?.flux
+    return flux ? Math.sqrt(SOLAR_FLUX / flux) : Infinity
+  }
+
   glows(id: BodyId): boolean {
-    return (body(id).kind === 'comet' || (this.get(id).body.template ?? id) === 'straycomet') && this.get('sun').exists && this.get(id).position.length() < 3.5 * AU
+    return (body(id).kind === 'comet' || (this.get(id).body.template ?? id) === 'straycomet') && this.solarDistance(id) < 3.5
   }
 
   /** Velocity relative to the Sun, km/s. */

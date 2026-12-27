@@ -6,6 +6,7 @@ import { LOOKS, colorOf } from '../data/looks.ts'
 import { noteFor } from '../data/notes.ts'
 import { isHole, massLabel, relativeVelocity, templateOf } from '../sim/experiment.ts'
 import { AU } from '../sim/world.ts'
+import { starTemperature } from '../sim/thermal.ts'
 import { acceleration, readings } from '../sim/observe.ts'
 import { day, distance, duration, FINGERS, h, integer, number } from './dom.ts'
 
@@ -60,6 +61,15 @@ export function label(app: App) {
       row(disk ? 'With disk' : 'Mass', massLabel(gm))
       if (disk) row('In disk', () => massLabel(app.world.sandbox!.diskGm(b.id)))
       row(isHole(b) ? 'Horizon radius' : 'Radius', distance(b.radius))
+      let heat = app.world.sandbox.climate(b.id)
+      if (heat) {
+        row('Temperature', () => {
+          heat = app.world.sandbox?.climate(b.id)
+          return heat ? `${number(+(heat.kelvin - 273.15).toFixed(1))} °C · ${heat.trend}` : '—'
+        })
+        row('Equilibrium', () => heat ? `${number(+(heat.target - 273.15).toFixed(1))} °C` : '—')
+        row('Starlight', () => heat ? `${number(heat.flux)} W/m²` : '—')
+      } else if (starTemperature(b) != null) row('Surface', `${number(starTemperature(b)!)} K`)
       if (gm && !isHole(b)) row('Gravity', `${number(1000 * gm / b.radius ** 2)} m/s²`)
       row('Acceleration', () => `${number(acceleration(app.world, b).length() * 1000)} m/s²`)
       if (b.id !== centre.body.id) {
@@ -85,7 +95,6 @@ export function label(app: App) {
       if (b.day != null && !isHole(b)) row('Rotation', b.day === 0 ? 'Stopped' : duration(Math.abs(b.day) * 86400) + (b.day < 0 ? ' retrograde' : ''))
       if (b.tilt != null && !isHole(b)) row('Axial tilt', `${number(b.tilt)}°`)
       if (b.material) row('Composition', b.material)
-      if (b.temperature != null && b.temperature > 0) row('Initial temperature', `${number(b.temperature)} K`)
       return list
     }
     const [sun, earth] = [app.world.get('sun'), app.world.get('earth')]

@@ -1,5 +1,5 @@
 import { MakeTime } from 'astronomy-engine'
-import { AmbientLight, Color, DirectionalLight, LinearSRGBColorSpace, LineSegments, MathUtils, Mesh, Points, Scene, type Object3D, Vector2, Vector3, WebGLRenderer } from 'three'
+import { AmbientLight, DirectionalLight, LinearSRGBColorSpace, LineSegments, MathUtils, Mesh, Points, Scene, type Object3D, Vector2, Vector3, WebGLRenderer } from 'three'
 import { BODIES, body, type Body, type BodyId } from '../data/bodies.ts'
 import { LOOKS } from '../data/looks.ts'
 import { isHole, templateOf } from '../sim/experiment.ts'
@@ -16,7 +16,7 @@ import { Dust } from './debris.ts'
 import { drawWaypoint, waypoint } from './flyby.ts'
 import { Headset } from './headset.ts'
 import { hole } from './hole.ts'
-import { Lighting } from './lighting.ts'
+import { Lighting, lightsAt, starColor } from './lighting.ts'
 import { Markers } from './markers.ts'
 import { Observations } from './observations.ts'
 import { loadNoise } from './noise.ts'
@@ -95,7 +95,7 @@ export class Stage {
   private readonly comets = new Map<BodyId, CometView>()
   private readonly crafts = new Map<BodyId, CraftView>()
   /** only the spacecraft use three's own lights; every world works out its sunlight itself */
-  private readonly lamp = new DirectionalLight(0xfff4e8, LAMP)
+  private readonly lamps = [new DirectionalLight(0xfff4e8, LAMP), new DirectionalLight(0xffffff, 0)]
   private readonly paths: Path[]
   private readonly belts: Belts
   private readonly gas = new Accretion()
@@ -130,7 +130,8 @@ export class Stage {
     this.markers = new Markers(this.pixelScale)
     this.paths = BODIES.filter((b) => b.id !== 'sun').map((b) => new Path(b.id, this.viewport, this.face))
     this.scene.add(this.sky.group, this.sun.group, this.belts.points, this.markers.points, this.gas.group, this.dust.points, this.observations.lines, ...this.paths.map((p) => p.mesh))
-    this.scene.add(this.lamp, this.lamp.target, new AmbientLight(0x8fa6d0, 0.10), this.headset.seat.home)
+    for (const lamp of this.lamps) this.scene.add(lamp, lamp.target)
+    this.scene.add(new AmbientLight(0x8fa6d0, 0.10), this.headset.seat.home)
     for (const b of BODIES) if (b.kind !== 'guest' && b.id !== 'sun') this.build(b)
   }
 
@@ -149,8 +150,7 @@ export class Stage {
       this.holes.set(id, lens)
       add(lens)
     } else if (LOOKS[template]?.shader === 'sun') {
-      const tint = template === 'reddwarf' ? new Color(1.0, 0.34, 0.16) : b.temperature && b.temperature > 10000 ? new Color(0.52, 0.78, 1) : new Color(1, 1, 1)
-      const star = new SunView(this.time, this.cutaway.uniforms, tint)
+      const star = new SunView(this.time, this.cutaway.uniforms)
       this.stars.set(id, star)
       add(star.group)
     } else {
@@ -169,7 +169,7 @@ export class Stage {
   private syncGuest(id: BodyId, object?: Body) {
     const old = this.guests.get(id)
     if (old === object) return
-    if (old && object && templateOf(old) === templateOf(object) && old.temperature === object.temperature) {
+    if (old && object && templateOf(old) === templateOf(object)) {
       this.guests.set(id, object)
       return
     }
@@ -528,9 +528,10 @@ export class Stage {
       const d = this.get(id)
       const position = world.get(id).position
       view.group.position.copy(d.rel)
-      if (!this.exists(d) || !world.get('sun').exists) { view.group.visible = false; continue }
+      const source = this.exists(d) && lightsAt(world, position)[0]?.source
+      if (!source) { view.group.visible = false; continue }
       const velocity = world.velocity(id, V).normalize()
-      view.update(W.copy(position).normalize().negate(), velocity, position.length() / AU, eye.distanceTo(d.rel), d.size)
+      view.update(W.subVectors(source.position, position).normalize(), velocity, world.solarDistance(id), eye.distanceTo(d.rel), d.size)
       view.group.visible &&= this.sight.has(d.rel, 1.2 * view.group.scale.x)
     }
 
@@ -540,8 +541,14 @@ export class Stage {
       view.group.position.copy(d.rel)
       view.update(V.subVectors(world.get('earth').position, position).normalize(), d.size, this.exists(d) && this.sight.has(d.rel, d.size) ? d.pixels : 0)
       if (id !== nearby) continue
-      this.lamp.position.copy(position).normalize().negate()
-      this.lamp.intensity = LAMP * this.daylight(id)
+      const lights = lightsAt(world, position)
+      for (const [i, lamp] of this.lamps.entries()) {
+        const l = lights[i]
+        if (!l) { lamp.intensity = 0; continue }
+        lamp.position.subVectors(l.source.position, position).normalize()
+        starColor(l.kelvin, lamp.color)
+        lamp.intensity = LAMP * l.intensity * (world.sandbox ? 1 : this.daylight(id))
+      }
     }
 
     const width = eye.length()

@@ -3,7 +3,8 @@ import { BODIES, body, type Body, type BodyId } from '../data/bodies.ts'
 import { AU, SECONDS_PER_DAY, World } from './world.ts'
 import { EARLIEST, LATEST } from './clock.ts'
 import { horizon, isHole, type Change } from './experiment.ts'
-import { integrate, tidalLoad, type Progress } from './gravity.ts'
+import { integrate, tidalLoad, type Particle, type Progress } from './gravity.ts'
+import { equilibrium, initialTemperature, radiation, reservoir, starTemperature } from './thermal.ts'
 import { impact } from './impact.ts'
 import { binding, diskMass, feed, particle, split, stream, STREAM_LIMIT, type Disk, type Mass, type Stream } from './debris.ts'
 import { Recording, intervention, type Event, type Frame, type Layout } from './history.ts'
@@ -64,6 +65,7 @@ export class SolarTide {
 /** The centre is a drawing reference only. The Sun participates in every kick and drift. */
 export class Sandbox {
   private readonly masses: Mass[] = []
+  stars: readonly Mass[] = []
   revision = 0
   private centre: Mass
   private readonly collisions: Collision[] = []
@@ -97,7 +99,50 @@ export class Sandbox {
       this.masses.push({ ...b, gm: b.gm ?? 0, p: state.position.clone(), v: exact.velocity(b.id) })
     }
     this.centre = this.find('sun')!
+    this.temperatures()
     this.refresh()
+  }
+
+  /** Seed new worlds and pre-thermal recordings from the catalogue or their local flux. */
+  private temperatures() {
+    this.stars = this.masses.filter((m) => starTemperature(m) != null)
+    for (const m of this.masses) {
+      if (m.temperature != null) continue
+      const start = initialTemperature(m)
+      if (start != null) { m.temperature = start; continue }
+      const surface = reservoir(m)
+      if (surface) m.temperature = equilibrium(surface, this.flux(m))
+    }
+  }
+
+  private flux(m: Mass) {
+    let flux = 0
+    for (const star of this.stars)
+      flux += radiation(star.radius, starTemperature(star)!) / Math.max(star.radius ** 2, star.p.distanceToSquared(m.p))
+    return flux
+  }
+
+  climate(id: BodyId) {
+    const m = this.find(id)
+    if (!m || m.temperature == null) return
+    const surface = reservoir(m)
+    if (!surface) return
+    const flux = this.flux(m), target = equilibrium(surface, flux)
+    const difference = target - m.temperature
+    return { kelvin: m.temperature, target, flux, trend: Math.abs(difference) < 0.1 ? 'Stable' : difference > 0 ? 'Heating' : 'Cooling' }
+  }
+
+  private particles() {
+    return this.masses.map((m) => {
+      const b = particle(m, m.p, m.v), source = starTemperature(m), surface = reservoir(m)
+      if (source != null) b.power = radiation(m.radius, source)
+      if (surface) b.heat = { ...surface, kelvin: m.temperature! }
+      return b
+    })
+  }
+
+  private acceptHeat(bodies: Particle[]) {
+    bodies.forEach(({ heat }, i) => { if (heat) this.masses[i]!.temperature = heat.kelvin })
   }
 
   find(id: BodyId) {
@@ -124,7 +169,7 @@ export class Sandbox {
     this.centre.p.toArray(state, 0)
     this.centre.v.toArray(state, 3)
     this.masses.forEach(({ p, v }, i) => { p.toArray(state, 6 * i + 6); v.toArray(state, 6 * i + 9) })
-    return { ut: this.ut, layout: this.layout, state, events }
+    return { ut: this.ut, layout: this.layout, state, temperatures: this.masses.map((m) => m.temperature ?? null), events }
   }
 
   restore(frame: Frame, seek = true) {
@@ -160,7 +205,12 @@ export class Sandbox {
     }
     this.centre.p.fromArray(state)
     this.centre.v.fromArray(state, 3)
-    this.masses.forEach(({ p, v }, i) => { p.fromArray(state, 6 * i + 6); v.fromArray(state, 6 * i + 9) })
+    this.masses.forEach((m, i) => {
+      m.p.fromArray(state, 6 * i + 6)
+      m.v.fromArray(state, 6 * i + 9)
+      m.temperature = frame.temperatures?.[i] ?? layout.bodies[i]!.temperature
+    })
+    this.temperatures()
     this.refresh()
   }
 
@@ -221,6 +271,7 @@ export class Sandbox {
   }
 
   private prepare(events?: Event[]) {
+    this.temperatures()
     this.streams = this.streams.filter((s) => this.has(s.host))
     this.disks = this.disks.filter((d) => this.has(d.host))
     this.layout = undefined
@@ -319,6 +370,7 @@ export class Sandbox {
         p.copy(bodies[i]!.p)
         v.copy(bodies[i]!.v)
       })
+      this.acceptHeat(bodies)
       this.accept(job.ready, job.to)
       if (!this.recording) this.refresh()
       offset += job.offset
@@ -336,7 +388,7 @@ export class Sandbox {
       }
     }
     this.pending = { to, offset: 0 }
-    const bodies = this.masses.map((m) => particle(m, m.p, m.v))
+    const bodies = this.particles()
     this.worker.postMessage({ bodies, seconds: (to - this.ut) * SECONDS_PER_DAY, sequence: ++this.sequence } satisfies Request)
     return this.ut
   }
@@ -348,7 +400,9 @@ export class Sandbox {
     const end = performance.now() + budget
     while (this.ut !== ut) {
       const to = this.destination(ut)
-      const result = integrate(this.masses.map((m) => particle(m, m.p, m.v)), (to - this.ut) * SECONDS_PER_DAY, end - performance.now())
+      const bodies = this.particles()
+      const result = integrate(bodies, (to - this.ut) * SECONDS_PER_DAY, end - performance.now())
+      this.acceptHeat(bodies)
       this.accept(result, to)
       if (performance.now() >= end || (!result.hit && !result.tide && !result.seconds)) break
     }

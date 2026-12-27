@@ -43,7 +43,7 @@ function readLayout(raw: Layout): Layout {
     else check(!template)
     check(gm != null && bounded(gm, 1e17) && gm >= 0 && bounded(radius, 1e11) && radius > 0)
     check(day == null || (bounded(day, 1e10) && (day === 0 || Math.abs(day) > 1e-20)))
-    check((tilt == null || bounded(tilt, 180)) && (temperature == null || bounded(temperature, 1e9)))
+    check((tilt == null || bounded(tilt, 180)) && (temperature == null || (temperature >= 0 && bounded(temperature, 1e9))))
     check(material == null || short(material))
     check(remnant == null || remnant === 'core' || remnant === 'fragment')
     return { ...original, name, template, gm, radius, day, material, temperature, tilt, remnant }
@@ -81,7 +81,7 @@ export function unpack(value: unknown) {
   check(Array.isArray(layouts) && layouts.length <= frames.length && Number.isInteger(cursor) && cursor >= 0 && cursor < frames.length)
   const scenes = layouts.map(readLayout)
   const sign = Math.sign(frames.at(-1)!.ut - frames[0]!.ut)
-  const samples = frames.map(({ ut, layout, state, events }, i): Frame => {
+  const samples = frames.map(({ ut, layout, state, temperatures, events }, i): Frame => {
     const scene = scenes[layout]
     check(Number.isInteger(layout) && scene && date(ut))
     if (i) {
@@ -91,7 +91,9 @@ export function unpack(value: unknown) {
     check(Array.isArray(state) && state.length === 6 * (scene.bodies.length + 1) && state.every((x) => bounded(x, 1e28)))
     check(Array.isArray(events) && events.length <= 2 * BODIES.length + 1)
     for (const e of events) check(['change', 'impact', 'orbit', 'tide'].includes(e.kind) && known(e.focus) && short(e.text))
-    return { ut, layout: scene, state, events }
+    if (temperatures !== undefined) check(Array.isArray(temperatures) && temperatures.length === scene.bodies.length
+      && temperatures.every((t) => t === null || (bounded(t, 1e9) && t >= 0)))
+    return { ut, layout: scene, state, temperatures, events }
   })
   const history = new Recording(samples)
   history.select(cursor)
