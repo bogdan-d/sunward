@@ -96,10 +96,11 @@ export class App {
   }
 
   /** Tell the interface, once we have moved off anything that is no longer there. */
-  private changed() {
+  private changed(successor?: BodyId) {
     const here = this.wide || this.world.get(this.focus).exists
     if (here && this.telescope && !this.world.get(this.telescope.from).exists) void this.visit(this.focus)
     else if (here) this.onChange()
+    else if (successor && this.world.get(successor).exists) void this.visit(successor)
     else if (this.focus === 'sun' && this.world.sandbox?.holeId) void this.visit(this.world.sandbox.holeId)
     else void this.overview()
   }
@@ -471,18 +472,22 @@ export class App {
     const { clock, world, stage } = this
     if (!this.editing) clock.tick(this.slow ? dt / 4 : dt)
     const previous = world.ut, revision = world.sandbox?.revision
+    let successor = this.focus
     world.update(clock.ut, false, true)
     if (world.sandbox) {
       const history = this.history
       if (history && history.direction * (clock.ut - previous) < 0 && world.ut === history.start) clock.paused = true
       if (!clock.travelling) clock.ut = world.ut // gravity may need longer than one frame for a close encounter
-      world.sandbox.takeCollisions().forEach(this.onCollision)
+      for (const event of world.sandbox.takeCollisions()) {
+        if (successor === event.lost && event.message) successor = event.into
+        this.onCollision(event)
+      }
     }
     // Rebuild labels and menus on a capture or escape as well as a disappearance.
     const present = world.states.reduce((sum, s, i) => s.exists ? (sum * 31 + i + 1 + (s.body.parent ? world.states.indexOf(world.get(s.body.parent)) * 100 : 0)) | 0 : sum, 0)
     if (present !== this.present || revision !== world.sandbox?.revision) {
       this.present = present
-      this.changed()
+      this.changed(successor)
     }
     if (this.morph) {
       const m = this.morph

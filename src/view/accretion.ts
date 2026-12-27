@@ -40,7 +40,7 @@ export class Accretion {
     this.group.visible = false
   }
 
-  update(tide: SolarTide, at: Vector3, size: number, separation: number) {
+  update(tide: Pick<SolarTide, 'spin' | 'pull' | 'hours' | 'radial' | 'pole' | 'light'>, at: Vector3, size: number, separation: number) {
     const { spin, pull, hours, radial, pole } = tide
     this.group.position.copy(at)
     this.group.scale.setScalar(size)

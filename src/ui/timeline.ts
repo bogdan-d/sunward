@@ -88,7 +88,7 @@ export function timeline(app: App) {
     forecast.hidden = !observations.show.forecast
     const delta = observations.forecastSeconds
     const prediction = observations.focus === app.world.sandbox?.centreId ? 'Select an orbiting body or the whole system for a prediction.'
-      : delta ? `Prediction spans ${duration(delta)}. Stops at first contact and assumes no further edits.` : 'Calculating the next pass…'
+      : delta ? `Prediction spans ${duration(delta)}. Stops at the first impact or breakup and assumes no further edits.` : 'Calculating the next pass…'
     if (!forecast.hidden && forecast.textContent !== prediction) forecast.textContent = prediction
     if (version !== r.eventsVersion) {
       version = r.eventsVersion

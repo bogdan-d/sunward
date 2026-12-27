@@ -91,11 +91,11 @@ export function thrower(app: App) {
   const banner = h('div', { class: 'banner', hidden: true }, h('p', {}, since), replay.toggle, h('button', { on: { click: () => app.restore() } }, 'Put everything back'), news)
   let quiet = 0, torn = false
   const nameOf = (id: BodyId) => app.world.get(id).body.kind === 'guest' ? app.world.get(id).body.name : called(id)
-  app.onCollision = ({ lost, into }) => {
+  app.onCollision = ({ lost, into, message }) => {
     const name = nameOf(lost)
     const target = templateOf(app.world.get(into).body)
     torn = lost === 'sun' && isHole(app.world.get(into).body)
-    news.textContent = torn ? 'The black hole tore the Sun apart.' : `${name[0]!.toUpperCase()}${name.slice(1)} ${target === 'sun' || target === 'reddwarf' || target === 'blackhole' ? 'fell into' : 'hit'} ${nameOf(into)}.`
+    news.textContent = message ? message + '.' : torn ? 'The black hole tore the Sun apart.' : `${name[0]!.toUpperCase()}${name.slice(1)} ${target === 'sun' || target === 'reddwarf' || target === 'blackhole' ? 'fell into' : 'hit'} ${nameOf(into)}.`
     clearTimeout(quiet)
     quiet = window.setTimeout(() => (news.textContent = ''), 9000)
   }

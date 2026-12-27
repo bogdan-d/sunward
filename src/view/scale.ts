@@ -38,7 +38,9 @@ export class Scale {
       const planet = this.world?.get(b.parent).body ?? body(b.parent)
       return this.radius(planet) * (b.radius / planet.radius) ** mix(0.75, 1, this.realism)
     }
-    const x = (isHole(b) ? LENS_RADIUS * (b.radius / 30) : b.radius) / EARTH_KM
+    // A linear extrapolation of the enlarged lens would hide a planet before it broke apart.
+    const lens = LENS_RADIUS * Math.min(b.radius / 30, Math.cbrt(b.radius / 30))
+    const x = (isHole(b) ? Math.max(2.6 * b.radius, lens) : b.radius) / EARTH_KM
     const real = (EARTH_KM / AU) * UNITS_PER_AU
     return EARTH_MODEL ** (1 - this.realism) * real ** this.realism * x ** mix(0.5, 1, this.realism)
   }

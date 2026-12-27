@@ -3,20 +3,15 @@ import { BODIES, body, type Body, type BodyId } from '../data/bodies.ts'
 import { AU, SECONDS_PER_DAY, World } from './world.ts'
 import { EARLIEST, LATEST } from './clock.ts'
 import { horizon, isHole, type Change } from './experiment.ts'
-import { integrate, type Progress } from './gravity.ts'
+import { integrate, tidalLoad, type Progress } from './gravity.ts'
+import { binding, diskMass, feed, particle, split, stream, STREAM_LIMIT, type Disk, type Mass, type Stream } from './debris.ts'
 import { Recording, intervention, type Event, type Frame, type Layout } from './history.ts'
 import type { Request, Result } from './gravity.worker.ts'
-
-interface Mass extends Body {
-  gm: number
-  /** Inertial position and velocity in km and km/s. */
-  p: Vector3
-  v: Vector3
-}
 
 export interface Collision {
   lost: BodyId
   into: BodyId
+  message?: string
 }
 
 /** The tide follows the actual separation up to contact. The debris keeps the encounter's orbital plane. */
@@ -70,6 +65,9 @@ export class Sandbox {
   revision = 0
   private centre: Mass
   private readonly collisions: Collision[] = []
+  streams: Stream[] = []
+  disks: Disk[] = []
+  readonly stretch = new Map<BodyId, { host: BodyId; pull: number }>()
   tide: SolarTide | null = null
   holeId: BodyId | null = null
   private readonly solarNorth = new Vector3(0, 1, 0)
@@ -117,6 +115,7 @@ export class Sandbox {
       this.layout = {
         bodies: this.masses.map(({ p, v, ...b }) => b), centre: this.centreId, north: this.solarNorth.toArray(),
         spin: this.masses.map((m) => this.spin.get(m.id) ?? null), disk,
+        streams: this.streams, disks: this.disks,
       }
     }
     const state = new Array<number>(6 * (this.masses.length + 1))
@@ -136,6 +135,8 @@ export class Sandbox {
     if (this.layout !== layout) {
       this.revision++
       this.layout = layout
+      this.streams = layout.streams ?? []
+      this.disks = layout.disks ?? []
       this.solarNorth.fromArray(layout.north)
       this.masses.length = 0
       this.spin.clear()
@@ -194,6 +195,7 @@ export class Sandbox {
         case 'edit':
           if (('tilt' in action.values && action.values.tilt !== m.tilt) || ('day' in action.values && action.values.day !== m.day)) this.spin.set(m.id, this.ut)
           Object.assign(m, action.values, { gm: action.values.gm ?? 0 })
+          if (isHole(m)) this.disks = this.disks.filter((d) => d.host !== m.id)
           break
         case 'push': m.v.add(action.delta); break
         case 'move':
@@ -217,6 +219,8 @@ export class Sandbox {
   }
 
   private prepare(events?: Event[]) {
+    this.streams = this.streams.filter((s) => this.has(s.host))
+    this.disks = this.disks.filter((d) => this.has(d.host))
     this.layout = undefined
     this.revision++
     this.refresh(events)
@@ -245,7 +249,21 @@ export class Sandbox {
     const hosts = this.masses.flatMap((h, index) => h === c || !h.gm ? [] : [{
       h, index, hill2: c.gm ? h.p.distanceToSquared(c.p) * (h.gm / (3 * c.gm)) ** (2 / 3) : (1000 * h.radius) ** 2,
     }])
+    this.stretch.clear()
     for (const [i, m] of this.masses.entries()) {
+      const resistance = binding(m)
+      if (resistance && m.remnant !== 'fragment') {
+        let strongest = 0.05
+        for (const h of this.masses) {
+          if (h.gm <= m.gm) continue
+          const r = m.p.distanceTo(h.p)
+          if (!r || 2 * h.gm < strongest * resistance * r ** 3) continue
+          const load = tidalLoad(h.gm, resistance, r, m.v.distanceToSquared(h.v))
+          if (load <= strongest) continue
+          strongest = load
+          this.stretch.set(m.id, { host: h.id, pull: Math.min(1, (load - 0.05) / 2.15) })
+        }
+      }
       const previous = m.parent
       m.parent = undefined
       if (m === c) { this.bound.delete(m.id); continue }
@@ -316,7 +334,7 @@ export class Sandbox {
       }
     }
     this.pending = { to, offset: 0 }
-    const bodies = this.masses.map((m) => ({ p: m.p, v: m.v, radius: m.radius, gm: m.gm, hole: isHole(m) }))
+    const bodies = this.masses.map((m) => particle(m, m.p, m.v))
     this.worker.postMessage({ bodies, seconds: (to - this.ut) * SECONDS_PER_DAY, sequence: ++this.sequence } satisfies Request)
     return this.ut
   }
@@ -328,9 +346,9 @@ export class Sandbox {
     const end = performance.now() + budget
     while (this.ut !== ut) {
       const to = this.destination(ut)
-      const result = integrate(this.masses, (to - this.ut) * SECONDS_PER_DAY, end - performance.now(), isHole)
+      const result = integrate(this.masses.map((m) => particle(m, m.p, m.v)), (to - this.ut) * SECONDS_PER_DAY, end - performance.now())
       this.accept(result, to)
-      if (performance.now() >= end || (!result.hit && !result.seconds)) break
+      if (performance.now() >= end || (!result.hit && !result.tide && !result.seconds)) break
     }
     if (!this.recording) this.refresh()
     return this.ut
@@ -345,7 +363,7 @@ export class Sandbox {
     return ut
   }
 
-  private accept({ seconds, hit, approach }: Progress, to: number) {
+  private accept({ seconds, hit, approach, tide }: Progress, to: number) {
     const direction = Math.sign(to - this.ut)
     if (!this.has(this.centre.id)) this.centre.p.addScaledVector(this.centre.v, seconds)
     this.ut = seconds === (to - this.ut) * SECONDS_PER_DAY ? to : this.ut + seconds / SECONDS_PER_DAY
@@ -358,7 +376,15 @@ export class Sandbox {
         events.push({ kind: 'tide', focus: m.id, text })
       }
       this.refresh(events)
-      this.sample(events, !!hit)
+      this.sample(events, !!hit || !!tide)
+    }
+    if (tide) {
+      const [i, j, response] = tide
+      if (response !== 'feed') {
+        this.disrupt(this.masses[i]!, this.masses[j]!, direction, response === 'break')
+        return
+      }
+      hit = [i, j]
     }
     if (!hit) return
     let big = this.masses[hit[0]]!, small = this.masses[hit[1]]!
@@ -369,6 +395,10 @@ export class Sandbox {
       this.tide.approach(small, big)
       this.contact = { ut: this.ut, direction, sun: small, hole: { ...big, p: big.p.clone(), v: big.v.clone() } }
     } else if (small.id === this.holeId) this.contact = null
+    if (isHole(big) && !isHole(small) && small.gm && small.id !== 'sun') {
+      const disk = feed(big, small, this.ut, direction, this.disks.find((d) => d.host === big.id))
+      this.disks = [...this.disks.filter((d) => d.host !== big.id), disk]
+    }
     const sum = big.gm + small.gm
     if (sum) {
       big.p.lerp(small.p, small.gm / sum)
@@ -379,10 +409,37 @@ export class Sandbox {
     else if (small.gm) big.radius = Math.cbrt(big.radius ** 3 + small.radius ** 3)
     this.masses.splice(this.masses.indexOf(small), 1)
     this.bound.delete(small.id)
-    this.collisions.push({ lost: small.id, into: big.id })
+    const message = tide ? `${small.name} joined the disk around ${big.name}` : undefined
+    this.collisions.push({ lost: small.id, into: big.id, ...(message && { message }) })
     if (small === this.centre) this.centre = big
     this.prepare()
-    this.sample([{ kind: 'impact', focus: big.id, text: `${small.name} ${isHole(big) ? 'fell into' : 'hit'} ${big.name}` }], true)
+    this.sample([{ kind: 'impact', focus: big.id, text: message ?? `${small.name} ${isHole(big) ? 'fell into' : 'hit'} ${big.name}` }], true)
+  }
+
+  private disrupt(m: Mass, host: Mass, direction: number, full: boolean) {
+    const cloud = stream(m, host, this.ut, direction)
+    this.streams = [...this.streams, cloud].slice(-STREAM_LIMIT)
+    const axis = m.p.clone().sub(host.p).normalize()
+    const parts = split(m, this.masses, axis, direction * cloud.speed * 1.35, full ? 0.44 : 0.18, full)
+    const first = parts[0]!
+    this.masses.splice(this.masses.indexOf(m), 1, ...parts)
+    if (m === this.centre) this.centre = first
+    this.bound.delete(m.id)
+    for (const b of parts) if (b.id !== m.id) this.spin.set(b.id, this.ut)
+    const text = first.remnant === 'core' ? `${host.name} stripped 18% of ${m.name}` : `${host.name} tore ${m.name} apart`
+    this.collisions.push({ lost: m.id, into: first.id, message: text })
+    this.prepare()
+    this.sample([{ kind: 'tide', focus: first.id, text }], true)
+  }
+
+  diskGm(id: BodyId) {
+    const disk = this.disks.find((d) => d.host === id)
+    return disk ? diskMass(disk, this.ut) : 0
+  }
+
+  get diskLight() {
+    const gas = this.diskGm(this.centreId)
+    return Math.min(1, Math.sqrt(gas / 398600))
   }
 
   private separate(hit: NonNullable<Sandbox['contact']>) {

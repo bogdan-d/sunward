@@ -134,7 +134,7 @@ The Experiment panel uses the same objects and operations as the page. Select a 
 
 After the first change, open **Replay**. Select an event to inspect it, then use **Previous sample** and **Next sample** to step across it. The 10% buttons move through the recording by sample count. **Restart** returns to the setup and **Latest** to the newest sample. Use the clock to play or pause and **Quarter speed** to slow the current setting. Choosing **Branch here** twice or changing a world in the past replaces the recorded future. Save a copy on the flat page under **Experiment → Saved** before branching.
 
-The path and vector switches are also in **Replay**. The overlays share one draw call per eye. Prediction uses a separate worker and stops at first contact or its time budget. Replay and the overlays have been checked in the emulator. Their frame rate on the headset still needs measuring.
+The path and vector switches are also in **Replay**. The overlays share one draw call per eye. Prediction uses a separate worker and stops at first contact, breakup or its time budget. Select a disruption event or pick a fragment under **Worlds → Added objects**. All dust streams share one draw call per eye and use fewer particles on Quest. Replay, debris and disk rendering have been checked in the emulator. Their frame rate on the headset still needs measuring.
 
 Fast forward runs one bounded gravity calculation at a time in a worker. The headset can draw the last available state while the next one is being calculated. A separate worker updates the asteroid belt at lower precision. The new experiment controls have been exercised in the emulator. The earlier headset timings do not cover the new solver.
 

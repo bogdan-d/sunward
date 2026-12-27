@@ -299,6 +299,12 @@ export class Rig {
     const size = this.scale.radius(b)
     if (id === 'sun') return { yaw: this.now.yaw, pitch: 0.16, reach: size * 4.4 }
     const tide = this.world.sandbox?.tide
+    const disk = this.world.sandbox?.disks.find((d) => d.host === id)
+    if (disk && this.world.sandbox!.diskGm(id) > 0.01) {
+      const pole = new Vector3().fromArray(disk.pole)
+      const eye = new Vector3().fromArray(disk.radial).cross(pole).addScaledVector(pole, 0.52).normalize()
+      return { yaw: Math.atan2(eye.x, eye.z), pitch: Math.asin(eye.y), reach: size * 8.7 * this.roomFor(id) }
+    }
     if (id === this.world.sandbox?.holeId && tide?.visible) {
       // Look across the line of approach and a little down onto the orbital plane.
       const eye = new Vector3().crossVectors(tide.pole, tide.radial).addScaledVector(tide.pole, 0.58).addScaledVector(tide.radial, -0.28).normalize()
@@ -343,7 +349,7 @@ export class Rig {
         }
         if (score > best.score) best = { score, yaw, pitch }
       }
-    const reach = radii ? size * radii : this.world.glows(id) ? 9 : size * (ringed ? 8.2 : look?.shape || b.kind === 'craft' ? 5.5 : 4.3)
+    const reach = radii ? size * radii : this.world.glows(id) ? 9 : size * (ringed || b.remnant || this.world.sandbox?.stretch.has(id) ? 8.2 : look?.shape || b.kind === 'craft' ? 5.5 : 4.3)
     return { yaw: best.yaw, pitch: best.pitch, reach: reach * this.roomFor(id) }
   }
 

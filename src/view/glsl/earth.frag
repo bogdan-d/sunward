@@ -16,7 +16,7 @@ varying vec3 vLocal, vPoint, vNormal;
 
 const float CLOUD_TOP = 0.0021; // about twice the real height
 
-void main() {
+void surface() {
   vec3 up = normalize(vNormal);
   vec3 east = normalize(cross(uSpin[1], up));
   vec3 north = cross(up, east);

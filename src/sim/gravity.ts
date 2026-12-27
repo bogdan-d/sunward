@@ -5,12 +5,18 @@ export interface Particle {
   gm: number
   radius: number
   hole?: boolean
+  solar?: boolean
+  binding?: number
+  remnant?: 'core' | 'fragment'
 }
 
 interface Pair {
   a: Particle
   b: Particle
   step: number
+  zone: number
+  i: number
+  j: number
 }
 
 export interface Progress {
@@ -18,28 +24,43 @@ export interface Progress {
   hit?: [number, number]
   /** Body, black hole, true at closest approach or false on entering the tidal radius. */
   approach?: [number, number, boolean]
+  /** Weaker body, source and the response at this integration boundary. */
+  tide?: [number, number, 'strip' | 'break' | 'feed']
 }
 
-export const tidalRadius = (radius: number, gm: number, source: number) => gm > 0 ? radius * Math.cbrt(source / gm) : 0
+/** Distance where the radial tidal gradient equals the body's effective restoring gradient. */
+export const tidalRadius = (binding: number, source: number) => binding > 0 ? Math.cbrt(2 * source / binding) : 0
+
+/** Differential acceleration against binding, attenuated for a crossing faster than free fall. */
+export function tidalLoad(gravity: number, binding: number, r: number, speed2: number) {
+  const impulse = Math.min(1, 2 * gravity / (r * speed2))
+  return 2 * gravity / (binding * r ** 3) * impulse
+}
 
 /**
  * Split the gravitational kicks by pair. Phobos and Mars can take hundreds of small steps
  * without recomputing Neptune's pull on Earth at every one. All bodies drift on the same
  * clock, and the two ends of a kick always receive equal and opposite momentum.
  */
-export function integrate<T extends Particle>(input: T[], seconds: number, budget = Infinity, hole = (m: T) => !!m.hole): Progress {
+export function integrate(input: Particle[], seconds: number, budget = Infinity): Progress {
   const all = input.map(({ p, v, gm, radius }) => ({ p, v, gm, radius }))
   const end = performance.now() + budget
   const pairs: Pair[] = [], bins: Pair[][] = []
-  for (let i = 0; i < all.length; i++) for (let j = 0; j < i; j++)
-    pairs.push({ a: all[i]!, b: all[j]!, step: 0 })
+  for (let i = 0; i < all.length; i++) for (let j = 0; j < i; j++) {
+    const weak = all[i]!.gm < all[j]!.gm ? i : j, strong = weak === i ? j : i
+    const m = input[weak]!, h = input[strong]!
+    // The original Sun has a dedicated contact and fallback model for a visiting hole.
+    const active = m.binding && h.gm > m.gm && !(m.solar && h.hole) && (m.remnant !== 'fragment' || h.hole)
+    const zone = active ? 2 * h.gm / m.binding! : 0
+    pairs.push({ a: all[i]!, b: all[j]!, step: 0, zone, i: weak, j: strong })
+  }
 
   let elapsed = 0
   const direction = Math.sign(seconds)
   // A fast pass can enter and leave the tidal zone between two rendered frames.
-  const watches = input.flatMap((h, j) => !hole(h) ? [] : input.flatMap((m, i) => {
-    if (!m.gm || hole(m) || m.gm >= h.gm) return []
-    const limit = tidalRadius(m.radius, m.gm, h.gm)
+  const watches = input.flatMap((h, j) => !h.hole ? [] : input.flatMap((m, i) => {
+    if (!m.binding || m.remnant || m.gm >= h.gm) return []
+    const limit = tidalRadius(m.binding, h.gm)
     const range = () => Math.hypot(m.p.x - h.p.x, m.p.y - h.p.y, m.p.z - h.p.z)
     const closing = () => direction * ((m.p.x - h.p.x) * (m.v.x - h.v.x) + (m.p.y - h.p.y) * (m.v.y - h.v.y) + (m.p.z - h.p.z) * (m.v.z - h.v.z)) < 0
     return [{ i, j, limit, range, closing, r: range(), inbound: closing() }]
@@ -56,6 +77,18 @@ export function integrate<T extends Particle>(input: T[], seconds: number, budge
       const r = Math.sqrt(r2), speed2 = u * u + v * v + w * w, circular2 = (a.gm + b.gm) / r
       const inward = -(x * u + y * v + z * w) * direction / r
       const timescale = r / Math.sqrt(circular2)
+      if (pair.zone && r2 * r < 3 * pair.zone) {
+        const { i, j } = pair, m = input[i]!, h = input[j]!
+        const load = tidalLoad(h.gm, m.binding!, r, speed2)
+        if (m.remnant === 'fragment') {
+          // A deeply plunging bound stream joins the unresolved disk. Flybys can escape.
+          if (load >= 32 && speed2 < 2 * circular2) return { seconds: elapsed, tide: [i, j, 'feed'] }
+        } else {
+          if (load >= 2.2) return { seconds: elapsed, tide: [i, j, 'break'] }
+          if (load >= 1.05 && !m.remnant) return { seconds: elapsed, tide: [i, j, 'strip'] }
+          span = Math.min(span, 0.035 * timescale, 0.05 * r / Math.sqrt(speed2))
+        }
+      }
       const precision = timescale > 86400 || (r < 10 * radius && inward ** 2 > 0.04 * circular2) ? 0.005 : 0.012
       pair.step = Math.min(precision * timescale, 0.18 * r / Math.sqrt(speed2))
       // A drop from rest has no crossing speed until the first kick.

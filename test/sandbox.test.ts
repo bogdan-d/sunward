@@ -138,11 +138,14 @@ describe('things thrown in', () => {
     }
   })
 
-  test('something dropped into the Sun is swallowed and reported', () => {
+  test('a comet falling into the Sun breaks up and its fragments reach the surface', () => {
     const { sandbox } = begin()
     sandbox.add('straycomet', new Vector3(0, 0.3 * AU, 0), new Vector3(0, -30, 0))
     run(sandbox, 40)
     expect(sandbox.has('straycomet')).toBe(false)
-    expect(sandbox.takeCollisions()).toEqual([{ lost: 'straycomet', into: 'sun' }])
+    const news = sandbox.takeCollisions()
+    expect(news.some((e) => e.message?.includes('tore Your comet apart'))).toBeTrue()
+    expect(news.filter((e) => e.into === 'sun')).toHaveLength(3)
+    expect(sandbox.snapshot().layout.bodies.some((b) => b.remnant)).toBeFalse()
   })
 })

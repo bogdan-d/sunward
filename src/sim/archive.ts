@@ -2,6 +2,7 @@ import { BODIES, body, isBodyId, type Body, type BodyId } from '../data/bodies.t
 import { EARLIEST, LATEST, TOP_GEAR } from './clock.ts'
 import { MAX_FRAMES, Recording, type Frame, type Layout } from './history.ts'
 import type { Sandbox } from './sandbox.ts'
+import { STREAM_LIMIT } from './debris.ts'
 
 /** One shared table of physical properties per configuration, even in a JSON file. */
 export function archive(sim: Sandbox, gear: number, focus?: BodyId) {
@@ -29,12 +30,12 @@ const known = (id: BodyId) => typeof id === 'string' && isBodyId(id)
 const short = (s: string) => typeof s === 'string' && s.length > 0 && s.length <= 160
 
 function readLayout(raw: Layout): Layout {
-  const { centre, bodies, spin, north, disk } = raw
+  const { centre, bodies, spin, north, disk, disks, streams } = raw
   check(Array.isArray(bodies) && bodies.length <= BODIES.length && known(centre) && vector(north))
   check(Array.isArray(spin) && spin.length === bodies.length && spin.every((t) => t === null || date(t)))
   const ids = new Set<BodyId>()
   const clean = bodies.map((b): Body => {
-    const { id, name, template, gm, radius, day, material, temperature, tilt } = b
+    const { id, name, template, gm, radius, day, material, temperature, tilt, remnant } = b
     check(known(id) && !ids.has(id) && short(name))
     ids.add(id)
     const original = body(id)
@@ -44,14 +45,31 @@ function readLayout(raw: Layout): Layout {
     check(day == null || (bounded(day, 1e10) && (day === 0 || Math.abs(day) > 1e-20)))
     check((tilt == null || bounded(tilt, 180)) && (temperature == null || bounded(temperature, 1e9)))
     check(material == null || short(material))
-    return { ...original, name, template, gm, radius, day, material, temperature, tilt }
+    check(remnant == null || remnant === 'core' || remnant === 'fragment')
+    return { ...original, name, template, gm, radius, day, material, temperature, tilt, remnant }
   })
   check(centre === 'sun' || (ids.has(centre) && !ids.has('sun')))
   if (disk) {
     check(clean.find((b) => b.id === centre)?.template === 'blackhole' && date(disk.ut))
     check(Math.abs(disk.direction) === 1 && vector(disk.pole) && vector(disk.radial) && bounded(disk.spin, 1) && bounded(disk.pull, 1))
   }
-  return { centre, bodies: clean, spin, north, disk }
+  if (streams !== undefined) {
+    check(Array.isArray(streams) && streams.length <= STREAM_LIMIT)
+    for (const s of streams) {
+      check(ids.has(s.host) && date(s.ut) && (s.direction === 1 || s.direction === -1) && typeof s.hot === 'boolean')
+      check(s.mu > 0 && bounded(s.mu, 1e17) && s.radius > 0 && bounded(s.radius, 1e11) && bounded(s.speed, 1e14))
+      for (const a of [s.position, s.velocity]) check(Array.isArray(a) && a.length === 3 && a.every((v) => bounded(v, 1e28)))
+    }
+  }
+  if (disks !== undefined) {
+    check(Array.isArray(disks) && disks.length <= clean.length)
+    for (const d of disks) {
+      const host = clean.find((b) => b.id === d.host)
+      check(host?.template === 'blackhole' && date(d.ut) && (d.direction === -1 || d.direction === 1))
+      check(bounded(d.gm, host.gm!) && d.gm > 0 && vector(d.pole) && vector(d.radial) && d.spin >= 0 && bounded(d.spin, 1))
+    }
+  }
+  return { centre, bodies: clean, spin, north, disk, disks, streams }
 }
 
 /** Validate the entire file before replacing a running experiment. */

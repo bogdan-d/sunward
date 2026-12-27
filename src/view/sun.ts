@@ -91,7 +91,7 @@ export class SunView {
   }
 
   /** `range` is how far away the camera is, `size` its drawn radius, `pixels` its radius on screen. */
-  update(state: State, range: number, size: number, pixels: number, tide?: SolarTide | null) {
+  update(state: State, range: number, size: number, pixels: number, tide?: Pick<SolarTide, 'core' | 'pull' | 'radial' | 'pole' | 'spin'> | null) {
     this.core.value = tide?.core ?? 1
     this.group.scale.setScalar(size * (0.55 + 0.45 * this.core.value))
     this.spin.setFromMatrix4(M.makeRotationFromQuaternion(state.spin))

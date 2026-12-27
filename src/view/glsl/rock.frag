@@ -60,7 +60,7 @@ float castShadow(vec3 up, vec3 east, vec3 north) {
 }
 #endif
 
-void main() {
+void surface() {
   vec3 up = normalize(vNormal);
   vec3 east = normalize(cross(uSpin[1], up));
   vec3 north = cross(up, east);

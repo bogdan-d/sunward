@@ -53,6 +53,7 @@ export class PlanetView {
   private disposed = false
   private readonly eye = new Vector3()
   private readonly spin = new Matrix3()
+  readonly strain = new Vector4(0, 0, 0, 0)
   private readonly uniforms: Uniforms
   private first: Promise<unknown> | null = null
   private ball = ROUND
@@ -85,6 +86,9 @@ export class PlanetView {
     this.uniforms = {
       ...shared,
       ...air,
+      uStrain: { value: this.strain },
+      uEmbers: { value: 0 },
+      uShard: { value: 0 },
       uMap: { value: WHITE }, // a plain ball, until its map arrives
       uRelief: { value: FLAT },
       uReliefDepth: { value: look.relief ?? 0 },
@@ -113,7 +117,21 @@ export class PlanetView {
       this.uniforms.uRingMap = { value: BLACK }
       this.uniforms.uRingSpan = { value: new Vector2() }
     }
-    const frag = look.shader === 'earth' ? earthFrag : look.shader === 'gas' ? gasFrag : rockFrag
+    const surface = look.shader === 'earth' ? earthFrag : look.shader === 'gas' ? gasFrag : rockFrag
+    const frag = surface + `
+      uniform vec4 uStrain;
+      uniform float uEmbers;
+      void main() {
+        surface();
+        if (uStrain.w <= 0.0 && uEmbers <= 0.0) return;
+        // Incandescent seams on the stretched surface, fixed to the rotating crust.
+        float s = dot(vPoint, uStrain.xyz);
+        float crack = abs(noise(vLocal * 6.0) + 0.26 * noise(vLocal * 25.0) + 0.14 * s);
+        float heat = uStrain.w * uStrain.w + uEmbers;
+        float seam = 1.0 - smoothstep(0.0, 0.02 + 0.06 * heat + fwidth(crack), crack);
+        float crust = smoothstep(-0.45, 0.5, noise(vLocal * 2.3));
+        gl_FragColor.rgb += vec3(1.0, 0.22, 0.035) * heat * (0.08 + 4.0 * seam) * (0.2 + crust);
+      }`
     const needsAir = look.shader === 'earth' || 'AIR' in defines
     this.surface = new Mesh(ROUND.at(1), paint({ uniforms: this.uniforms, defines, vertexShader: (veiled ? lightGlsl + airGlsl + scatterGlsl : '') + bodyVert, fragmentShader: noiseGlsl + lightGlsl + cutGlsl + (needsAir ? airGlsl : '') + frag }))
     this.surface.scale.copy(axes)
@@ -228,7 +246,9 @@ export class PlanetView {
   }
 
   /** `size` is its drawn radius, `pixels` its radius on screen. */
-  update(state: State, size: number, pixels: number) {
+  update(state: State, size: number, pixels: number, embers = 0) {
+    this.uniforms.uEmbers!.value = embers
+    this.uniforms.uShard!.value = state.body.remnant === 'fragment' ? 1 + (state.body.radius * 1.618 % 6.28) : 0
     this.group.scale.setScalar(size)
     this.spin.setFromMatrix4(ROTATION.makeRotationFromQuaternion(state.spin))
     this.surface.quaternion.copy(state.spin)
@@ -237,7 +257,7 @@ export class PlanetView {
     this.surface.geometry = this.ball.at(pixels)
     this.surface.visible = pixels > 0.4
     if (this.shell) {
-      this.shell.visible = pixels > 3 && !this.bare
+      this.shell.visible = pixels > 3 && !this.bare && this.strain.w < 0.01
       this.shell.geometry = ROUND.at(pixels)
       this.shell.material.uniforms.uGap!.value = this.shell.geometry.userData.gap
       this.uniforms.uVeil!.value = this.shell.visible ? 1 : 0
@@ -247,8 +267,8 @@ export class PlanetView {
       this.uniforms.uFlow!.value = this.bare ? 0 : (this.look.flow ?? 0)
       this.uniforms.uTint!.value.setRGB(...(this.bare ? [1, 1, 1] as const : this.look.tint!))
     }
-    if (this.ringMesh) this.ringMesh.visible = pixels > 1.5
-    if (this.wisps) this.wisps.visible = pixels > 20
+    if (this.ringMesh) this.ringMesh.visible = pixels > 1.5 && this.strain.w < 0.1
+    if (this.wisps) this.wisps.visible = pixels > 20 && this.strain.w < 0.01
   }
 
   set cloudCover(v: number) { this.uniforms.uCloudCover!.value = v }

@@ -2,6 +2,7 @@ import { BufferAttribute, BufferGeometry, DynamicDrawUsage, LineSegments, Vector
 import { body, type BodyId } from '../data/bodies.ts'
 import { relativeVelocity } from '../sim/experiment.ts'
 import { acceleration } from '../sim/observe.ts'
+import { particle } from '../sim/debris.ts'
 import type { Forecast, Projection } from '../sim/forecast.worker.ts'
 import type { Layout, Recording } from '../sim/history.ts'
 import { World } from '../sim/world.ts'
@@ -130,9 +131,8 @@ export class Observations {
     if (this.request !== request) { this.stop(); this.request = request; this.next = now + 90 }
     if (this.worker || this.lastUT === world.ut || now < this.next || !items.length) return
     const { layout, state } = sim.snapshot()
-    const bodies = layout.bodies.map((b, i) => ({
-      p: new Vector3().fromArray(state, 6 * i + 6), v: new Vector3().fromArray(state, 6 * i + 9), radius: b.radius, gm: b.gm ?? 0,
-    }))
+    const bodies = layout.bodies.map((b, i) =>
+      particle(b, new Vector3().fromArray(state, 6 * i + 6), new Vector3().fromArray(state, 6 * i + 9)))
     let centre = layout.bodies.findIndex((b) => b.id === layout.centre)
     if (centre < 0) centre = bodies.push({ p: new Vector3().fromArray(state), v: new Vector3().fromArray(state, 3), gm: 0, radius: 0 }) - 1
     const tracks = items.map(({ body: b }): [number, number] => [

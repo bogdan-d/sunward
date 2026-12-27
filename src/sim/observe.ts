@@ -2,6 +2,7 @@ import { Vector3 } from 'three'
 import type { Body } from '../data/bodies.ts'
 import { relativeVelocity } from './experiment.ts'
 import { tidalRadius } from './gravity.ts'
+import { binding } from './debris.ts'
 import type { World } from './world.ts'
 
 /** Inertial acceleration in km/s². Positions in a common translating frame suffice. */
@@ -26,7 +27,7 @@ export function readings(world: World, b: Body) {
   const e = v.clone().cross(h).divideScalar(mu).addScaledVector(p, -1 / r).length()
   const energy = 2 / r - v.lengthSq() / mu
   const near = parameter / (1 + e)
-  const limit = tidalRadius(b.radius, b.gm ?? 0, host.body.gm)
+  const limit = tidalRadius(binding(b), host.body.gm)
   return {
     host: host.body, e, near, far: energy > 0 ? 2 / energy - near : Infinity,
     escape: Math.sqrt(2 * mu / r), limit, margin: r - limit, inbound: p.dot(v) < 0,

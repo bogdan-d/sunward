@@ -24,7 +24,7 @@ addEventListener('message', ({ data }: MessageEvent<Forecast>) => {
       const p = bodies[a]!.p, ref = bodies[b]!.p
       paths[k]!.push(p.x - ref.x, p.y - ref.y, p.z - ref.z)
     })
-    if (progress?.hit || performance.now() >= end) break
+    if (progress?.hit || progress?.tide || performance.now() >= end) break
   }
   postMessage({ paths, seconds: elapsed } satisfies Projection)
 })

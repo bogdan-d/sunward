@@ -48,6 +48,7 @@ export function sign(app: App) {
             `Speed · ${number(relativeVelocity(app.world, current).length())} km/s`,
             `Acceleration · ${number(acceleration(app.world, current).length() * 1000)} m/s²`,
           ]
+          if (app.world.sandbox.diskGm(current.id)) metrics.push('Disk · ' + massLabel(app.world.sandbox.diskGm(current.id)))
           if (orbit) {
             metrics.push(`${orbit.bound ? 'Bound' : 'Unbound'} · e = ${+orbit.e.toPrecision(5)}`, `Closest · ${distance(orbit.near)}`,
               `Farthest · ${Number.isFinite(orbit.far) ? distance(orbit.far) : 'Open path'}`, `Escape · ${number(orbit.escape)} km/s`)

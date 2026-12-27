@@ -56,7 +56,9 @@ export function label(app: App) {
     if (app.world.sandbox) {
       const centre = app.world.get(b.parent ?? app.world.sandbox.centreId)
       const gm = b.gm ?? 0
-      row('Mass', massLabel(gm))
+      const disk = isHole(b) && app.world.sandbox.disks.some((d) => d.host === b.id)
+      row(disk ? 'With disk' : 'Mass', massLabel(gm))
+      if (disk) row('In disk', () => massLabel(app.world.sandbox!.diskGm(b.id)))
       row(isHole(b) ? 'Horizon radius' : 'Radius', distance(b.radius))
       if (gm && !isHole(b)) row('Gravity', `${number(1000 * gm / b.radius ** 2)} m/s²`)
       row('Acceleration', () => `${number(acceleration(app.world, b).length() * 1000)} m/s²`)

@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import { BODIES, body, type Body, type BodyId, type Template } from '../data/bodies.ts'
+import { ADDITIONS, body, type Body, type BodyId, type Template } from '../data/bodies.ts'
 import type { World } from './world.ts'
 
 export const EARTH_GM = body('earth').gm!, SOLAR_GM = body('sun').gm!
@@ -51,7 +51,7 @@ export function guest(world: World, source: Preset | Body): Body | null {
   const template = 'id' in source ? templateOf(source) : source.template
   const free = (id: BodyId) => !world.get(id).exists
   const id = body(template).kind === 'guest' && free(template) ? template
-    : BODIES.findLast((b) => b.kind === 'guest' && free(b.id))?.id
+    : ADDITIONS.findLast((b) => b.kind === 'guest' && free(b.id))?.id
   if (!id) return null
   const base = 'id' in source ? `${source.name} copy` : source.name
   const names = new Set(world.states.filter((s) => s.exists).map((s) => s.body.name))

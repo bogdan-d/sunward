@@ -18,7 +18,8 @@ function experiment() {
 
 test('replay crosses a collision in either direction and an earlier intervention branches it', () => {
   const { world, sim, history } = experiment()
-  const object = guest(world, PRESETS[1]!)!
+  // Dense enough to reach the surface intact so this exercises contact itself.
+  const object = { ...guest(world, PRESETS[1]!)!, gm: 4.5 }
   const earth = world.get('earth')
   sim.change({ kind: 'add', object, at: earth.position.clone().add(new Vector3(10000, 0, 0)), velocity: world.velocity('earth') })
   world.update(start + 0.1)
@@ -81,7 +82,7 @@ test('paused edits at the same instant survive JSON export, slot reuse and out-o
   expect(() => unpack(saved)).toThrow()
 })
 
-test('a thousand solar masses produce tidal warnings and a measured close pass even in fast forward', () => {
+test('a thousand solar masses strip Earth, disrupt the core and feed the disk even in fast forward', () => {
   const { sim, world, history } = experiment()
   const hole = collapsedSun(world)!, gm = SOLAR_GM * 1000
   sim.change({ kind: 'collapse', id: 'sun', object: hole })
@@ -90,12 +91,29 @@ test('a thousand solar masses produce tidal warnings and a measured close pass e
   const earth = world.get('earth').body, metrics = readings(world, earth)!
   expect(metrics.e).toBeWithin(0.998, 1)
   expect(metrics.near).toBeWithin(74000, 76000)
-  expect(metrics.limit).toBeWithin(4.3e6, 4.5e6)
+  expect(metrics.limit).toBeWithin(5.5e6, 5.6e6)
   expect(acceleration(world, earth).length() * 1000).toBeWithin(6, 6.3)
   world.update(start + 2.21)
-  const events = history.frames.flatMap((f) => f.events).filter((e) => e.focus === 'earth' && e.kind === 'tide')
-  expect(events[0]?.text).toContain('tidal limit')
-  expect(events[1]?.text).toContain('passed')
+  const events = history.frames.flatMap((f) => f.events)
+  expect(events.some((e) => e.text.startsWith('Earth crossed the tidal limit'))).toBeTrue()
+  expect(sim.has('earth')).toBeFalse()
+  expect(events.filter((e) => e.text.startsWith('Earth fragment') && e.text.includes('joined the disk'))).toHaveLength(3)
+  const saved = unpack(JSON.parse(JSON.stringify(archive(sim, 5, hole.id))))
+  const other = experiment().sim
+  const r = other.recording = saved.history
+  const torn = r.frames.findIndex((f) => f.events.some((e) => e.text.includes('tore Earth apart')))
+  expect(torn).toBeGreaterThan(0)
+  other.restore(r.select(torn - 1))
+  expect(other.find('earth')?.remnant).toBe('core')
+  expect(other.find('earth')?.gm).toBeCloseTo(0.82 * earth.gm!, 6)
+  other.restore(r.select(torn))
+  expect(other.has('earth')).toBeFalse()
+  expect(other.find(r.frames[torn]!.events[0]!.focus)?.remnant).toBe('fragment')
+  expect(r.frames[torn - 1]!.ut).toBe(r.frames[torn]!.ut)
+  other.restore(r.select(r.last))
+  expect(other.diskGm(hole.id)).toBeGreaterThan(0)
+  expect(other.diskGm(hole.id)).toEqual(sim.diskGm(hole.id))
+  expect(other.streams).toEqual(sim.streams)
 })
 
 test('long recordings retain setup and a moving tip within a bounded sample count', () => {

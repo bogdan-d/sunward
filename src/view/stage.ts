@@ -12,6 +12,7 @@ import { CometView } from './comet.ts'
 import { cover } from './cover.ts'
 import { CraftView } from './craft.ts'
 import { Cutaway } from './cutaway.ts'
+import { Dust } from './debris.ts'
 import { drawWaypoint, waypoint } from './flyby.ts'
 import { Headset } from './headset.ts'
 import { hole } from './hole.ts'
@@ -98,6 +99,8 @@ export class Stage {
   private readonly paths: Path[]
   private readonly belts: Belts
   private readonly gas = new Accretion()
+  private readonly disks: Accretion[] = []
+  private readonly dust = new Dust(this.pixelScale)
   private readonly markers: Markers
   private readonly textures: Textures
   private readonly sight = new Sight()
@@ -126,7 +129,7 @@ export class Stage {
     this.belts = new Belts(this.pixelScale, this.scale, this.rig.target)
     this.markers = new Markers(this.pixelScale)
     this.paths = BODIES.filter((b) => b.id !== 'sun').map((b) => new Path(b.id, this.viewport, this.face))
-    this.scene.add(this.sky.group, this.sun.group, this.belts.points, this.markers.points, this.gas.group, this.observations.lines, ...this.paths.map((p) => p.mesh))
+    this.scene.add(this.sky.group, this.sun.group, this.belts.points, this.markers.points, this.gas.group, this.dust.points, this.observations.lines, ...this.paths.map((p) => p.mesh))
     this.scene.add(this.lamp, this.lamp.target, new AmbientLight(0x8fa6d0, 0.10), this.headset.seat.home)
     for (const b of BODIES) if (b.kind !== 'guest' && b.id !== 'sun') this.build(b)
   }
@@ -380,6 +383,23 @@ export class Stage {
       if (d.body.kind === 'guest') this.syncGuest(d.body.id, state.exists ? d.body : undefined)
     }
     for (const d of this.drawn) place(d)
+    if (this.world.sandbox && this.scale.realism < 1) {
+      // Enlarged pieces can occupy the same pixels even after physically separating. Spread
+      // their displayed centres along the separation axis, leaving the true trajectories alone.
+      const pieces = this.drawn.filter((d) => d.body.remnant && this.world.get(d.body.id).exists)
+      for (let pass = 0; pass < 3; pass++) {
+        for (let i = 0; i < pieces.length; i++) for (let j = 0; j < i; j++) {
+          const a = pieces[i]!, b = pieces[j]!
+          const gap = V.subVectors(a.at, b.at).length()
+          const apart = (a.size + b.size) * (1 + (a.body.remnant === 'core' || b.body.remnant === 'core' ? 0.9 : 0.25) * (1 - this.scale.realism))
+          if (!gap || gap >= apart) continue
+          const share = a.body.remnant === 'core' ? 0 : b.body.remnant === 'core' ? 1 : 0.5
+          V.multiplyScalar((apart - gap) / gap)
+          a.at.addScaledVector(V, share)
+          b.at.addScaledVector(V, share - 1)
+        }
+      }
+    }
     // At contact gravity changes its origin from the Sun to the hole. Ease the picture across that last radius.
     const tide = this.world.sandbox?.tide
     if (tide && !this.world.get('sun').exists && tide.hours < 0.75)
@@ -448,7 +468,12 @@ export class Stage {
       const d = this.get(id)
       star.group.visible = this.exists(d) && this.sight.has(d.rel, star.reach(eye.distanceTo(d.rel), d.size))
       star.group.position.copy(d.rel)
-      if (star.group.visible) star.update(world.get(id), eye.distanceTo(d.rel), d.size, d.pixels)
+      if (star.group.visible) {
+        const tide = world.sandbox?.stretch.get(id)
+        const radial = tide && V.subVectors(d.at, this.get(tide.host).at).normalize()
+        star.update(world.get(id), eye.distanceTo(d.rel), d.size, d.pixels,
+          radial && tide ? { pull: tide.pull, radial, core: 1, spin: 0, pole: W.set(0, 1, 0) } : null)
+      }
     }
     this.bendLight()
     this.cutaway.update(dt)
@@ -459,10 +484,17 @@ export class Stage {
     for (const [id, view] of this.planets) {
       const d = this.get(id)
       view.group.position.copy(d.rel)
-      view.group.visible = d.pixels > 0.3 && this.exists(d) && this.sight.has(d.rel, d.size * view.reach)
+      const strain = world.sandbox?.stretch.get(id)
+      view.group.visible = d.pixels > 0.3 && this.exists(d) && this.sight.has(d.rel, d.size * (strain ? Math.max(view.reach, 2.6) : view.reach))
       if (!view.group.visible) continue
+      if (strain) {
+        const axis = V.subVectors(this.get(strain.host).at, d.at).normalize()
+        view.strain.set(axis.x, axis.y, axis.z, strain.pull)
+      } else view.strain.set(0, 0, 0, 0)
       view.lighting.update(world)
-      view.update(world.get(id), d.size, d.pixels)
+      const birth = d.body.remnant === 'fragment' ? world.sandbox?.spinSince(id) : undefined
+      const embers = birth == null ? 0 : 0.48 * (1 - smoothstep(Math.abs(world.ut - birth), 0, 0.12))
+      view.update(world.get(id), d.size, d.pixels, embers)
     }
     const earth = this.planets.get('earth')!
     earth.cloudTurn = (this.time.value * 0.00006) % 1
@@ -512,6 +544,8 @@ export class Stage {
 
     this.belts.opacity.value = damp(this.belts.opacity.value, show.asteroids ? 0.10 + 0.90 * smoothstep(width, 10, 110) : 0, 5, dt)
     this.belts.update(tt, world.sandbox)
+    this.dust.update(this, world)
+    this.updateDisks()
     this.observations.update(this, world)
 
     for (const d of this.drawn) {
@@ -545,6 +579,30 @@ export class Stage {
     if (tide?.visible && tide.pull > 0.19 && this.sight.has(hole.rel, 10 * sun.size))
       this.gas.update(tide, hole.rel, sun.size, present ? hole.rel.distanceTo(sun.rel) / sun.size : 1)
     else this.gas.group.visible = false
+  }
+
+  /** Reuse one pair of meshes per visible feeding hole. The disk drains in simulated time. */
+  private updateDisks() {
+    let active = 0
+    const sim = this.world.sandbox
+    if (sim) for (const disk of sim.disks) {
+      const hole = this.get(disk.host), size = 1.4 * hole.size
+      if (!this.sight.has(hole.rel, 6 * size)) continue
+      const gm = sim.diskGm(disk.host)
+      const light = Math.min(1.6, (gm / 12000) ** 0.35)
+      if (light < 0.005) continue
+      let gas = this.disks[active++]
+      if (!gas) {
+        gas = new Accretion()
+        if (this.headset.on) gas.group.traverse((o) => { if (o instanceof Mesh) blend(o.material, true) })
+        this.disks.push(gas)
+        this.scene.add(gas.group)
+      }
+      const hours = Math.max(0, (this.world.ut - disk.ut) * disk.direction * 24)
+      gas.update({ radial: V.fromArray(disk.radial), pole: W.fromArray(disk.pole),
+        spin: disk.spin, pull: 1, hours, light }, hole.rel, size, 1)
+    }
+    for (let i = active; i < this.disks.length; i++) this.disks[i]!.group.visible = false
   }
 
   /** A black hole gives off no light. What gives it away is the sky behind it, wrapped into a ring. */

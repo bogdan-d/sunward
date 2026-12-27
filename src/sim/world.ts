@@ -144,7 +144,7 @@ export class World {
 
   /** After disruption, the disk lights the planets until the gas runs out. */
   get sunlight(): number {
-    return this.get('sun').exists ? 1 : this.sandbox?.tide?.light ?? 0
+    return this.get('sun').exists ? 1 : Math.max(this.sandbox?.tide?.light ?? 0, this.sandbox?.diskLight ?? 0)
   }
 
   /** Is this a comet, near enough to the Sun to have a head and tails? */

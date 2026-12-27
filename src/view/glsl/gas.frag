@@ -47,7 +47,7 @@ vec3 clouds() {
   return mix(texture2D(uMap, ua).rgb, texture2D(uMap, ub).rgb, abs(a * 2.0 - 1.0));
 }
 
-void main() {
+void surface() {
   vec3 up = normalize(vNormal);
   vec3 view = normalize(uEye - vPoint);
   vec3 color = clouds() * uTint;

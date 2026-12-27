@@ -102,11 +102,15 @@ export interface Body extends Spec {
   tilt?: number
   temperature?: number
   material?: string
+  remnant?: 'core' | 'fragment'
 }
 
 // The marker and headset label buffers have a fixed size. Only active guests need a mesh or physics.
-const slots = Array.from({ length: 12 }, (_, i): Body => ({ id: `guest${i}`, kind: 'guest', name: 'New object', radius: 1 }))
-export const BODIES: readonly Body[] = [...catalogue, ...slots]
+const slots = Array.from({ length: 24 }, (_, i): Body => ({ id: `guest${i}`, kind: 'guest', name: 'New object', radius: 1 }))
+export const ADDITIONS: readonly Body[] = [...catalogue, ...slots.slice(0, 12)]
+/** Reserve identities for debris so a breakup never takes away the user's last throw. */
+export const FRAGMENTS = slots.slice(12)
+export const BODIES: readonly Body[] = [...ADDITIONS, ...FRAGMENTS]
 
 const byId = new Map<BodyId, Body>(BODIES.map((b) => [b.id, b]))
 

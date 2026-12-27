@@ -1,13 +1,16 @@
 import type { Body, BodyId } from '../data/bodies.ts'
 import type { Change } from './experiment.ts'
 import { massLabel } from './experiment.ts'
+import type { Disk, Stream } from './debris.ts'
 
-/** Only interventions and mergers change the layout. All regular samples share it. */
+/** All samples between physical changes share one layout. */
 export interface Layout {
   bodies: Body[]
   centre: BodyId
   spin: (number | null)[]
   north: number[]
+  streams?: Stream[]
+  disks?: Disk[]
   disk?: { ut: number; direction: number; pole: number[]; radial: number[]; spin: number; pull: number }
 }
 export interface Event {
