@@ -1,6 +1,6 @@
 import type { App } from '../app.ts'
 import { body } from '../data/bodies.ts'
-import { NOTES } from '../data/notes.ts'
+import { noteFor } from '../data/notes.ts'
 import { Board, EMBER, INK, SOFT } from './board.ts'
 
 const MARGIN = 40
@@ -16,7 +16,7 @@ export function sign(app: App) {
   return {
     tick(news: string) {
       const sticks = [...renderer.xr.getSession()!.inputSources].some((s) => !s.hand)
-      const { moment, aiming } = app, note = NOTES[app.focus]
+      const { moment, aiming } = app, note = noteFor(app.focus, app.world)
       const name = aiming ? body(aiming).name : moment?.title ?? (app.wide ? 'The solar system' : body(app.focus).name)
       let text: string[] = []
       if (aiming) text = [

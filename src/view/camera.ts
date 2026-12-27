@@ -3,7 +3,7 @@ import { body, type Body, type BodyId } from '../data/bodies.ts'
 import { ease } from '../ease.ts'
 import { LOOKS } from '../data/looks.ts'
 import { AU, type World } from '../sim/world.ts'
-import { Scale } from './scale.ts'
+import { LENS_RADIUS, Scale } from './scale.ts'
 import { level } from './seat.ts'
 
 const { clamp, damp, lerp, smoothstep } = MathUtils
@@ -62,6 +62,7 @@ export class Rig {
   readonly camera = new PerspectiveCamera(FOV, 1, 1e-6, 1e7)
   /** what the camera looks at, in drawn coordinates; the origin everything is rendered relative to */
   readonly target = new Vector3()
+  private readonly pair = new Vector3()
   focus: BodyId = 'sun'
   /** camera position relative to the target */
   readonly eye = new Vector3()
@@ -164,9 +165,15 @@ export class Rig {
       const drawn = (s: Scale) => (km ? s.distance(centre, km) : 0)
       return Math.log(scale.distance(centre, MODEL.km(centre, drawn(MODEL) + reach)) - drawn(scale))
     }
-    const radii = reach / MODEL.radius(focus), hubs = reach / MODEL.radius(hub)
+    // Keep the star and the gas in frame as the scale changes. The hole itself is much smaller.
+    const size = (s: Scale) => {
+      if (focus.id !== 'blackhole' || !world.sandbox?.tide?.visible) return s.radius(focus)
+      const gap = place.length()
+      return Math.max(s.radius(SUN), gap ? s.distance(SUN, gap) / 2.5 : 0)
+    }
+    const radii = reach / size(MODEL), hubs = reach / MODEL.radius(hub)
     const far = lerp(around(hub, world.get(focus.id).position.distanceTo(place)), around(SUN, place.length()), smoothstep(Math.log(hubs), Math.log(12), Math.log(60)))
-    return Math.exp(lerp(Math.log(radii * scale.radius(focus)), far, smoothstep(Math.log(radii), Math.log(9), Math.log(70))))
+    return Math.exp(lerp(Math.log(radii * size(scale)), far, smoothstep(Math.log(radii), Math.log(9), Math.log(70))))
   }
 
   /** The other way round. */
@@ -201,7 +208,11 @@ export class Rig {
     this.flight = null
     this.focus = id
     const { rings } = LOOKS[id] ?? {}
-    const across = 2 * (rings?.ice === 1 ? rings.span[1] : body(id).radius)
+    let across = 2 * (rings?.ice === 1 ? rings.span[1] : body(id).radius)
+    if (id === 'blackhole') {
+      // Frame what can be seen through the telescope, including the star and the returning gas.
+      across = this.world.sandbox?.tide?.visible ? Math.max(3 * SUN.radius, this.world.get(id).position.length()) : 2 * LENS_RADIUS
+    }
     const range = this.world.get(from).position.distanceTo(this.world.get(id).position)
     this.telescope = { from, fov: fov ? fov * this.roomFor(id) : clamp((across / range) * MathUtils.RAD2DEG * 2.6, 0.0008, 40), x: 0, y: 0 }
     this.camera.fov = this.telescope.fov
@@ -256,6 +267,15 @@ export class Rig {
     const s = this.world.get(id)
     const size = this.scale.radius(b)
     if (id === 'sun') return { yaw: this.now.yaw, pitch: 0.16, reach: size * 4.4 }
+    const tide = this.world.sandbox?.tide
+    if (id === 'blackhole' && tide?.visible) {
+      // Look across the line of approach and a little down onto the orbital plane.
+      const eye = new Vector3().crossVectors(tide.pole, tide.radial).addScaledVector(tide.pole, 0.58).addScaledVector(tide.radial, -0.28).normalize()
+      const radius = this.scale.radius(SUN), gap = s.position.length() ? this.scale.distance(SUN, s.position.length()) : 0
+      const fit = calm.headset ? 1 : Math.max(this.room.back, 1.24 / this.camera.aspect)
+      const reach = Math.max(radius * (4.6 + 2.4 * tide.spin), (gap + radius) * 2.4) * fit
+      return { yaw: Math.atan2(eye.x, eye.z), pitch: Math.asin(eye.y), reach }
+    }
     const sun = s.position.clone().negate().normalize()
     const look = LOOKS[id]
     const ringed = hasBroadRings(id)
@@ -318,6 +338,15 @@ export class Rig {
 
   // --- every frame ---
 
+  /** Frame both bodies during a disruption, returning to the hole itself when someone zooms in. */
+  private aimPoint(reach: number) {
+    const at = this.at(this.focus)
+    const tide = this.world.sandbox?.tide
+    if (this.focus !== 'blackhole' || !tide?.pull) return at
+    const share = 0.39 * smoothstep(tide.pull, 0, 0.007) * smoothstep(reach / this.scale.radius(SUN), 2, 5)
+    return this.pair.copy(at).lerp(this.at('sun'), share)
+  }
+
   update(dt: number) {
     this.idle += dt
     if (this.telescope) return this.updateTelescope()
@@ -329,7 +358,7 @@ export class Rig {
       const f = this.flight
       f.t = calm.matches ? 1 : Math.min(f.t + dt / f.seconds, 1)
       const eased = ease(f.t)
-      const to = this.at(this.focus)
+      const to = this.aimPoint(f.end.reach)
       const [along, w] = zoomPath(f.fromWidth, f.end.reach, f.from.distanceTo(to)).at(eased)
       this.target.lerpVectors(f.from, to, along)
       width = w
@@ -353,7 +382,7 @@ export class Rig {
       now.yaw = damp(now.yaw, goal.yaw, quick, dt)
       now.pitch = damp(now.pitch, goal.pitch, quick, dt)
       now.reach = Math.exp(damp(Math.log(now.reach), Math.log(goal.reach), 7, dt))
-      this.target.copy(this.at(this.focus))
+      this.target.copy(this.aimPoint(now.reach))
       width = now.reach
     }
     direction(now.yaw, now.pitch, this.eye).multiplyScalar(width)

@@ -4,6 +4,8 @@ import { AU } from '../sim/world.ts'
 
 /** Scene units per astronomical unit. The same at every scale, so Earth's orbit never changes size. */
 export const UNITS_PER_AU = 100
+/** Draw the black hole at the size of its effect on light. */
+export const LENS_RADIUS = 40000
 
 const EARTH_KM = 6378.14
 /** Radius Earth is drawn at in the model, in scene units. */
@@ -34,8 +36,7 @@ export class Scale {
       const planet = body(b.parent)
       return this.radius(planet) * (b.radius / planet.radius) ** mix(0.75, 1, this.realism)
     }
-    // a black hole is drawn at the size of its effect on light, not of the hole itself
-    const x = (b.id === 'blackhole' ? 40000 : b.radius) / EARTH_KM
+    const x = (b.id === 'blackhole' ? LENS_RADIUS : b.radius) / EARTH_KM
     const real = (EARTH_KM / AU) * UNITS_PER_AU
     return EARTH_MODEL ** (1 - this.realism) * real ** this.realism * x ** mix(0.5, 1, this.realism)
   }

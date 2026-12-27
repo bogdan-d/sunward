@@ -1,9 +1,32 @@
 import type { BodyId } from './bodies.ts'
+import type { World } from '../sim/world.ts'
 
 /** What the label beside each world says: one line to introduce it, then things worth repeating to a friend. */
 export interface Note {
   line: string
   facts: readonly string[]
+}
+
+const CLOSE_PASS: Note = {
+  line: 'The black hole pulls harder on the near side of the Sun than on the far side. Watch the star stretch.',
+  facts: [
+    'Try 10 minutes per second to follow the encounter.',
+    'Gas moving sideways can spiral around the hole. A straight plunge leaves much less in orbit.',
+  ],
+}
+
+const DISRUPTED: Note = {
+  line: 'The black hole has torn the Sun apart. Some of the gas falls back and spirals into an accretion disk.',
+  facts: [
+    'The inner gas orbits faster. The hottest parts shine blue-white, while the cooler edges glow orange.',
+    'The disk fades as the gas drains away. Reverse time to see the Sun again.',
+    'The gas is illustrated. Gravity treats it and the hole as one mass.',
+  ],
+}
+
+export function noteFor(id: BodyId, world: World): Note {
+  if (id === 'blackhole' && world.sandbox?.tide?.pull) return world.get('sun').exists ? CLOSE_PASS : DISRUPTED
+  return NOTES[id]
 }
 
 export const NOTES: Record<BodyId, Note> = {

@@ -6,6 +6,8 @@ uniform vec3 uStar; // colour of the star
 uniform vec3 uEye;
 uniform vec4 uRegions[REGIONS]; // active regions: direction and size
 uniform float uDim;             // 1 far away and blinding, towards 0 up close
+uniform vec4 uTide;
+uniform float uCore;
 varying vec3 vLocal, vPoint, vNormal;
 
 vec3 plasma(float t) {
@@ -27,7 +29,7 @@ void main() {
   }
   vec3 p = normalize(vLocal), view = normalize(uEye - vPoint);
   float mu = max(dot(normalize(vNormal), view), 0.0);
-  float t = uTime * 0.03;
+  float t = uTime * 0.03 + 0.19 * uTide.w + 0.10 * (1.0 - uCore);
 #ifdef LEAN
   const int FEW = 2, MANY = 3;
   vec3 warp = noises(p * 5.0 + t), curl = noises(p * 17.0 + warp * 1.5 - t);
@@ -64,6 +66,14 @@ void main() {
   }
   heat = mix(heat, 0.05 + 0.10 * web + 0.05 * grain, umbra * 0.95);
 
+  // The pointed end frays first. Cooler, less dense patches go with the stream before the hot knots.
+  if (uTide.w > 0.0) {
+    float end = dot(vPoint, uTide.xyz);
+    float strip = 1.0 - uCore + 0.68 * uTide.w * smoothstep(-1.65, 0.95, end);
+    float gas = 0.53 + 0.26 * broad + 0.23 * mottle + 0.20 * heat;
+    if (gas < strip) discard;
+    heat += 0.6 * strip * (1.05 - gas);
+  }
   float limb = pow(1.0 - mu, 2.6);
   vec3 near = plasma(heat + limb * 0.30) * (0.92 + 0.50 * limb);
   // from far off the detail burns out into a hot, slightly mottled disc

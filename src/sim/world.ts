@@ -127,6 +127,11 @@ export class World {
     return Orbit.fromState(this.get(id).position, this.velocity(id).multiplyScalar(SECONDS_PER_DAY), gm * SECONDS_PER_DAY ** 2, time.tt)
   }
 
+  /** After disruption, the disk lights the planets until the gas runs out. */
+  get sunlight(): number {
+    return this.get('sun').exists ? 1 : this.sandbox?.tide?.light ?? 0
+  }
+
   /** Is this a comet, near enough to the Sun to have a head and tails? */
   glows(id: BodyId): boolean {
     return (body(id).kind === 'comet' || id === 'straycomet') && this.get('sun').exists && this.get(id).position.length() < 3.5 * AU

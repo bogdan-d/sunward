@@ -86,7 +86,44 @@ describe('things thrown in', () => {
     expect(world.get('sun').exists).toBe(false)
     expect(world.get('blackhole').position.length()).toBe(0)
     expect(sandbox.centreId).toBe('blackhole')
+    expect(sandbox.tide!.spin).toBeLessThan(0.01)
+    expect(sandbox.tide!.pole.length()).toBeCloseTo(1)
     expect(sandbox.predict('straycomet', new Vector3(AU, 0, 0), new Vector3(0, 0, 100), 30).every((p) => Number.isFinite(p.x))).toBe(true)
+  })
+
+  test('a disruption keeps the orbital plane and can be rewound across contact', () => {
+    const { sandbox } = begin()
+    const at = new Vector3(4.46e6, 0, 0), v = new Vector3(0, 0, -74.8759)
+    sandbox.add('blackhole', at, v)
+    const tide = sandbox.tide!, before = sandbox.centreGm
+    run(sandbox, 2.25 / 24)
+    expect(tide.pull).toBeGreaterThan(0.5)
+    expect(sandbox.has('sun')).toBe(true)
+    run(sandbox, 0.6)
+    expect(sandbox.centreId).toBe('blackhole')
+    expect(tide.pole.y).toBeCloseTo(1)
+    expect(tide.pole.dot(tide.radial)).toBeCloseTo(0)
+    const hours = tide.hours
+    expect(hours).toBeCloseTo(12, 0)
+    run(sandbox, 0.6)
+    expect(tide.hours).toBe(hours)
+    expect(sandbox.advance(START)).toBe(START)
+    expect(sandbox.centreId).toBe('sun')
+    expect(sandbox.centreGm / before).toBeCloseTo(1, 10)
+    expect(sandbox.velocity('blackhole', new Vector3()).distanceTo(v)).toBeLessThan(1)
+    run(sandbox, 0.6)
+    expect(tide.hours).toBeCloseTo(hours, 1)
+  })
+
+  test('a close flyby raises a tide without swallowing the Sun', () => {
+    const { sandbox } = begin()
+    sandbox.add('blackhole', new Vector3(0.3 * AU, 0, 0), new Vector3(0, 0, 60))
+    run(sandbox, 3.48)
+    expect(sandbox.tide!.pull).toBeGreaterThan(0.1)
+    run(sandbox, 6)
+    expect(sandbox.tide!.pull).toBe(0)
+    expect(sandbox.tide!.hours).toBe(0)
+    expect(sandbox.has('sun')).toBe(true)
   })
 
   test('something let go at rest has an orbit that can be drawn', () => {

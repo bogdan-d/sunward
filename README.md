@@ -30,6 +30,8 @@ Sunward opens with the whole solar system in view, running in real time. Choosin
 - **See it from Earth**, as through a telescope.
 - **Step inside** with a VR headset.
 
+To watch the Sun come apart, choose **Throw → A black hole → Tear apart the Sun**. At **10 minutes per second**, the black hole reaches the Sun in about 14 seconds. Drag to look along the edge of the disk, reverse time to replay the encounter, or choose **Put everything back** to reset. The same throw is available in a headset.
+
 | Key | Does | Key | Does |
 | --- | --- | --- | --- |
 | `space` | pause | `/` | find |
@@ -73,6 +75,7 @@ To try your own changes, run `bun run vr` and open the https address it prints i
 - **The asteroid belt.** Each of the 39,144 dots is a real object on its own orbit. The gaps Jupiter has cleared are visible from above.
 - **Surfaces.** Maps and elevations come from the missions listed under View, then Credits (and in [credits.ts](src/data/credits.ts)). Where nobody has looked, such as the north of Uranus's moons, the gap is filled in; worlds never seen up close are invented and say so.
 - **Saturn's rings** use the density Cassini measured by watching a star flicker through them.
+- **Tidal disruption.** The distance and masses determine how strongly the Sun stretches. The direction and angular momentum of the throw shape the stream and disk. Gravity counts the pair as one mass at contact. The gas and its fading light are an illustration inspired by [simulations of stars meeting stellar-mass black holes](https://arxiv.org/abs/2201.12368).
 
 Some things are tuned for looks. The light is equally bright everywhere, thin rings are easier to see than in life, and clouds move in real seconds rather than simulated ones. When time runs fast, quick moons and spins lag behind so that they do not flicker. In the model, spacecraft are led around the enlarged planets rather than through them. They coast once JPL's predictions end, in 2029 for New Horizons and between 2048 and 2059 for the others.
 

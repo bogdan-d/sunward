@@ -47,7 +47,7 @@ const FINISH = `
       uv = 1.0 - abs(1.0 - mod(uv, 2.0));                 // mirror what lies beyond the frame
       inside = 1.0 - smoothstep(uLens.z * 0.48, uLens.z * 0.52, b);
     }
-    vec3 c = max(texture2D(uScene, uv).rgb, 0.0) * (1.0 - inside) + texture2D(uBloom, vUv).rgb * uGlow;
+    vec3 c = (max(texture2D(uScene, uv).rgb, 0.0) + texture2D(uBloom, vUv).rgb * uGlow) * (1.0 - inside);
     if (uLens.z > 0.0) {
       vec2 d = (vUv - uLens.xy) * vec2(uSize.x / uSize.y, 1.0);
       float b = length(d) / uLens.z;

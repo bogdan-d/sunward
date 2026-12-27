@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color, Group, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Matrix3, Matrix4, Mesh, PlaneGeometry, Vector3, Vector4, type IUniform } from 'three'
 import type { State } from '../sim/world.ts'
-import bodyVert from './glsl/body.vert?raw'
+import type { SolarTide } from '../sim/sandbox.ts'
 import cutGlsl from './glsl/cut.glsl?raw'
 import coronaFrag from './glsl/corona.frag?raw'
 import coronaVert from './glsl/corona.vert?raw'
@@ -8,6 +8,7 @@ import glareFrag from './glsl/glare.frag?raw'
 import loopFrag from './glsl/loop.frag?raw'
 import loopVert from './glsl/loop.vert?raw'
 import sunFrag from './glsl/sun.frag?raw'
+import sunVert from './glsl/sun.vert?raw'
 import { ROUND } from './ball.ts'
 import { trackEye } from './eye.ts'
 import { QUEST } from './headset.ts'
@@ -38,9 +39,13 @@ export class SunView {
   readonly showing = new Vector3()
   private readonly eye = new Vector3()
   private readonly spin = new Matrix3()
+  private readonly tide = new Vector4(0, 0, 0, 0)
+  private readonly across = new Vector3()
+  private readonly core = { value: 1 }
   private readonly dim = { value: 0 }
   private readonly strength = { value: 1 }
   private readonly surface: Mesh
+  private readonly corona: Mesh
   private readonly loops: Mesh
   private readonly glare: Mesh
 
@@ -55,12 +60,12 @@ export class SunView {
       const lon = (i / REGIONS + random() * 0.09) * 2 * Math.PI
       return new Vector4(Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon), 0.07 + random() * 0.09)
     })
-    const shared = { ...cutaway, uCut: this.cut, uTime: time, uEye: { value: this.eye }, uSpin: { value: this.spin }, uDim: this.dim, uAxes: { value: new Vector3(1, 1, 1) }, uStar: { value: tint } }
+    const shared = { ...cutaway, uCut: this.cut, uTime: time, uEye: { value: this.eye }, uSpin: { value: this.spin }, uDim: this.dim, uTide: { value: this.tide }, uStar: { value: tint } }
 
-    this.surface = new Mesh(ROUND.at(1), paint({ uniforms: { ...shared, uRegions: { value: regions } }, vertexShader: bodyVert, fragmentShader: noiseGlsl + cutGlsl + sunFrag }))
+    this.surface = new Mesh(ROUND.at(1), paint({ uniforms: { ...shared, uAcross: { value: this.across }, uCore: this.core, uRegions: { value: regions } }, vertexShader: sunVert, fragmentShader: noiseGlsl + cutGlsl + sunFrag }))
 
-    const corona = new Mesh(new PlaneGeometry(2, 2), paint({ uniforms: { ...shared, uExtent: { value: EXTENT } }, vertexShader: (QUEST ? '#define LEAN\n' : '') + coronaVert, fragmentShader: noiseGlsl + coronaFrag, ...additive }))
-    corona.renderOrder = 4
+    this.corona = new Mesh(new PlaneGeometry(2, 2), paint({ uniforms: { ...shared, uExtent: { value: EXTENT } }, vertexShader: (QUEST ? '#define LEAN\n' : '') + coronaVert, fragmentShader: noiseGlsl + coronaFrag, ...additive }))
+    this.corona.renderOrder = 4
 
     const loops = (this.loops = new Mesh(archGeometry(regions, random), paint({ uniforms: shared, vertexShader: loopVert, fragmentShader: noiseGlsl + loopFrag, ...additive, side: 2 })))
     loops.renderOrder = 5
@@ -75,7 +80,7 @@ export class SunView {
     )
     this.glare.renderOrder = 20
 
-    this.group.add(this.surface, corona, loops, this.glare)
+    this.group.add(this.surface, this.corona, loops, this.glare)
     this.group.traverse((o) => (o.frustumCulled = false))
     trackEye(this.group, this.eye)
   }
@@ -86,16 +91,22 @@ export class SunView {
   }
 
   /** `range` is how far away the camera is, `size` its drawn radius, `pixels` its radius on screen. */
-  update(state: State, range: number, size: number, pixels: number) {
-    this.group.scale.setScalar(size)
+  update(state: State, range: number, size: number, pixels: number, tide?: SolarTide | null) {
+    this.core.value = tide?.core ?? 1
+    this.group.scale.setScalar(size * (0.55 + 0.45 * this.core.value))
     this.spin.setFromMatrix4(M.makeRotationFromQuaternion(state.spin))
-    this.surface.quaternion.copy(state.spin)
+    if (tide?.pull) {
+      this.tide.set(-tide.radial.x, -tide.radial.y, -tide.radial.z, tide.pull)
+      this.across.crossVectors(tide.pole, tide.radial).multiplyScalar(Math.sqrt(tide.spin))
+    } else this.tide.set(0, 0, 0, 0)
     this.surface.geometry = ROUND.at(pixels)
     // the larger it appears, the darker the filter: a small disc is only a blinding point of light
     this.dim.value = 1 - MathUtils.smoothstep(Math.log(pixels), Math.log(14), Math.log(230))
-    this.loops.visible = this.dim.value < 1
+    this.dim.value *= 1 - MathUtils.smoothstep(this.tide.w, 0, 0.5)
+    this.corona.visible = this.tide.w < 0.45
+    this.loops.visible = this.dim.value < 1 && this.tide.w < 0.08
     // up close the glare would drown the surface
-    this.strength.value = this.exposed * this.dim.value
+    this.strength.value = this.exposed * this.dim.value * (1 - this.tide.w) ** 3
     this.glare.visible = this.strength.value > 0
     this.glare.scale.setScalar((range / size) * GLARE)
     this.glare.position.copy(this.showing)

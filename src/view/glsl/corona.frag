@@ -7,6 +7,7 @@ uniform vec3 uEye;
 uniform mat3 uSpin;
 uniform float uExtent;
 uniform float uDim;
+uniform vec4 uTide;
 varying vec3 vRay;
 
 void main() {
@@ -37,5 +38,5 @@ void main() {
   }
   color = mix(color, vec3(dot(color, vec3(0.42, 0.36, 0.22))) * vec3(1.15, 1.0, 0.80), 0.55 * uDim);
   color *= smoothstep(0.0, 0.5, -dot(normalize(uEye), d)); // from close by, let it end before the sheet does
-  gl_FragColor = vec4(color * mix(0.9, 1.5, uDim) * uStar, 1.0);
+  gl_FragColor = vec4(color * mix(0.9, 1.5, uDim) * uStar * (1.0 - smoothstep(0.0, 0.45, uTide.w)), 1.0);
 }

@@ -10,7 +10,7 @@ export const CHOICES: readonly [id: BodyId, name: string, hint: string][] = [
   ['straycomet', 'A comet', 'The planets will push it around'],
   ['strayplanet', 'A planet', 'Heavier than Earth, still a lightweight'],
   ['reddwarf', 'A red dwarf', 'A small star. Orbits will bend'],
-  ['blackhole', 'A black hole', 'Ten Suns in 60 km. Say goodbye'],
+  ['blackhole', 'A black hole', 'Throw it by hand or tear apart the Sun'],
 ]
 /** km/s for each pixel of drag, and the most a drag can give */
 const PULL = 0.15
@@ -32,10 +32,11 @@ export function thrower(app: App) {
   dot.setAttribute('r', '5')
   const speed = h('span', { class: 'pace' })
   const help = h('p', { class: 'help', attr: { role: 'status' } })
+  const disrupt = h('button', { on: { click: () => app.disruptSun() } }, 'Tear apart the Sun')
   const cancel = h('button', { on: { click: () => void app.aim(null) } }, 'Never mind')
   const field = h('div', { class: 'field' })
   field.append(svg)
-  const aim = h('div', { class: 'aim', hidden: true }, field, speed, h('div', { class: 'note' }, help, cancel))
+  const aim = h('div', { class: 'aim', hidden: true }, field, speed, h('div', { class: 'note' }, help, disrupt, cancel))
 
   let trial: Sandbox | null = null
   let start: { finger: number; x: number; y: number; at: Vector3 } | null = null
@@ -82,10 +83,11 @@ export function thrower(app: App) {
   const news = h('p', { class: 'news', attr: { role: 'status' } })
   const since = h('span')
   const banner = h('div', { class: 'banner', hidden: true }, h('p', {}, since), h('button', { on: { click: () => app.restore() } }, 'Put everything back'), news)
-  let quiet = 0
+  let quiet = 0, torn = false
   app.onCollision = ({ lost, into }) => {
     const name = called(lost)
-    news.textContent = `${name[0]!.toUpperCase()}${name.slice(1)} ${into === 'sun' || into === 'reddwarf' || into === 'blackhole' ? 'fell into' : 'hit'} ${called(into)}.`
+    torn = lost === 'sun' && into === 'blackhole'
+    news.textContent = torn ? 'The black hole tore the Sun apart.' : `${name[0]!.toUpperCase()}${name.slice(1)} ${into === 'sun' || into === 'reddwarf' || into === 'blackhole' ? 'fell into' : 'hit'} ${called(into)}.`
     clearTimeout(quiet)
     quiet = window.setTimeout(() => (news.textContent = ''), 9000)
   }
@@ -95,11 +97,14 @@ export function thrower(app: App) {
     get news() { return news.textContent },
     element: h('div', {}, aim, banner),
     update() {
+      if (torn && app.world.get('sun').exists) news.textContent = ''
       aim.hidden = !app.aiming
       drop()
       if (app.aiming) {
+        disrupt.hidden = app.aiming !== 'blackhole' || !app.world.get('sun').exists
         aim.style.setProperty('--tone', colorOf(app.aiming))
         help.textContent = `Press anywhere to place it, then drag to throw it.${FINGERS ? '' : ' Or let Enter throw it for you.'}${app.startingOver ? ' Everything starts over.' : app.world.get(app.aiming).exists ? ' It replaces the last one.' : ''}`
+        if (!disrupt.hidden) help.textContent += ' Try 10 minutes per second for the close-up.'
       }
       banner.hidden = app.unrealSince === null || !!app.aiming
       if (app.unrealSince !== null) since.textContent = `You threw something in on ${day(utToDate(app.unrealSince))}. Now gravity decides.`

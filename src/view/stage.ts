@@ -3,6 +3,7 @@ import { AmbientLight, Color, DirectionalLight, LinearSRGBColorSpace, LineSegmen
 import { BODIES, body, systemOf, type Body, type BodyId } from '../data/bodies.ts'
 import { LOOKS } from '../data/looks.ts'
 import { AU, TRACKS, type World } from '../sim/world.ts'
+import { Accretion } from './accretion.ts'
 import { Sight } from './ball.ts'
 import { Belts } from './belts.ts'
 import { direction, Rig, type Shot } from './camera.ts'
@@ -77,6 +78,7 @@ export class Stage {
   private readonly post: Post
   private readonly byId = new Map(this.drawn.map((d) => [d.body.id, d]))
   private readonly time = { value: 0 }
+  private readonly solarTime = { value: 0 }
   private readonly pixelScale = { value: 1 }
   private readonly viewport = new Vector2(1, 1)
   /** lines closer than this would run through someone's face */
@@ -91,6 +93,7 @@ export class Stage {
   private readonly paths: Path[]
   private readonly belts: Belts
   private readonly hole = hole()
+  private readonly gas = new Accretion()
   private readonly markers: Markers
   private readonly textures: Textures
   private readonly sight = new Sight()
@@ -114,12 +117,12 @@ export class Stage {
     this.textures.onSend = () => this.headset.pace.excuse(2)
 
     this.sky = new Sky(this.textures, this.pixelScale)
-    this.sun = new SunView(this.time, this.cutaway.uniforms)
+    this.sun = new SunView(this.solarTime, this.cutaway.uniforms)
     this.dwarf = new SunView(this.time, this.cutaway.uniforms, new Color(1.0, 0.34, 0.16))
     this.belts = new Belts(this.pixelScale, this.scale, this.rig.target)
     this.markers = new Markers(this.pixelScale)
     this.paths = BODIES.filter((b) => b.id !== 'sun').map((b) => new Path(b.id, this.viewport, this.face))
-    this.scene.add(this.sky.group, this.sun.group, this.belts.points, this.markers.points, this.hole, ...this.paths.map((p) => p.mesh))
+    this.scene.add(this.sky.group, this.sun.group, this.belts.points, this.markers.points, this.hole, this.gas.group, ...this.paths.map((p) => p.mesh))
     this.scene.add(this.lamp, this.lamp.target, new AmbientLight(0x8fa6d0, 0.10), this.headset.seat.home)
     for (const b of BODIES) {
       if (b.kind === 'craft') {
@@ -306,6 +309,10 @@ export class Stage {
       V.copy(d.at)
       d.astray = drawWaypoint(this.scale, waypoint(id, tt, where), d.at).distanceTo(V) > this.get('earth').size / 5
     }
+    // At contact gravity changes its origin from the Sun to the hole. Ease the picture across that last radius.
+    const tide = this.world.sandbox?.tide
+    if (tide && !this.world.get('sun').exists && tide.hours < 0.75)
+      this.get('blackhole').at.copy(tide.radial).multiplyScalar(-this.get('sun').size * (1 - smoothstep(tide.hours, 0, 0.75)))
   }
 
   private project() {
@@ -364,10 +371,7 @@ export class Stage {
     const focusSystem = systemOf(rig.focus)
 
     const sun = this.get('sun')
-    this.sun.group.visible = this.exists(sun) && this.sight.has(sun.rel, this.sun.reach(eye.distanceTo(sun.rel), sun.size))
-    this.sun.group.position.copy(sun.rel)
-    this.sun.exposed = damp(this.sun.exposed, this.sunExposure(this.sun.showing), 18, dt)
-    this.sun.update(world.get('sun'), eye.distanceTo(sun.rel), sun.size, sun.pixels)
+    this.updateSun(dt)
     const dwarf = this.get('reddwarf')
     this.dwarf.group.visible = world.get('reddwarf').exists && this.sight.has(dwarf.rel, this.dwarf.reach(eye.distanceTo(dwarf.rel), dwarf.size))
     this.dwarf.group.position.copy(dwarf.rel)
@@ -450,6 +454,24 @@ export class Stage {
     this.sky.figures.visible = lines.value > 0.01
   }
 
+  /** While gravity treats the pair as one mass, the last of the star is still coming apart. */
+  private updateSun(dt: number) {
+    const sun = this.get('sun'), hole = this.get('blackhole'), tide = this.world.sandbox?.tide
+    // Once gas peels off, its pattern follows the tide so pausing also freezes the ragged edge.
+    if (!tide || tide.pull < 0.19) this.solarTime.value += dt
+    const present = this.world.get('sun').exists
+    const core = tide?.core ?? (present ? 1 : 0)
+    const at = this.sun.group.position.copy(sun.rel)
+    if (tide && !present) at.copy(hole.rel).addScaledVector(tide.radial, sun.size * (1 + 0.6 * (1 - core)))
+    const range = this.eye.distanceTo(at), size = sun.size
+    this.sun.group.visible = core > 0.001 && this.rig.telescope?.from !== 'sun' && this.sight.has(at, this.sun.reach(range, size))
+    this.sun.exposed = damp(this.sun.exposed, this.sunExposure(this.sun.showing), 18, dt)
+    if (this.sun.group.visible) this.sun.update(this.world.get('sun'), range, size, sun.pixels, tide)
+    if (tide?.visible && tide.pull > 0.19 && this.sight.has(hole.rel, 10 * sun.size))
+      this.gas.update(tide, hole.rel, sun.size, present ? hole.rel.distanceTo(sun.rel) / sun.size : 1)
+    else this.gas.group.visible = false
+  }
+
   /** A black hole gives off no light. What gives it away is the sky behind it, wrapped into a ring. */
   private bendLight() {
     const { rel, pixels, size } = this.get('blackhole'), { exists } = this.world.get('blackhole')
@@ -505,8 +527,7 @@ export class Stage {
   /** How much of the Sun a spacecraft sees past the planet it is passing. */
   private daylight(id: BodyId): number {
     const { position, passing } = this.world.get(id)
-    if (!this.world.get('sun').exists) return 0
-    if (!passing) return 1
+    if (!passing) return this.world.sunlight
     const sun = Math.asin(body('sun').radius / position.length()), range = passing.offset.length()
     // both seen from the spacecraft, looking back along its own position and its offset from the planet
     const apart = passing.offset.angleTo(position)

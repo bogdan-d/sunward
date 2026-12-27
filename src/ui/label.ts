@@ -3,7 +3,7 @@ import { body, called, type Body, type BodyId } from '../data/bodies.ts'
 import FACTS from '../data/facts.json'
 import { INSIDES } from '../data/insides.ts'
 import { LOOKS, colorOf } from '../data/looks.ts'
-import { NOTES } from '../data/notes.ts'
+import { noteFor } from '../data/notes.ts'
 import { AU } from '../sim/world.ts'
 import { day, distance, duration, FINGERS, h, integer, number } from './dom.ts'
 
@@ -39,6 +39,7 @@ export function label(app: App) {
   let live: { row: HTMLElement; value: () => string }[] = []
   let status: HTMLElement | null = null
   let travelled = false
+  let note = noteFor(app.focus, app.world)
 
   function rows(b: Body): HTMLElement {
     const f = factsOf(b.id)
@@ -68,7 +69,9 @@ export function label(app: App) {
     }
     // speeds are relative to whatever is at the centre
     if (b.id !== 'sun' && !b.parent && b.id !== app.world.sandbox?.centreId) row('Speed', () => `${number(app.world.velocity(b.id).length())} km/s`)
-    if (b.kind !== 'craft') {
+    if (b.id === 'blackhole' && app.world.sandbox?.centreId === b.id) {
+      row('Combined mass', `${number(app.world.sandbox.centreGm / body('sun').gm!)} Suns`)
+    } else if (b.kind !== 'craft') {
       const across = 2 * b.radius, earths = b.radius / body('earth').radius
       row('Across', `${distance(across)}${b.id !== 'earth' && earths > 0.095 ? `, ${ofEarth(earths)}` : ''}`)
     }
@@ -106,6 +109,7 @@ export function label(app: App) {
 
   function render() {
     const b = body(app.focus)
+    note = noteFor(b.id, app.world)
     element.style.setProperty('--tone', colorOf(b.id))
     element.hidden = false
     status = null
@@ -128,7 +132,6 @@ export function label(app: App) {
         h('p', { class: 'aside' }, 'Depths and temperatures are the best current models. Thin layers are drawn thicker so they can be seen.'),
       )
     } else {
-      const note = NOTES[b.id]
       status = h('p', { class: 'status' })
       element.replaceChildren(
         h('h1', {}, b.name),
@@ -159,6 +162,7 @@ export function label(app: App) {
     },
     /** refresh the numbers that change with time */
     tick() {
+      if (app.focus === 'blackhole' && note !== noteFor(app.focus, app.world)) this.update()
       for (const { row, value } of live) {
         const text = value()
         if (row.textContent !== text) row.textContent = text

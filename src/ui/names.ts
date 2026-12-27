@@ -45,8 +45,11 @@ export function names(app: App) {
   function wanted(d: Drawn, focus: BodyId): boolean {
     if (!d.visible || d.x < -60 || d.x > stage.width + 60 || d.y < -20 || d.y > stage.height + 20) return false
     if (d.body.id === app.telescope?.from) return false
-    // no need to name what fills the view, and a comet's own glow would drown its name
-    if (d.body.id === focus && !app.wide && (d.pixels > 34 || (app.world.glows(focus) && stage.rig.distance < 60))) return false
+    // Keep the name off a close-up and out of the glow of a comet or disk.
+    if (d.body.id === focus && !app.wide) {
+      if (d.pixels > 34 || (app.world.glows(focus) && stage.rig.distance < 60)) return false
+      if (focus === 'blackhole' && app.world.sandbox?.tide?.visible) return false
+    }
     if (d.body.id === hovered()) return true
     if (d.body.kind === 'star') return d.pixels < 8
     if (!d.body.parent) return true

@@ -93,6 +93,7 @@ export class App {
     const here = this.wide || this.world.get(this.focus).exists
     if (here && this.telescope && !this.world.get(this.telescope.from).exists) void this.visit(this.focus)
     else if (here) this.onChange()
+    else if (this.focus === 'sun' && this.world.sandbox?.tide) void this.visit('blackhole')
     else void this.overview()
   }
 
@@ -268,6 +269,13 @@ export class App {
     if (this.aiming) this.launch(this.aiming, new Vector3(Math.sin(angle), 0, Math.cos(angle)).multiplyScalar(2.2 * AU), new Vector3(Math.cos(angle), 0, -Math.sin(angle)).multiplyScalar(12))
   }
 
+  /** A glancing throw close enough to tear the Sun apart, with enough angular momentum for a disk. */
+  disruptSun() {
+    if (this.aiming !== 'blackhole' || !this.world.get('sun').exists) return
+    this.launch('blackhole', new Vector3(4.5e6, 0, 0), new Vector3(0, 0, -74))
+    void this.visit('blackhole')
+  }
+
   /** Something to try a throw on before letting go. */
   rehearsal(): Sandbox {
     return this.world.sandbox ?? new Sandbox(this.world)
@@ -384,8 +392,8 @@ export class App {
       if (!clock.travelling) clock.ut = world.ut // gravity may need longer than one frame for a close encounter
       world.sandbox.takeCollisions().forEach(this.onCollision)
     }
-    // something may be gone, or not launched yet on this date
-    const present = world.states.reduce((sum, s, i) => (s.exists ? (sum * 31 + i) | 0 : sum), 0)
+    // Count from one so the disappearance of the first body (the Sun) changes the result too.
+    const present = world.states.reduce((sum, s, i) => (s.exists ? (sum * 31 + i + 1) | 0 : sum), 0)
     if (present !== this.present) {
       this.present = present
       this.changed()

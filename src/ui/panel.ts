@@ -77,6 +77,8 @@ export function panel(app: App) {
       column(left, 2 * half, MOMENTS.filter((m) => !m.from).map((m) => ({ lead: m.when.slice(0, 4), text: m.title, on: app.moment === m, press: () => void app.relive(m) })))
     } else if (page === 'Throw') {
       column(left, 2 * half, CHOICES.map(([id, text, hint]) => ({ text, hint, on: app.aiming === id, press: () => void app.aim(id) })))
+      if (app.aiming === 'blackhole' && app.world.get('sun').exists)
+        list.push({ x: left, y: top + 10 * ROW, w: 2 * half, text: 'Tear apart the Sun', press: () => app.disruptSun() })
       if (app.world.sandbox && !app.aiming) list.push({ x: left, y: top + 10 * ROW, w: 2 * half, text: 'Put everything back', press: () => app.restore() })
     } else {
       const { show, scale, planets } = app.stage, { focus } = app, under = LOOKS[focus]?.surface

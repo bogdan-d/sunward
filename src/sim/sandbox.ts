@@ -1,4 +1,4 @@
-import { Vector3 } from 'three'
+import { MathUtils, Vector3 } from 'three'
 import { BODIES, body, moonsOf, type BodyId } from '../data/bodies.ts'
 import { AU, SECONDS_PER_DAY, type World } from './world.ts'
 
@@ -23,6 +23,50 @@ export interface Collision {
   into: BodyId
 }
 
+/** The tide follows the actual separation up to contact. The debris keeps the encounter's orbital plane. */
+export class SolarTide {
+  /** From the hole towards the Sun, and the pole of their relative orbit. */
+  readonly radial = new Vector3()
+  readonly pole = new Vector3()
+  pull = 0
+  /** Specific angular momentum in units of a circular orbit at one solar radius. */
+  spin = 0
+  /** Simulated hours since contact, zero on approach. */
+  hours = 0
+
+  constructor(private readonly north: Vector3) {}
+
+  /** The core unravels over roughly a solar dynamical time. */
+  get core() {
+    return 1 - MathUtils.smoothstep(this.hours, 0, 0.54)
+  }
+
+  /** Illustrative fallback light curve. A radial plunge drains sooner than a grazing encounter. */
+  get light() {
+    return (1 + Math.max(0, this.hours - 1) / (3 + 25 * this.spin)) ** (-5 / 3)
+  }
+
+  get visible() {
+    return this.pull > 0 && this.light > 0.001
+  }
+
+  approach(sun: Mass, hole: Mass) {
+    const r = this.radial.subVectors(sun.p, hole.p).length()
+    // Tidal acceleration across the star relative to its own surface gravity.
+    const tide = (hole.gm / sun.gm) * (sun.radius / r) ** 3
+    this.pull = Math.max(0, Math.min(1, (tide - 0.03) * 1.1 / (tide + 0.94)))
+    this.pole.crossVectors(this.radial, D.subVectors(sun.v, hole.v))
+    this.spin = Math.min(1, this.pole.length() / Math.sqrt(hole.gm * sun.radius))
+    this.radial.normalize()
+    // A radial drop has no orbital plane. Use the star's rotation for the little swirl that remains.
+    if (this.spin < 0.002) {
+      this.pole.copy(this.north).projectOnPlane(this.radial)
+      if (this.pole.lengthSq() < 1e-8) this.pole.set(1, 0, 0).projectOnPlane(this.radial)
+    }
+    this.pole.normalize()
+  }
+}
+
 /**
  * The solar system under gravity alone. Everything that circles the Sun starts from its true position and
  * velocity, and whatever is thrown in pulls on all of it. Moons ride along with their planets.
@@ -34,10 +78,15 @@ export class Sandbox {
   /** what everything is measured from: the Sun, or whatever has swallowed it */
   private centre: Mass
   private readonly collisions: Collision[] = []
+  tide: SolarTide | null = null
+  private readonly solarNorth = new Vector3(0, 1, 0)
+  /** Keep this one pair at contact so the time lever can replay the disruption. */
+  private contact: { ut: number; direction: number; sun: Mass } | null = null
   /** the shortest time in which any body could fall onto a heavy one, days */
   private haste = 1
 
   constructor(world: World, private ut = world.ut) {
+    this.solarNorth.applyQuaternion(world.get('sun').spin)
     for (const b of BODIES) {
       if (b.parent || !world.get(b.id).exists) continue
       const v = b.id === 'sun' ? new Vector3() : sharedVelocity(world, b.id).multiplyScalar(SECONDS_PER_DAY)
@@ -60,7 +109,12 @@ export class Sandbox {
   add(id: BodyId, position: Vector3, velocity: Vector3) {
     const i = this.masses.findIndex((m) => m.id === id)
     if (i >= 0) this.masses.splice(i, 1)
-    this.masses.push(this.guest(id, position, velocity))
+    const guest = this.guest(id, position, velocity)
+    this.masses.push(guest)
+    if (id === 'blackhole' && this.centre.id === 'sun') {
+      this.tide = new SolarTide(this.solarNorth)
+      this.tide.approach(this.centre, guest)
+    }
     this.prepare()
   }
 
@@ -72,28 +126,59 @@ export class Sandbox {
   /** Run to a time, forwards or backwards, and return how far it got. */
   advance(ut: number): number {
     for (let i = 0; i < MOST_STEPS && this.ut !== ut; i++) {
-      const left = ut - this.ut
+      let to = ut
+      const hit = this.contact
+      if (hit && (ut - hit.ut) * hit.direction < 0) {
+        if (this.ut === hit.ut) this.separate(hit.sun)
+        else to = hit.ut
+      }
+      const left = to - this.ut
       const h = Math.min(Math.abs(left), step(this.haste)) * Math.sign(left)
       this.haste = leap(this.masses, this.heavy, h)
-      this.ut = h === left ? ut : this.ut + h
-      this.collide()
+      this.ut = h === left ? to : this.ut + h
+      this.collide(h)
+    }
+    if (this.tide) {
+      if (this.contact) this.tide.hours = (this.ut - this.contact.ut) * this.contact.direction * 24
+      else this.tide.approach(this.centre, this.find('blackhole')!)
     }
     return this.ut
   }
 
   /** Anything that touches something heavier is swallowed, and its momentum with it. */
-  private collide() {
+  private collide(h: number) {
     for (const big of this.heavy)
       for (const small of this.masses) {
         if (small === big || small.gm > big.gm || big.p.distanceToSquared(small.p) > (big.radius + small.radius) ** 2) continue
-        const total = big.gm + small.gm
-        big.v.multiplyScalar(big.gm / total).addScaledVector(small.v, small.gm / total)
-        big.gm = total
+        if (big.id === 'blackhole' && small.id === 'sun') {
+          // A shorter step on the way back can leave the two just touching as they separate.
+          const towards = D.subVectors(big.p, small.p)
+          if ((towards.dot(small.v) - towards.dot(big.v)) * h < 0) continue
+          this.tide!.approach(small, big)
+          // Retain the star's position and velocity relative to the hole, so the pair can be separated again.
+          this.contact = { ut: this.ut, direction: Math.sign(h), sun: small }
+          small.p.sub(big.p)
+        }
+        big.gm += small.gm
+        big.v.addScaledVector(small.v.sub(big.v), small.gm / big.gm)
         this.masses.splice(this.masses.indexOf(small), 1)
         this.collisions.push({ lost: small.id, into: big.id })
         if (small === this.centre) this.centre = big
         return this.prepare()
       }
+  }
+
+  private separate(sun: Mass) {
+    const hole = this.centre
+    hole.v.addScaledVector(sun.v, -sun.gm / hole.gm)
+    hole.gm -= sun.gm
+    sun.p.add(hole.p)
+    sun.v.add(hole.v)
+    this.masses.unshift(sun)
+    this.centre = sun
+    this.contact = null
+    this.tide!.hours = 0
+    this.prepare()
   }
 
   /** Collisions since the last call. */

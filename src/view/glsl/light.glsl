@@ -2,6 +2,7 @@
 // directions are along the scene axes. Eclipses are therefore exact even in the enlarged model.
 #define MAX_OCCLUDERS 4
 uniform vec3 uSunDir;                  // from the body's centre to the Sun
+uniform float uSunlight;               // fades with the disk after a disruption
 uniform float uSunSize;                // angular radius of the Sun seen from here
 uniform vec4 uOccluders[MAX_OCCLUDERS]; // centre and radius of bodies that may block it
 uniform int uOccluderCount;
@@ -22,7 +23,7 @@ float uncovered(float b, float d) {
 
 // Sunlight reaching point p, 0 in full eclipse.
 vec3 sunlight(vec3 p) {
-  vec3 light = vec3(1.0);
+  vec3 light = vec3(uSunlight);
   for (int i = 0; i < uOccluderCount; i++) {
     vec3 to = uOccluders[i].xyz - p;
     float range = length(to);

@@ -16,6 +16,7 @@ const to = new Vector3()
 export class Lighting {
   readonly uniforms = {
     uSunDir: { value: new Vector3(1, 0, 0) },
+    uSunlight: { value: 1 },
     uSunSize: { value: 0.005 },
     uOccluders: { value: Array.from({ length: MAX_OCCLUDERS }, () => new Vector4()) },
     uOccluderCount: { value: 0 },
@@ -43,11 +44,10 @@ export class Lighting {
     const range = sun.length()
     sun.divideScalar(range || 1)
     u.uSunSize.value = SUN.radius / range
+    u.uSunlight.value = world.sunlight
 
     let n = 0
     this.shade = 0
-    // if the Sun has been swallowed, everything is in shadow
-    if (!world.get('sun').exists) u.uOccluders.value[n++]!.set(sun.x, sun.y, sun.z, 1).multiplyScalar(1e4)
     for (const other of FAMILIES.get(this.body.id)!) {
       if (n === MAX_OCCLUDERS) break
       to.subVectors(world.get(other.id).position, position)
@@ -72,6 +72,6 @@ export class Lighting {
     dir.normalize()
     // how much of the planet's day side faces this moon
     const phase = 0.5 - 0.5 * dir.dot(u.uSunDir.value)
-    u.uShine.value.set(colorOf(parent.id)).multiplyScalar(0.34 * size ** 1.25 * phase)
+    u.uShine.value.set(colorOf(parent.id)).multiplyScalar(0.34 * size ** 1.25 * phase * u.uSunlight.value)
   }
 }
