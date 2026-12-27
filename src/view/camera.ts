@@ -319,9 +319,9 @@ export class Rig {
     const key = lightsAt(this.world, s.position)[0]?.source.position
     const sun = (key ? key.clone().sub(s.position) : s.position.clone().negate()).normalize()
     const look = LOOKS[templateOf(b)]
-    const debris = this.world.sandbox?.ringAt(id)?.ring
+    const debris = this.world.sandbox?.ringAt(id)
     const ringed = hasBroadRings(templateOf(b))
-    const north = pole ?? (debris ? new Vector3().fromArray(debris.pole) : new Vector3(0, 1, 0).applyQuaternion(s.spin))
+    const north = pole ?? (debris ? new Vector3().fromArray(debris.ring.pole) : new Vector3(0, 1, 0).applyQuaternion(s.spin))
     const elevation = (debris || pole ? 0.42 : 0.30) * (Math.sign(sun.dot(north)) || 1)
     const host = beside ?? b.parent ?? s.passing?.planet
     const planet = host ? this.at(host).clone().sub(this.at(id)) : null
@@ -356,7 +356,7 @@ export class Rig {
         if (score > best.score) best = { score, yaw, pitch }
       }
     const fit = ringed || b.remnant || this.world.sandbox?.stretch.has(id) ? 8.2 : look?.shape || b.kind === 'craft' ? 5.5 : 4.3
-    const reach = radii ? size * radii : this.world.glows(id) ? 9 : size * Math.max(fit, debris ? 3.4 * (debris.radius + debris.width) / b.radius : 0)
+    const reach = radii ? size * radii : this.world.glows(id) ? 9 : size * Math.max(fit, debris ? 3.4 * Math.max(debris.outer, debris.ring.radius + debris.ring.width) / b.radius : 0)
     return { yaw: best.yaw, pitch: best.pitch, reach: reach * this.roomFor(id) }
   }
 

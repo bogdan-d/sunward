@@ -5,10 +5,10 @@ import { day, h } from './dom.ts'
 
 /** A link carries one starting point in the URL fragment. Long recordings travel as files. */
 async function snapshotLink(app: App) {
-  const { layout, state, ut, temperatures } = app.world.sandbox!.snapshot()
+  const { layout, ...frame } = app.world.sandbox!.snapshot()
   const point = {
     version: 1, gear: app.clock.gear, focus: app.wide ? undefined : app.focus, cursor: 0,
-    layouts: [layout], frames: [{ ut, layout: 0, state, temperatures, events: [] }],
+    layouts: [layout], frames: [{ ...frame, layout: 0 }],
   }
   const packed = new Blob([JSON.stringify(point)]).stream().pipeThrough(new CompressionStream('gzip'))
   const bytes = new Uint8Array(await new Response(packed).arrayBuffer())

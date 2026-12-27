@@ -14,6 +14,7 @@ const float PI = 3.14159265358979;
 #if defined(DEBRIS) || defined(DEBRIS_SHADOW)
 uniform vec4 uDebris;  // inner and outer radii, face-on opacity, fraction of an orbit filled
 uniform mat3 uDebrisFrame;
+uniform vec4 uWake; // disturbed radius, half-width, remaining contrast and orbital phase
 
 // Keep the shadow aligned with the growing arc, including the gaps between strands.
 float debrisOpacity(vec2 p) {
@@ -24,6 +25,11 @@ float debrisOpacity(vec2 p) {
   float opacity = uDebris.z * strands * smoothstep(0.0, 0.15, x) * smoothstep(0.0, 0.23, 1.0 - x);
   opacity *= 0.06 + 0.94 * smoothstep(0.008, 0.045, abs(x - 0.65));
   opacity *= 0.28 + 0.72 * smoothstep(0.0, 0.017, abs(x - 0.35));
+  if (uWake.z > 0.001) {
+    float wave = sin(6.0 * atan(p.y, p.x) + 2.0 * uWake.w + 45.0 * x);
+    float gap = abs(radius - uWake.x - 0.25 * uWake.y * wave * uWake.z);
+    opacity *= 1.0 - 0.98 * uWake.z * (1.0 - smoothstep(0.35 * uWake.y, uWake.y, gap));
+  }
   if (uDebris.w < 1.0) {
     float shear = (x - 0.5) * uDebris.w * 4.0;
     float angle = acos(clamp(dot(p / radius, vec2(cos(shear), sin(shear))), -1.0, 1.0));

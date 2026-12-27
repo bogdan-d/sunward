@@ -1,8 +1,11 @@
 import { heatStep, type Heat } from './thermal.ts'
 import type { Disk } from './accretion.ts'
+import type { DebrisRing, RingEvent } from './rings.ts'
+import type { BodyId } from '../data/bodies.ts'
 
 /** Kilometres, seconds and GM in km³/s². Plain coordinates also cross the worker boundary. */
 export interface Particle {
+  id?: BodyId
   p: { x: number; y: number; z: number }
   v: { x: number; y: number; z: number }
   gm: number
@@ -13,6 +16,7 @@ export interface Particle {
   remnant?: 'core' | 'fragment'
   power?: number
   disk?: { source: Disk; ut: number }
+  ring?: { source: DebrisRing; ut: number }
   heat?: Heat
 }
 
@@ -27,6 +31,7 @@ interface Pair {
 
 export interface Progress {
   seconds: number
+  ring?: RingEvent
   hit?: [number, number]
   /** Body, black hole, true at closest approach or false on entering the tidal radius. */
   approach?: [number, number, boolean]
@@ -93,6 +98,8 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity)
       const circular2 = gm / r
       const inward = -(x * u + y * v + z * w) * direction / r
       const timescale = r / Math.sqrt(circular2)
+      const ring = input[pair.j]!.ring
+      if (ring && r < 4 * ring.source.radius) span = Math.min(span, 0.1 * timescale, 0.08 * r / Math.sqrt(speed2))
       if (pair.zone && r2 * r < 3 * pair.zone) {
         const { i, j } = pair, m = input[i]!, h = input[j]!
         const load = tidalLoad(h.gm, m.binding!, r, speed2)
@@ -141,7 +148,8 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity)
     // A fresh run evolves dissipative processes along its chosen time direction.
     // Going back through recorded time restores samples instead.
     elapsed = span === Math.abs(seconds - elapsed) ? seconds : elapsed + direction * span
-    warm?.(span, elapsed)
+    const ring = warm?.(span, elapsed)
+    if (ring) return { seconds: elapsed, ring }
     for (const w of watches) {
       const r = w.range(), inbound = w.closing()
       if (r <= w.limit && (w.r > w.limit || (w.inbound && !inbound)))

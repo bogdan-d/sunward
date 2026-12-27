@@ -280,7 +280,7 @@ export class PlanetView {
     if (!this.debris) {
       if (!state) return
       // Only a planet that acquires a ring needs the additional shadow calculation.
-      const uniforms = { uDebris: { value: new Vector4() }, uDebrisFrame: { value: new Matrix3() } }
+      const uniforms = { uDebris: { value: new Vector4() }, uDebrisFrame: { value: new Matrix3() }, uWake: { value: new Vector4() } }
       for (const mesh of [this.surface, this.shell]) if (mesh) {
         Object.assign(mesh.material.uniforms, uniforms)
         mesh.material.defines.DEBRIS_SHADOW = ''
@@ -302,6 +302,8 @@ export class PlanetView {
     const radial = RADIAL.fromArray(ring.radial).applyAxisAngle(pole, coverage < 1 ? phase : 0)
     u.uDebrisFrame!.value.setFromMatrix4(ROTATION.makeBasis(radial, pole, ACROSS.crossVectors(radial, pole)))
     u.uDebris!.value.set(inner / radius, outer / radius, opacity, coverage)
+    const gap = ring.gap
+    u.uWake!.value.set((gap?.radius ?? 0) / radius, (gap?.width ?? 0) / radius, state.strength, phase)
     u.uIce!.value = ring.ice ? 0.9 : 0.38
   }
 

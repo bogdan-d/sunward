@@ -3,7 +3,7 @@ import { binding, split, type Mass, type Stream } from './debris.ts'
 import { DENSITY, templateOf } from './experiment.ts'
 
 function planetOrRock(m: Mass) {
-  return m.gm > 0 && m.kind !== 'craft' && m.remnant !== 'fragment' && !['sun', 'reddwarf', 'blackhole'].includes(templateOf(m))
+  return m.gm > 0 && m.kind !== 'craft' && !['sun', 'reddwarf', 'blackhole'].includes(templateOf(m))
 }
 
 /** Simplified gravity-regime scaling from Leinhardt & Stewart (2012). Compare the
@@ -79,6 +79,8 @@ export function impact(a: Mass, b: Mass, all: Mass[], ut: number, direction: num
   // Resolve down to 1% ejecta. Beyond half-mass disruption both clumps represent
   // fragment populations. Reserve half the available kinetic energy for heating and damage.
   const full = severity >= 1, fraction = Math.min(0.5, 0.5 * severity)
+  // Two aggregates can exchange material or shatter, but never start an unbounded cascade.
+  if (a.remnant === 'fragment' && !full) return finish([merged], `${b.name} merged with ${a.name}`)
   const speedOut = Math.sqrt(energy / (fraction * (1 - fraction)))
   const parts = split(merged, all, axis, direction * speedOut, fraction, full)
   if (!full && parts.length === 1) return finish([merged], `${b.name} hit ${a.name} · debris included in the remnant`)

@@ -86,6 +86,10 @@ function readLayout(raw: Layout): Layout {
       check(bounded(r.radius, 1e12) && r.radius > 1.003 * host.radius && bounded(r.width, r.radius * 0.25) && r.width > 0)
       check(vector(r.pole) && vector(r.radial) && Math.abs(Math.hypot(...r.pole) - 1) < 0.001 && Math.abs(Math.hypot(...r.radial) - 1) < 0.001)
       check(Math.abs(r.pole.reduce((sum, v, i) => sum + v * r.radial[i]!, 0)) < 0.001)
+      check(r.spread === undefined || (bounded(r.spread, 1e24) && r.spread >= 0))
+      check(r.spawned === undefined || typeof r.spawned === 'boolean')
+      if (r.disturbedBy !== undefined) check(Array.isArray(r.disturbedBy) && r.disturbedBy.length <= clean.length && r.disturbedBy.every((id) => ids.has(id)))
+      if (r.gap !== undefined) check(date(r.gap.ut) && bounded(r.gap.radius, 1e13) && r.gap.radius > 0 && bounded(r.gap.width, 1e13) && r.gap.width > 0)
     }
   }
   return { centre, bodies: clean, spin, north, disk, disks, streams, rings }
@@ -99,7 +103,7 @@ export function unpack(value: unknown) {
   check(Array.isArray(layouts) && layouts.length <= frames.length && Number.isInteger(cursor) && cursor >= 0 && cursor < frames.length)
   const scenes = layouts.map(readLayout)
   const sign = Math.sign(frames.at(-1)!.ut - frames[0]!.ut)
-  const samples = frames.map(({ ut, layout, state, temperatures, events }, i): Frame => {
+  const samples = frames.map(({ ut, layout, state, temperatures, ringRadii, events }, i): Frame => {
     const scene = scenes[layout]
     check(Number.isInteger(layout) && scene && date(ut))
     if (i) {
@@ -111,7 +115,9 @@ export function unpack(value: unknown) {
     for (const e of events) check(['change', 'impact', 'orbit', 'tide'].includes(e.kind) && known(e.focus) && short(e.text))
     if (temperatures !== undefined) check(Array.isArray(temperatures) && temperatures.length === scene.bodies.length
       && temperatures.every((t) => t === null || (bounded(t, 1e9) && t >= 0)))
-    return { ut, layout: scene, state, temperatures, events }
+    if (ringRadii !== undefined) check(Array.isArray(ringRadii) && ringRadii.length === scene.rings?.length
+      && ringRadii.every((r, i) => bounded(r, 1e11) && r > 0 && r < scene.rings![i]!.radius))
+    return { ut, layout: scene, state, temperatures, ringRadii, events }
   })
   const history = new Recording(samples)
   history.select(cursor)

@@ -28,6 +28,8 @@ export interface Frame {
   state: number[]
   /** Kelvin per body, aligned with the layout. Older recordings lack this channel. */
   temperatures?: (number | null)[]
+  /** Radii including settled dust, in layout ring order. */
+  ringRadii?: number[]
   events: Event[]
 }
 
@@ -153,6 +155,7 @@ export class Recording {
       const end = b.temperatures?.[i]
       return v == null || end == null ? v : v + t * (end - v)
     })
-    return { ut, state, temperatures, layout: a.layout, events: [] }
+    const ringRadii = a.ringRadii?.map((r, i) => r + t * ((b.ringRadii?.[i] ?? r) - r))
+    return { ut, state, temperatures, ringRadii, layout: a.layout, events: [] }
   }
 }

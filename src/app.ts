@@ -295,7 +295,7 @@ export class App {
   get canSkimEarth() {
     const earth = this.world.get('earth')
     return this.tool === 'add' && this.draft?.template === 'moon' && earth.exists && !!earth.body.gm
-      && !earth.body.remnant && !this.world.sandbox?.ringAt('earth')
+      && !earth.body.remnant
   }
 
   /** Launch a second moon on a close, tilted orbit. The usual tidal calculation decides its fate. */

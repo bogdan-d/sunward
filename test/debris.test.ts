@@ -93,3 +93,51 @@ test('a lunar ring spreads after the core falls in and survives saving and rewin
   ring.pole = ring.radial
   expect(() => unpack(file)).toThrow()
 })
+
+test('a spreading ring loses heat input, deposits volume and releases a gravitating moonlet exactly once', () => {
+  const world = new World(), start = 9856.5
+  world.update(start, true)
+  const sim = world.sandbox = new Sandbox(world), history = sim.record()
+  sim.change({ kind: 'move', id: 'moon', ...orbitAround(world, 'earth', body('moon'), 9200, 20, 30) })
+  world.update(start + 1)
+  const before = sim.climate('earth')!, earth = sim.find('earth')!
+  const radius = earth.radius, gm = earth.gm
+  const unshaded = sim.snapshot()
+  sim.restore({ ...unshaded, layout: { ...unshaded.layout, rings: [] }, ringRadii: undefined })
+  expect(sim.climate('earth')!.flux).toBeGreaterThan(before.flux)
+  sim.restore(unshaded)
+  world.update(start + 21)
+  const birth = history.frames.findIndex((f) => f.events.some((e) => e.text.includes('moonlet formed')))
+  expect(birth).toBeGreaterThan(0)
+  expect(history.frames.flatMap((f) => f.events).filter((e) => e.text.includes('Moon fragment 1 opened'))).toHaveLength(1)
+  const { history: saved } = unpack(JSON.parse(JSON.stringify(archive(sim, 6))))
+  sim.restore(saved.select(birth))
+  const moon = sim.find(saved.frames[birth]!.events[0]!.focus)!, host = sim.find('earth')!
+  expect(host.radius).toBeGreaterThan(radius)
+  expect(moon.parent).toBe('earth')
+  expect(host.gm + moon.gm).toBeCloseTo(gm, 6)
+  expect(moon.p.distanceTo(host.p)).toBeGreaterThan(sim.ringAt('earth')!.limit)
+  sim.restore(saved.select(birth - 1))
+  expect(sim.has(moon.id)).toBeFalse()
+  expect(sim.find('earth')!.gm).toBeCloseTo(gm, 6)
+})
+
+test('a second disrupted moon adds mass while leaving the first ring spread out', () => {
+  const world = new World(), start = 9856.5
+  world.update(start, true)
+  const sim = world.sandbox = new Sandbox(world)
+  const add = (angle: number) => {
+    const m = guest(world, PRESETS[2]!)!
+    sim.change({ kind: 'add', object: m, ...orbitAround(world, 'earth', m, 9200, angle, angle === 0 ? 25 : -25) })
+  }
+  add(0)
+  world.update(start + 0.6)
+  const old = sim.ringAt('earth')!
+  add(180)
+  world.update(start + 0.6001)
+  expect(sim.rings).toHaveLength(1)
+  const fresh = sim.ringAt('earth')!
+  expect(fresh.gm).toBeGreaterThan(old.gm)
+  expect(fresh.coverage).toBe(1)
+  expect(fresh.outer).toBeGreaterThan(0.9 * old.outer)
+})

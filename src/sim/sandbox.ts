@@ -1,15 +1,15 @@
 import { MakeTime } from 'astronomy-engine'
 import { MathUtils, Quaternion, Vector3 } from 'three'
-import { BODIES, body, type Body, type BodyId } from '../data/bodies.ts'
+import { BODIES, FRAGMENTS, body, type Body, type BodyId } from '../data/bodies.ts'
 import { AU, SECONDS_PER_DAY, World } from './world.ts'
 import { EARLIEST, LATEST } from './clock.ts'
-import { horizon, isHole, type Change } from './experiment.ts'
+import { DENSITY, horizon, isHole, type Change } from './experiment.ts'
 import { integrate, tidalLoad, type Particle, type Progress } from './gravity.ts'
 import { equilibrium, initialTemperature, radiation, reservoir, starTemperature } from './thermal.ts'
 import { impact } from './impact.ts'
 import { binding, feed, particle, split, stream, STREAM_LIMIT, type Mass, type Stream } from './debris.ts'
 import { diskAt, type AccretionState, type Disk } from './accretion.ts'
-import { canHostRing, formRing, ringAt, type DebrisRing } from './rings.ts'
+import { canHostRing, formRing, ringAt, ringShade, type DebrisRing, type RingEvent } from './rings.ts'
 import { Recording, intervention, type Event, type Frame, type Layout } from './history.ts'
 import type { Request, Result } from './gravity.worker.ts'
 
@@ -123,10 +123,14 @@ export class Sandbox {
 
   private flux(m: Mass) {
     let flux = 0
+    const ring = this.ringAt(m.id)
+    const light = (p: Vector3) => ring ? 1 - ringShade(ring, m.radius, p.x - m.p.x, p.y - m.p.y, p.z - m.p.z) : 1
     for (const star of this.stars)
-      flux += radiation(star.radius, starTemperature(star)!) / Math.max(star.radius ** 2, star.p.distanceToSquared(m.p))
-    for (const d of this.accretion)
-      flux += d.power / Math.max(d.inner ** 2, this.find(d.disk.host)!.p.distanceToSquared(m.p))
+      flux += light(star.p) * radiation(star.radius, starTemperature(star)!) / Math.max(star.radius ** 2, star.p.distanceToSquared(m.p))
+    for (const d of this.accretion) {
+      const p = this.find(d.disk.host)!.p
+      flux += light(p) * d.power / Math.max(d.inner ** 2, p.distanceToSquared(m.p))
+    }
     return flux
   }
 
@@ -143,6 +147,7 @@ export class Sandbox {
   private particles() {
     return this.masses.map((m) => {
       const b = particle(m, m.p, m.v), source = starTemperature(m), surface = reservoir(m)
+      b.id = m.id
       if (source != null) b.power = radiation(m.radius, source)
       if (b.hole) {
         const d = this.accreting(m.id)
@@ -152,12 +157,17 @@ export class Sandbox {
         }
       }
       if (surface) b.heat = { ...surface, kelvin: m.temperature! }
+      const ring = this.rings.find((r) => r.host === m.id)
+      if (ring) b.ring = { source: ring, ut: this.ut }
       return b
     })
   }
 
   private acceptHeat(bodies: Particle[]) {
-    bodies.forEach(({ heat }, i) => { if (heat) this.masses[i]!.temperature = heat.kelvin })
+    bodies.forEach(({ heat, ring, radius }, i) => {
+      if (heat) this.masses[i]!.temperature = heat.kelvin
+      if (ring) this.masses[i]!.radius = radius
+    })
   }
 
   find(id: BodyId) {
@@ -184,7 +194,8 @@ export class Sandbox {
     this.centre.p.toArray(state, 0)
     this.centre.v.toArray(state, 3)
     this.masses.forEach(({ p, v }, i) => { p.toArray(state, 6 * i + 6); v.toArray(state, 6 * i + 9) })
-    return { ut: this.ut, layout: this.layout, state, temperatures: this.masses.map((m) => m.temperature ?? null), events }
+    const ringRadii = this.rings.length ? this.rings.map((r) => this.find(r.host)!.radius) : undefined
+    return { ut: this.ut, layout: this.layout, state, ringRadii, temperatures: this.masses.map((m) => m.temperature ?? null), events }
   }
 
   restore(frame: Frame, seek = true) {
@@ -226,6 +237,7 @@ export class Sandbox {
       m.v.fromArray(state, 6 * i + 9)
       m.temperature = frame.temperatures?.[i] ?? layout.bodies[i]!.temperature
     })
+    frame.ringRadii?.forEach((radius, i) => { this.find(this.rings[i]!.host)!.radius = radius })
     this.temperatures()
     this.refresh()
   }
@@ -293,7 +305,7 @@ export class Sandbox {
     this.rings = this.rings.filter((r) => {
       const host = this.find(r.host)
       return host && canHostRing(host) && host.gm > r.gm && r.radius > 1.003 * host.radius
-    })
+    }).map((r) => r.disturbedBy ? { ...r, disturbedBy: r.disturbedBy.filter((id) => this.has(id)) } : r)
     this.temperatures()
     this.layout = undefined
     this.revision++
@@ -441,7 +453,7 @@ export class Sandbox {
     return ut
   }
 
-  private accept({ seconds, hit, approach, tide }: Progress, to: number) {
+  private accept({ seconds, hit, approach, tide, ring }: Progress, to: number) {
     const direction = Math.sign(to - this.ut)
     if (!this.has(this.centre.id)) this.centre.p.addScaledVector(this.centre.v, seconds)
     this.ut = seconds === (to - this.ut) * SECONDS_PER_DAY ? to : this.ut + seconds / SECONDS_PER_DAY
@@ -455,8 +467,9 @@ export class Sandbox {
         events.push({ kind: 'tide', focus: m.id, text })
       }
       this.refresh(events)
-      this.sample(events, !!hit || !!tide)
+      this.sample(events, !!hit || !!tide || !!ring)
     }
+    if (ring) return this.disturbRing(ring)
     if (tide) {
       const [i, j, response] = tide
       const m = this.masses[i]!, host = this.masses[j]!
@@ -528,8 +541,9 @@ export class Sandbox {
     const axis = m.p.clone().sub(host.p).normalize()
     const parts = split(m, this.masses, axis, direction * cloud.speed * 1.35, full ? 0.44 : 0.18, full)
     const first = parts[0]!
-    const ring = !this.rings.some((r) => r.host === host.id) && formRing(m, host, parts[1] ?? first, this.ut, direction)
-    if (ring) this.rings = [...this.rings, ring]
+    const old = this.rings.find((r) => r.host === host.id)
+    const ring = formRing(m, host, parts[1] ?? first, this.ut, direction, old)
+    if (ring !== undefined) this.rings = this.rings.filter((r) => r !== old).concat(ring ?? [])
     this.masses.splice(this.masses.indexOf(m), 1, ...parts)
     if (m === this.centre) this.centre = first
     this.bound.delete(m.id)
@@ -538,13 +552,59 @@ export class Sandbox {
     this.collisions.push({ lost: m.id, into: first.id, message: text })
     this.prepare()
     const events: Event[] = [{ kind: 'tide', focus: first.id, text }]
-    if (ring) events.push({ kind: 'tide', focus: host.id, text: `${m.name} debris began forming a ring around ${host.name}` })
+    if (ring) events.push({ kind: 'tide', focus: host.id, text: old ? `${m.name} added debris to the ring around ${host.name}` : `${m.name} debris began forming a ring around ${host.name}` })
+    if (ring === null) events.push({ kind: 'tide', focus: host.id, text: `Opposing streams fell onto ${host.name}` })
     this.sample(events, true)
   }
 
   ringAt(id: BodyId) {
+    if (!this.rings.length) return
     const ring = this.rings.find((r) => r.host === id)
     if (ring) return ringAt(ring, this.find(id)!, this.ut)
+  }
+
+  private disturbRing({ host: index, pass }: RingEvent) {
+    const host = this.masses[index]!, state = this.ringAt(host.id)!
+    const { ring, outer, inner } = state, next = { ...ring }
+    const events: Event[] = []
+    if (pass) {
+      const body = this.masses[pass.body]!
+      next.gap = { radius: pass.radius, width: pass.width, ut: this.ut }
+      next.disturbedBy = [...(ring.disturbedBy ?? []), body.id]
+      events.push({ kind: 'tide', focus: host.id, text: `${body.name} opened a gap in the ring around ${host.name}` })
+    } else next.spawned = true
+    const slot = FRAGMENTS.find((f) => !this.has(f.id))
+    if (slot && (!pass || pass.eject)) {
+      const distance = pass ? pass.radius : outer
+      const share = pass ? 0.04 : Math.min(0.16, (outer - state.limit) / (outer - inner))
+      const gm = state.gm * share, radius = Math.cbrt(gm * DENSITY / (ring.ice ? 1 : 3.3))
+      const pole = new Vector3().fromArray(ring.pole)
+      const radial = new Vector3().fromArray(ring.radial).applyAxisAngle(pole, state.phase)
+      const at = new Vector3()
+      // Try a bounded number of longitudes. Never create a moon inside another clump.
+      for (let k = 0; k < 12; k++, radial.applyAxisAngle(pole, Math.PI / 6)) {
+        at.copy(host.p).addScaledVector(radial, distance)
+        if (this.masses.some((b) => b.p.distanceTo(at) <= b.radius + radius)) continue
+        const speed = Math.sqrt(host.gm / distance) * (pass ? 1.48 : 1)
+        const relative = pole.cross(radial).multiplyScalar(speed)
+        const fraction = gm / host.gm
+        host.p.addScaledVector(radial, -fraction * distance)
+        host.v.addScaledVector(relative, -fraction)
+        host.gm -= gm
+        const name = host.name + (pass ? ' ring ejecta' : ' moonlet')
+        const moon: Mass = { ...slot, template: pass ? 'vesta' : 'moon', name, gm, radius, day: 0.5,
+          temperature: host.temperature, material: ring.ice ? 'Ice' : 'Rock', remnant: pass ? 'fragment' : undefined,
+          p: host.p.clone().addScaledVector(radial, distance), v: host.v.clone().add(relative) }
+        this.masses.push(moon)
+        this.spin.set(moon.id, this.ut)
+        Object.assign(next, { gm: state.gm - gm, ut: this.ut, spread: state.laps })
+        events.push({ kind: 'orbit', focus: moon.id, text: pass ? `Debris escaped the ring around ${host.name}` : `A moonlet formed from the ring around ${host.name}` })
+        break
+      }
+    }
+    this.rings = this.rings.map((r) => r === ring ? next : r)
+    this.prepare()
+    this.sample(events, true)
   }
 
   private capture(big: Mass, small: Mass, direction: number) {
