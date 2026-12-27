@@ -15,7 +15,7 @@ import { Cutaway } from './cutaway.ts'
 import { Dust } from './debris.ts'
 import { drawWaypoint, waypoint } from './flyby.ts'
 import { Headset } from './headset.ts'
-import { Starship } from './starship.ts'
+import type { Starship } from './starship.ts'
 import { hole } from './hole.ts'
 import { Lighting, lightsAt, starColor } from './lighting.ts'
 import { Markers } from './markers.ts'
@@ -71,7 +71,17 @@ export class Stage {
   readonly scale: Scale
   readonly rig: Rig
   readonly headset: Headset
-  private vessel?: Starship
+  vessel?: Starship
+
+  async prepareShip() {
+    if (this.vessel) return
+    const { Starship } = await import('./starship.ts')
+    if (this.vessel) return
+    this.vessel = new Starship(this.renderer)
+    this.vessel.root.visible = false
+    this.scene.add(this.vessel.root)
+  }
+
   readonly sky: Sky
   readonly drawn: readonly Drawn[] = BODIES.map((b) => ({ body: b, at: new Vector3(), rel: new Vector3(), size: 1, pixels: 0, x: 0, y: 0, visible: false, astray: false }))
   readonly show: Show = { names: true, orbits: true, asteroids: true, constellations: false, clouds: true }
@@ -310,16 +320,12 @@ export class Stage {
     const { rig, headset } = this, { ship } = rig
     const cut = !!ship !== !!this.vessel?.root.visible || (!ship && rig.flying)
     rig.update(dt, this.camera.quaternion)
-    if (ship && !this.vessel) {
-      this.vessel = new Starship(this.renderer)
-      this.scene.add(this.vessel.root)
-    }
     if (this.vessel) {
       this.vessel.root.visible = !!ship
       if (ship) this.vessel.update(ship, rig.eye, headset.on, rig.camera.aspect, dt)
     }
     if (headset.on) {
-      headset.follow(rig.eye, rig.roam ? 0 : this.get(rig.focus).size, cut, dt, ship?.attitude)
+      headset.follow(rig.eye, rig.roam ? 0 : this.get(rig.focus).size, cut, dt, ship?.external ? ship.view : ship?.attitude)
       this.fit(headset.full.x, headset.full.y, headset.share)
     }
     this.face.value = headset.on ? 0.2 * headset.seat.metre : 0

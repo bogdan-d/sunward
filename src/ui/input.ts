@@ -33,7 +33,11 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
     const [dx, dy] = [e.clientX - p.x, e.clientY - p.y]
     p.x = e.clientX
     p.y = e.clientY
-    if (app.ship) return app.ship.steer(-dy * grip() / 2, -dx * grip() / 2)
+    if (app.ship && down.size === 1) {
+      if (app.ship.external || e.shiftKey) app.ship.look(-dx * grip(), -dy * grip())
+      else app.ship.steer(-dy * grip() / 2, -dx * grip() / 2)
+      return
+    }
     if (down.size === 1) {
       moved += Math.hypot(dx, dy)
       if (moved > 5) canvas.style.cursor = 'grabbing'
@@ -44,7 +48,10 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
       moved = 99
       const [a, b] = [...down.values()]
       const now = Math.hypot(a!.x - b!.x, a!.y - b!.y)
-      if (spread) rig.zoom(spread / now)
+      if (spread && now) {
+        if (app.ship?.external) app.ship.look(0, 0, spread / now)
+        else if (!app.ship) rig.zoom(spread / now)
+      }
       spread = now
     }
   })
@@ -67,9 +74,10 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
   canvas.addEventListener('pointerleave', () => (stage.hovered = null))
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault()
-    if (app.ship) return
     const pixels = e.deltaY * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? 400 : 1)
-    rig.zoom(Math.exp(Math.max(-240, Math.min(240, pixels)) * (e.ctrlKey ? 0.009 : 0.0016)))
+    const zoom = Math.exp(Math.max(-240, Math.min(240, pixels)) * (e.ctrlKey ? 0.009 : 0.0016))
+    if (app.ship?.external) app.ship.look(0, 0, zoom)
+    else if (!app.ship) rig.zoom(zoom)
   }, { passive: false })
 }
 
@@ -164,6 +172,8 @@ export function keyboard(app: App, hooks: KeyHooks) {
       else if (key === 'g') ship.jump()
       else if (key === 'f') ship.toggleWarp()
       else if (key === '-' || key === '+' || key === '=') ship.adjustPower(key === '-' ? -5 : 5)
+      else if (key === 'm') ship.chart = !ship.chart
+      else if (key === 'c') ship.centerView()
       else if (key === 'n') ship.instruments = !ship.instruments
       else if (key === 'r') ship.rotationAssist = !ship.rotationAssist
       else if (key === 'i') ship.setAssist(ship.assist === 'damp' ? 'coast' : 'damp')

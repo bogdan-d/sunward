@@ -1,7 +1,8 @@
 import { BoxGeometry, BufferAttribute, type BufferGeometry, Color, CylinderGeometry, Mesh, SphereGeometry, TorusGeometry, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { paint } from './paint.ts'
+import { additive, paint } from './paint.ts'
 
+const ink = 0x0d1523, pad = 0x283646, bronzeEdge = 0xdd9c5d
 const shadow = 0x182637, graphite = 0x394857, steel = 0x728396, pearl = 0xc3cbd2, bronze = 0xae6332
 const ice = 0x48ceff, ember = 0xff9942, white = 0xfff0ce
 
@@ -22,7 +23,10 @@ function parts() {
   const oval = (c: number, x: number, y: number, z: number, w: number, h: number, d: number) =>
     add(new SphereGeometry(1, 32, 16).scale(w, h, d).translate(x, y, z), c)
   const mesh = (exterior: boolean) => new Mesh(mergeGeometries(pieces), paint({
-    uniforms: { sun: { value: new Vector3() }, exterior: { value: exterior }, power: { value: 0 } },
+    uniforms: {
+      sun: { value: new Vector3() }, tintSun: { value: new Color() }, exterior: { value: exterior },
+      power: { value: 0 }, time: { value: 0 }, alert: { value: 0 },
+    },
     vertexShader: `
       attribute vec4 tint;
       varying vec4 coat;
@@ -36,16 +40,17 @@ function parts() {
     fragmentShader: `
       varying vec4 coat;
       varying vec3 at, n;
-      uniform vec3 sun;
+      uniform vec3 sun, tintSun;
       uniform bool exterior;
-      uniform float power;
+      uniform float power, time, alert;
       void main() {
         vec3 N = normalize(n);
         float key = max(0., dot(N, sun));
         float fill = dot(N, vec3(-0.45,0.68,0.5)) * .5 + .5;
-        vec3 light = vec3(.46,.69,1.) * (.08 + .52 * fill) + vec3(1.,.86,.68) * key;
+        vec3 light = vec3(.46,.69,1.) * (.08 + .52 * fill) + vec3(1.,.86,.68) * key * tintSun;
         float gloss = pow(max(0., dot(N, normalize(sun + vec3(0.,0.,1.)))), 24.);
-        vec3 hull = coat.rgb * light + vec3(.22) * gloss;
+        vec3 hull = coat.rgb * light + .18 * tintSun * gloss;
+        float pulse = alert * (.72 + .25 * sin(time * 4.));
         if (exterior && abs(n.y) > .25) {
           vec2 p = (at.xz + vec2(0.,.71)) * vec2(1.,1.14);
           vec2 tile = vec2(length(p)*21., atan(p.y,p.x)*15.2789);
@@ -57,10 +62,19 @@ function parts() {
         if (!exterior) {
           float wash = exp(-14. * abs(at.y+.42)) + .5 * exp(-24. * abs(abs(at.x)+.4*at.y-1.05));
           hull += wash * vec3(.006,.036,.059);
-          hull *= .72 + .26 * smoothstep(-1.,.4,at.y);
+          hull *= .64 + .32 * smoothstep(-1.,.4,at.y);
+          hull += vec3(.025,.013,.003) * exp(-9. * abs(at.y-.7));
+          hull = mix(hull, hull * vec3(1.7,.35,.32) + vec3(.19,.012,.007) * (.2+wash), pulse);
         }
         vec3 lamp = coat.rgb;
-        if (exterior && at.z > 1.7) lamp *= 1. + power * 5.;
+        if (coat.a > .5 && exterior && abs(at.x) > .67 && at.z > .18) {
+          float wave = pow(.5+.5*sin(at.z*25. - time*12.),3.);
+          lamp *= (at.z > 1.7 ? 1. + power * 6. : .7 + power * (1. + 2. * wave));
+        }
+        if (coat.a > .5 && !exterior) {
+          lamp *= .89 + .09 * sin(at.z*17.+time*2.);
+          lamp = mix(lamp, vec3(2.4,.046,.017), pulse);
+        }
         gl_FragColor = vec4(mix(hull,lamp,coat.a),1.);
       }`,
   }))
@@ -83,6 +97,24 @@ export function cruiser() {
   deck(graphite, 0.215, 0.22, 0.037)
   deck(ice, 0.19, 0.239, 0.012)
   oval(pearl, 0, 0.24, -0.71, 0.203, 0.062, 0.16)
+  // Split ventral sensor array, docking collar and observation gallery.
+  oval(steel, 0, -0.035, -0.71, 0.88, 0.084, 0.76)
+  deck(shadow, 0.368, -0.113, 0.036)
+  deck(bronze, 0.284, -0.137, 0.022)
+  deck(steel, 0.224, -0.156, 0.035)
+  deck(ink, 0.177, -0.175, 0.016)
+  deck(ice, 0.112, -0.184, 0.011)
+  for (const [r, y] of [[0.805, -0.072], [0.561, -0.103], [0.148, -0.184]] as const) {
+    add(new TorusGeometry(r, 0.008, 5, 64).rotateX(Math.PI / 2).scale(1, 1, 0.88).translate(0, y, -0.71), graphite)
+  }
+  for (let i = 0; i < 48; i++) {
+    const a = i * Math.PI / 24
+    const x = Math.sin(a), z = Math.cos(a) * 0.88
+    box(i % 4 === 0 ? ice : graphite, 0.35 * x, -0.131, -0.71 + 0.35 * z, 0.026, 0.014, 0.041, 0, 0, a)
+    if (i % 6 > 2) continue
+    box(i % 6 === 1 ? bronze : graphite, x * 0.73, 0.137, -0.71 + z * 0.73, 0.038, 0.011, 0.104, 0, 0, a)
+    box(white, x * 0.208, 0.22, -0.71 + z * 0.208, 0.014, 0.014, 0.021, 0, 0, a)
+  }
   for (let i = 0; i < 96; i++) {
     if (i % 6 === 0) continue
     const a = i * Math.PI / 48
@@ -96,6 +128,11 @@ export function cruiser() {
     const x = 0.88 * side
     for (const [w, y, tint] of [[0.98, 0.005, graphite], [0.95, 0.044, pearl], [0.84, 0.081, bronze]] as const)
       box(tint, side * 0.47, y, 0.68, w, 0.065, tint === bronze ? 0.05 : 0.255, side * 0.36, 0, -side * 0.34)
+    box(graphite, side * 0.45, -0.04, 0.624, 0.895, 0.07, 0.094, side * 0.36, 0, -side * 0.34)
+    for (let i = 0; i < 8; i++) {
+      const along = i * 0.076
+      box(i === 0 ? ice : graphite, side * (0.25 + 0.91 * along), 0.033 + 0.35 * along, 0.525 + 0.32 * along, 0.03, 0.015, 0.087, side * 0.36, 0, -side * 0.34)
+    }
     oval(steel, x, 0.25, 0.825, 0.151, 0.15, 0.952)
     oval(shadow, x, 0.25, 0.89, 0.157, 0.118, 0.89)
     oval(pearl, x, 0.307, 0.78, 0.144, 0.114, 0.861)
@@ -108,15 +145,57 @@ export function cruiser() {
     for (let i = 0; i < 9; i++) box(graphite, x, 0.416 - 0.0016 * (i - 3) ** 2, 0.59 + i * 0.074, 0.117, 0.019, 0.039)
     for (const [r, z, c] of [[0.131, 1.56, graphite], [0.125, 1.63, steel], [0.102, 1.699, shadow], [0.084, 1.753, ice], [0.057, 1.788, white]] as const)
       add(new CylinderGeometry(r, r, 0.084, 24).rotateX(Math.PI / 2).translate(x, 0.25, z), c)
-    box(ember, side * 0.147, 0.045, 1.087, 0.104, 0.03, 0.073)
+    for (const [r, z, tint] of [[0.115, 0.089, bronzeEdge], [0.134, 0.308, graphite], [0.151, 0.59, bronze], [0.15, 1.14, steel], [0.123, 1.49, graphite], [0.126, 1.66, bronze], [0.107, 1.73, steel], [0.079, 1.79, graphite]] as const) {
+      add(new TorusGeometry(r, 0.009, 5, 28).translate(x, 0.25, z), tint)
+    }
+    for (let j = 0; j < 12; j++) {
+      const a = j * Math.PI / 6
+      box(steel, x + Math.sin(a) * 0.103, 0.25 + Math.cos(a) * 0.103, 1.728, 0.019, 0.012, 0.099, -a)
+      box(j % 3 ? steel : ember, x + Math.sin(a) * 0.109, 0.25 + Math.cos(a) * 0.109, 0.06, 0.024, 0.017, 0.087, -a)
+    }
+    box(graphite, side * 0.14, 0.044, 1.055, 0.139, 0.072, 0.124)
+    box(ember, side * 0.14, 0.044, 1.119, 0.108, 0.027, 0.01)
+    for (let j = 0; j < 9; j++)
+      box(j % 3 ? white : bronze, side * (0.29 - j * j * 0.001), -0.074, 0.25 + 0.079 * j, 0.018, 0.016, 0.047)
     for (let i = 0; i < 5; i++) box(ice, side * 0.17, 0.142, 0.29 + 0.069 * i, 0.032, 0.012, 0.027)
   }
+  add(new CylinderGeometry(0.138, 0.17, 0.17, 32).rotateX(Math.PI / 2).translate(0, -0.095, 1.225), graphite)
+  for (const [r, z, tint] of [[0.142, 1.28, steel], [0.128, 1.308, bronze], [0.093, 1.314, ice]] as const)
+    add(new TorusGeometry(r, 0.01, 6, 32).translate(0, -0.095, z), tint)
+  for (let i = -3; i <= 3; i++) box(steel, 0, -0.1 + i * 0.021, 1.315, 0.158 - i * i * 0.006, 0.01, 0.016)
   return mesh(true)
+}
+
+/** A single pair of translucent exhaust cones with the hard cut at each nozzle hidden inside the hull. */
+export function exhaust() {
+  const shape = mergeGeometries([-1, 1].map((side) =>
+    new CylinderGeometry(0.012, 0.091, 1, 20, 1, true).rotateX(Math.PI / 2).translate(side * 0.88, 0.25, 0.5)))
+  const jets = new Mesh(shape, paint({
+    ...additive,
+    uniforms: { time: { value: 0 }, power: { value: 0 } },
+    vertexShader: `
+      varying vec2 p;
+      void main(){
+        p = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+      }`,
+    fragmentShader: `
+      varying vec2 p;
+      uniform float time, power;
+      void main() {
+        float plume = pow(1.-p.y,1.9) * power;
+        float ripples = .83+.17*sin(p.y*44.-time*28.+sin(p.x*37.7));
+        vec3 color = mix(vec3(.045,.31,1.),vec3(.5,1.2,2.),plume);
+        gl_FragColor = vec4(color,plume*ripples);
+      }`,
+  }))
+  jets.position.z = 1.795
+  return jets
 }
 
 /** The helm is built around a seated pilot, in metres. Leave the sides clear for the two XR panels. */
 export function bridge() {
-  const { box, mesh } = parts()
+  const { add, box, mesh } = parts()
   box(shadow, 0, -0.89, -1.25, 3.8, 0.69, 0.135, 0, 0.37)
   box(graphite, 0, -0.56, -1.087, 2.26, 0.33, 0.08, 0, 0.37)
   box(graphite, 0, -0.834, -0.993, 1.83, 0.234, 0.227)
@@ -127,20 +206,75 @@ export function bridge() {
   box(shadow, 0, -0.557, -1.066, 2.18, 0.31, 0.08, 0, 0.37)
   box(steel, 0, -0.407, -1.127, 2.13, 0.008, 0.05)
   box(ice, 0, -0.405, -1.104, 0.26, 0.004, 0.009)
-  box(shadow, 0, 0.77, -0.88, 3.7, 0.34, 0.3)
+  box(shadow, 0, 0.82, -0.91, 4.65, 0.35, 0.3)
   box(graphite, 0, 0.619, -1.006, 2.04, 0.09, 0.12)
   box(bronze, 0, 0.58, -0.94, 0.54, 0.005, 0.016)
-  box(shadow, 0, 0.94, 0.16, 3.75, 0.09, 2.35)
-  box(graphite, 0, -1.13, 0, 3.6, 0.1, 2.6)
-  box(shadow, 0, -0.06, 1.36, 3.62, 2.21, 0.18)
+  // Raised circular command deck, a surrounding gallery and recessed ceiling lights.
+  box(ink, 0, 1.04, 0.88, 5.2, 0.12, 3.94)
+  box(shadow, 0, -1.305, 0.77, 5.2, 0.1, 4.23)
+  box(graphite, 0, -0.1, 2.8, 5.2, 2.35, 0.15)
+  for (const [r, y, h, tint] of [[1.14, -1.23, 0.085, graphite], [1.035, -1.182, 0.024, bronze], [1.01, -1.165, 0.021, pad],
+    [0.41, -1.13, 0.06, ink], [0.34, -1.088, 0.034, steel], [0.221, -0.911, 0.34, graphite],
+    [0.25, -0.838, 0.08, ink], [0.244, -0.831, 0.019, ice], [1.06, 0.95, 0.14, graphite], [0.9, 0.87, 0.036, shadow]] as const) {
+    add(new CylinderGeometry(r, r, h, 48).translate(0, y, 0), tint)
+  }
+  for (const [r, y, tint] of [[0.915, 0.876, white], [0.721, 0.85, steel], [0.19, 0.849, bronze], [1.063, -1.189, ice]] as const)
+    add(new TorusGeometry(r, 0.009, 5, 64).rotateX(Math.PI / 2).translate(0, y, 0), tint)
+  // Captain's seat. The arm pads meet the pilot's relaxed elbows.
+  box(ink, 0, -0.697, -0.022, 0.708, 0.133, 0.645)
+  box(pad, 0, -0.61, -0.063, 0.586, 0.08, 0.548)
+  box(ink, 0, -0.431, 0.234, 0.635, 0.52, 0.107, 0, 0.16)
+  for (let i = 0; i < 5; i++) box(pad, 0, -0.55 + i * 0.077, 0.148 + i * 0.012, 0.44, 0.072, 0.089, 0, 0.16)
+  for (let i = 0; i < 6; i++) box(i % 2 ? graphite : pad, 0, 0.92, -0.5 + i * 0.59, 5.1, 0.13, 0.08)
   for (const side of [-1, 1]) {
     const rib = (c: number, x: number, z: number, w: number, d: number) =>
       box(c, side * x, 0.12, z, w, 1.34, d, side * 0.395)
-    rib(graphite, 1.11, -1.06, 0.126, 0.17)
-    rib(shadow, 1.075, -0.965, 0.079, 0.061)
-    rib(steel, 1.014, -1.095, 0.021, 0.092)
-    rib(ice, 1.005, -1.054, 0.004, 0.012)
-    rib(bronze, 1.112, -0.935, 0.008, 0.017)
+    rib(graphite, 1.285, -1.06, 0.126, 0.17)
+    rib(shadow, 1.25, -0.965, 0.079, 0.061)
+    rib(steel, 1.189, -1.095, 0.021, 0.092)
+    rib(ice, 1.18, -1.054, 0.004, 0.012)
+    rib(bronze, 1.287, -0.935, 0.008, 0.017)
+    const arm = side * 0.355
+    box(graphite, side * 0.261, -0.399, 0.165, 0.08, 0.434, 0.12, 0, 0.16)
+    box(bronze, side * 0.276, -0.415, 0.104, 0.009, 0.42, 0.021, 0, 0.16)
+    box(graphite, arm, -0.588, -0.036, 0.094, 0.25, 0.422)
+    box(steel, arm, -0.505, -0.171, 0.147, 0.089, 0.66)
+    box(ink, arm, -0.447, -0.191, 0.174, 0.094, 0.699)
+    box(pad, arm, -0.391, -0.043, 0.152, 0.023, 0.362)
+    box(ice, arm + 0.08 * side, -0.401, -0.203, 0.004, 0.004, 0.565)
+    box(bronzeEdge, arm - 0.08 * side, -0.401, -0.331, 0.004, 0.004, 0.35)
+    box(steel, arm, -0.399, -0.324, 0.112, 0.009, 0.171)
+    box(ink, arm, -0.39, -0.324, 0.096, 0.012, 0.168)
+    for (let i = 0; i < 7; i++) box(i === 3 ? ember : steel, arm - 0.064 * side, -0.398, -0.255 - i * 0.022, 0.009, 0.006, 0.004)
+    for (let i = 0; i < 3; i++) {
+      box(shadow, arm + (i - 1) * 0.046, -0.394, -0.474, 0.04, 0.02, 0.058)
+      box(i === 1 ? ice : ember, arm + (i - 1) * 0.046, -0.381, -0.499, 0.035, 0.006, 0.004)
+    }
+    // Aft airlock, wall workstations and rails.
+    box(ink, side * 2.475, -0.09, 1.37, 0.122, 2.24, 2.83)
+    box(pad, side * 0.423, -0.134, 2.63, 0.822, 2.18, 0.18)
+    box(ink, side * 0.392, -0.078, 2.52, 0.71, 1.979, 0.086)
+    box(steel, side * 0.39, -0.083, 2.47, 0.592, 1.866, 0.05)
+    box(ice, side * 0.032, -0.058, 2.448, 0.009, 1.803, 0.017)
+    box(ink, side * 1.47, 0.011, 2.515, 1.104, 0.989, 0.195, 0, 0, 0.18 * side)
+    for (let i = 0; i < 8; i++) {
+      const along = i * 0.128
+      box(i % 3 ? graphite : bronze, side * (1.016 + along), -0.77, 2.51 - along * 0.181, 0.081, 0.56, 0.138)
+      for (let j = 0; j < 5; j++) box((i + j) % 4 === 0 ? ice : (i + 2 * j) % 5 === 0 ? ember : steel, side * (1.016 + along), 0.31 - j * 0.151, 2.467 - along * 0.182, 0.103, 0.014 + 0.023 * ((i * j) % 3), 0.016)
+    }
+    for (let i = 0; i < 4; i++) {
+      const aft = 0.105 + 0.686 * i
+      box(graphite, 2.275 * side, 0.246, aft, 0.19, 1.741, 0.177, -0.24 * side)
+      box(steel, 2.179 * side, 0.246, aft, 0.041, 1.731, 0.133, -0.24 * side)
+      box(white, 2.151 * side, 0.246, aft, 0.013, 1.676, 0.02, -0.24 * side)
+      box(shadow, 1.713 * side, -0.898, aft, 0.944, 0.763, 0.639)
+      box(steel, 1.717 * side, -0.517, aft, 0.959, 0.019, 0.64)
+      box(ink, 1.758 * side, -0.376, aft, 0.605, 0.09, 0.614, side * 0.396)
+      for (let j = 0; j < 6; j++) box(j === 2 ? ember : ice, side * (1.502 + j * 0.079), -0.415 + j * 0.033, aft, 0.012, 0.019, 0.321 - j * 0.026, 0.396 * side)
+    }
+    for (let i = 0; i < 3; i++) box(i === 1 ? bronze : ink, side * (1.131 + i * 0.083), -1.248, 0.793, 0.046, 0.02, 3.7)
+    box(graphite, side * 0.83, 0.729, -0.07, 0.162, 0.157, 2.878)
+    box(white, side * 0.83, 0.641, -0.07, 0.033, 0.014, 2.867)
     box(graphite, side * 0.885, 0.584, -1.012, 0.56, 0.122, 0.196, -side * 0.33)
     box(shadow, side * 0.885, 0.571, -0.959, 0.53, 0.09, 0.107, -side * 0.33)
     box(steel, side * 0.91, 0.511, -1.075, 0.51, 0.012, 0.04, -side * 0.33)
@@ -161,8 +295,6 @@ export function bridge() {
     box(ice, 1.321 * side, -0.34, -0.34, 0.016, 0.007, 2.48)
     box(graphite, 1.58 * side, 0.18, 0.58, 0.17, 1.52, 0.25)
     box(steel, 1.49 * side, 0.18, 0.57, 0.024, 1.52, 0.14)
-    box(shadow, 0.8 * side, 0.07, 1.22, 0.95, 1.98, 0.16)
-    box(ice, 0.28 * side, 0.07, 1.23, 0.008, 1.69, 0.022)
     box(graphite, 0.79 * side, -0.47, -1.11, 0.7, 0.12, 0.15, side * 0.074)
     for (let i = 0; i < 13; i++)
       box(i < 4 ? ember : steel, side * (0.544 + 0.038 * i), -0.404 + i * 0.0028, -1.093, 0.024, 0.01, 0.04)

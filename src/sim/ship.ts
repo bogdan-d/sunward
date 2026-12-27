@@ -31,7 +31,35 @@ export class Ship {
   output = 0
   paused = false
   rate: 1 | 10 | 100 = 1
-  external = false
+  chart = true
+  private outside = false
+  private readonly camera = new Quaternion()
+  private readonly angles = new Euler(0, 0, 0, 'YXZ')
+  viewDistance = 3.2
+  inspecting = false
+
+  get external() { return this.outside }
+  set external(on: boolean) {
+    this.outside = on
+    this.centerView()
+  }
+
+  get view() {
+    return this.camera.setFromEuler(this.angles).premultiply(this.attitude)
+  }
+
+  centerView() {
+    this.angles.set(this.external ? -0.36 : 0, 0, 0)
+    this.viewDistance = 3.2
+    this.inspecting = false
+  }
+
+  look(yaw: number, pitch: number, zoom = 1) {
+    this.angles.y += yaw
+    this.angles.x = Math.min(Math.PI / 2, Math.max(-Math.PI / 2, this.angles.x + pitch))
+    this.viewDistance = Math.max(1.48, Math.min(7, this.viewDistance * zoom))
+  }
+
   impact: State | null = null
   /** Keep a chosen frame independent of subsequent navigation selections. */
   private primary: State

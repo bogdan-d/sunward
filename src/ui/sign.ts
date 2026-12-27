@@ -31,7 +31,7 @@ export function sign(app: App) {
       const name = app.ship ? 'Flight controls' : app.roaming ? 'Free roam' : aiming ? app.draft!.name : moment?.title ?? (app.wide ? 'The solar system' : current.name)
       let text: string[] = []
       if (app.ship) text = [
-        'Use controllers for manual flight. Look freely around the bridge.',
+        app.ship.inspecting ? 'Inspect hull uses the right stick to orbit and the left to zoom. Select it again to fly.' : 'Use controllers for manual flight. Look freely around the bridge.',
         'Left stick to thrust and strafe. Right stick to steer. Click and hold it while tilting sideways to roll.',
         'Right grip to boost. Left grip to brake. Click the left stick for warp and tilt to change speed.',
         'A or X hides the menu. With it hidden, left trigger lowers the ship and right raises it.',

@@ -121,10 +121,12 @@ export function panel(app: App) {
         { text: ship.external ? 'Cockpit' : 'Chase camera', press: () => ship.external = !ship.external },
         { text: ship.paused ? 'Resume flight' : 'Pause flight', press: () => ship.paused = !ship.paused },
         ship.drive.active ? null : { text: 'Flight time   ' + ship.rate + '×  ›', press: () => ship.cycleRate() },
-        { text: 'Instruments', on: ship.instruments, press: () => ship.instruments = !ship.instruments },
+        ship.external
+          ? { text: 'Inspect hull', on: ship.inspecting, press: () => { if (ship.inspecting) ship.centerView(); else ship.inspecting = true } }
+          : { text: 'Instruments', on: ship.instruments, press: () => ship.instruments = !ship.instruments },
         { text: 'Previous target', press: () => ship.select(-1) },
         { text: 'Next target', press: () => ship.select(1) },
-        null,
+        ship.external ? null : { text: 'Star chart', on: ship.chart, press: () => ship.chart = !ship.chart },
         { text: 'Exit ship', press: () => void app.pilot() },
         { text: headset.mixed ? 'Leave mixed reality' : 'Leave VR', press: () => headset.leave() },
       ])

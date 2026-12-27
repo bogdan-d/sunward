@@ -88,6 +88,8 @@ export class App {
     this.touring = false
     const trip = this.setOut()
     if (!(await this.stepBack(trip)) || trip !== this.trip) return
+    await stage.prepareShip()
+    if (trip !== this.trip) return
     if (clock.travelling) clock.set(world.ut)
     this.dock = { realism: stage.scale.realism, sandbox: world.sandbox }
     if (world.sandbox) {
@@ -105,6 +107,7 @@ export class App {
     rig.release(0, 0)
     rig.ship = new Ship(world, from)
     rig.ship.instruments = stage.headset.on || rig.camera.aspect >= 0.78
+    rig.ship.chart = stage.headset.on || rig.camera.aspect >= 1.15
     this.onChange()
   }
 

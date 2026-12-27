@@ -422,12 +422,12 @@ export class Rig {
       // Keep the near plane useful for distant rings on headsets with fixed-point
       // depth. Close to a surface, bring the bridge down to its true scale.
       const metre = clamp(ship.clearance / 10, 0.001, 1) * UNITS_PER_AU / AU
-      this.eye.set(0, 0, metre).applyQuaternion(ship.attitude)
+      this.eye.set(0, 0, metre).applyQuaternion(ship.view)
       this.target.copy(ship.position).multiplyScalar(UNITS_PER_AU / AU).sub(this.eye)
       // At contact leave the bridge above ground while the simulated ship is on the surface.
       if (ship.impact) this.target.addScaledVector(this.pair.subVectors(ship.position, ship.impact.position).normalize(), 20 * metre)
       camera.position.copy(this.eye)
-      camera.quaternion.copy(ship.attitude)
+      camera.quaternion.copy(ship.view)
       camera.fov = 68
       camera.near = metre * 0.05
       camera.clearViewOffset()

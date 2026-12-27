@@ -1,0 +1,123 @@
+import { BufferAttribute, BufferGeometry, Color, Group, InstancedMesh, LineSegments, Matrix4, SphereGeometry, Vector3 } from 'three'
+import { BODIES } from '../data/bodies.ts'
+import { colorOf } from '../data/looks.ts'
+import { templateOf } from '../sim/experiment.ts'
+import type { Ship } from '../sim/ship.ts'
+import { AU, type State } from '../sim/world.ts'
+import type { Board } from '../ui/board.ts'
+import { G } from '../sim/propulsion.ts'
+import { warpSpeed } from '../sim/warp.ts'
+import { paint } from './paint.ts'
+
+const radius = (km: number) => Math.min(0.15, 0.025 * Math.log1p(9 * km / AU))
+const ringCount = 8, segments = 80
+const matrix = new Matrix4(), color = new Color()
+
+/** The bridge orrery. Angles are true, distances compressed so the inner worlds remain legible. */
+export class Chart {
+  readonly root = new Group()
+  readonly dots = new Map<State, Vector3>()
+  private readonly paths = new BufferAttribute(new Float32Array(ringCount * segments * 6), 3)
+  private readonly worlds = new InstancedMesh(new SphereGeometry(1, 16, 10), paint({
+    vertexShader: `
+      varying vec3 tint;
+      void main() {
+        tint = instanceColor * (.48 + .82 * max(0., dot(normal, vec3(-.5,.75,.43))));
+        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position,1.);
+      }`,
+    fragmentShader: `varying vec3 tint; void main(){gl_FragColor=vec4(tint,1.);}`,
+  }), BODIES.length + 1)
+
+  constructor() {
+    const rings = new LineSegments(new BufferGeometry().setAttribute('position', this.paths), paint({
+      vertexShader: 'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader: 'void main(){gl_FragColor=vec4(.08,.52,.78,.62);}',
+      transparent: true, depthWrite: false,
+    }))
+    rings.frustumCulled = this.worlds.frustumCulled = false
+    // Keep the projections in front of their backing panel even on XR layers without depth.
+    this.worlds.renderOrder = 101
+    this.worlds.setColorAt(0, color)
+    this.worlds.count = 0
+    this.root.add(rings, this.worlds)
+  }
+
+  update(ship: Ship) {
+    const { worlds, paths, dots } = this
+    const centre = ship.world.get(ship.world.sandbox?.centreId ?? 'sun')
+    let index = 0, cursor = 0
+    for (const state of ship.world.states) {
+      const { body, position } = state
+      const planet = body.kind === 'planet'
+      if (!state.exists || !(planet || body.kind === 'star' || body.kind === 'guest' || state === ship.target || state === centre)) {
+        dots.delete(state)
+        continue
+      }
+      const point = dots.get(state) ?? new Vector3()
+      dots.set(state, point)
+      const r = radius(point.subVectors(position, centre.position).length())
+      point.setLength(r)
+      if (state === ship.target && body.parent) point.y += 0.017
+      if (planet && cursor < paths.count) {
+        for (let i = 0; i < segments; i++) {
+          const a = i * 2 * Math.PI / segments, b = (i + 1) * 2 * Math.PI / segments
+          paths.setXYZ(cursor++, r * Math.cos(a), 0, r * Math.sin(a))
+          paths.setXYZ(cursor++, r * Math.cos(b), 0, r * Math.sin(b))
+        }
+      }
+      const scale = state === centre ? 0.011 : state === ship.target ? 0.009 : 0.0058
+      worlds.setMatrixAt(index, matrix.makeScale(scale, scale, scale).setPosition(point))
+      worlds.setColorAt(index++, state === ship.target ? color.setRGB(3, 0.69, 0.12) :
+        state === centre ? color.setRGB(2.4, 1.8, 1) : color.set(colorOf(templateOf(body))).multiplyScalar(1.7))
+    }
+    while (cursor < paths.count) paths.setXYZ(cursor++, 0, 0, 0)
+    const here = ship.position.clone().sub(centre.position)
+    here.setLength(radius(here.length())).y += 0.034
+    worlds.setMatrixAt(index, matrix.makeScale(0.005, 0.009, 0.005).setPosition(here))
+    worlds.setColorAt(index++, color.setRGB(0.12, 2, 4))
+    worlds.count = index
+    worlds.instanceMatrix.needsUpdate = worlds.instanceColor!.needsUpdate = paths.needsUpdate = true
+  }
+}
+
+/** Live telemetry sits below the projected chart. */
+export function engineering(board: Board, ship: Ship, power: number, alert: boolean) {
+  const name = ship.target.body.name, thrust = (ship.output / G).toFixed(2) + ' g'
+  const mode = ship.jumpTime ? 'Jump' : ship.drive.active ? warpSpeed(ship.drive.speed) : ship.autopilot?.command ?? 'Impulse'
+  const percent = Math.round(power * 100)
+  board.write([name, thrust, mode, percent, alert, ship.impact, ship.paused, ship.rotationAssist].join('|'), (c) => {
+    const aqua = '#77e6ff', amber = '#ffae5d', chalk = '#e2f5fc'
+    c.fillStyle = '#071424'
+    c.fillRect(0, 0, 600, 860)
+    c.fillStyle = alert ? '#ff5042' : aqua
+    c.fillRect(0, 0, 600, 5)
+    const label = (text: string, x: number, y: number, size: number, color: string, max = 540) => {
+      c.font = '500 ' + size + 'px system-ui, sans-serif'
+      c.fillStyle = color
+      c.fillText(text, x, y, max)
+    }
+    label('SYSTEM   /   ' + name.toUpperCase(), 28, 56, 35, amber)
+    const glow = c.createRadialGradient(300, 240, 1, 300, 240, 273)
+    glow.addColorStop(0, '#153959')
+    glow.addColorStop(1, '#071424')
+    c.fillStyle = glow
+    c.fillRect(0, 68, 600, 356)
+    label('●  TARGET', 28, 449, 26, amber)
+    label('◆  ASTERIA', 386, 449, 26, aqua)
+    c.fillStyle = '#214358'
+    c.fillRect(28, 472, 544, 2)
+    label('ENGINEERING', 28, 534, 32, aqua)
+    label(thrust, 379, 534, 35, chalk, 188)
+    for (let i = 0; i < 27; i++) {
+      c.fillStyle = i * 100 < percent * 27 ? i > 19 ? amber : aqua : '#1e4057'
+      c.fillRect(30 + i * 20, 560, 15, 42)
+    }
+    label('DRIVE', 28, 665, 27, '#92b4cb')
+    label(mode, 236, 665, 35, chalk, 336)
+    label('ASSIST', 28, 737, 27, '#92b4cb')
+    label(ship.rotationAssist ? 'Stabilized' : 'Free rotation', 236, 737, 35, chalk, 336)
+    c.fillStyle = alert ? '#702425' : '#102d40'
+    c.fillRect(0, 780, 600, 80)
+    label(alert ? ship.impact ? 'CONTACT' : 'PROXIMITY ALERT' : ship.paused ? 'STANDBY' : 'SYSTEMS NOMINAL', 28, 833, 34, alert ? '#ffd4bc' : chalk)
+  })
+}

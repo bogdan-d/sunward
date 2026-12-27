@@ -219,6 +219,10 @@ export function hands(app: App, menu: Panel) {
     down = now
     if (ship) {
       if (xr.getSession()?.visibilityState !== 'visible') return ship.stop()
+      if (ship.external && ship.inspecting) {
+        ship.look(yaw * dt, pitch * dt, Math.exp(y * dt))
+        x = y = pitch = yaw = roll = 0
+      }
       ship.thrust.set(x, lift, y)
       ship.turn.set(pitch, yaw, roll).multiplyScalar(0.64)
       ship.boost = boost

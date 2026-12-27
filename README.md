@@ -45,7 +45,9 @@ Try a lunar orbit. Select **Moon** under Navigation and press **Jump**. Set flig
 | `W` / `S`, `A` / `D`, `Q` / `E` | Forward / reverse, strafe, descend / rise |
 | `−` / `+` | Reduce / increase engine power |
 | `I` / `R` | Toggle inertial dampeners / rotation assist |
-| `N` | Show or hide navigation instruments |
+| `N` / `M` | Toggle navigation instruments / star chart and engineering display |
+| `Shift` + drag / `C` | Look around the bridge / center the camera |
+| Drag / scroll in Chase | Orbit the ship / zoom |
 | `K` / `O` | Hold position / stabilize orbit |
 | Hold `Shift` with thrust | Boost |
 | Hold `Space` | Brake relative to the world named under Speed |
@@ -61,6 +63,8 @@ On screen and in VR, open **Helm** to adjust engine power and flight assistance.
 **Instruments** show your attitude relative to the reference world. A pink crossed ring marks retrograde, opposite the cyan direction of travel. The plot predicts coasting under that world's gravity alone, starting at the white dot. Periapsis and apoapsis are heights above the surface. During warp the plot shows the path you'd take at impulse. ETA assumes constant closing speed toward your target. Impact predictions also check nearby bodies over the next two minutes using relative motion. Further thrust, drag and other bodies' gravity can change the outcome.
 
 **Warp** flies along the bow. Steer as usual, change your speed with the left stick in VR or the slider under **Helm**, and toggle warp again to slow to impulse. The ship limits warp near bodies and drops out on a close approach. Braking cuts warp immediately. Warp advances the world at 1× and preserves ordinary momentum. Speed settings span 10 km/s to 1,000 times the speed of light, marked `c`.
+
+**Star chart** projects the planets on the right, with Asteria in cyan and the target in amber. The rings mark the planets' current distances on a compressed scale. The gauges below show engine output and status. Bridge lighting follows the brightest star or disk and turns red for imminent collisions.
 
 **Autopilot** steers and uses the same warp drive and impulse jets as the pilot. Long transfers use your warp speed setting. The ship aims around obstructions and leaves room to brake, but complex encounters can still cause collisions. Thrust, brake, steer or choose **Take control** to interrupt guidance.
 
@@ -191,7 +195,7 @@ With bare hands, a pinch does what the trigger does, and a pinch that pulls does
 
 The menu is to your left. **View → Names** switches the planet names in the whole-system view on and off. The sign to your right tells you about the world in view.
 
-Choose **View → Pilot ship** to sit on Asteria's bridge. Look around independently of steering. Choose a destination on the left panel, then **Jump to target**. The panel also switches between cockpit and chase views and changes flight time. Use controllers for manual flight.
+Choose **View → Pilot ship** to sit on Asteria's bridge. Look around independently of steering. Choose a destination on the left panel, then **Jump to target**. The panel also switches between cockpit and chase views and changes flight time. In **Chase camera**, enable **Inspect hull** and use the right stick to orbit and the left to zoom. Select **Inspect hull** again to return to the flight controls. Use controllers for manual flight.
 
 | In the ship | Controller |
 |---|---|

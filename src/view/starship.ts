@@ -5,7 +5,10 @@ import { warpSpeed } from '../sim/warp.ts'
 import { Board } from '../ui/board.ts'
 import { distance } from '../ui/dom.ts'
 import { countdown, drawNavigation } from './instruments.ts'
-import { bridge, cruiser } from './hull.ts'
+import { AU } from '../sim/world.ts'
+import { Chart, engineering } from './chart.ts'
+import { lightsAt, starColor } from './lighting.ts'
+import { bridge, cruiser, exhaust } from './hull.ts'
 import { develops, paint } from './paint.ts'
 
 const cyan = '#77e6ff', amber = '#ffae5d', chalk = '#e2f5fc', grey = '#7d9bac'
@@ -121,23 +124,29 @@ function corridor() {
 
 export class Starship {
   readonly root = new Group()
+  readonly chart = new Chart()
   private readonly helm = bridge()
   private readonly ship = cruiser()
+  private readonly jets = exhaust()
   private readonly nav = locator('bearing')
   private readonly course = locator('course')
   private readonly nose = locator('nose')
   private readonly jump = corridor()
   private readonly panel: Board
   private readonly display: Board
+  private readonly systems: Board
+  private time = 0
   private elapsed = 1
   private travel = 0
 
   constructor(renderer: WebGLRenderer) {
+    this.ship.add(this.jets)
     this.panel = new Board(renderer, 1920, 216, 1.92)
     const { mesh } = this.panel
     this.display = new Board(renderer, 600, 860, 0.422)
-    this.root.add(this.display.mesh)
-    for (const { mesh } of [this.panel, this.display]) {
+    this.systems = new Board(renderer, 600, 860, 0.422)
+    this.root.add(this.display.mesh, this.systems.mesh, this.chart.root)
+    for (const { mesh } of [this.panel, this.display, this.systems]) {
       mesh.material.map!.colorSpace = SRGBColorSpace
       mesh.material.onBeforeCompile = develops
       mesh.material.transparent = false
@@ -152,24 +161,37 @@ export class Starship {
   update(pilot: Ship, eye: Vector3, vr: boolean, aspect: number, dt: number) {
     const { root, ship, helm, nav, course, jump, panel } = this
     root.position.copy(eye)
-    root.quaternion.copy(pilot.attitude)
+    root.quaternion.copy(pilot.external ? pilot.view : pilot.attitude)
     root.scale.setScalar(eye.length())
     helm.visible = !pilot.external
     ship.visible = pilot.external
     const width = vr ? 1 : Math.min(1, aspect)
     const cruise = pilot.drive.active ? Math.log1p(pilot.drive.speed) / 20 : 0
     const power = pilot.paused || pilot.impact ? 0 : pilot.jumpTime ? 1 : cruise || Math.log1p(pilot.output * 1000) / Math.log1p(IMPULSE * 1000)
+    if (!pilot.paused) this.time += dt
     if (ship.visible) {
-      ship.position.set(0, -0.44, -3.08)
-      ship.scale.setScalar(0.65 * width)
-      ship.rotation.set(0.36, 0, pilot.turn.y * 0.08)
-      ship.material.uniforms.power!.value = power * (pilot.boost ? 1 : 0.35)
+      ship.position.set(0, -0.09 * pilot.viewDistance, -pilot.viewDistance)
+      ship.scale.setScalar(0.78 * width)
+      ship.quaternion.copy(pilot.view).invert().multiply(pilot.attitude)
+      this.jets.visible = power > 0.02 && (pilot.thrust.z < 0 || !!cruise || !!pilot.autopilot)
+      this.jets.scale.z = 0.09 + power * 0.62
+      this.jets.material.uniforms.time!.value = this.time
+      this.jets.material.uniforms.power!.value = power
     }
-    inverse.copy(pilot.attitude).invert()
-    const active = ship.visible ? ship : helm
-    const light: Vector3 = active.material.uniforms.sun!.value
-    light.copy(pilot.position).negate().normalize().applyQuaternion(inverse)
-    if (ship.visible) light.applyQuaternion(inverse.copy(ship.quaternion).invert())
+    const danger = pilot.navigation.danger
+    const alert = !!pilot.impact || !!(danger && danger.seconds < 60 && pilot.assist === 'coast' && !pilot.autopilot)
+    const uniforms = (ship.visible ? ship : helm).material.uniforms
+    uniforms.time!.value = this.time
+    uniforms.power!.value = power
+    uniforms.alert!.value = alert ? 1 : 0
+    const lamp = lightsAt(pilot.world, pilot.position)[0]
+    const light: Vector3 = uniforms.sun!.value
+    if (lamp) {
+      light.subVectors(lamp.source.position, pilot.position)
+      const flux = pilot.world.sandbox ? lamp.intensity : Math.min(4, (AU / Math.max(1, light.length())) ** 0.44)
+      starColor(lamp.kelvin, uniforms.tintSun!.value).multiplyScalar(flux)
+      light.normalize().applyQuaternion(inverse.copy(pilot.attitude).invert())
+    } else uniforms.tintSun!.value.setScalar(0)
 
     panel.mesh.position.set(0, -0.529, -0.989)
     const compact = !vr && aspect < 1.52
@@ -179,14 +201,27 @@ export class Starship {
     panel.mesh.scale.x = compact ? 0.61 * width : 1
     const { display } = this
     const ratio = vr ? 1 : Math.min(1, aspect / 1.6)
-    display.mesh.visible = pilot.instruments && !pilot.external
     const portrait = !vr && aspect < 0.78
-    display.mesh.scale.setScalar(portrait ? Math.min(1, aspect * 1.65) : ratio)
+    const size = portrait ? Math.min(1, aspect * 1.65) : ratio
+    display.mesh.visible = pilot.instruments && !pilot.external && !(portrait && pilot.chart)
+    display.mesh.scale.setScalar(size)
     display.mesh.rotation.y = portrait ? 0 : 0.38
     display.mesh.position.set(portrait ? 0 : -0.716 * ratio, -0.024, -0.984)
+    const { chart, systems } = this
+    chart.root.visible = systems.mesh.visible = pilot.chart && !pilot.external
+    systems.mesh.scale.setScalar(size)
+    systems.mesh.rotation.y = -display.mesh.rotation.y
+    systems.mesh.position.set(-display.mesh.position.x, -0.024, -0.984)
+    chart.root.scale.setScalar(size)
+    chart.root.position.set(portrait ? 0 : 0.532 * ratio, 0.098 * size - 0.018, -0.731)
+    chart.root.rotation.set(0.69, portrait ? 0 : -0.62 * ratio, 0, 'YXZ')
     this.elapsed += dt
     if (this.elapsed >= 0.12) {
       instruments(panel, pilot, power)
+      if (chart.root.visible) {
+        chart.update(pilot)
+        engineering(systems, pilot, power, alert)
+      }
       if (display.mesh.visible) drawNavigation(display, pilot.navigation, pilot.drive.active)
       this.elapsed = 0
     }
@@ -196,8 +231,9 @@ export class Starship {
     jump.material.uniforms.time!.value = pilot.jumpTime || this.travel
     jump.material.uniforms.cruise!.value = cruise
     jump.renderOrder = cruise ? -1 : 20
-    this.nose.visible = nav.visible = !pilot.jumpTime && !pilot.impact
-    const dir = bearing.subVectors(pilot.target.position, pilot.position).applyQuaternion(inverse.copy(pilot.attitude).invert())
+    nav.visible = !pilot.jumpTime && !pilot.impact
+    this.nose.visible = nav.visible && !pilot.external
+    const dir = bearing.subVectors(pilot.target.position, pilot.position).applyQuaternion(inverse.copy(root.quaternion).invert())
     const edge = Math.max(Math.abs(dir.x) / (0.49 * (vr ? 1.25 : Math.min(1.48, aspect))), Math.abs(dir.y) / 0.34)
     const away = edge > -dir.z
     nav.material.uniforms.edge!.value = away
