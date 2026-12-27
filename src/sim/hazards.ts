@@ -22,13 +22,18 @@ const AIR: Partial<Record<BodyId, readonly [number, number, number]>> = {
   neptune: [0.45, 20, 1], uranus: [0.42, 27, 1], pluto: [0.00006, 50, 0.00001], triton: [0.00008, 25, 0.000014],
 }
 
-export function densityAt(body: Body, altitude: number) {
+/** Approximate static pressure at the observer's altitude above the datum, in bar. */
+export function pressureAt(body: Body, altitude: number) {
   const profile = AIR[templateOf(body)]
   if (!profile && !body.environment) return 0
-  const [density, height, normal] = profile ?? AIR.earth!
+  const [, height, normal] = profile ?? AIR.earth!
   if (altitude > 16 * height) return 0
-  const pressure = conditions(body)?.pressure ?? normal
-  return density * pressure / normal * Math.exp(-Math.max(0, altitude) / height)
+  return (conditions(body)?.pressure ?? normal) * Math.exp(-altitude / height)
+}
+
+export function densityAt(body: Body, altitude: number) {
+  const [density, , normal] = AIR[templateOf(body)] ?? AIR.earth!
+  return density * pressureAt(body, Math.max(0, altitude)) / normal
 }
 
 /** Velocity of a point fixed to a rotating body. Offset and result are in world axes. */

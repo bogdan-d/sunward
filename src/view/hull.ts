@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Surface } from '../sim/surface.ts'
 import { STAND } from '../sim/surface.ts'
 import { additive, paint } from './paint.ts'
+import lamps from './glsl/lamps.glsl?raw'
 
 const ink = 0x0d1523, pad = 0x283646, bronzeEdge = 0xdd9c5d
 const shadow = 0x182637, graphite = 0x394857, steel = 0x728396, pearl = 0xc3cbd2, bronze = 0xae6332
@@ -41,7 +42,7 @@ export function parts() {
         coat = tint;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
       }`,
-    fragmentShader: `
+    fragmentShader: lamps + `
       varying vec4 coat;
       varying vec3 at, n;
       uniform vec3 sun, tintSun;
@@ -52,6 +53,7 @@ export function parts() {
         float key = max(0., dot(N, sun));
         float fill = dot(N, vec3(-0.45,0.68,0.5)) * .5 + .5;
         vec3 light = vec3(.46,.69,1.) * (.08 + .52 * fill) + vec3(1.,.86,.68) * key * tintSun;
+        if (exterior && uFlashlight) light += flashlight(at*17.5, N);
         float gloss = pow(max(0., dot(N, normalize(sun + vec3(0.,0.,1.)))), 24.);
         vec3 hull = coat.rgb * light + .18 * tintSun * gloss;
         float pulse = alert * (.72 + .25 * sin(time * 4.));

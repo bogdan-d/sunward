@@ -2,59 +2,19 @@ import { Matrix4, Quaternion, Vector3 } from 'three'
 import { groundRadius, type Heights } from './elevation.ts'
 import { surfaceMotion } from './hazards.ts'
 import type { Ship } from './ship.ts'
+import type { Walker } from './walker.ts'
 import type { State } from './world.ts'
 
 // The hull datum is 10 m above the deployed feet and 5.6 m above the keel.
 export const STAND = 0.010, KEEL = 0.0056
 const NORTH = new Vector3(0, 1, 0), ZERO = new Vector3(), basis = new Matrix4()
 const inverse = new Quaternion(), point = new Vector3(), x = new Vector3(), z = new Vector3()
-const east = new Vector3(), across = new Vector3(), sample = new Vector3(), direction = new Vector3()
+const east = new Vector3(), across = new Vector3(), sample = new Vector3()
 
 function tangent(v: Vector3, up: Vector3) {
   v.addScaledVector(up, -v.dot(up))
   if (v.lengthSq() < 1e-20) v.set(1, 0, 0).cross(up)
   return v.normalize()
-}
-
-/** Move and look in body coordinates. The whole landscape, ship and visitor rotate together. */
-export class Walker {
-  readonly position = new Vector3()
-  readonly attitude = new Quaternion()
-  readonly up = new Vector3()
-  readonly forward = new Vector3()
-  distance = 0
-
-  constructor(private ground: Surface, pose: Quaternion, private pitch: number) {
-    const { local, host } = ground
-    this.up.set(0.032, 0, 0.053).applyQuaternion(pose).addScaledVector(local, host.body.radius).normalize()
-    tangent(this.forward.copy(local), this.up)
-    this.place()
-  }
-
-  look(pitch: number, yaw: number) {
-    this.forward.applyAxisAngle(this.up, yaw)
-    this.pitch = Math.min(1.55, Math.max(-1.55, this.pitch + pitch))
-    this.place()
-  }
-
-  walk(ship: Ship, dt: number) {
-    const { up, forward } = this
-    const speed = ship.boost ? 0.0045 : 0.00165
-    forward.applyAxisAngle(up, ship.turn.y * dt * 1.4)
-    across.crossVectors(forward, up).multiplyScalar(ship.thrust.x).addScaledVector(forward, -ship.thrust.z).clampLength(0, 1)
-    up.addScaledVector(across, dt * speed / this.ground.host.body.radius).normalize()
-    tangent(forward, up)
-    this.look(ship.turn.x * dt, 0)
-  }
-
-  private place() {
-    const { ground, up, forward } = this
-    const { host } = ground
-    this.distance = up.distanceTo(ground.local) * host.body.radius
-    this.position.copy(up).multiplyScalar(ground.radius(up) + 0.00168).applyQuaternion(host.spin).add(host.position)
-    direction.copy(forward).addScaledVector(up, Math.tan(this.pitch))
-    this.attitude.setFromRotationMatrix(basis.lookAt(ZERO, direction, up)).premultiply(host.spin)
-  }
 }
 
 /** Terrain radar, contact and anchoring for the nearby world. Distances are in km, speeds in km/s. */
@@ -82,15 +42,15 @@ export class Surface {
     return groundRadius(this.host.body, p, this.heights, spacing)
   }
 
-  /** Fit the plane under the landing pads, across a 16 m footprint. */
-  slopeAt(p: Vector3) {
+  /** Fit a local plane across the pads (16 m) or a narrower footprint for boots. */
+  slopeAt(p: Vector3, normal = this.normal, halfWidth = 0.008) {
     const r = this.host.body.radius
     tangent(east.copy(NORTH), p)
     across.crossVectors(p, east)
-    const probe = (v: Vector3, sign: number) => this.radius(sample.copy(p).addScaledVector(v, sign * 0.008 / r).normalize())
-    const a = (probe(east, 1) - probe(east, -1)) / 0.016
-    const b = (probe(across, 1) - probe(across, -1)) / 0.016
-    this.normal.copy(p).addScaledVector(east, -a).addScaledVector(across, -b).normalize()
+    const probe = (v: Vector3, sign: number) => this.radius(sample.copy(p).addScaledVector(v, sign * halfWidth / r).normalize())
+    const a = (probe(east, 1) - probe(east, -1)) / (2 * halfWidth)
+    const b = (probe(across, 1) - probe(across, -1)) / (2 * halfWidth)
+    normal.copy(p).addScaledVector(east, -a).addScaledVector(across, -b).normalize()
     return Math.atan(Math.hypot(a, b)) * 180 / Math.PI
   }
 

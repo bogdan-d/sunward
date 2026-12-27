@@ -2,6 +2,8 @@
 uniform mat3 uToHull;
 uniform vec3 uShip;
 uniform bool uHeadlights, uLandingLights;
+uniform vec3 uLampEye, uLampAim;
+uniform bool uFlashlight;
 
 float beam(vec3 fromLamp, vec3 axis, vec3 n, float outer, float inner, float falloff) {
   float d2 = dot(fromLamp,fromLamp);
@@ -10,11 +12,18 @@ float beam(vec3 fromLamp, vec3 axis, vec3 n, float outer, float inner, float fal
   return cone * max(0.,-dot(ray,n)) / (1. + d2 * falloff);
 }
 
+vec3 flashlight(vec3 p, vec3 n) {
+  vec3 ray = p-uLampEye;
+  float light = beam(ray,uLampAim,n,.894,.985,.008);
+  return vec3(4.8,5.4,6.) * light * (1.-smoothstep(45.,85.,length(ray)));
+}
+
 vec3 lamps(vec3 at, vec3 normal) {
-  if (!uHeadlights && !uLandingLights) return vec3(0.);
+  if (!uHeadlights && !uLandingLights && !uFlashlight) return vec3(0.);
   vec3 p = uToHull * (at-uShip) * 1000.;
-  if (dot(p,p) > 360000.) return vec3(0.);
   vec3 n = uToHull * normal;
+  vec3 suit = uFlashlight ? flashlight(p,n) : vec3(0.);
+  if (dot(p,p) > 360000.) return suit;
   vec3 glow = vec3(0.);
   if (uHeadlights && p.z < -26.) {
     vec3 axis = vec3(0.,-.225,-.97436);
@@ -29,5 +38,5 @@ vec3 lamps(vec3 at, vec3 normal) {
     float pool = beam(p*side-foot,vec3(.39,-.853,.35),n*side,.51,.89,.006);
     glow += vec3(5.,4.7,3.8)*pool;
   }
-  return glow * (1.-smoothstep(300.,600.,length(p)));
+  return suit + glow * (1.-smoothstep(300.,600.,length(p)));
 }

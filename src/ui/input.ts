@@ -199,7 +199,11 @@ export function keyboard(app: App, hooks: KeyHooks) {
       if (document.querySelector(':popover-open') || el.matches('select') || app.stage.headset.on) return
       if (key === ' ' && el.matches('button')) return
       if (e.repeat) return e.preventDefault()
-      if (/^(?:[wasdqezx ]|arrow(up|down|left|right)|shift)$/.test(key)) {
+      if (ship.walker && key === ' ') ship.hop()
+      else if (ship.walker && key === 'f') ship.suit.lamp = !ship.suit.lamp
+      else if (ship.walker && key === 'v') ship.suit.visor = !ship.suit.visor
+      else if (ship.walker && key === 'r') ship.suit.reflections = !ship.suit.reflections
+      else if (/^(?:[wasdqezx ]|arrow(up|down|left|right)|shift)$/.test(key)) {
         held.add(key)
         steer()
       } else if (key === 'b' || (ship.walker && key === 'escape')) ship.walk()

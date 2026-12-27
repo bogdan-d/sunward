@@ -48,12 +48,13 @@ function grid() {
 /** One moving patch in body coordinates, shared by both eyes. Keep the previous mesh while the worker builds the next one. */
 export class Landscape {
   readonly root = new Group()
+  readonly lamp = { uLampEye: { value: new Vector3() }, uLampAim: { value: new Vector3() }, uFlashlight: { value: false } }
   private readonly weather = new Weather()
   private readonly sky = this.weather.sky
   private readonly grid = new Mesh(grid(), paint({
     uniforms: {
       uAnchor: { value: new Vector3() }, uViewer: { value: new Vector3() }, uTile: { value: new Vector4() },
-      ...this.weather.uniforms, uTint: { value: new Color() },
+      ...this.weather.uniforms, ...this.lamp, uTint: { value: new Color() },
       uIce: { value: false }, uVolcanic: { value: false }, uLava: { value: false },
       uShip: { value: new Vector3() }, uToHull: { value: new Matrix3() }, uShadow: { value: 0 },
       uHeadlights: { value: false }, uLandingLights: { value: false },

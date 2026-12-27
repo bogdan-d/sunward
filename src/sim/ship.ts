@@ -4,7 +4,8 @@ import { FlightLab } from './flightlab.ts'
 import { landable } from './elevation.ts'
 import { sourcesAt } from './light.ts'
 import { Site } from './site.ts'
-import { Surface, Walker, STAND } from './surface.ts'
+import { Surface, STAND } from './surface.ts'
+import { Walker } from './walker.ts'
 import { accelerationAt, type Assist, circularVelocity, gravityAt, IMPULSE } from './propulsion.ts'
 import { SECONDS_PER_DAY, type State, type World } from './world.ts'
 import { Autopilot, type Command } from './autopilot.ts'
@@ -83,6 +84,7 @@ export class Ship {
   gear = false
   headlights = true
   landingLights = true
+  readonly suit = { visor: true, reflections: true, lamp: false, steady: false }
   marsDust: 'Local' | 'Clear' | 'Storm' = 'Local'
   cycleDust() {
     this.marsDust = this.marsDust === 'Local' ? 'Clear' : this.marsDust === 'Clear' ? 'Storm' : 'Local'
@@ -312,6 +314,10 @@ export class Ship {
     this.position.addScaledVector(ground.up, 0.00001)
     ground.sample(this)
     this.command('Lift off')
+  }
+
+  hop() {
+    if (!this.paused) this.walker?.jump(this.suit.steady)
   }
 
   walk(pitch = 0.14) {

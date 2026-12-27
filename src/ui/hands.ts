@@ -220,14 +220,15 @@ export function hands(app: App, menu: Panel) {
         if (right) {
           pitch = -stick(gamepad.axes[3] ?? 0)
           const across = -stick(gamepad.axes[2] ?? 0)
-          if (gamepad.buttons[3]?.pressed) roll = across
+          if (gamepad.buttons[3]?.pressed && !ship.walker) roll = across
           else yaw = across
+          if (gamepad.buttons[3]?.pressed) now.add('right stick')
           boost = !capture?.grip && !!gamepad.buttons[1]?.pressed
         } else {
           x = stick(gamepad.axes[2] ?? 0)
           y = stick(gamepad.axes[3] ?? 0)
           brake = !capture?.grip && !!gamepad.buttons[1]?.pressed
-          if (gamepad.buttons[3]?.pressed) now.add('warp')
+          if (gamepad.buttons[3]?.pressed) now.add('left stick')
         }
         const trigger = stick(gamepad.buttons[0]?.value ?? 0)
         if (trigger && !menu.open && !capture && !deck.hit(tracked)) lift += (right ? 1 : -1) * trigger
@@ -238,11 +239,15 @@ export function hands(app: App, menu: Panel) {
       }
       for (const i of [4, 5]) if (gamepad.buttons[i]?.pressed) now.add(`${handedness} ${i}`)
     }
+    if (ship && !headset.visible) { down = now; return ship.stop() }
     for (const key of now) if (!down.has(key)) {
       if (ship?.planner) {
         if (key.endsWith('4')) menu.show(!menu.open)
         else if (key.endsWith('5')) ship.finishPlan('Cancel')
-      } else if (key === 'warp') ship?.toggleWarp()
+      } else if (key === 'left stick') {
+        if (ship?.walker) ship.suit.lamp = !ship.suit.lamp
+        else ship?.toggleWarp()
+      } else if (key === 'right stick') ship?.hop()
       else if (key.endsWith('4')) menu.show(!menu.open)
       else if (ship?.walker) ship.walk()
       else if (ship) { void app.pilot(); menu.show(true) }
@@ -250,7 +255,6 @@ export function hands(app: App, menu: Panel) {
     }
     down = now
     if (ship) {
-      if (xr.getSession()?.visibilityState !== 'visible') return ship.stop()
       if (ship.planner) {
         stage.vessel?.globe.rotate(-yaw * dt * 1.7, -pitch * dt * 1.7)
         deck.apply(ship)

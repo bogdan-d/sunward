@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
-import { Vector3 } from 'three'
+import { Quaternion, Vector3 } from 'three'
 import { Heights, landable } from '../src/sim/elevation.ts'
 import { surfaceMotion } from '../src/sim/hazards.ts'
 import { Ship } from '../src/sim/ship.ts'
@@ -18,7 +18,7 @@ function at(lat: number, lon: number) {
   return new Vector3(Math.cos(a) * Math.cos(b), Math.sin(a), -Math.cos(a) * Math.sin(b))
 }
 
-function launch(from: 'moon' | 'earth') {
+function launch(from: 'moon' | 'earth' | 'enceladus') {
   const world = new World()
   world.update(9856.5, true)
   const ship = new Ship(world, from)
@@ -70,7 +70,14 @@ test('a lunar landing stays fixed to the terrain while walking, lifting off and 
   const distance = ship.walker!.distance
   ship.thrust.z = -1
   for (let i = 0; i < 40; i++) ship.step(0.05)
-  expect(distance - ship.walker!.distance).toBeCloseTo(0.0033, 5)
+  const walked = distance - ship.walker!.distance
+  expect(walked).toBeGreaterThan(0.001)
+  expect(walked).toBeLessThan(0.0025)
+  ship.thrust.z = 0
+  ship.step(0.05)
+  expect(distance - ship.walker!.distance).toBeGreaterThan(walked)
+  for (let i = 0; i < 30; i++) ship.step(0.05)
+  expect(ship.walker!.velocity.length()).toBeCloseTo(0, 8)
   expect(ship.position.distanceTo(start)).toBeGreaterThan(1000)
   const station = ship.position.clone().sub(g.host.position).applyQuaternion(g.host.spin.clone().invert())
   expect(station.length() - g.radius(local)).toBeCloseTo(STAND, 6)
@@ -87,6 +94,52 @@ test('a lunar landing stays fixed to the terrain while walking, lifting off and 
   expect(ship.lift).toBe(0)
   expect(ship.rate).toBe(100)
   expect(ship.impact).toBeNull()
+})
+
+// A uniform slope lets us isolate traction and jump dynamics from individual craters.
+function onFoot(id: 'moon' | 'earth' | 'enceladus', grade = 0) {
+  const ship = launch(id), g = ship.ground!
+  g.local.set(0, 1, 0)
+  g.radius = p => g.host.body.radius * (1 + grade * p.x)
+  g.parked = new Quaternion()
+  ship.walk()
+  return ship
+}
+
+test('one push-off follows the local ballistic arc even if jump is pressed again in flight', () => {
+  for (const id of ['earth', 'moon', 'enceladus'] as const) {
+    const ship = onFoot(id), walker = ship.walker!
+    ship.hop()
+    const launch = walker.velocity.length(), g = walker.gravity
+    ship.hop()
+    ship.thrust.z = -1
+    let peak = 0, time = 0
+    while (!walker.grounded && time < 45) {
+      walker.walk(ship, 0.01)
+      time += 0.01
+      peak = Math.max(peak, walker.height)
+    }
+    expect(launch).toBeGreaterThan(0)
+    expect(walker.grounded).toBe(true)
+    expect(Math.abs(time - 2 * launch / g)).toBeLessThan(0.02)
+    expect(peak).toBeCloseTo(launch ** 2 / (2 * g), 5)
+    expect(walker.velocity.length()).toBeCloseTo(0, 8)
+  }
+})
+
+test('ice loses grip on an incline that rock can hold, and steady footing arrests the slide', () => {
+  const rock = onFoot('moon', 0.6), ice = onFoot('enceladus', 0.6)
+  for (const ship of [ice, rock]) ship.walker!.walk(ship, 1)
+  expect(rock.walker!.velocity.length()).toBeCloseTo(0, 8)
+  expect(ice.walker!.sliding).toBe(true)
+  expect(ice.walker!.velocity.x).toBeLessThan(0)
+  ice.suit.steady = true
+  ice.walker!.walk(ice, 0.1)
+  expect(ice.walker!.velocity.length()).toBeCloseTo(0, 8)
+  expect(ice.walker!.sliding).toBe(false)
+  ice.hop()
+  ice.walker!.walk(ice, 1.3)
+  expect(ice.walker!.grounded).toBe(true)
 })
 
 test('autoland transfers to a solid destination and waits above the terrain during a survey', () => {

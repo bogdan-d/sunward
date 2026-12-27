@@ -5,6 +5,7 @@ import { G } from '../sim/propulsion.ts'
 import { warpSpeed } from '../sim/warp.ts'
 import { telemetry } from './systems.ts'
 import { landingPicker } from './sites.ts'
+import { suitControls } from './suit.ts'
 import { directions } from '../view/instruments.ts'
 import { distance, FINGERS, h, mark } from './dom.ts'
 
@@ -128,7 +129,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
       ['H', 'Headlights'], ['L', 'Lower / retract landing gear'], ['B', 'Walk outside / board ship'], ['U', 'Lift off into a hover'],
     ].flatMap(([key, label]) => [h('dt', {}, key!), h('dd', {}, label!)])),
     h('p', {}, 'Release thrust to coast. Amber marks your target. Cyan shows the direction of travel, a pink cross its opposite. Jump also recovers the ship after an impact.'),
-    h('p', {}, 'Open Autopilot → Landing site to choose a waypoint, or Land for an automatic survey. In a hover, use Q / E to settle or rise. On foot use W A S D to walk, Shift to run and drag to look.'),
+    h('p', {}, 'Open Autopilot → Landing site to choose a waypoint, or Land for an automatic survey. In a hover, use Q / E to settle or rise. On foot use W A S D to walk, Shift to run, Space to jump and F for the flashlight.'),
     h('p', {}, 'Flight starts in real time. Your original timeline resumes when you leave.'))
   const status = h('div', { class: 'flight-status', attr: { role: 'status' } })
   const hint = h('p', { class: 'flight-hint' }, FINGERS ? 'Drag to steer • Hold thrust to accelerate' : 'W A S D to thrust   ·   Drag to steer   ·   Shift to boost   ·   Space to brake')
@@ -137,11 +138,12 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
       h('div', {}, toggle, engineering, view, pause, h('button', { attr: { popovertarget: 'flight-help' } }, 'Controls'), wear, leave))
   const guidance = h('output', { class: 'site-guidance', hidden: true, attr: { 'aria-live': 'off' } })
   const site = h('span')
-  const walk = action('Walk outside', 'Go outside or return to the bridge · B', () => app.ship?.walk())
+  const walk = action('Walk outside', 'Go outside · B', () => app.ship?.walk())
   const lift = action('Lift off', 'Lift off into a hover · U', () => app.ship?.liftOff())
   const surface = h('div', { class: 'flight-site', hidden: true }, site, walk, lift)
+  const suit = suitControls(app)
   const element = h('section', { class: 'flight', hidden: true, attr: { 'aria-label': 'Flight deck' } },
-    bar, helm, orders, systems, lab, help, hint, status, surface, guidance, picker.element)
+    bar, helm, orders, systems, lab, help, hint, status, surface, suit.bar, guidance, picker.element)
   let touch: HTMLButtonElement[] | undefined
   if (FINGERS) {
     const press = (label: string, drive: (on: boolean) => void) => {
@@ -176,6 +178,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
     picker.tick()
     if (ship.planner) return
     const walking = !!ship.walker
+    suit.tick(ship)
     if (bar.hidden !== walking) {
       bar.hidden = walking
       for (const page of [helm, orders, systems, lab]) if (!page.hidden) show(page)
@@ -194,16 +197,12 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
     }
     const hideHint = showGuide || ship.landed
     if (hint.hidden !== hideHint) hint.hidden = hideHint
-    if (surface.hidden === ship.landed) surface.hidden = !ship.landed
-    if (ship.landed) {
-      const text = ship.walker ? ship.reference.body.name + ' · ' + distance(ship.walker.distance) + ' from ship'
-        : 'Landed on ' + ship.reference.body.name
+    const aboard = ship.landed && !walking
+    if (surface.hidden === aboard) surface.hidden = !aboard
+    if (aboard) {
+      const text = 'Landed on ' + ship.reference.body.name
       if (site.textContent !== text) site.textContent = text
-      const label = walking ? 'Board ship' : 'Walk outside'
-      if (walk.textContent !== label) walk.textContent = label
-      if (lift.hidden !== walking) lift.hidden = walking
       if (lift.disabled !== ship.systems.offline) lift.disabled = ship.systems.offline
-      surface.classList.toggle('outside', walking)
     }
     if (current !== app.world.sandbox || revision !== (current?.revision ?? 0)) listTargets()
     if (!lab.hidden) {

@@ -121,6 +121,7 @@ export function panel(app: App) {
         ship.target.body.id === 'mars' || ship.ground?.host.body.id === 'mars' ? { text: 'Mars dust', hint: ship.marsDust, press: () => ship.cycleDust() } : null,
       ]
       if (ship.walker) {
+        const { suit } = ship
         column(left, half, [
           { text: 'Board ship', press: () => { ship.walk(); shipPage = 'Flight' } },
           ...lights,
@@ -130,6 +131,13 @@ export function panel(app: App) {
           { text: ship.paused ? 'Resume' : 'Pause', press: () => ship.paused = !ship.paused },
           record,
           { text: 'Leave VR', press: () => headset.leave() },
+        ])
+        column(right, half, [
+          { text: 'Jump', press: () => ship.hop() },
+          { text: 'Flashlight', on: suit.lamp, press: () => suit.lamp = !suit.lamp },
+          { text: 'Helmet display', on: suit.visor, press: () => suit.visor = !suit.visor },
+          { text: 'Visor reflections', on: suit.reflections, press: () => suit.reflections = !suit.reflections },
+          { text: 'Steady footing', on: suit.steady, press: () => suit.steady = !suit.steady },
         ])
         return list
       }
@@ -483,7 +491,7 @@ export function panel(app: App) {
         }
         if (app.ship.walker) {
           board.line('Surface · ' + app.ship.reference.body.name, PAD + 22, 52, 40, EMBER)
-          board.paragraph('Walk with the left stick and turn with the right. Hold the right grip to run. Press B or Y to return to the bridge.', WIDTH / 2 + 20, 118, 36, SOFT, 422)
+          board.paragraph('Click the left stick for light, the right to jump. Steady footing adds grip, shortens jumps and smooths landings.', WIDTH / 2 + 20, 100 + 5.4 * ROW, 36, SOFT, 422)
         }
         if (systems) {
           systems.forEach(([key, value], i) => {

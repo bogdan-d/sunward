@@ -29,13 +29,19 @@ export function sign(app: App) {
       const sticks = [...renderer.xr.getSession()!.inputSources].some((s) => !s.hand)
       const { moment, aiming } = app, note = noteFor(app.focus, app.world)
       const site = app.ship?.planner
-      const name = site ? 'Surface survey' : app.ship ? 'Flight controls' : app.roaming ? 'Free roam' : aiming ? app.draft!.name : moment?.title ?? (app.wide ? 'The solar system' : current.name)
+      const name = site ? 'Surface survey' : app.ship?.walker ? 'Surface controls' : app.ship ? 'Flight controls' : app.roaming ? 'Free roam' : aiming ? app.draft!.name : moment?.title ?? (app.wide ? 'The solar system' : current.name)
       let text: string[] = []
       if (site) text = [
         sticks ? 'Use the trigger to select a point. Hold the grip over the globe or use the right stick to turn it.' : 'Touch the globe or pinch to select a point. Pinch and drag to turn it.',
         'Land here flies to the pin. Guide me leaves you in control. An amber diamond warns of an unsuitable site.',
         'Landing needs dry ground and a slope of 12° or less. Find level ground searches within 25 km.',
         'Flight is on hold until you close the survey.',
+      ]
+      else if (app.ship?.walker) text = [
+        sticks ? 'Walk with the left stick. Turn with the right. Hold the right grip to run.' : 'Pinch empty space to show or hide the menu. Use controllers to move.',
+        sticks ? 'Click the left stick for the flashlight and the right to jump.' : 'Select Flashlight and look where you want the light to fall.',
+        'In low gravity, you can stay airborne for a long time. Try Steady footing for shorter hops.',
+        sticks ? 'A or X toggles the menu. B or Y returns to the bridge.' : 'Choose Board ship to return to the bridge.',
       ]
       else if (app.ship && (!sticks || app.ship.controls && app.ship.chartClose)) text = [
         'Pinch or hold a trigger on the throttle or joystick, then move your hand. Release to coast.',

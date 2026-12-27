@@ -57,6 +57,8 @@ Try a lunar orbit. Select **Moon** under Navigation and press **Jump**. Set flig
 | `H` | Toggle headlights, including on foot |
 | `L` / `U` | Toggle landing gear / lift off into a hover |
 | `B` | Walk outside after landing / board again |
+| `Space` / `F` on foot | Jump / toggle the helmet flashlight |
+| `V` / `R` on foot | Toggle the helmet display / visor reflections |
 | `T` / `P` | Cycle flight time through 1×, 10× and 100× / pause |
 | `V` / `Esc` | Switch camera / exit ship |
 
@@ -99,7 +101,11 @@ For a manual landing, choose **Autopilot → Hover** below 30 km. This lowers th
 
 The left instrument shows ground clearance, vertical speed, drift, slope and tilt. Touch down on dry ground with the gear down, vertical speed at most 3 m/s, drift at most 2 m/s, tilt at most 12° and slope at most 14°. A bad contact ends the approach. Use **Jump** to recover in orbit. In **Simulation**, a crash destroys the hull.
 
-After touchdown, press `B` to walk outside. Drag to look, use `W A S D` to walk and hold `Shift` to run. Walking stays at human speed while the sky follows flight time. Press `B` or `Esc` to board from anywhere. **Lift off** climbs to a hover about 60 m above the surface.
+After touchdown, press `B` to walk outside. Drag or use the arrow keys to look, use `W A S D` to walk and hold `Shift` to run. Press `Space` to jump. On a phone, drag to look and hold **Walk** or **Back** together with **Run** to go faster. Press `B` or `Esc` to board from anywhere. **Lift off** climbs to a hover about 60 m above the surface.
+
+Your boots gain and lose speed according to the slope, gravity and grip underfoot. Ice slips more easily than rock. A running jump carries your momentum until you touch down. The same push gives a much longer arc on Enceladus than on Earth. Walking and jumping always run in real seconds, even at 100× flight time. Choose **Suit → Steady footing** for shorter hops, extra grip and a steady view on landing.
+
+The helmet shows your speed, gravity, slope or clearance, world mean temperature when available, estimated ambient pressure and elevation above the local datum. Press `F` to shine the flashlight where you look. Use **Suit** to switch off reflections or hide the visor and its readings.
 
 Regional elevations come from [lunar laser altimetry](https://svs.gsfc.nasa.gov/4720), [Mars Orbiter Laser Altimeter data](https://pds-geosciences.wustl.edu/missions/mgs/megdr.html), [MESSENGER's Mercury model](https://astrogeology.usgs.gov/search/map/mercury_messenger_global_dem_665m) and [GEBCO land relief for Earth](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/topography-bathymetry-maps/). Maps load during the survey or on approach. Other worlds and offline flights without those maps use generated terrain. Earth’s sea-level mask is approximate. If it’s missing, the planner allows manual guidance only.
 
@@ -264,7 +270,7 @@ Under **Seat**, recenter at your current seated height and heading, change turn 
 | Descend / rise | Left / right trigger with the menu hidden |
 | Toggle menu / exit ship | A or X / B or Y |
 
-In **Autopilot**, select **Land** for a round, solid world. After touchdown, choose **Walk outside**. The left stick moves relative to where you look, the right stick turns and the right grip lets you run. Press B or Y to return to the bridge. **Lift off** climbs to a hover. With the menu hidden, use the left trigger to settle gently or the right to climb. Keep the controller clear of the armrest controls while using the triggers for flight.
+In **Autopilot**, select **Land** for a round, solid world. After touchdown, choose **Walk outside**. The left stick moves relative to where you look, the right stick turns and the right grip lets you run. Click the left stick for the flashlight or the right stick to jump. The menu offers **Steady footing**, **Snap turns** and a **Motion vignette** during movement. Press B or Y to return to the bridge. **Lift off** climbs to a hover. With the menu hidden, use the left trigger to settle gently or the right to climb. Keep the controller clear of the armrest controls while using the triggers for flight.
 
 Choose **View → Free roam** to fly where you look. Use the left stick to move forward, back or sideways and the right stick to rise or descend. With both grips held or both hands pinching, spread your hands to go forward or bring them together to back away. Change flight speed in **View**, select a world to orbit it or press B or Y to return to the whole system.
 

@@ -325,7 +325,7 @@ export class Stage {
     if (this.vessel) {
       this.vessel.root.visible = !!ship
       if (ship) {
-        this.vessel.update(ship, rig, headset.on, dt)
+        this.vessel.update(ship, rig, headset, dt)
         this.vessel.audio.update(ship, headset)
       } else if (this.vessel.audio.enabled) this.vessel.audio.close()
     }

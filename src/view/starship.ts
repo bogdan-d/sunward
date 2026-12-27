@@ -13,6 +13,8 @@ import { Chart, engineering } from './chart.ts'
 import { lightsAt, starColor } from './lighting.ts'
 import { bridge, cruiser, exhaust, undercarriage } from './hull.ts'
 import type { Rig } from './camera.ts'
+import type { Headset } from './headset.ts'
+import { Helmet } from './helmet.ts'
 import { Landscape } from './landscape.ts'
 import { Globe } from './globe.ts'
 import type { Textures } from './textures.ts'
@@ -159,6 +161,7 @@ export class Starship {
   private readonly swarm = rocks()
   readonly audio = new BridgeAudio()
   readonly arms: Armrests
+  private readonly helmet: Helmet
   private readonly shade = blinders()
   private readonly last = new Quaternion()
   private readonly helm = bridge()
@@ -180,8 +183,10 @@ export class Starship {
     this.globe = new Globe(renderer, textures)
     this.root.add(this.globe.root)
     this.arms = new Armrests(renderer)
-    this.root.add(this.arms.root, this.shade, this.swarm.mesh)
+    this.helmet = new Helmet(renderer)
+    this.root.add(this.arms.root, this.shade, this.swarm.mesh, this.helmet.root)
     this.legs.mesh.material = this.ship.material
+    Object.assign(this.ship.material.uniforms, this.landscape.lamp)
     this.ship.add(this.jets, this.legs.mesh)
     this.panel = new Board(renderer, 1920, 216, 1.92)
     const { mesh } = this.panel
@@ -204,7 +209,8 @@ export class Starship {
     return this.chart.hit(this.systems, at, ahead, touch)
   }
 
-  update(pilot: Ship, rig: Rig, vr: boolean, dt: number) {
+  update(pilot: Ship, rig: Rig, headset: Headset, dt: number) {
+    const vr = headset.on
     const { eye, camera: { aspect } } = rig
     const { root, ship, helm, nav, course, jump, panel } = this
     root.position.copy(eye)
@@ -218,7 +224,8 @@ export class Starship {
     const shade = this.shade.material.uniforms
     const rate = this.last.angleTo(pilot.view) / Math.max(dt, 0.001)
     this.last.copy(pilot.view)
-    const dim = vr && pilot.vignette ? Math.min(0.9, rate * 1.6) : 0
+    const stride = pilot.walker && !pilot.paused ? Math.min(0.65, pilot.walker.velocity.length() * 270) : 0
+    const dim = vr && pilot.vignette ? Math.min(0.9, Math.max(stride, rate * 1.6)) : 0
     shade.amount!.value += (dim - shade.amount!.value) * (1 - Math.exp(-dt * 8))
     // The bow shock only glows during a fast, dense entry. Reuse the optional comfort overlay.
     const { pressure, airspeed } = pilot.systems.space
@@ -240,6 +247,20 @@ export class Starship {
       this.jets.material.uniforms.time!.value = this.time
       this.jets.material.uniforms.power!.value = power
     }
+    // Both terrain and hull shaders measure the helmet light from the centre of the ship, in metres.
+    const { uLampEye, uLampAim, uFlashlight } = this.landscape.lamp
+    uFlashlight.value = !!pilot.walker && pilot.suit.lamp
+    if (uFlashlight.value) {
+      inverse.copy(ship.quaternion).invert()
+      uLampEye.value.copy(rig.hullOffset).negate()
+      uLampAim.value.set(0, 0, -1)
+      if (vr) {
+        uLampEye.value.add(headset.face)
+        uLampAim.value.applyQuaternion(headset.orientation)
+      }
+      uLampEye.value.applyQuaternion(inverse)
+      uLampAim.value.applyQuaternion(inverse)
+    }
     const alert = !!pilot.alert
     const uniforms = (ship.visible ? ship : helm).material.uniforms
     uniforms.time!.value = this.time
@@ -259,6 +280,7 @@ export class Starship {
       light.setScalar(0)
     }
     this.swarm.update(pilot, eye.length(), light, this.time)
+    this.helmet.update(pilot, headset, aspect, light, dt)
     light.applyQuaternion(inverse.copy(pilot.attitude).invert())
 
     // Tremble the hardware under extreme thrust, never the pilot's head.
