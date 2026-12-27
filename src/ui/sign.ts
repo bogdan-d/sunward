@@ -22,13 +22,22 @@ export function sign(app: App) {
   let compared = -Infinity, comparisonKey = ''
 
   return {
-    tick(news: string) {
+    tick(news: string, menu: boolean) {
+      board.mesh.visible = !app.ship || menu
+      if (!board.mesh.visible) return
       const current = app.world.get(app.focus).body
       const sticks = [...renderer.xr.getSession()!.inputSources].some((s) => !s.hand)
       const { moment, aiming } = app, note = noteFor(app.focus, app.world)
-      const name = app.roaming ? 'Free roam' : aiming ? app.draft!.name : moment?.title ?? (app.wide ? 'The solar system' : current.name)
+      const name = app.ship ? 'Flight controls' : app.roaming ? 'Free roam' : aiming ? app.draft!.name : moment?.title ?? (app.wide ? 'The solar system' : current.name)
       let text: string[] = []
-      if (app.roaming) text = [
+      if (app.ship) text = [
+        'Use controllers for manual flight. Look freely around the bridge.',
+        'Left stick to thrust and strafe. Right stick to steer. Click and hold it while tilting sideways to roll.',
+        'Right grip to boost. Left grip to brake. Release to coast.',
+        'A or X hides the menu. With it hidden, left trigger lowers the ship and right raises it.',
+        'B or Y exits the ship.',
+      ]
+      else if (app.roaming) text = [
         ...(sticks
           ? ['Use the left stick to fly where you look or move sideways.', 'Push the right stick up or down to rise or descend. Use a grip to turn.']
           : ['Pinch and pull to turn. Spread both hands apart to fly forward, or bring them together to back away.']),

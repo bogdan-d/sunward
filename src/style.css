@@ -491,3 +491,33 @@ body:not([data-ready]) :is(.worlds, .label, .foot, .menu, .names) { opacity: 0; 
   :is(.layers li, .experiment i, .scale input, .lever input, :focus-visible) { forced-color-adjust: none; }
   [aria-current] { text-decoration: underline 2px; }
 }
+
+/* Asteria */
+body[data-pilot] > :not(canvas, .flight, .curtain, .loading), body[data-pilot]::after { display: none; }
+.flight { position: fixed; inset: 0; z-index: 4; pointer-events: none; user-select: none; text-shadow: var(--halo); }
+.flight-bar, .flight-bar > div, .flight-touch { display: flex; align-items: center; gap: clamp(14px, 2vw, 32px); }
+.flight-bar { padding: 18px var(--edge) 32px; justify-content: space-between; background: linear-gradient(#010610d9, transparent); font-size: 17px; }
+.flight-bar span { font-size: 13px; letter-spacing: 0.13em; text-transform: uppercase; color: #adc8dc; }
+.flight button, .flight select, .flight-help { pointer-events: auto; touch-action: none; }
+.flight button:hover, .flight-bar > div:first-child button { color: var(--ember); }
+.flight select { font: inherit; background: #0c1928ba; border: 1px solid #96c8ed70; border-radius: 4px; padding: 3px 8px; color: white; cursor: pointer; max-width: 24vw; }
+.flight option { background: #0c1928; }
+.flight-hint, .flight-status { text-align: center; padding: 0 16px; }
+.flight-hint { color: #cee3ef; animation: brief 9s both; white-space: pre-wrap; }
+@keyframes brief { 80% { opacity: 1; } 100% { opacity: 0; } }
+.flight-status { position: absolute; top: 28%; width: 100%; color: var(--ember); font-size: 23px; }
+.flight-help { width: 342px; padding: 20px; background: #09121ef5; border: 1px solid #69bdde3b; }
+.flight-help strong { font-size: 20px; font-weight: 500; }
+.flight-help dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 16px; }
+.flight-help dt { color: #86daf6; }
+.flight-help p { color: var(--soft); margin-top: 12px; }
+.flight-touch { position: absolute; inset: auto var(--edge) 23% var(--edge); justify-content: space-between; }
+.flight-touch button { padding: 10px 16px; border: 1px solid #93dcff60; background: #0e223ac9; border-radius: 6px; }
+@media (max-width: 860px) {
+  .launch-ship, .flight-bar span { display: none; }
+  .flight-bar { font-size: 15px; flex-wrap: wrap; padding-block: 12px; justify-content: center; }
+  .flight-bar > div { gap: 14px; }
+  .flight select { max-width: 45vw; }
+  .flight-hint { font-size: 13px; }
+  .flight-help { top: 95px; max-height: calc(100dvh - 110px); }
+}

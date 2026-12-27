@@ -1,4 +1,4 @@
-import { Matrix4, PerspectiveCamera, Vector2, Vector3, type WebGLRenderer } from 'three'
+import { Matrix4, PerspectiveCamera, Vector2, Vector3, type Quaternion, type WebGLRenderer } from 'three'
 import { calm } from './camera.ts'
 import { Pace } from './pace.ts'
 import { Seat } from './seat.ts'
@@ -139,7 +139,7 @@ export class Headset {
    * Take the eyes to their places for this frame. `from` is where the app would look from, `radius` how large it draws the
    * world in focus. After a `cut` that is another world. It appears where the last one was, or before them if they have turned away from there.
    */
-  follow(from: Vector3, radius: number, cut: boolean, dt: number) {
+  follow(from: Vector3, radius: number, cut: boolean, dt: number, helm?: Quaternion) {
     const { seat, pace, eyes } = this, { xr, capabilities } = this.renderer
     const dawn = this.dark > 0 && this.dark <= dt / DAWN
     this.dark = Math.max(0, this.dark - dt / DAWN)
@@ -151,13 +151,18 @@ export class Headset {
       xr.setFoveation(CALM)
     }
     if (cut || this.lost) {
-      if (this.lost || seat.strayed(this.head)) seat.settle(this.head)
+      if (helm || this.lost || seat.strayed(this.head)) seat.settle(this.head)
       pace.restart()
       xr.setFoveation(CALM)
       this.lost = false
       this.dark = 1
     }
-    seat.stand(from, radius)
+    if (helm) {
+      seat.home.position.copy(from)
+      seat.home.quaternion.copy(helm)
+      seat.home.scale.setScalar(from.length())
+      seat.home.updateMatrixWorld()
+    } else seat.stand(from, radius)
 
     const near = NEAR * seat.metre
     this.eye.set(0, 0, 0)

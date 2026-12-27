@@ -41,6 +41,7 @@ export function menu(app: App, quiet: () => void, throwSheet: HTMLElement) {
     h('p', {}, 'Maps were resized, recoloured and, where data was missing, filled in. Nobody named here endorses this. ', away(`${import.meta.env.BASE_URL}licences.txt`, 'Read the other licences')))
   const roam = h('span')
   const view = h('div', { class: 'sheet view', attr: { popover: 'auto', id: 'view', 'aria-label': 'View' } },
+    h('button', { attr: { 'aria-keyshortcuts': 'J' }, on: { click: () => { view.hidePopover(); void app.pilot() } } }, h('span', {}, 'Pilot ship'), shortcut('J')),
     h('button', { attr: { 'aria-keyshortcuts': 'F' }, on: { click: () => { view.hidePopover(); void app.toggleRoam() } } }, roam, shortcut('F')),
     h('hr'), ...checks.map((c) => c.row), h('hr'),
     h('button', { on: { click: picture } }, h('span', {}, 'Save a picture'), shortcut('P')),
@@ -72,10 +73,12 @@ export function menu(app: App, quiet: () => void, throwSheet: HTMLElement) {
     return { button, update }
   }
   const vr = entry('immersive-vr'), mixed = entry('immersive-ar')
-  const element = h('div', { class: 'menu' }, opener('Moments', 'moments'), opener('Experiment', 'experiment'), tour, opener('View', 'view'), vr.button, mixed.button, moments, throwSheet, view, credits, trouble)
+  const fly = h('button', { class: 'launch-ship', on: { click: () => void app.pilot() } }, 'Pilot ship')
+  const element = h('div', { class: 'menu' }, opener('Moments', 'moments'), opener('Experiment', 'experiment'), fly, tour, opener('View', 'view'), vr.button, mixed.button, moments, throwSheet, view, credits, trouble)
 
   return {
     element,
+    vr: vr.button,
     update() {
       for (const { box, get } of checks) box.checked = get() // the menu of a headset has the same switches
       vr.update()

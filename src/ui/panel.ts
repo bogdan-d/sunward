@@ -79,6 +79,32 @@ export function panel(app: App) {
     } }))
     const top = 14 + ROW + 12, half = (WIDTH - 2 * PAD) / 2, left = PAD, right = PAD + half
     const column = (x: number, w: number, items: (Omit<Button, 'x' | 'y' | 'w'> | null)[]) => items.forEach((b, i) => b && list.push({ ...b, x, w, y: top + i * ROW }))
+    const ship = app.ship
+    if (ship) {
+      const worlds = ship.destinations
+      if (offset >= worlds.length) offset = 0
+      list.length = 0
+      list.push({ x: left, y: 14, w: WIDTH - 2 * PAD, text: 'Asteria    /    ' + ship.target.body.name, press: () => offset = 0 })
+      column(left, half, [
+        { text: ship.impact ? 'Recover in orbit' : 'Warp to target', on: !!ship.warp, press: () => ship.jump() },
+        { text: ship.external ? 'Cockpit' : 'Chase camera', press: () => ship.external = !ship.external },
+        { text: ship.paused ? 'Resume flight' : 'Pause flight', press: () => ship.paused = !ship.paused },
+        { text: 'Flight time   ' + ship.rate + '×  ›', press: () => ship.cycleRate() },
+        null,
+        { text: 'Previous target', press: () => ship.select(-1) },
+        { text: 'Next target', press: () => ship.select(1) },
+        null,
+        { text: 'Exit ship', press: () => void app.pilot() },
+        { text: headset.mixed ? 'Leave mixed reality' : 'Leave VR', press: () => headset.leave() },
+      ])
+      column(right, half, [
+        ...worlds.slice(offset, offset + 12).map((s) => ({
+          text: s.body.name, on: ship.target === s, press: () => { if (!ship.warp) ship.target = s },
+        })),
+        ...(worlds.length > 12 ? [{ text: 'More targets…', press: () => offset += 12 }] : []),
+      ])
+      return list
+    }
     if (page === 'Worlds') {
       const worlds = active()
       const groups = GROUPS.map(({ name, members }) => ({ name, list: worlds.filter(members) })).filter((g) => g.list.length)
@@ -284,6 +310,7 @@ export function panel(app: App) {
       column(right, half, [
         { text: 'Tour', on: app.touring, press: () => app.tour(!app.touring) },
         { text: app.roaming ? 'Exit free roam' : 'Free roam', on: app.roaming, press: () => void app.toggleRoam() },
+        { text: 'Pilot ship', press: () => { clear(); void app.pilot() } },
         !app.wide && INSIDES[focus] && !app.world.get(focus).body.stellar ? { text: 'Look inside', on: app.opened, press: () => app.lookInside(!app.opened) } : null,
         !app.wide && under && planets.has(focus) && !app.opened ? { text: under.label, on: app.unveiled, press: () => app.unveil(!app.unveiled) } : null,
         app.world.sandbox ? { text: 'Back to the real courses', press: () => app.restore() } : null,
@@ -307,7 +334,7 @@ export function panel(app: App) {
 
   function draw() {
     buttons = lay()
-    const object = page === 'Experiment' ? (app.draft ?? (changing ? subject() : null)) : null
+    const object = !app.ship && page === 'Experiment' ? (app.draft ?? (changing ? subject() : null)) : null
     const mass = object && massLabel(object.gm ?? 0)
     const climate = object && tuning === object.id ? climateReadings(object) : []
     board.write(mass + '\n' + climate.join('\n') + '\n' + buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on}`).join('\n'), (ink) => {
@@ -328,7 +355,9 @@ export function panel(app: App) {
         board.line(label, WIDTH / 2 + 22, y, 34, SOFT, 200)
         board.line(value, WIDTH / 2 + 236, y, 34, INK, 200)
       })
-      if (scenario) {
+      if (app.ship) {
+        board.line('Select a world, then warp into orbit.', PAD + 22, HEIGHT - ROW - 14, 36, SOFT)
+      } else if (scenario) {
         const x = WIDTH / 2 + 22, room = WIDTH / 2 - 2 * PAD
         board.paragraph(scenario.description, x, 114, 35, INK, room)
         board.line('Try ' + GEARS[scenario.gear]!.name.toLowerCase(), x, 100 + ROW * 5.4, 36, EMBER, room)
@@ -342,6 +371,7 @@ export function panel(app: App) {
   }
 
   const at = new Vector3(), way = new Vector3()
+  let piloting = false
   return {
     mesh: board.mesh,
     height: HEIGHT,
@@ -378,12 +408,14 @@ export function panel(app: App) {
       draw()
     },
     tick() {
-      if (!board.mesh.visible || ticks++ % 8) return
+      if (!board.mesh.visible || (piloting === !!app.ship && ticks++ % 8)) return
+      piloting = !!app.ship
       draw()
       const { name } = GEARS[Math.abs(clock.gear)]!
       const speed = clock.travelling ? 'travelling' : clock.paused ? 'paused' : clock.gear < 0 ? `${name}, backwards` : name.toLowerCase()
       const dateText = page === 'Replay' && app.history ? elapsed(clock.ut - app.history.start) : day(utToDate(clock.ut))
-      const when = `${dateText}, ${speed}${app.slow ? ' · ¼×' : ''}`, how = `${headset.rate} fps, ${Math.round(headset.share * 100)}%, ${Math.round(headset.work)} ms`
+      const when = app.ship ? app.ship.paused ? 'Paused' : 'Flight   ' + app.ship.rate + '×' : `${dateText}, ${speed}${app.slow ? ' · ¼×' : ''}`
+      const how = `${headset.rate} fps, ${Math.round(headset.share * 100)}%, ${Math.round(headset.work)} ms`
       date.write(when + how, () => {
         date.line(when, PAD + 22, ROW / 2, 36, SOFT, WIDTH - 380)
         date.line(how, WIDTH - PAD - 270, ROW / 2, 30, SOFT, 270)

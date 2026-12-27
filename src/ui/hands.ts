@@ -37,6 +37,7 @@ interface Held {
 export function hands(app: App, menu: Panel) {
   const { stage } = app, { rig, headset, renderer } = stage, { xr } = renderer, { home } = headset.seat
   const held = new Map<XRInputSource, Held>()
+  let piloting = false
   const names = planetNames(app)
   const throwing = throwInVR(app)
   let pushed = false, down = new Set<string>(), lead = 0, apart = 0, across = 0
@@ -74,7 +75,7 @@ export function hands(app: App, menu: Panel) {
     const { at, ahead } = hand
     const hit = menu.hit(at, ahead)
     if (hit) return { target: hit.button && { button: hit.button }, range: hit.range }
-    if (throwing.source) return { target: null, range: REACH }
+    if (app.ship || throwing.source) return { target: null, range: REACH }
     if (app.aiming) {
       const range = throwing.range(hand)
       return { target: null, range: range ?? REACH, spot: range !== null }
@@ -133,12 +134,13 @@ export function hands(app: App, menu: Panel) {
     })
     session.addEventListener('squeezestart', (e) => {
       const hand = find(e)
-      if (hand && !throwing.source) hold(hand, null, true)
+      if (hand && !app.ship && !throwing.source) hold(hand, null, true)
     })
     session.addEventListener('squeezeend', (e) => void held.delete(e.inputSource))
     session.addEventListener('visibilitychange', () => {
       if (session.visibilityState === 'visible') return
       rig.roam?.stop()
+      app.ship?.stop()
       held.clear()
       if (throwing.source) throwing.end(throwing.source, false)
     })
@@ -179,20 +181,48 @@ export function hands(app: App, menu: Panel) {
 
   function sticks(dt: number) {
     let x = 0, y = 0, lift = 0
+    let pitch = 0, yaw = 0, roll = 0, boost = false, brake = false
+    const { ship } = app
     const now = new Set<string>(), { hands } = headset
     if (hands.length && hands.every((h) => h.source.hand)) menu.show(true) // they have no button to bring it back with
     // the first two axes are for touchpads, which these controllers do not have
     for (const { gamepad, handedness, hand } of xr.getSession()!.inputSources) {
       if (!gamepad || hand) continue
-      if (rig.roam && handedness === 'right') lift = -(gamepad.axes[3] ?? 0)
+      if (ship) {
+        const right = handedness === 'right'
+        if (right) {
+          pitch = -stick(gamepad.axes[3] ?? 0)
+          const across = -stick(gamepad.axes[2] ?? 0)
+          if (gamepad.buttons[3]?.pressed) roll = across
+          else yaw = across
+          boost = !!gamepad.buttons[1]?.pressed
+        } else {
+          x = stick(gamepad.axes[2] ?? 0)
+          y = stick(gamepad.axes[3] ?? 0)
+          brake = !!gamepad.buttons[1]?.pressed
+        }
+        if (!menu.open) lift += (right ? 1 : -1) * stick(gamepad.buttons[0]?.value ?? 0)
+      } else if (rig.roam && handedness === 'right') lift = -(gamepad.axes[3] ?? 0)
       else {
         x += gamepad.axes[2] ?? 0
         y += gamepad.axes[3] ?? 0
       }
       for (const i of [4, 5]) if (gamepad.buttons[i]?.pressed) now.add(`${handedness} ${i}`)
     }
-    for (const key of now) if (!down.has(key)) key.endsWith('4') ? menu.show(!menu.open) : void app.overview()
+    for (const key of now) if (!down.has(key)) {
+      if (key.endsWith('4')) menu.show(!menu.open)
+      else if (ship) { void app.pilot(); menu.show(true) }
+      else void app.overview()
+    }
     down = now
+    if (ship) {
+      if (xr.getSession()?.visibilityState !== 'visible') return ship.stop()
+      ship.thrust.set(x, lift, y)
+      ship.turn.set(pitch, yaw, roll).multiplyScalar(0.64)
+      ship.boost = boost
+      ship.brake = brake
+      return
+    }
     if (throwing.source) return
     if (rig.roam) {
       if (xr.getSession()?.visibilityState === 'visible') rig.roam.input.set(stick(x), stick(lift), stick(y))
@@ -213,8 +243,8 @@ export function hands(app: App, menu: Panel) {
     const shot = throwing.tick()
     rays.forEach((ray, i) => {
       const { group, beam, dot } = ray, hand = headset.hands[i]
-      group.visible = dot.visible = !!hand
-      if (!hand) return void (ray.on = null)
+      group.visible = dot.visible = !!hand && (!app.ship || menu.open)
+      if (!hand || !group.visible) return void (ray.on = null)
       const casting = shot?.source === hand.source
       const { target: on, range, spot } = casting || held.get(hand.source)?.turning
         ? { target: null, range: casting ? shot.range : REACH, spot: casting } : aim(hand)
@@ -255,8 +285,13 @@ export function hands(app: App, menu: Panel) {
 
   return {
     tick(dt: number) {
+      if (piloting !== !!app.ship) {
+        piloting = !!app.ship
+        held.clear()
+        apart = 0
+      }
       sticks(dt)
-      if (!throwing.source) pull()
+      if (!throwing.source && !app.ship) pull()
     },
     show,
   }

@@ -4,7 +4,8 @@ import { ease } from '../ease.ts'
 import { LOOKS } from '../data/looks.ts'
 import { isHole, templateOf } from '../sim/experiment.ts'
 import { AU, type World } from '../sim/world.ts'
-import { LENS_RADIUS, Scale } from './scale.ts'
+import { LENS_RADIUS, Scale, UNITS_PER_AU } from './scale.ts'
+import type { Ship } from '../sim/ship.ts'
 import { lightsAt } from './lighting.ts'
 import { level } from './seat.ts'
 import { Roam } from './roam.ts'
@@ -69,6 +70,7 @@ export class Rig {
   private readonly pair = new Vector3()
   focus: BodyId = 'sun'
   roam: Roam | null = null
+  ship: Ship | null = null
   /** camera position relative to the target */
   readonly eye = new Vector3()
   /** seconds since the person last touched the camera */
@@ -415,13 +417,31 @@ export class Rig {
   }
 
   update(dt: number, view = this.camera.quaternion) {
+    const { ship, camera } = this
+    if (ship) {
+      // Keep the near plane useful for distant rings on headsets with fixed-point
+      // depth. Close to a surface, bring the bridge down to its true scale.
+      const metre = clamp(ship.clearance / 10, 0.001, 1) * UNITS_PER_AU / AU
+      this.eye.set(0, 0, metre).applyQuaternion(ship.attitude)
+      this.target.copy(ship.position).multiplyScalar(UNITS_PER_AU / AU).sub(this.eye)
+      // At contact leave the bridge above ground while the simulated ship is on the surface.
+      if (ship.impact) this.target.addScaledVector(this.pair.subVectors(ship.position, ship.impact.position).normalize(), 20 * metre)
+      camera.position.copy(this.eye)
+      camera.quaternion.copy(ship.attitude)
+      camera.fov = 68
+      camera.near = metre * 0.05
+      camera.clearViewOffset()
+      camera.updateMatrixWorld()
+      return
+    }
     this.idle += dt
     if (this.telescope) return this.updateTelescope()
+    camera.fov = FOV
     if (!this.roam) {
       this.refit()
       if (!calm.headset) this.followFlyby() // or the whole sky would turn around them
     }
-    const { now, goal, camera } = this
+    const { now, goal } = this
     let width: number
     if (this.flight) {
       const f = this.flight

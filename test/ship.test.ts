@@ -1,0 +1,70 @@
+import { expect, test } from 'bun:test'
+import { Ship } from '../src/sim/ship.ts'
+import { World } from '../src/sim/world.ts'
+
+function launch() {
+  const world = new World()
+  world.update(9800, true)
+  return new Ship(world, 'earth')
+}
+
+test('a coasting ship keeps its Earth orbit as Earth travels around the Sun', () => {
+  const ship = launch(), earth = ship.reference
+  const start = ship.position.clone().sub(earth.position)
+  const period = 2 * Math.PI * Math.sqrt(start.length() ** 3 / earth.body.gm!)
+  ship.rate = 100
+  const steps = Math.ceil(period / 10)
+  for (let i = 0; i < steps; i++) ship.step(period / (steps * ship.rate))
+  // The Moon and Sun perturb the ideal two-body course a little over one revolution.
+  const end = ship.position.clone().sub(earth.position)
+  expect(end.distanceTo(start) / start.length()).toBeLessThan(0.001)
+  expect(ship.impact).toBeNull()
+})
+
+test('turning leaves momentum alone, thrust follows the nose and braking acts relative to the planet', () => {
+  const ship = launch(), reference = launch()
+  ship.steer(0.2, Math.PI / 2)
+  ship.step(0.1)
+  reference.step(0.1)
+  expect(ship.velocity.distanceTo(reference.velocity)).toBeLessThan(1e-10)
+  ship.thrust.z = -1
+  ship.step(0.1)
+  reference.step(0.1)
+  const change = ship.velocity.clone().sub(reference.velocity)
+  expect(change.length()).toBeCloseTo(0.000980665, 8)
+  expect(change.applyQuaternion(ship.attitude.clone().invert()).z).toBeCloseTo(-0.000980665, 8)
+  ship.stop()
+  ship.brake = true
+  const speed = () => ship.velocity.distanceTo(ship.world.velocity('earth'))
+  const before = speed()
+  ship.step(0.1)
+  expect(before - speed()).toBeCloseTo(0.2, 4)
+})
+
+test('a closer moon does not take over the braking frame while Jupiter dominates', () => {
+  const { world } = launch(), jupiter = world.get('jupiter')
+  const ship = new Ship(world, 'jupiter')
+  const moon = world.get('amalthea')
+  ship.position.copy(moon.position).y += 10000
+  ship.step(0.01)
+  expect(ship.reference.body.id).toBe('jupiter')
+  expect(ship.clearance).toBeLessThan(ship.position.distanceTo(jupiter.position) - jupiter.body.radius)
+})
+
+test('a pass through a moving moon within one step stops at first contact, then warp restores a safe orbit', () => {
+  const ship = launch(), moon = ship.world.get('phobos')
+  ship.position.copy(moon.position).x -= 40
+  ship.world.velocity('phobos', ship.velocity).x += 1000
+  ship.step(0.1)
+  expect(ship.impact?.body.id).toBe('phobos')
+  expect(ship.position.x).toBeLessThan(moon.position.x)
+  expect(ship.altitude).toBeCloseTo(0, 5)
+  ship.target = ship.world.get('mars')
+  ship.jump()
+  for (let i = 0; i < 21; i++) ship.step(0.1)
+  expect(ship.impact).toBeNull()
+  expect(ship.reference.body.id).toBe('mars')
+  expect(ship.altitude).toBeGreaterThan(0)
+  const radius = ship.position.distanceTo(ship.reference.position)
+  expect(ship.velocity.distanceTo(ship.world.velocity('mars')) ** 2 * radius).toBeCloseTo(ship.reference.body.gm!, 3)
+})

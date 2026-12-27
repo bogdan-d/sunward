@@ -15,6 +15,7 @@ import { Cutaway } from './cutaway.ts'
 import { Dust } from './debris.ts'
 import { drawWaypoint, waypoint } from './flyby.ts'
 import { Headset } from './headset.ts'
+import { Starship } from './starship.ts'
 import { hole } from './hole.ts'
 import { Lighting, lightsAt, starColor } from './lighting.ts'
 import { Markers } from './markers.ts'
@@ -70,6 +71,7 @@ export class Stage {
   readonly scale: Scale
   readonly rig: Rig
   readonly headset: Headset
+  private vessel?: Starship
   readonly sky: Sky
   readonly drawn: readonly Drawn[] = BODIES.map((b) => ({ body: b, at: new Vector3(), rel: new Vector3(), size: 1, pixels: 0, x: 0, y: 0, visible: false, astray: false }))
   readonly show: Show = { names: true, orbits: true, asteroids: true, constellations: false, clouds: true }
@@ -305,10 +307,19 @@ export class Stage {
     this.time.value += dt
     this.textures.tick()
     this.place()
-    const { rig, headset } = this, cut = rig.flying // with a headset on, flights are over in no time
+    const { rig, headset } = this, { ship } = rig
+    const cut = !!ship !== !!this.vessel?.root.visible || (!ship && rig.flying)
     rig.update(dt, this.camera.quaternion)
+    if (ship && !this.vessel) {
+      this.vessel = new Starship(this.renderer)
+      this.scene.add(this.vessel.root)
+    }
+    if (this.vessel) {
+      this.vessel.root.visible = !!ship
+      if (ship) this.vessel.update(ship, rig.eye, headset.on, rig.camera.aspect, dt)
+    }
     if (headset.on) {
-      headset.follow(rig.eye, rig.roam ? 0 : this.get(rig.focus).size, cut, dt)
+      headset.follow(rig.eye, rig.roam ? 0 : this.get(rig.focus).size, cut, dt, ship?.attitude)
       this.fit(headset.full.x, headset.full.y, headset.share)
     }
     this.face.value = headset.on ? 0.2 * headset.seat.metre : 0
@@ -481,7 +492,7 @@ export class Stage {
   private updateViews(dt: number) {
     const { world, rig, show, eye } = this
     const tt = world.ut + 0.0008 // terrestrial time runs about 69 s ahead; close enough for the drift of a line
-    const nearby = rig.roam?.nearest ?? rig.focus, focusSystem = this.get(nearby).body.parent ?? nearby
+    const nearby = rig.ship?.reference.body.id ?? rig.roam?.nearest ?? rig.focus, focusSystem = this.get(nearby).body.parent ?? nearby
 
     const sun = this.get('sun')
     this.updateSun(dt)
@@ -573,7 +584,7 @@ export class Stage {
       const { kind, parent, id } = d.body
       const span = Math.hypot(d.at.x - (parent ? this.get(parent).at.x : 0), d.at.z - (parent ? this.get(parent).at.z : 0)) / width
       let want = 0
-      if (show.orbits) {
+      if (show.orbits && !rig.ship) {
         if (kind === 'planet' || (kind === 'moon' && !parent)) want = 0.62 * (1 - 0.72 * near)
         else if (kind === 'moon') want = parent === focusSystem || (parent && this.get(parent).pixels > 30) ? 0.42 * smoothstep(span, 0.05, 0.2) * (1 - 0.35 * near) : 0
         else want = (kind === 'craft' ? 0.16 : 0.20) * (1 - 0.8 * near)
@@ -582,7 +593,7 @@ export class Stage {
         // a line that passes its body by would only confuse; those of spacecraft go astray with them
         if (!world.get(id).exists || rig.telescope || (kind === 'craft' ? world.sandbox : d.astray)) want = 0
       }
-      p.opacity = damp(p.opacity, want, 6, dt)
+      p.opacity = rig.ship ? 0 : damp(p.opacity, want, 6, dt)
       const centre = parent ? this.get(parent).rel : this.get(world.sandbox?.centreId ?? sun.body.id).rel
       p.update(world, tt, this.scale, V.subVectors(d.rel, centre), d.rel, d.size, (id === this.hovered ? 2.4 : 1.5) * this.pixelScale.value)
     }
@@ -689,7 +700,7 @@ export class Stage {
   /** Keep full-size maps for the body in focus and anything large on screen. */
   private streamTextures() {
     if (this.frame % 12) return
-    const focus = this.rig.roam ? null : this.rig.focus
+    const focus = this.rig.ship || this.rig.roam ? null : this.rig.focus
     /** size on screen of whatever is on screen */
     const size = (id: BodyId) => {
       const d = this.get(id)

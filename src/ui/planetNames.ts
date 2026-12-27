@@ -52,7 +52,7 @@ export function planetNames(app: App) {
 
   return {
     tick() {
-      mesh.visible = app.wide && stage.show.names
+      mesh.visible = !app.ship && app.wide && stage.show.names
       if (!mesh.visible) return
       write()
       // Lay out in the plane one unit ahead, then put the corners back at the right depth for both eyes.

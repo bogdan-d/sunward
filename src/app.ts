@@ -6,6 +6,7 @@ import { Clock, dateToUt } from './sim/clock.ts'
 import { isHole, SOLAR_GM, type Change } from './sim/experiment.ts'
 import { epoch, prepareScenario, SCENARIOS, skimOrbit, supernovaStar, type Scenario } from './sim/scenarios.ts'
 import { Sandbox, type Collision } from './sim/sandbox.ts'
+import { canOrbit, Ship } from './sim/ship.ts'
 import type { Recording } from './sim/history.ts'
 import { AU, World } from './sim/world.ts'
 import { calm, type Shot } from './view/camera.ts'
@@ -53,6 +54,7 @@ export class App {
   private tourWait = 0
   /** What to restore on leaving the telescope or finishing a throw. */
   private before = { realism: 0, paused: false }
+  private dock: { realism: number; sandbox: Sandbox | null } | null = null
   /** changes whenever something comes into being or goes */
   private present = 0
 
@@ -73,10 +75,56 @@ export class App {
     return this.stage.rig.roam !== null
   }
 
+  get ship() { return this.stage.rig.ship }
+
+  /** Fly on a separate timeline, including a private copy of any experiment. */
+  async pilot() {
+    const { stage, world, clock } = this, { rig } = stage
+    if (this.ship) {
+      this.disembark()
+      return this.onChange()
+    }
+    if (this.editing || this.aiming || !world.states.some(canOrbit)) return
+    this.touring = false
+    const trip = this.setOut()
+    if (!(await this.stepBack(trip)) || trip !== this.trip) return
+    if (clock.travelling) clock.set(world.ut)
+    this.dock = { realism: stage.scale.realism, sandbox: world.sandbox }
+    if (world.sandbox) {
+      const initial = new World()
+      initial.update(world.ut, true)
+      const copy = new Sandbox(initial)
+      copy.restore(world.sandbox.snapshot())
+      world.sandbox = copy
+    }
+    world.update(world.ut, true)
+    this.morph = null
+    stage.scale.realism = 1
+    stage.hovered = null
+    const from = rig.roam?.nearest ?? (this.wide ? 'earth' : this.focus)
+    rig.release(0, 0)
+    rig.ship = new Ship(world, from)
+    this.onChange()
+  }
+
+  private disembark() {
+    if (!this.dock) return
+    const { stage, world } = this, { rig } = stage
+    world.sandbox?.dispose()
+    world.sandbox = this.dock.sandbox
+    world.update(this.clock.ut, true)
+    stage.scale.realism = this.dock.realism
+    this.dock = null
+    rig.ship = null
+    stage.place()
+    rig.update(0)
+  }
+
   // --- setting out ---
 
   /** Put away what was going on and overtake any trip still on its way. Returns the number of the new one. */
   private setOut(): number {
+    this.disembark()
     if (this.aiming) this.clock.paused = this.before.paused
     this.draft = this.moment = null
     this.stage.lookInside(false)
@@ -543,6 +591,14 @@ export class App {
   // --- every frame ---
 
   step(dt: number, beforeRender?: () => void) {
+    if (this.ship) this.ship.step(dt)
+    else this.advance(dt)
+    this.stage.update(dt)
+    beforeRender?.()
+    this.stage.render()
+  }
+
+  private advance(dt: number) {
     const { clock, world, stage } = this
     if (!this.editing) clock.tick(this.slow ? dt / 4 : dt)
     const previous = world.ut, revision = world.sandbox?.revision
@@ -581,9 +637,6 @@ export class App {
       }
     }
     stage.observations.focus = this.wide ? null : this.focus
-    stage.update(dt)
-    beforeRender?.()
-    stage.render()
   }
 }
 

@@ -22,6 +22,7 @@ bun dev        # then open http://localhost:5173
 Sunward opens with the whole solar system in view, running in real time. Choosing a world keeps your speed. The clock holds while you edit on the page or aim a throw. Launching, applying changes or cancelling preserves your speed, direction and pause setting.
 
 - **Visit a world.** Choose from 53 places including the Sun, 8 planets, 28 moons, 5 dwarf planets, comets, asteroids and spacecraft. Click one, pick it from the list, or press `/` and type.
+- **Pilot a ship.** Choose **View → Pilot ship** or press `J` to take the helm of Asteria. Start in Earth orbit from the overview, or visit a planet or moon first. Switch to **Chase** to see the ship from outside.
 - **Free roam.** Press `F` or choose **View → Free roam** to take over where you are, even halfway through a flight. Drag to look around. Use `W A S D` to fly and strafe, `Q` to descend, `E` to rise and `Shift` to boost. On a touchscreen use the pad and the up and down arrows. Scrolling or pinching moves you along your line of sight.
 - **Run time** forwards or backwards with the lever, from real time to six months per second, or click the date to jump between 1600 and 2400.
 - **Slide from Model to Real.** The model enlarges worlds so you can see them. Real shows how empty space is.
@@ -32,6 +33,25 @@ Sunward opens with the whole solar system in view, running in real time. Choosin
 - **Step inside** with a VR headset.
 
 In free roam you slow down near a world and speed up in open space. Use `−` and `+` to adjust **Flight speed** from ¼× to 4× independently of the clock. **Face Sun** turns you in place. Press `F` again to return, pick a world to follow it or press `Esc` for the whole system. While flying, use **View** for asteroids and clouds because `A` and `E` steer.
+
+### Flying Asteria
+
+Try a lunar orbit. Select **Moon** under Navigation and press **Warp**. Set flight time to **100×** and watch the Moon move across the window. Turn to follow it. Your nose points along the white sight, while the cyan marker shows your direction of travel when it's in view. The amber marker points to the navigation target.
+
+| Desktop | Flight control |
+|---|---|
+| Drag or arrows | Pitch and yaw |
+| `Z` / `X` | Roll |
+| `W` / `S`, `A` / `D`, `Q` / `E` | Forward / reverse, strafe, descend / rise |
+| Hold `Shift` with thrust | Boost |
+| Hold `Space` | Brake relative to the world named under Speed |
+| `[` / `]`, then `G` | Select a destination, then warp into orbit |
+| `T` / `P` | Cycle flight time through 1×, 10× and 100× / pause |
+| `V` / `Esc` | Switch camera / exit ship |
+
+Flight uses real distances and Newtonian gravity. Turning changes where thrust points. Release thrust and you coast. Speed and altitude refer to the body exerting the strongest pull. Navigation shows the distance to the target's centre and how quickly you are closing on it. Flight starts at 1× and runs independently of the timeline. Leaving restores the original date, speed, scale and experiment.
+
+Ordinary thrust is 1 g. The high-power boost and braking jets and the two-second warp jump are fictional. Warp places you in a new orbit with the destination's motion plus circular orbital speed. Contact with a body's spherical surface stops flight. Warp to recover. The ship has no effect on other bodies, consumes no fuel and does not model atmospheric drag or landings.
 
 ### Experiments
 
@@ -149,6 +169,17 @@ The world in focus floats before you, about an arm's length away. Walk around it
 With bare hands, a pinch does what the trigger does, and a pinch that pulls does what the grip does.
 
 The menu is to your left. **View → Names** switches the planet names in the whole-system view on and off. The sign to your right tells you about the world in view.
+
+Choose **View → Pilot ship** to sit on Asteria's bridge. Look around independently of steering. Choose a destination on the left panel, then **Warp to target**. The panel also switches between cockpit and chase views and changes flight time. Use controllers for manual flight.
+
+| In the ship | Controller |
+|---|---|
+| Thrust and strafe | Left stick |
+| Pitch and yaw | Right stick |
+| Roll | Click and hold the right stick while tilting it sideways |
+| Boost while thrusting / brake | Right grip / left grip |
+| Descend / rise | Left / right trigger with the menu hidden |
+| Toggle menu / exit ship | A or X / B or Y |
 
 Choose **View → Free roam** to fly where you look. Use the left stick to move forward, back or sideways and the right stick to rise or descend. With both grips held or both hands pinching, spread your hands to go forward or bring them together to back away. Change flight speed in **View**, select a world to orbit it or press B or Y to return to the whole system.
 

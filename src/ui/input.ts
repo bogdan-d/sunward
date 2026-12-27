@@ -21,18 +21,19 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
     if (down.size === 1) moved = 0
     trail = []
     spread = 0
-    rig.hold(true)
+    if (!app.ship) rig.hold(true)
   })
   canvas.addEventListener('pointermove', (e) => {
     const p = down.get(e.pointerId)
     if (!p) {
-      if (e.pointerType === 'mouse') stage.hovered = under(e.clientX, e.clientY, 10)
+      if (!app.ship && e.pointerType === 'mouse') stage.hovered = under(e.clientX, e.clientY, 10)
       canvas.style.cursor = stage.hovered ? 'pointer' : 'grab'
       return
     }
     const [dx, dy] = [e.clientX - p.x, e.clientY - p.y]
     p.x = e.clientX
     p.y = e.clientY
+    if (app.ship) return app.ship.steer(-dy * grip() / 2, -dx * grip() / 2)
     if (down.size === 1) {
       moved += Math.hypot(dx, dy)
       if (moved > 5) canvas.style.cursor = 'grabbing'
@@ -50,7 +51,7 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
   const up = (e: PointerEvent) => {
     if (!down.delete(e.pointerId)) return
     spread = 0
-    if (down.size) return
+    if (down.size || app.ship) return
     const recent = trail.filter((s) => e.timeStamp - s.t < 90)
     const span = recent.length > 1 ? Math.max(16, e.timeStamp - recent[0]!.t) / 1000 : 0
     const sum = (k: 'dx' | 'dy') => recent.reduce((total, s) => total + s[k], 0)
@@ -66,6 +67,7 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
   canvas.addEventListener('pointerleave', () => (stage.hovered = null))
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault()
+    if (app.ship) return
     const pixels = e.deltaY * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? 400 : 1)
     rig.zoom(Math.exp(Math.max(-240, Math.min(240, pixels)) * (e.ctrlKey ? 0.009 : 0.0016)))
   }, { passive: false })
@@ -104,8 +106,16 @@ export function keyboard(app: App, hooks: KeyHooks) {
   const held = new Set<string>()
   let steering = rig.roam
   const steer = () => {
-    if (!steering) return
     const axis = (plus: string, minus: string) => Number(held.has(plus)) - Number(held.has(minus))
+    const ship = app.ship
+    if (ship) {
+      ship.thrust.set(axis('d', 'a'), axis('e', 'q'), axis('s', 'w'))
+      ship.turn.set(axis('arrowup', 'arrowdown'), axis('arrowleft', 'arrowright'), axis('z', 'x'))
+      ship.boost = held.has('shift')
+      ship.brake = held.has(' ')
+      return
+    }
+    if (!steering) return
     steering.input.set(axis('d', 'a'), axis('e', 'q'), axis('s', 'w'))
     steering.boost = held.has('shift')
   }
@@ -113,6 +123,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
     held.clear()
     steering = null
     rig.roam?.stop()
+    app.ship?.stop()
   }
   window.addEventListener('blur', stop)
   document.addEventListener('visibilitychange', stop)
@@ -141,7 +152,28 @@ export function keyboard(app: App, hooks: KeyHooks) {
     if (app.editing || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || el.matches('input[type=search], input[type=datetime-local]')) return
     const key = e.key.toLowerCase()
     if (el.matches('input[type=range]') && /^(arrow|home|end|page)/.test(key)) return // sliders have their own use for these
-    if (key === 'f' && !app.aiming) {
+    const { ship } = app
+    if (ship) {
+      if (document.querySelector(':popover-open') || el.matches('select') || app.stage.headset.on) return
+      if (key === ' ' && el.matches('button')) return
+      if (e.repeat) return e.preventDefault()
+      if (/^(?:[wasdqezx ]|arrow(up|down|left|right)|shift)$/.test(key)) {
+        held.add(key)
+        steer()
+      } else if (key === 'v') ship.external = !ship.external
+      else if (key === 'g') ship.jump()
+      else if (key === 't') ship.cycleRate()
+      else if (key === 'p') ship.paused = !ship.paused
+      else if (key === '[' || key === ']') ship.select(key === ']' ? 1 : -1)
+      else if (key === 'escape' || key === 'j') { stop(); void app.pilot() }
+      else return
+    } else if (key === 'j' && !app.aiming) {
+      if (!e.repeat) {
+        stop()
+        document.querySelector<HTMLElement>(':popover-open')?.hidePopover()
+        void app.pilot()
+      }
+    } else if (key === 'f' && !app.aiming) {
       if (!e.repeat) {
         document.querySelector<HTMLElement>(':popover-open')?.hidePopover()
         void app.toggleRoam()
@@ -175,4 +207,5 @@ export function keyboard(app: App, hooks: KeyHooks) {
     } else if (e.repeat || !hooks.menuKey(key)) return
     e.preventDefault()
   })
+  return stop
 }

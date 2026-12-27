@@ -5,6 +5,7 @@ import { App } from './app.ts'
 import { exposure } from './view/paint.ts'
 import type { Room } from './view/camera.ts'
 import { h } from './ui/dom.ts'
+import { flight } from './ui/flight.ts'
 import { isBodyId } from './data/bodies.ts'
 import { hands } from './ui/hands.ts'
 import { keyboard, pointer } from './ui/input.ts'
@@ -53,11 +54,23 @@ const clockwork = time(app)
 const ruler = scale(app)
 const hurl = thrower(app)
 const bar = menu(app, quiet, hurl.sheet)
+const cockpit = flight(app, bar.vr)
+document.body.append(cockpit.element)
 const roam = roamControls(app)
 const curtain = h('div', { class: 'curtain' })
 document.body.append(tags.element, index.element, wall.element, wall.spoken, h('div', { class: 'foot' }, clockwork.element, ruler.element), hurl.element, bar.element, roam.element, h('button', { class: 'reveal', on: { click: quiet } }, 'Show the controls'), curtain)
 
 app.onChange = () => {
+  const flying = !!app.ship
+  if (flying !== document.body.hasAttribute('data-pilot')) {
+    stopKeys()
+    document.body.toggleAttribute('data-pilot', flying)
+    cockpit.update()
+  }
+  if (flying) {
+    document.title = 'Asteria | Sunward'
+    return
+  }
   index.update()
   wall.update()
   bar.update()
@@ -75,7 +88,7 @@ app.curtain = (closed) => {
   return stage.headset.on ? Promise.resolve() : new Promise((done) => setTimeout(done, closed ? 320 : 0))
 }
 pointer(app, canvas, tags.at)
-keyboard(app, { find: () => index.field.focus(), quiet, throttle: roam.throttle, menuKey: bar.key })
+const stopKeys = keyboard(app, { find: () => index.field.focus(), quiet, throttle: roam.throttle, menuKey: bar.key })
 
 // --- the picture ---
 
@@ -89,16 +102,16 @@ addEventListener('resize', () => {
   // when a phone is turned, the whole system wants another view
   const turned = tall !== innerHeight > innerWidth
   tall = innerHeight > innerWidth
-  if (turned && app.wide && !app.roaming && !app.aiming && !app.clock.travelling) void app.overview(1)
+  if (turned && app.wide && !app.ship && !app.roaming && !app.aiming && !app.clock.travelling) void app.overview(1)
 })
 resize()
 stage.headset.onChange = (worn) => {
   stage.wear(stage.headset.on)
-  stage.rig.roam?.stop()
+  stopKeys()
   resize()
   bar.update()
   roam.update()
-  if (!worn) return
+  if (!worn || app.ship) return
   stage.rig.release(0, 0) // the last push of a mouse must not keep turning the world around them
   if (app.wide && !app.roaming) stage.rig.fly('sun', stage.wideShot()) // a headset has its own view of the whole
 }
@@ -157,13 +170,14 @@ function frame(t: number, headset?: XRFrame) {
   if (headset) {
     if (!stage.headset.begin(headset, seconds)) return
     grip.tick(dt)
-    board.tick(hurl.news)
+    board.tick(hurl.news, list.open)
     list.tick() // before anything is drawn, or a Quest would have to put down the picture to take in what is written
     app.step(dt, grip.show)
     stage.headset.work += (performance.now() - began - stage.headset.work) * 0.05
   } else {
     govern(dt)
     app.step(dt)
+    if (app.ship) return cockpit.tick()
     tags.tick()
     ruler.tick()
     clockwork.tick()
