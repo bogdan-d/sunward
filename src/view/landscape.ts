@@ -1,7 +1,8 @@
-import { BackSide, BufferAttribute, BufferGeometry, Color, Group, MathUtils, Matrix3, Matrix4, Mesh, Quaternion, SphereGeometry, Vector3 } from 'three'
-import { colorOf, LOOKS } from '../data/looks.ts'
+import { BufferAttribute, BufferGeometry, Color, Group, MathUtils, Matrix3, Matrix4, Mesh, Quaternion, Vector3, Vector4 } from 'three'
+import { colorOf } from '../data/looks.ts'
 import type { BodyId } from '../data/bodies.ts'
-import { Heights } from '../sim/elevation.ts'
+import { Heights, datum, groundKind } from '../sim/elevation.ts'
+import { hasGrid } from '../sim/site.ts'
 import type { Surface } from '../sim/surface.ts'
 import { AU } from '../sim/world.ts'
 import type { Rig } from './camera.ts'
@@ -13,6 +14,9 @@ import { noiseGlsl } from './noise.ts'
 import { paint } from './paint.ts'
 import { UNITS_PER_AU } from './scale.ts'
 import { stones } from './stones.ts'
+import { Weather } from './weather.ts'
+import { Downwash } from './downwash.ts'
+import lamps from './glsl/lamps.glsl?raw'
 
 const units = UNITS_PER_AU / AU
 const segments = 144, rings = 112
@@ -41,49 +45,18 @@ function grid() {
   return geo
 }
 
-/** Inside the orbital atmosphere shell, a thin dome tints the stars and grades to the same haze as distant ground. */
-function air() {
-  const mesh = new Mesh(new SphereGeometry(1, 36, 22), paint({
-    uniforms: { uUp: { value: new Vector3() }, uSun: { value: new Vector3() }, uHaze: { value: new Color() }, uAir: { value: 0 } },
-    vertexShader: `
-      varying vec3 vRay;
-      void main() {
-        vRay = position;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
-      }`,
-    fragmentShader: `
-      uniform vec3 uUp,uSun,uHaze;
-      uniform float uAir;
-      varying vec3 vRay;
-      void main() {
-        vec3 ray = normalize(vRay);
-        float sky = max(0., dot(ray, uUp));
-        float sun = dot(uSun,uUp);
-        float day = smoothstep(-.24,.55,sun);
-        float halo = pow(max(dot(ray,uSun),0.),15.);
-        vec3 horizon = mix(uHaze,vec3(1.,.32,.08),.67*(1.-smoothstep(.0,.32,abs(sun))));
-        float k = exp(-sky * 4.);
-        vec3 color = mix(uHaze * vec3(.32,.54,.88), horizon, k);
-        color += halo * vec3(.7,.47,.29);
-        gl_FragColor = vec4(color*(.012+.87*day), uAir*mix(.34+.66*day,1.,k));
-      }`,
-    side: BackSide, transparent: true, depthWrite: false,
-  }))
-  mesh.renderOrder = 4
-  mesh.frustumCulled = false
-  return mesh
-}
-
 /** One moving patch in body coordinates, shared by both eyes. Keep the previous mesh while the worker builds the next one. */
 export class Landscape {
   readonly root = new Group()
-  private readonly sky = air()
+  private readonly weather = new Weather()
+  private readonly sky = this.weather.sky
   private readonly grid = new Mesh(grid(), paint({
     uniforms: {
-      uAnchor: { value: new Vector3() }, uViewer: { value: new Vector3() }, uTile: { value: new Vector3() },
-      uSun: { value: new Vector3() }, uLight: { value: new Color() }, uTint: { value: new Color() },
+      uAnchor: { value: new Vector3() }, uViewer: { value: new Vector3() }, uTile: { value: new Vector4() },
+      ...this.weather.uniforms, uTint: { value: new Color() },
+      uIce: { value: false }, uVolcanic: { value: false }, uLava: { value: false },
       uShip: { value: new Vector3() }, uToHull: { value: new Matrix3() }, uShadow: { value: 0 },
-      uAir: this.sky.material.uniforms.uAir!, uHaze: this.sky.material.uniforms.uHaze!,
+      uHeadlights: { value: false }, uLandingLights: { value: false },
       uMap: { value: null }, uFade: { value: 0 },
     },
     vertexShader: `
@@ -97,9 +70,10 @@ export class Landscape {
         p.xyz *= .52 + .48 * uFade;
         gl_Position = projectionMatrix * p;
       }`,
-    fragmentShader: noiseGlsl + groundFrag, transparent: true, depthWrite: true,
+    fragmentShader: noiseGlsl + lamps + groundFrag, transparent: true, depthWrite: true,
   }))
   private readonly stones = stones(this.grid.material.uniforms)
+  private readonly dust = new Downwash(this.grid.material.uniforms)
   private worker?: Worker
   private pending = false
   private request?: { id: BodyId; controller: AbortController; loading: boolean; heights?: Heights }
@@ -107,14 +81,13 @@ export class Landscape {
   private patch?: Surface
   private readonly up = new Vector3()
   private readonly anchor = new Vector3()
-  private readonly tile = new Vector3()
   private altitude = Infinity
   private fade = 0
 
   constructor() {
     this.grid.frustumCulled = false
     this.grid.renderOrder = -4
-    this.root.add(this.grid, this.sky, this.stones.mesh, this.stones.shadows)
+    this.root.add(this.grid, this.sky, this.stones.mesh, this.stones.shadows, this.dust.mesh)
     this.root.visible = false
   }
 
@@ -127,7 +100,7 @@ export class Landscape {
     this.worker ??= new Worker(new URL('./ground.worker.ts', import.meta.url), { type: 'module' })
     const heights = ground.heights
     const data: Survey = {
-      body: { id: body.id, name: body.name, kind: body.kind, radius: body.radius, flattening: body.flattening },
+      body: { id: body.id, name: body.name, kind: body.kind, radius: body.radius, flattening: body.flattening, template: body.template },
       up: at.toArray(), altitude, rings, segments, samples: same ? undefined : heights?.samples ?? null,
     }
     this.pending = true
@@ -135,7 +108,9 @@ export class Landscape {
       this.pending = false
       this.anchor.fromArray(patch.anchor)
       this.stones.update(patch.stones)
-      if (!same || this.tile.distanceTo(this.anchor) > 4) this.tile.copy(this.anchor)
+      // Retain sub-centimetre texture detail without moving the strata each time we rebuild the mesh.
+      const { x, y, z } = this.anchor
+      this.grid.material.uniforms.uTile!.value.set(x * 1000 % 4096, y * 1000 % 4096, z * 1000 % 4096, this.anchor.length() * 2100 % (2 * Math.PI))
       this.up.fromArray(data.up)
       this.altitude = altitude
       this.patch = ground
@@ -151,7 +126,7 @@ export class Landscape {
 
   /** Fetch the destination during transfer. Only retain one extra grid and never delay a landing indefinitely. */
   private prepare(id: BodyId) {
-    if (this.request?.id === id || !['moon', 'mars', 'mercury', 'earth'].includes(id)) return
+    if (this.request?.id === id || !hasGrid(id)) return
     this.request?.controller.abort()
     const controller = new AbortController()
     const request: typeof this.request = { id, controller, loading: true }
@@ -166,6 +141,7 @@ export class Landscape {
   }
 
   clear() {
+    this.dust.clear()
     this.worker?.terminate()
     this.request?.controller.abort()
     this.worker = this.request = this.patch = this.map = undefined
@@ -176,11 +152,16 @@ export class Landscape {
   update(rig: Rig, planet: PlanetView | undefined, dt: number) {
     const { ship } = rig, ground = ship?.ground
     this.root.visible = false
+    const plan = ship?.planner
+    if (plan?.searching) {
+      this.prepare(plan.host.body.id)
+      if (!this.request?.loading) plan.mapped(this.request?.heights)
+    }
     const landing = ship?.autopilot?.command === 'Land'
-    if (ship && landing) this.prepare(ship.target.body.id)
+    if (ship && landing && !plan && !ship.site) this.prepare(ship.target.body.id)
     if (!ship || !ground || !planet) return
     const { host } = ground, { body, spin } = host
-    if (!landing && ground.height < body.radius && !ground.heights) this.prepare(body.id)
+    if (!plan && !landing && ground.height < body.radius && !ground.heights) this.prepare(body.id)
     ground.surveying = false
     // A slow connection must never raise the ground through a pilot on final approach.
     if (!ground.heights && ground.height > 35 && this.request?.id === body.id) {
@@ -205,34 +186,36 @@ export class Landscape {
     this.root.scale.setScalar(units)
     origin.subVectors(this.anchor, eye)
     this.root.position.copy(origin).applyQuaternion(spin).multiplyScalar(units).add(rig.eye)
-    const u = this.grid.material.uniforms, sky = this.sky.material.uniforms
+    const u = this.grid.material.uniforms
     u.uFade!.value = this.fade
     u.uAnchor!.value.copy(this.anchor)
-    u.uTile!.value.subVectors(this.anchor, this.tile).multiplyScalar(1000)
     u.uViewer!.value.copy(origin).negate()
     u.uMap!.value = planet.groundMap
     u.uTint!.value.set(body.id === 'earth' ? 0x9d926e : colorOf(body.id)).multiplyScalar(0.62)
     const lamp = lightsAt(ship.world, ship.position)[0]
     const sun: Vector3 = u.uSun!.value
     if (lamp) {
-      sun.subVectors(lamp.source.position, ship.position).normalize().applyQuaternion(inverse)
+      sun.subVectors(lamp.source.position, host.position)
+      u.uSunSize!.value = lamp.radius / Math.max(1, sun.length())
+      sun.normalize().applyQuaternion(inverse)
       starColor(lamp.kelvin, u.uLight!.value).multiplyScalar(lamp.intensity)
     } else {
-      sun.set(0, -1, 0)
+      sun.copy(centre).negate()
+      u.uSunSize!.value = 0
       u.uLight!.value.setScalar(0)
     }
-    const air = LOOKS[body.id]?.air
-    const depth = air ? (1 - smoothstep(ratio, 0, air.top)) ** 2.4 : 0
-    const strength = body.id === 'pluto' || body.id === 'triton' ? 0.08 : 1
-    sky.uAir!.value = depth * strength * this.fade
-    this.sky.visible = sky.uAir!.value > 0.001
+    this.weather.update(ship, body, centre, eye.length() - datum(body, centre), this.fade, dt)
     if (this.sky.visible) {
       this.sky.position.copy(origin).negate()
       this.sky.scale.setScalar(body.radius * 2)
-      sky.uHaze!.value.set(body.id === 'earth' ? 0x84bdee : body.id === 'mars' ? 0xe7a174 : 0xeeb667)
-      sky.uUp!.value.copy(centre)
-      sky.uSun!.value.copy(sun)
     }
+    const kind = groundKind(body.template ?? body.id)
+    u.uIce!.value = kind === 'ice'
+    u.uVolcanic!.value = kind === 'volcanic'
+    u.uLava!.value = body.id === 'io'
+    u.uHeadlights!.value = ship.headlights && !ship.systems.lost && ground.height < 0.6
+    u.uLandingLights!.value = ship.landingLights && ship.gear && !ship.systems.lost && ground.height < 0.6
+    this.dust.update(ship, ground, this.anchor, dt)
     u.uShadow!.value = 1 - smoothstep(ground.height, 0.07, 0.2)
     u.uShip!.value.subVectors(ship.position, host.position).applyQuaternion(inverse).sub(this.anchor)
     u.uToHull!.value.setFromMatrix4(matrix.makeRotationFromQuaternion(rotation.copy(ship.attitude).invert().multiply(spin)))

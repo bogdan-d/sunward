@@ -1,8 +1,20 @@
 uniform sampler2D uMap;
-uniform vec3 uAnchor, uSun, uLight, uTile, uViewer, uTint, uHaze, uShip;
-uniform mat3 uToHull;
-uniform float uFade, uAir, uShadow;
+uniform vec3 uAnchor, uSun, uLight, uViewer, uTint, uHaze;
+uniform vec4 uTile;
+uniform float uFade, uShadow, uAir, uFog, uDust, uTime;
+uniform bool uIce, uVolcanic, uLava;
 varying vec3 vPosition, vNormal;
+
+// Split planetary coordinates into exact whole cells and a nearby offset in metres.
+// Each 4096 m tile spans a multiple of the headset noise texture's 16-cell period.
+float surfaceNoise(vec3 p, float frequency) {
+#ifdef LEAN
+  return noise(p*frequency);
+#else
+  ivec3 tile = ivec3(round((1000.*uAnchor-uTile.xyz)/4096.));
+  return noise(p*frequency, tile * int(4096.*frequency));
+#endif
+}
 
 // Shadow of the forward deck, keel and twin engine booms cast onto the actual topography.
 float silhouette(vec3 p) {
@@ -34,37 +46,77 @@ void main() {
   float close = 1. - smoothstep(0., 11., range);
   vec3 n = normalize(vNormal);
   float facing = dot(up,uSun);
-  float sun = max(dot(n,uSun), 0.) * smoothstep(-.04, .025, facing);
-  vec3 sand = mix(albedo, uTint, .47 * close);
+  float slope = 1. - clamp(dot(n,up),0.,1.);
+  vec3 sand = mix(albedo, uTint, .48 * close);
+  vec3 emission = vec3(0.);
   if (range > .06 && range < 420.) {
-    // Break up the broad colour-map pixels between orbit and the first visible slopes.
     vec3 hills = (uAnchor + vPosition) * .17;
     float beds = noise(hills) + .47 * noise(hills*4. + 2.8);
     sand *= 1. + beds * .25 * smoothstep(.06,3.,range) * (1.-smoothstep(80.,420.,range));
   }
   if (range < 16.) {
     // Surface coordinates are in metres relative to a nearby origin to keep fine grain stable.
-    vec3 p = vPosition * 1000. + uTile;
-    float ridge = noise(p * .03125);
-    float strata = noise(p * .25 + 4.1);
-    float grit = noise(p * 2. + vec3(7., 13., .3));
+    vec3 p = vPosition * 1000. + uTile.xyz;
+    vec3 dx = dFdx(p), dy = dFdy(p);
+    float pixel = max(length(dx),length(dy));
+    float ridge = surfaceNoise(p, 1./32.) * (1.-smoothstep(8.,30.,pixel));
+    float strata = pixel<3. ? surfaceNoise(p + 16.4, .25) * (1.-smoothstep(.65,3.,pixel)) : 0.;
+    float grit = pixel<.4 ? surfaceNoise(p + vec3(3.5,6.5,.15), 2.) * (1.-smoothstep(.08,.4,pixel)) : 0.;
     float speck = 0.;
-    if (range < .36) {
-      float pebble = abs(noise(p * 8.));
-      speck = (pebble - .22) * (1. - smoothstep(.015,.14,range));
-      if (range < .026) speck += noise(p * 64.) * .55 * (1. - smoothstep(.004,.026,range));
-      speck += (smoothstep(.38, .68, pebble) - .13) * .47 * (1. - smoothstep(.012,.065,range));
+    if (pixel < .1) {
+      float pebble = abs(surfaceNoise(p, 8.));
+      speck = (pebble - .22 + (smoothstep(.38,.68,pebble)-.13)*.47) * (1.-smoothstep(.023,.1,pixel));
+      if (pixel<.014) speck += surfaceNoise(p, 64.) * .55 * (1.-smoothstep(.004,.014,pixel));
     }
-    sand *= 1. + close * (.28 * ridge + .29 * strata + .20 * grit + .46 * speck);
-    sand *= 1. - .31 * smoothstep(.001,.036,1.-dot(n,up));
-    if (uShadow > 0.) sun *= 1. - .91 * uShadow * silhouette(vPosition);
+    float grain = strata*.27 + grit*.23 + speck*.49;
+    float resolved = close*(1.-smoothstep(5.,22.,pixel));
+    sand *= max(.19,1.+close*(.33*ridge+grain));
+    float rock = smoothstep(.006,.078,slope);
+    float relief = ridge*.45 + strata*.052 + grit*.006 + speck*.0023;
+    if (uIce || uVolcanic) {
+      float fissure = abs(ridge + strata*.13 + grit*.018);
+      float vein = (1.-smoothstep(.008,.047,fissure))*resolved;
+      relief -= .032 * vein;
+      if (uIce) {
+        float frost = smoothstep(-.4,.32,strata+.36*ridge);
+        sand = mix(sand, sand*vec3(.62,.85,1.08)+vec3(.045,.1,.13)*frost, close);
+        sand *= 1.-vec3(.8,.57,.32)*vein;
+        sand *= 1.-.24*rock*close;
+      } else {
+        float flow = smoothstep(-.3,.27,strata+ridge*.6);
+        sand *= mix(vec3(1.),mix(vec3(.12,.115,.15),vec3(.78,.59,.42),flow),close);
+        if (uLava && resolved>.01) {
+          float fissile = smoothstep(.05,.46,surfaceNoise(p+608.,3./256.));
+          float hot = vein*vein*fissile;
+          emission = hot*vec3(3.2,.23+.5*hot,.016);
+        }
+      }
+    } else {
+      float layers = sin(uTile.w + dot(vPosition,up)*2100. + ridge*4.+strata*1.6) * (1.-smoothstep(.44,2.,pixel));
+      sand *= 1.-rock*close*(.38+.16*layers);
+    }
+    // A height derivative gives the grit real grazing-light highlights without three extra noise samples per pixel.
+    vec3 tx = cross(dy,n), ty = cross(n,dx);
+    float det = dot(dx,tx);
+    vec3 gradient = (dFdx(relief)*tx+dFdy(relief)*ty) * sign(det) / max(.0000001,abs(det));
+    n = normalize(n-clamp(gradient,vec3(-.44),vec3(.44))*(1.-smoothstep(.5,4.,pixel)));
   }
-  float day = smoothstep(-.24,.55,facing);
-  vec3 indirect = mix(vec3(.045,.064,.11),vec3(.11,.12,.15),day);
-  float contrast = .9 + .32 * (1. - clamp(-dot(n,normalize(view)),0.,1.));
-  vec3 color = sand * (indirect + uLight * sun * contrast);
-  // Fine dust reduces contrast toward the horizon, never in vacuum.
-  float fog = (1. - exp(-range * .047)) * uAir;
-  color = mix(color, uHaze * (.027 + .82 * day), .88 * fog);
-  gl_FragColor = vec4(color, uFade);
+  float lit = smoothstep(-.04,.025,facing);
+  float sun = max(dot(n,uSun), 0.) * lit;
+  if (uShadow > 0. && range < 16.) sun *= 1. - .94*uShadow*silhouette(vPosition);
+  float day = smoothstep(-.19,.32,facing);
+  vec3 ambient = mix(vec3(.022,.032,.056),vec3(.078,.088,.11),day);
+  ambient += uHaze * uAir * (.15+.27*uDust);
+  float contrast = .99 + .34 * (1. - clamp(-dot(n,normalize(view)),0.,1.));
+  vec3 color = emission + sand*(ambient + uLight*sun*contrast + lamps(vPosition,n));
+  if (uIce && lit>0.) {
+    vec3 reflected = reflect(normalize(view),n);
+    color += uLight * (.32*pow(max(0.,dot(reflected,uSun)),38.)+.08*pow(1.-clamp(-dot(n,normalize(view)),0.,1.),4.)) * sun;
+  }
+  float fog = range*uFog;
+  if (uDust>.001) {
+    vec3 swept = (vPosition+uAnchor)*vec3(9.,11.,7.) + uTime*vec3(-.131,.025,.048);
+    fog *= 1.+.67*noise(swept)*uDust;
+  }
+  gl_FragColor = vec4(mix(color,uHaze,1.-exp(-fog)),uFade);
 }

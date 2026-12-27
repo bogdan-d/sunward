@@ -1,5 +1,6 @@
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three'
 import { densityAt } from './hazards.ts'
+import { sourcesAt } from './light.ts'
 import { gravityAt } from './propulsion.ts'
 import type { Ship } from './ship.ts'
 import type { Surface } from './surface.ts'
@@ -21,12 +22,17 @@ function survey(ship: Ship, ground: Surface) {
   const { host, local, height } = ground
   const { body, spin, position } = host
   const inverse = spin.clone().invert()
-  const star = ship.world.get(ship.world.sandbox?.centreId ?? 'sun')
-  const day = star.position.clone().sub(position).normalize().applyQuaternion(inverse)
   const parent = body.parent && ship.world.get(body.parent)
   const home = parent && parent.exists ? parent.position.clone().sub(position).normalize().applyQuaternion(inverse) : null
-  const centre = local.clone()
   const low = height < 0.1 * body.radius
+  if (ship.site?.host === host) {
+    const goal = ship.site.local.clone()
+    const heading = along(home ?? new Vector3(0, 1, 0), goal)
+    return { goal, heading }
+  }
+  const centre = local.clone()
+  const star = sourcesAt(ship.world, position)[0]?.source
+  const day = star ? star.position.clone().sub(position).normalize().applyQuaternion(inverse) : new Vector3()
   if (!low && home) {
     const lift = home.dot(day) < -0.85 ? 0.15 : 0.35
     centre.copy(along(day.clone(), home)).addScaledVector(home, lift).normalize()
@@ -69,7 +75,9 @@ export class Descent {
     const interval = Math.max(2, 4 * seconds)
     const air = densityAt(body, Math.max(0, height * 0.6 - 24))
     const cap = Math.min(15, 0.32 / Math.sqrt(air))
-    const traverse = Math.min(cap, Math.sqrt(arc * 0.14), arc / interval, Math.sqrt(body.radius * 0.06))
+    // Climb clear before traversing from a hover. Converge sideways faster than we descend to centre the pads.
+    const clearance = Math.max(0.002, height) * 0.62
+    const traverse = Math.min(clearance, cap, Math.sqrt(arc * 0.14), arc / Math.max(2, 2.5 * seconds), Math.sqrt(body.radius * 0.06))
     const speed = lift ? 0.012 : Math.min(cap, Math.sqrt(Math.abs(error) * 0.16), Math.abs(error) / interval + 0.0007)
     // Flare before entering dense air. Keep the final descent under a metre per second.
     const terminal = 0.0007 + 0.16 * Math.max(0, height) ** 0.78
@@ -83,7 +91,9 @@ export class Descent {
     ship.attitude.rotateTowards(pose, dt * 0.52)
     if (!lift && height < 1 && ground.tilt > 8) vertical = Math.max(vertical, 0)
     if (lift && height >= 0.059) ship.setAssist('damp')
-    const lateral = aim.copy(site).projectOnPlane(up).normalize()
+    const lateral = aim.copy(site).projectOnPlane(up)
+    if (lateral.lengthSq() < 1e-16 && arc > 1) along(lateral.copy(forward), up)
+    lateral.normalize()
     desired.copy(motion).addScaledVector(up, vertical).addScaledVector(lateral, traverse)
     gravityAt(ship.world, host.position, burn).add(ground.centripetal).sub(gravity).multiplyScalar(seconds)
     burn.add(desired).sub(ship.velocity).clampLength(0, DESCENT_THRUST * seconds)

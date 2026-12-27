@@ -94,9 +94,36 @@ export function panel(app: App) {
       const worlds = ship.destinations, audio = app.stage.vessel!.audio
       if (offset >= worlds.length) offset = 0
       list.length = 0
+      const site = ship.planner
+      if (site) {
+        const facing = (side: number) => app.stage.vessel!.globe.rotate(side, 0)
+        column(left, half, [
+          site.hazard ? null : { text: 'Land here', on: true, press: () => ship.finishPlan('Land') },
+          site.searching ? null : { text: 'Guide me', press: () => ship.finishPlan('Guide') },
+          site.canSearch ? { text: 'Find level ground', press: () => site.nearby() } : null,
+          { text: 'Automatic site', press: () => ship.finishPlan('Automatic') },
+          { text: 'Cancel', press: () => ship.finishPlan('Cancel') },
+          { text: 'Center pin', press: () => app.stage.vessel!.globe.center() },
+          { text: 'Turn globe 180°', press: () => facing(Math.PI) },
+          { text: 'North pole', press: () => site.locate(90, 0) },
+          { text: 'South pole', press: () => site.locate(-90, 0) },
+          site.sun.lengthSq() ? { text: 'Day side', press: () => site.pick(site.sun) } : null,
+          ship.ground?.host === site.host ? { text: 'Below ship', press: () => site.pick(ship.ground!.local) } : null,
+        ])
+        column(right, half, site.places.map(([name, lat, lon]) => ({
+          text: name, on: site.name === name, press: () => site.locate(lat, lon, name),
+        })))
+        return list
+      }
+      const lights = [
+        { text: 'Headlights', on: ship.headlights, press: () => ship.headlights = !ship.headlights },
+        { text: 'Landing lights', on: ship.landingLights, press: () => ship.landingLights = !ship.landingLights },
+        ship.target.body.id === 'mars' || ship.ground?.host.body.id === 'mars' ? { text: 'Mars dust', hint: ship.marsDust, press: () => ship.cycleDust() } : null,
+      ]
       if (ship.walker) {
         column(left, half, [
           { text: 'Board ship', press: () => { ship.walk(); shipPage = 'Flight' } },
+          ...lights,
           { text: 'Recenter', press: () => headset.recenter() },
           { text: 'Snap turns  ·  30°', on: ship.snapTurns, press: () => ship.snapTurns = !ship.snapTurns },
           { text: 'Motion vignette', on: ship.vignette, press: () => ship.vignette = !ship.vignette },
@@ -117,10 +144,9 @@ export function panel(app: App) {
         column(left, half, [
           { text: 'Exploration', on: !s.simulation, press: () => s.mode(false) },
           { text: 'Simulation', on: s.simulation, press: () => s.mode(true) },
-          null,
+          ...lights,
           s.simulation ? { text: 'Shields', on: s.shields, press: () => s.shields = !s.shields } : null,
           s.simulation ? { text: 'Active cooling', on: s.cooling, press: () => s.cooling = !s.cooling } : null,
-          null,
           ship.world.get('vesta').exists ? { text: ship.field ? 'Clear practice field' : 'Vesta fly-through', press: () => ship.flyField() } : null,
           s.lost ? { text: 'Recover in orbit', press: () => ship.jump() } : null,
         ])
@@ -147,12 +173,13 @@ export function panel(app: App) {
         { text: '+  Volume', hint: Math.round(audio.volume * 100) + '%', press: () => audio.volume = Math.min(1, audio.volume + 0.1) },
       ])
       else if (shipPage === 'Autopilot') column(left, half, ship.landed ? [walk, lift] : [
+        ship.canPlan ? { text: 'Landing site', on: !!ship.site, press: () => ship.planLanding() } : null,
         ...COMMANDS.map((order) => ship.available(order) ? {
           text: order, on: ship.autopilot?.command === order || (order === 'Hold position' && ship.assist === 'hold'),
           press: () => ship.command(order),
         } : null),
         { text: 'Take control', press: () => ship.takeControl() },
-        gear, hover,
+        hover ?? gear,
       ])
       else if (shipPage === 'Helm') column(left, half, [
         { text: '−  Power', press: () => ship.adjustPower(-5) },
@@ -425,8 +452,11 @@ export function panel(app: App) {
     const object = !app.ship && page === 'Experiment' ? (app.draft ?? (changing ? subject() : null)) : null
     const mass = object && massLabel(object.gm ?? 0)
     const climate = object && tuning === object.id ? climateReadings(object) : []
-    const systems = app.ship && !app.ship.walker && shipPage === 'Systems' ? telemetry(app.ship) : null
-    board.write((app.ship?.lab.message ?? '') + (systems ? systems.join() + app.ship!.systems.status : '') + (app.ship?.reference.body.id ?? '') + (app.ship?.target.body.id ?? '') + (app.ship?.autopilot?.phase ?? '') + mass + '\n' + climate.join('\n') + '\n' + buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on} ${b.hint ?? ''}`).join('\n'), (ink) => {
+    const site = app.ship?.planner
+    const location = site ? Math.abs(site.latitude).toFixed(4) + (site.latitude < 0 ? '° S' : '° N')
+      + '     ' + Math.abs(site.longitude).toFixed(4) + (site.longitude < 0 ? '° W' : '° E') : ''
+    const systems = app.ship && !app.ship.walker && !site && shipPage === 'Systems' ? telemetry(app.ship) : null
+    board.write(location + (site?.status ?? '') + (app.ship?.lab.message ?? '') + (systems ? systems.join() + app.ship!.systems.status : '') + (app.ship?.reference.body.id ?? '') + (app.ship?.target.body.id ?? '') + (app.ship?.autopilot?.phase ?? '') + mass + '\n' + climate.join('\n') + '\n' + buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on} ${b.hint ?? ''}`).join('\n'), (ink) => {
       ink.fillStyle = 'rgb(245 242 238 / 0.16)'
       for (const y of [14 + ROW + 5, HEIGHT - FOOT]) ink.fillRect(PAD, y, WIDTH - 2 * PAD, 2)
       for (const { x, y, w, text, lead, on, hint } of buttons) {
@@ -445,6 +475,12 @@ export function panel(app: App) {
         board.line(value, WIDTH / 2 + 236, y, 34, INK, 200)
       })
       if (app.ship) {
+        if (site) {
+          board.line('Landing site   /   ' + site.host.body.name, PAD + 22, 52, 40, EMBER)
+          board.line(site.noMatch ? 'No level ground within 25 km' : location, PAD + 22, HEIGHT - ROW - 14, 36, SOFT)
+          board.paragraph('Choose a point on the globe. Turn with the grip or right stick. Guide me marks the approach for manual flight. B or Y cancels.', WIDTH / 2 + 22, 100 + 7.6 * ROW, 35, SOFT, 413)
+          return board.ground()
+        }
         if (app.ship.walker) {
           board.line('Surface · ' + app.ship.reference.body.name, PAD + 22, 52, 40, EMBER)
           board.paragraph('Walk with the left stick and turn with the right. Hold the right grip to run. Press B or Y to return to the bridge.', WIDTH / 2 + 20, 118, 36, SOFT, 422)
@@ -455,7 +491,7 @@ export function panel(app: App) {
             board.line(key, WIDTH / 2 + 20, y, 34, SOFT, 200)
             board.line(value, WIDTH / 2 + 230, y, 34, INK, 225)
           })
-          board.paragraph(app.ship.systems.simulation ? 'Power and cooling are finite. Coast to recharge. Jump to recover a lost ship.' : 'Unlimited power and protection. Try flying through the practice asteroid field at Vesta.', PAD + 22, 100 + 8.5 * ROW, 35, SOFT, 410)
+          board.paragraph(app.ship.systems.simulation ? 'Power and cooling are finite. Coast to recharge. Jump to recover a lost ship.' : 'Unlimited power and protection. Try flying through the practice asteroid field at Vesta.', PAD + 22, 100 + 9.2 * ROW, 35, SOFT, 410)
         }
         const note = app.ship.walker ? 'On foot' : systems ? app.ship.systems.status : app.ship.lab.message ||
           (shipPage === 'Lab' ? 'Fire at target · Encounters start fresh' : shipPage === 'Helm' ? 'Frame · ' + app.ship.reference.body.name
@@ -519,7 +555,7 @@ export function panel(app: App) {
       const speed = clock.travelling ? 'travelling' : clock.paused ? 'paused' : clock.gear < 0 ? `${name}, backwards` : name.toLowerCase()
       const dateText = page === 'Replay' && app.history ? elapsed(clock.ut - app.history.start) : day(utToDate(clock.ut))
       const when = app.ship ? app.ship.paused ? 'Paused' : app.ship.walker ? distance(app.ship.walker.distance) + ' from Asteria'
-        : app.ship.landed ? 'Landed on ' + app.ship.reference.body.name : app.ship.systems.offline ? 'Drives offline' : app.ship.drive.active ? 'Warp   ' + warpSpeed(app.ship.drive.speed)
+        : app.ship.planner ? 'Flight on hold' : app.ship.landed ? 'Landed on ' + app.ship.reference.body.name : app.ship.systems.offline ? 'Drives offline' : app.ship.drive.active ? 'Warp   ' + warpSpeed(app.ship.drive.speed)
         : 'Flight   ' + app.ship.rate + '×  ·  Brake ≈ ' + distance(app.ship.stoppingDistance) : `${dateText}, ${speed}${app.slow ? ' · ¼×' : ''}`
       const how = `${headset.rate} fps, ${Math.round(headset.share * 100)}%, ${Math.round(headset.work)} ms`
       date.write(when + how + headset.recorder.active, () => {

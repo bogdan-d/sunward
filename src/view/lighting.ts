@@ -1,12 +1,11 @@
 import { Color, MathUtils, Vector3, Vector4 } from 'three'
 import { BODIES, body, moonsOf, type Body } from '../data/bodies.ts'
 import { LOOKS, colorOf } from '../data/looks.ts'
-import { radiation, SOLAR_TEMPERATURE, starTemperature } from '../sim/thermal.ts'
-import { SOLAR_FLUX, type State, type World } from '../sim/world.ts'
-import { flashFlux } from '../sim/supernova.ts'
+import { SOLAR_TEMPERATURE } from '../sim/thermal.ts'
+import type { World } from '../sim/world.ts'
+import { sourcesAt } from '../sim/light.ts'
 
 const MAX_OCCLUDERS = 4
-const SUN = body('sun')
 
 /** Approximate display tint, white-balanced to the Sun. */
 export function starColor(kelvin: number, out: Color) {
@@ -18,42 +17,8 @@ export function starColor(kelvin: number, out: Color) {
 // The two brightest sources here get independent directions and shadow tests.
 // Exposure compresses the combined flux but preserves their relative brightness.
 export function lightsAt(world: World, position: Vector3) {
-  const sim = world.sandbox, sun = world.get('sun')
-  if (!sim) return [{ source: sun, intensity: 1, kelvin: SOLAR_TEMPERATURE, radius: SUN.radius }]
-  const lights: { source: State; intensity: number; kelvin: number; radius: number }[] = []
-  for (const star of sim.stars) {
-    const source = world.get(star.id), kelvin = starTemperature(star)!, radius = star.radius
-    const r2 = source.position.distanceToSquared(position)
-    if (!r2 || !kelvin) continue
-    const intensity = radiation(radius, kelvin) / (Math.max(r2, radius ** 2) * SOLAR_FLUX)
-    lights.push({ source, intensity, kelvin, radius })
-  }
-  for (const d of sim.accretion) {
-    const source = world.get(d.disk.host)
-    const r2 = source.position.distanceToSquared(position)
-    if (!r2 || !d.power) continue
-    const intensity = d.power / (Math.max(r2, d.inner ** 2) * SOLAR_FLUX)
-    lights.push({ source, intensity, kelvin: d.kelvin, radius: d.inner })
-  }
-  for (const m of sim.blasts) {
-    const source = world.get(m.id), blast = m.blast!
-    const r2 = source.position.distanceToSquared(position)
-    if (!r2) continue
-    const intensity = flashFlux(blast, world.ut, r2) / SOLAR_FLUX
-    if (!intensity) continue
-    const light = lights.find((l) => l.source === source)
-    if (light) {
-      if (intensity > light.intensity) { light.kelvin = 11000; light.radius = blast.radius }
-      light.intensity += intensity
-    } else lights.push({ source, intensity, kelvin: 11000, radius: blast.radius })
-  }
-  // Old saves only recorded the Sun's disruption animation.
-  if (!sun.exists && !sim.accreting(sim.centreId) && world.sunlight > 0) {
-    lights.push({ source: world.get(sim.centreId), intensity: world.sunlight, kelvin: SOLAR_TEMPERATURE, radius: SUN.radius })
-  }
-  lights.sort((a, b) => b.intensity - a.intensity)
-  if (lights.length > 2) lights.length = 2
-  if (lights.length) {
+  const lights = sourcesAt(world, position)
+  if (world.sandbox && lights.length) {
     const total = lights[0]!.intensity + (lights[1]?.intensity ?? 0)
     const exposure = Math.min(5, total ** 0.22) / total
     for (const l of lights) l.intensity *= exposure

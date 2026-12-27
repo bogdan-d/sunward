@@ -79,10 +79,12 @@ test('a lunar landing stays fixed to the terrain while walking, lifting off and 
   ship.liftOff()
   for (let i = 0; i < 100; i++) ship.step(0.05)
   expect(ship.hovering).toBe(true)
+  expect(ship.lift).toBeCloseTo(g.host.body.gm! / g.host.body.radius ** 2, 4)
   expect(g.height).toBeCloseTo(0.06, 2)
   ship.thrust.y = -1
   for (let i = 0; i < 20 && !ship.landed; i++) ship.step(0.05)
   expect(ship.landed).toBe(true)
+  expect(ship.lift).toBe(0)
   expect(ship.rate).toBe(100)
   expect(ship.impact).toBeNull()
 })
@@ -116,4 +118,89 @@ test('a fast transfer to a small moon leaves room and power for the final burn',
   expect(ship.landed).toBe(true)
   expect(ship.reference.body.id).toBe('miranda')
   expect(ship.systems.offline).toBe(false)
+})
+
+test('a pinned landing site survives rotation and a transfer, without altering flight time', () => {
+  const ship = launch('earth')
+  ship.rate = 100
+  ship.target = ship.world.get('moon')
+  ship.planLanding()
+  const site = ship.planner!, ut = ship.world.ut
+  ship.step(1)
+  expect(ship.world.ut).toBe(ut)
+  const [name, lat, lon] = site.places.find(p => p[0] === 'Apollo 11')!
+  site.locate(lat, lon, name)
+  ship.finishPlan('Land')
+  expect(ship.autopilot).toBeNull() // elevation request is still in flight
+  site.mapped(map('moon'))
+  expect(site.local.distanceTo(at(0.67416, 23.47314))).toBeLessThan(1e-8)
+  ship.finishPlan('Land')
+  for (let i = 0; i < 2500 && ship.autopilot; i++) ship.step(0.05)
+  const ground = ship.ground!
+  expect(ship.landed).toBe(true)
+  expect(ground.host.body.id).toBe('moon')
+  expect(ground.heights).toBe(site.ground.heights)
+  expect(site.range(ground)).toBeLessThan(0.001)
+  expect(ship.rate).toBe(100)
+  ship.liftOff()
+  for (let i = 0; i < 100; i++) ship.step(0.05)
+  ship.planLanding()
+  ship.planner!.locate(-10, -120)
+  ship.finishPlan('Guide')
+  expect(ship.hovering).toBe(true)
+  const target = ship.site!
+  const aim = target.aim(ground, ship.position, new Vector3())
+  expect(aim.dot(ground.up)).toBeCloseTo(0, 6)
+  const { ahead, right } = target.offsets(ground, ship.attitude)
+  expect(Math.hypot(ahead, right)).toBeCloseTo(target.range(ground), 5)
+  ship.command('Land')
+  for (let i = 0; i < 1200 && ship.autopilot; i++) ship.step(0.05)
+  expect(ship.landed).toBe(true)
+  expect(target.range(ground)).toBeLessThan(0.001)
+})
+
+test('a polar survey and touchdown agree even with ten seconds of flight per frame', () => {
+  const world = new World()
+  world.update(9873.5, true)
+  const ship = new Ship(world, 'moon')
+  ship.systems.mode(true)
+  ship.rate = 100
+  ship.planLanding()
+  const site = ship.planner!
+  site.mapped(map('moon'))
+  site.locate(-90, -180)
+  const elevation = site.elevation
+  site.locate(-90, 0)
+  expect(site.elevation).toBeCloseTo(elevation, 6)
+  expect(site.hazard).toBeNull()
+  ship.finishPlan('Land')
+  for (let i = 0; i < 300 && ship.autopilot; i++) ship.step(0.1)
+  expect(ship.landed).toBe(true)
+  expect(site.range(ship.ground!)).toBeLessThan(0.001)
+  expect(ship.ground!.slope).toBeCloseTo(site.slope, 0)
+})
+
+test('the planner flags water, never silently relocates a pin, and leaves radar and earlier guidance intact on cancel', () => {
+  const ship = launch('earth'), ground = ship.ground!
+  ground.heights = map('earth')
+  const normal = ground.normal.clone()
+  ship.planLanding()
+  const site = ship.planner!
+  site.locate(0, -160)
+  expect(site.ground.water).toBe(true)
+  site.nearby()
+  expect(site.noMatch).toBe(true)
+  expect(site.longitude).toBeCloseTo(-160)
+  expect(ground.normal).toEqual(normal)
+  ship.finishPlan('Land')
+  expect(ship.autopilot).toBeNull()
+  ship.finishPlan('Guide')
+  expect(ship.available('Land')).toBe(false)
+  ship.planLanding()
+  ship.planner!.locate(37, -109)
+  ship.finishPlan('Cancel')
+  expect(ship.site).toBe(site)
+  ship.target = ship.world.get('mars')
+  expect(ship.site).toBeNull()
+  expect(ship.available('Land')).toBe(true)
 })

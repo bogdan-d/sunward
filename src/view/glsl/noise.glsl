@@ -20,8 +20,8 @@ vec4 slopes(vec3 p) { return (texture(uSlopes, inTable(p)) - ZERO) * (255.0 / 12
 vec3 noises(vec3 p) { return slopes(p).yzw * 0.6; } // three at once
 #else
 // about -1..1
-float noise(vec3 p) {
-  ivec3 i = ivec3(floor(p));
+float noise(vec3 p, ivec3 origin) {
+  ivec3 i = ivec3(floor(p)) + origin;
   vec3 f = fract(p);
   vec3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
   const ivec2 o = ivec2(0, 1);
@@ -32,6 +32,7 @@ float noise(vec3 p) {
         mix(dot(random3(i + o.xyy), f - vec3(0, 1, 1)), dot(random3(i + o.yyy), f - vec3(1, 1, 1)), u.x), u.y),
     u.z);
 }
+float noise(vec3 p) { return noise(p, ivec3(0)); }
 #endif
 
 float fbm(vec3 p, int octaves) {

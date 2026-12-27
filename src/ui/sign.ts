@@ -28,9 +28,16 @@ export function sign(app: App) {
       const current = app.world.get(app.focus).body
       const sticks = [...renderer.xr.getSession()!.inputSources].some((s) => !s.hand)
       const { moment, aiming } = app, note = noteFor(app.focus, app.world)
-      const name = app.ship ? 'Flight controls' : app.roaming ? 'Free roam' : aiming ? app.draft!.name : moment?.title ?? (app.wide ? 'The solar system' : current.name)
+      const site = app.ship?.planner
+      const name = site ? 'Surface survey' : app.ship ? 'Flight controls' : app.roaming ? 'Free roam' : aiming ? app.draft!.name : moment?.title ?? (app.wide ? 'The solar system' : current.name)
       let text: string[] = []
-      if (app.ship && (!sticks || app.ship.controls && app.ship.chartClose)) text = [
+      if (site) text = [
+        sticks ? 'Use the trigger to select a point. Hold the grip over the globe or use the right stick to turn it.' : 'Touch the globe or pinch to select a point. Pinch and drag to turn it.',
+        'Land here flies to the pin. Guide me leaves you in control. An amber diamond warns of an unsuitable site.',
+        'Landing needs dry ground and a slope of 12° or less. Find level ground searches within 25 km.',
+        'Flight is on hold until you close the survey.',
+      ]
+      else if (app.ship && (!sticks || app.ship.controls && app.ship.chartClose)) text = [
         'Pinch or hold a trigger on the throttle or joystick, then move your hand. Release to coast.',
         'Choose Chart on the right armrest to bring the planets closer. Touch or point to a planet to target it.',
         'Menu on the armrest opens or hides these panels. With bare hands, pinch empty space to do the same.',

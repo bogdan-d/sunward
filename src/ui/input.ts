@@ -11,13 +11,15 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
   const down = new Map<number, { x: number; y: number }>()
   const under = (x: number, y: number, near: number) => nameAt(x, y) ?? worldAt(app, { near, large: 40, close: 5 }, (d) => ({ away: Math.hypot(d.x - x, d.y - y), radius: d.pixels }))
   const origin = new Vector3(), ray = new Vector3(), inverse = new Quaternion()
-  function chartAt(e: PointerEvent) {
+  function targetAt(e: PointerEvent) {
     const { ship } = app, { camera } = rig
     if (!ship || ship.external || ship.walker || !stage.vessel) return null
     ray.set(2 * e.clientX / stage.width - 1, 1 - 2 * e.clientY / stage.height, 0.5).unproject(camera)
     ray.sub(camera.position).normalize().applyQuaternion(inverse.copy(ship.attitude).invert())
+    if (ship.planner) return stage.vessel.globe.hit(origin, ray)
     const hit = stage.vessel.chartHit(origin, ray)
-    return stage.vessel.chart.hover = hit?.control ?? null
+    stage.vessel.chart.hover = hit?.control ?? null
+    return hit
   }
   let moved = 0, spread = 0
   let trail: { t: number; dx: number; dy: number }[] = []
@@ -37,7 +39,7 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
     const p = down.get(e.pointerId)
     if (!p) {
       if (!app.ship && e.pointerType === 'mouse') stage.hovered = under(e.clientX, e.clientY, 10)
-      canvas.style.cursor = (app.ship ? chartAt(e) : stage.hovered) ? 'pointer' : 'grab'
+      canvas.style.cursor = (app.ship ? targetAt(e) : stage.hovered) ? 'pointer' : 'grab'
       return
     }
     const [dx, dy] = [e.clientX - p.x, e.clientY - p.y]
@@ -45,7 +47,10 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
     p.y = e.clientY
     if (app.ship && down.size === 1) {
       moved += Math.hypot(dx, dy)
-      if (app.ship.external || (e.shiftKey && !app.ship.walker)) app.ship.look(-dx * grip(), -dy * grip())
+      if (app.ship.planner) {
+        const unit = 3.4 / Math.min(stage.width, stage.height)
+        if (moved > 5) stage.vessel?.globe.rotate(dx * unit, dy * unit)
+      } else if (app.ship.external || (e.shiftKey && !app.ship.walker)) app.ship.look(-dx * grip(), -dy * grip())
       else app.ship.steer(-dy * grip() / 2, -dx * grip() / 2)
       return
     }
@@ -71,8 +76,9 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
     spread = 0
     if (down.size) return
     if (app.ship) {
-      const key = moved <= 5 && e.type === 'pointerup' && chartAt(e)
-      if (key) app.ship.lab.press(key)
+      const hit = moved <= 5 && e.type === 'pointerup' && targetAt(e)
+      if (hit && app.ship.planner) stage.vessel?.globe.pick(app.ship.planner, hit.point)
+      else if (hit && 'control' in hit) app.ship.lab.press(hit.control)
       return
     }
     const recent = trail.filter((s) => e.timeStamp - s.t < 90)
@@ -133,6 +139,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
     const axis = (plus: string, minus: string) => Number(held.has(plus)) - Number(held.has(minus))
     const ship = app.ship
     if (ship) {
+      if (ship.planner) { held.clear(); return }
       ship.thrust.set(axis('d', 'a'), axis('e', 'q'), axis('s', 'w'))
       ship.turn.set(axis('arrowup', 'arrowdown'), axis('arrowleft', 'arrowright'), axis('z', 'x'))
       ship.boost = held.has('shift')
@@ -147,7 +154,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
     held.clear()
     steering = null
     rig.roam?.stop()
-    app.ship?.stop()
+    if (!app.ship?.planner) app.ship?.stop()
   }
   window.addEventListener('blur', stop)
   document.addEventListener('visibilitychange', stop)
@@ -179,6 +186,16 @@ export function keyboard(app: App, hooks: KeyHooks) {
     if (el.matches('input[type=range]') && /^(arrow|home|end|page)/.test(key)) return // sliders have their own use for these
     const { ship } = app
     if (ship) {
+      if (ship.planner) {
+        if (key === 'escape') ship.finishPlan('Cancel')
+        else if (!el.matches('select, input') && key.startsWith('arrow')) {
+          const step = e.shiftKey ? 0.02 : Math.PI / 12
+          app.stage.vessel?.globe.rotate(key === 'arrowright' ? -step : key === 'arrowleft' ? step : 0,
+            key === 'arrowup' ? step : key === 'arrowdown' ? -step : 0)
+          e.preventDefault()
+        }
+        return
+      }
       if (document.querySelector(':popover-open') || el.matches('select') || app.stage.headset.on) return
       if (key === ' ' && el.matches('button')) return
       if (e.repeat) return e.preventDefault()
@@ -187,6 +204,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
         steer()
       } else if (key === 'b' || (ship.walker && key === 'escape')) ship.walk()
       else if (key === 'p') ship.paused = !ship.paused
+      else if (key === 'h') ship.headlights = !ship.headlights
       else if (ship.walker && key !== 'j') return
       else if (key === 'l') ship.toggleGear()
       else if (key === 'u') ship.liftOff()

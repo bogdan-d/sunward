@@ -222,8 +222,17 @@ export class PlanetView {
     return this.wanted !== 'small'
   }
 
-  /** The flight mesh samples the same resident colour map. Keep any rings and plumes. */
-  get groundMap(): Texture { return this.uniforms.uMap!.value }
+  private beneath?: Texture | null
+
+  /** Use the radar or infrared surface beneath a permanent cloud cover, without changing the orbital view. */
+  get groundMap(): Texture {
+    if (!this.look.surface || this.bare) return this.uniforms.uMap!.value
+    if (this.beneath === undefined) {
+      this.beneath = null
+      void this.textures.lo(this.look.surface.map, 'color').then(map => this.beneath = map).catch(() => {})
+    }
+    return this.beneath ?? this.uniforms.uMap!.value
+  }
   coverGround() {
     this.surface.visible = false
     if (this.shell) this.shell.visible = false

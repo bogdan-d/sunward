@@ -4,7 +4,7 @@ import { G, IMPULSE } from '../sim/propulsion.ts'
 import { warpSpeed } from '../sim/warp.ts'
 import { Board } from '../ui/board.ts'
 import { distance } from '../ui/dom.ts'
-import { countdown, drawNavigation } from './instruments.ts'
+import { countdown, directions, drawNavigation } from './instruments.ts'
 import { AU } from '../sim/world.ts'
 import { BridgeAudio } from './audio.ts'
 import { Armrests, blinders } from './armrests.ts'
@@ -14,6 +14,8 @@ import { lightsAt, starColor } from './lighting.ts'
 import { bridge, cruiser, exhaust, undercarriage } from './hull.ts'
 import type { Rig } from './camera.ts'
 import { Landscape } from './landscape.ts'
+import { Globe } from './globe.ts'
+import type { Textures } from './textures.ts'
 import { develops, paint } from './paint.ts'
 
 const cyan = '#77e6ff', amber = '#ffae5d', chalk = '#e2f5fc', grey = '#7d9bac'
@@ -28,10 +30,12 @@ function instruments(board: Board, ship: Ship, throttle: number) {
   const v = ground ? Math.hypot(ground.vertical, ground.lateral) : velocity.length()
   const alt = Math.max(0, ground?.height ?? (ship.ground?.host === reference && ship.ground.height < 0.25 * reference.body.radius
     ? ship.ground.height : ship.altitude))
-  const range = distance(position.distanceTo(target.position))
+  const pin = ship.waypoint
+  const range = pin && ground ? distance(pin.range(ground)) : distance(position.distanceTo(target.position))
+  const destination = pin ? 'SITE   /   ' + (pin.hazard || pin.name || target.body.name).toUpperCase() : 'NAV   /   ' + target.body.name.toUpperCase()
   const alert = danger && danger.seconds < 120
   const drag = ship.systems.simulation && ship.systems.space.density > 0
-  const state = ship.paused ? 'PAUSED' : ship.systems.offline ? 'OFFLINE' : ship.jumpTime ? 'JUMP' : ship.impact ? 'CONTACT'
+  const state = ship.planner ? 'SURVEY' : ship.paused ? 'PAUSED' : ship.systems.offline ? 'OFFLINE' : ship.jumpTime ? 'JUMP' : ship.impact ? 'CONTACT'
     : ship.landed ? 'LANDED' : ship.autopilot ? ship.autopilot.phase.toUpperCase()
     : drive.active ? 'WARP' : ship.brake ? 'BRAKING' : ship.hovering ? 'HOVER'
     : ship.thrust.lengthSq() && throttle ? ship.boost ? 'IMPULSE' : 'THRUST' : ship.assist.toUpperCase()
@@ -41,8 +45,9 @@ function instruments(board: Board, ship: Ship, throttle: number) {
     : ship.systems.warning || ship.systems.offline ? ship.systems.status
     : ship.landed ? 'Touchdown · Engines idle'
     : ground && ship.autopilot?.command === 'Land' ? 'Auto · ' + ship.autopilot.phase
+    : alert && !ship.hovering ? (drag ? 'Vacuum impact · ' : 'Coast impact · ') + danger.body.body.name + ' in ' + countdown(danger.seconds)
+    : pin ? directions(ship)
     : ship.hovering ? 'Hover · Gear down'
-    : alert ? (drag ? 'Vacuum impact · ' : 'Coast impact · ') + danger.body.body.name + ' in ' + countdown(danger.seconds)
     : ship.lab.message ? ship.lab.brief
     : ship.autopilot ? 'Auto · ' + ship.autopilot.command
     : drive.active ? drive.limitedBy ? 'Limited · ' + drive.limitedBy.body.name : 'Manual warp'
@@ -51,7 +56,7 @@ function instruments(board: Board, ship: Ship, throttle: number) {
   const stop = ship.systems.offline ? 'Drives offline' : drive.active ? 'Impulse · ' + speed(v)
     : ground ? 'Landing gear · ' + (ship.gear ? 'Down' : 'Up') : 'Brake ≈ ' + distance(ship.stoppingDistance)
   const reading = drive.active ? warpSpeed(drive.speed) : speed(v)
-  board.write([state, ship.rate, target.body.id, reference.body.id, range, reading, distance(alt), message, power, engine, stop].join('|'), (c) => {
+  board.write([destination, state, ship.rate, target.body.id, reference.body.id, range, reading, distance(alt), message, power, engine, stop].join('|'), (c) => {
     const rect = (x: number, y: number, w: number, h: number, color: string) => {
       c.fillStyle = color
       c.fillRect(x, y, w, h)
@@ -73,7 +78,7 @@ function instruments(board: Board, ship: Ship, throttle: number) {
     label(ship.impact ? 'IMPACT SPEED' : drive.active ? 'WARP SPEED' : 'SPEED', 439, 49, 25, cyan)
     label(reading, 437, 112, 42, chalk, 239)
     label(drive.active ? 'Set ' + warpSpeed(drive.requested) : ground ? 'Over ground' : 'Rel. ' + reference.body.name, 439, 172, 28, grey, 238)
-    label('NAV   /   ' + target.body.name.toUpperCase(), 744, 52, 33, amber, 441)
+    label(destination, 744, 52, 33, pin && !pin.hazard ? '#87fbd5' : amber, 441)
     label(range, 743, 118, 49, chalk, 441)
     label(message, 745, 172, 30, ship.impact || alert ? amber : grey, 441)
     label(ground ? 'CLEARANCE' : 'ALTITUDE', 1250, 49, 25, cyan)
@@ -87,10 +92,10 @@ function instruments(board: Board, ship: Ship, throttle: number) {
 
 function locator(kind: 'bearing' | 'course' | 'nose') {
   const mesh = new Mesh(new PlaneGeometry(0.23, 0.23), paint({
-    uniforms: { edge: { value: false }, retro: { value: false }, course: { value: kind === 'course' }, nose: { value: kind === 'nose' } },
+    uniforms: { pin: { value: false }, caution: { value: false }, edge: { value: false }, retro: { value: false }, course: { value: kind === 'course' }, nose: { value: kind === 'nose' } },
     vertexShader: `varying vec2 p; void main(){p = uv*2.-1.; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader: `
-      varying vec2 p; uniform bool edge, course, retro, nose;
+      varying vec2 p; uniform bool edge, course, retro, nose, pin, caution;
       void main(){
         if (nose) {
           float d = min(length(p), max(abs(p.y),.46-abs(p.x)));
@@ -101,6 +106,13 @@ function locator(kind: 'bearing' | 'course' | 'nose') {
           float d = min(abs(length(p)-.38), max(abs(p.y), .38-abs(p.x)));
           if (retro) d = min(d, max(abs(abs(p.x)-abs(p.y))*.7, length(p)-.38));
           gl_FragColor = vec4((retro ? vec3(1.,.34,.4) : vec3(.16,.85,1.))*(1.-smoothstep(.04,.11,d)), .9*(1.-smoothstep(.12,.2,d)));
+          return;
+        }
+        if (pin) {
+          float d = edge ? abs(p.x + abs(p.y)*.86 - .34) : abs(abs(p.x) + abs(p.y) - .74);
+          if (edge && abs(p.y)>.62) discard;
+          vec3 color = caution ? vec3(1.,.44,.08) : vec3(.18,1.,.64);
+          gl_FragColor = vec4(color*(1.-smoothstep(.07,.14,d)), .97*(1.-smoothstep(.15,.23,d)));
           return;
         }
         float d = edge ? abs(p.x + abs(p.y)*.86 - .34) : abs(length(p)-.68);
@@ -143,6 +155,7 @@ export class Starship {
   readonly root = new Group()
   readonly landscape = new Landscape()
   readonly chart = new Chart()
+  readonly globe: Globe
   private readonly swarm = rocks()
   readonly audio = new BridgeAudio()
   readonly arms: Armrests
@@ -163,7 +176,9 @@ export class Starship {
   private elapsed = 1
   private travel = 0
 
-  constructor(renderer: WebGLRenderer) {
+  constructor(renderer: WebGLRenderer, textures: Textures) {
+    this.globe = new Globe(renderer, textures)
+    this.root.add(this.globe.root)
     this.arms = new Armrests(renderer)
     this.root.add(this.arms.root, this.shade, this.swarm.mesh)
     this.legs.mesh.material = this.ship.material
@@ -197,8 +212,9 @@ export class Starship {
     root.scale.setScalar(eye.length())
     helm.visible = panel.mesh.visible = !pilot.external && !pilot.walker
     ship.visible = !helm.visible
-    this.arms.root.visible = helm.visible
-    if (helm.visible) this.arms.update(pilot)
+    this.globe.update(pilot.planner, vr)
+    this.arms.root.visible = helm.visible && !pilot.planner
+    if (this.arms.root.visible) this.arms.update(pilot)
     const shade = this.shade.material.uniforms
     const rate = this.last.angleTo(pilot.view) / Math.max(dt, 0.001)
     this.last.copy(pilot.view)
@@ -229,6 +245,8 @@ export class Starship {
     uniforms.time!.value = this.time
     uniforms.power!.value = power
     uniforms.alert!.value = alert ? 1 : 0
+    uniforms.headlights!.value = pilot.headlights && !pilot.systems.lost
+    uniforms.landingLights!.value = pilot.landingLights && pilot.gear && !pilot.systems.lost
     const lamp = lightsAt(pilot.world, pilot.position)[0]
     const light: Vector3 = uniforms.sun!.value
     if (lamp) {
@@ -257,12 +275,12 @@ export class Starship {
     const ratio = vr ? 1 : Math.min(1, aspect / 1.6)
     const portrait = !vr && aspect < 0.78
     const size = portrait ? Math.min(1, aspect * 1.65) : ratio
-    display.mesh.visible = pilot.instruments && helm.visible && !(portrait && pilot.chart)
+    display.mesh.visible = !pilot.planner && pilot.instruments && helm.visible && !(portrait && pilot.chart)
     display.mesh.scale.setScalar(size)
     display.mesh.rotation.y = portrait ? 0 : 0.38
     display.mesh.position.set(portrait ? 0 : -0.716 * ratio, -0.024, -0.984)
     const { chart, systems } = this
-    systems.mesh.visible = pilot.chart && helm.visible
+    systems.mesh.visible = !pilot.planner && pilot.chart && helm.visible
     chart.lab = pilot.lab.open
     chart.root.visible = systems.mesh.visible && !chart.lab
     systems.mesh.scale.setScalar(size)
@@ -289,17 +307,24 @@ export class Starship {
     }
 
     if (!pilot.paused) this.travel += dt * cruise
-    jump.visible = !!pilot.jumpTime || !!cruise
+    jump.visible = !pilot.planner && (!!pilot.jumpTime || !!cruise)
     jump.material.uniforms.time!.value = pilot.jumpTime || this.travel
     jump.material.uniforms.cruise!.value = cruise
     jump.renderOrder = cruise ? -1 : 20
-    nav.visible = !pilot.jumpTime && !pilot.impact && !pilot.landed
+    nav.visible = !pilot.planner && !pilot.jumpTime && !pilot.impact && !pilot.landed
     this.nose.visible = nav.visible && !pilot.external
-    const dir = bearing.subVectors(pilot.target.position, pilot.position).applyQuaternion(inverse.copy(root.quaternion).invert())
+    const pin = pilot.waypoint
+    nav.material.uniforms.pin!.value = !!pin
+    nav.material.uniforms.caution!.value = !!pin?.hazard
+    if (pin) pin.aim(pilot.ground!, pilot.position, bearing)
+    else bearing.subVectors(pilot.target.position, pilot.position)
+    const dir = bearing.applyQuaternion(inverse.copy(root.quaternion).invert())
     const edge = Math.max(Math.abs(dir.x) / (0.49 * (vr ? 1.25 : Math.min(1.48, aspect))), Math.abs(dir.y) / 0.34)
     const away = edge > -dir.z
     nav.material.uniforms.edge!.value = away
     nav.rotation.z = away ? Math.atan2(dir.y, dir.x) : 0
+    nav.material.depthTest = !pin
+    nav.renderOrder = pin ? 25 : 0
     const scale = 3 / Math.max(1e-8, edge, -dir.z)
     nav.position.set(dir.x * scale, dir.y * scale, -3)
     // A crossed ring marks the opposite direction when the ship flies backwards.

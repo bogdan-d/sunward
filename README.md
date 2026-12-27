@@ -54,6 +54,7 @@ Try a lunar orbit. Select **Moon** under Navigation and press **Jump**. Set flig
 | Hold `Space` | Brake relative to the world named under Speed |
 | `F`, then `W` / `S` | Toggle manual warp, then increase / decrease warp speed |
 | `[` / `]`, then `G` | Select a destination, then jump into orbit |
+| `H` | Toggle headlights, including on foot |
 | `L` / `U` | Toggle landing gear / lift off into a hover |
 | `B` | Walk outside after landing / board again |
 | `T` / `P` | Cycle flight time through 1×, 10× and 100× / pause |
@@ -88,13 +89,25 @@ Turn on **Bridge sound** in **Helm** (in VR, **Seat**) to hear the engines behin
 
 **Land** works on 26 round, solid worlds in the original system, including Mercury, Venus, Earth, the Moon, Mars, Europa and Titan. From orbit, guidance seeks level ground with daylight and, on moons, a view of the parent planet. Its phase depends on the date. From low altitude the ship tries to settle close to the point beneath it. During **Survey**, the ship can wait for an elevation map. Flight time stays at your chosen setting. Try 100× for the trip and 1× to fly the final metres yourself.
 
+To set your own waypoint, choose a solid world in **Navigation**, then **Autopilot → Landing site**. Flight holds while the globe is open. Drag or use the arrow keys to rotate it, then select a point, type latitude and longitude (south and west are negative), or choose a landmark. In VR, turn it with the grip or right stick and use the trigger to pick. With hand tracking, touch or pinch to select and pull to turn. The left menu has the flight plan. **Center pin** rotates the globe back to your selection. **Close**, `Esc` or B/Y in VR cancels the preview.
+
+The pin shows elevation above the local datum, slope across the landing pads and the Sun’s angle above the horizon at planning time. In experiments, the brightest star or disk provides the light. **Land here** flies to the pin. Automatic descent needs dry ground and at most 12° of slope, leaving a margin for touchdown. **Find level ground** searches within 25 km and shows how far the suggested spot is from your pin. **Guide me** keeps you in control. Near the destination a diamond or edge arrow points the way, with forward and sideways distances relative to the bow. A green marker means the site passed the survey. An amber diamond warns of water, a steep slope or missing water data. Far-side guidance follows the horizon. Select **Use automatic site** to clear the pin. Changing the navigation target also clears it.
+
+The Moon includes [NASA’s six Apollo lunar module locations](https://nssdc.gsfc.nasa.gov/planetary/lunar/lunar_sites.html) and [Tycho](https://planetarynames.wr.usgs.gov/SearchResults?Feature+Name=Tycho&Target=16_Moon). [Mars landmarks](https://planetarynames.wr.usgs.gov/SearchResults?Target=20_Mars) mark approximate feature centres. The coordinates refer to the real worlds. Small-scale terrain is generated and the landing survey describes the simulation.
+
 For a manual landing, choose **Autopilot → Hover** below 30 km. This lowers the gear and matches the rotating ground. Move with `W A S D`, rise with `E` and lower the ship with `Q`. Releasing the controls stops the drift. Hold `Shift` for faster translation and release it before touchdown. To resume free flight, retract the gear and choose **Coast**.
 
 The left instrument shows ground clearance, vertical speed, drift, slope and tilt. Touch down on dry ground with the gear down, vertical speed at most 3 m/s, drift at most 2 m/s, tilt at most 12° and slope at most 14°. A bad contact ends the approach. Use **Jump** to recover in orbit. In **Simulation**, a crash destroys the hull.
 
 After touchdown, press `B` to walk outside. Drag to look, use `W A S D` to walk and hold `Shift` to run. Walking stays at human speed while the sky follows flight time. Press `B` or `Esc` to board from anywhere. **Lift off** climbs to a hover about 60 m above the surface.
 
-Regional elevations come from [lunar laser altimetry](https://svs.gsfc.nasa.gov/4720), [Mars Orbiter Laser Altimeter data](https://pds-geosciences.wustl.edu/missions/mgs/megdr.html), [MESSENGER's Mercury model](https://astrogeology.usgs.gov/search/map/mercury_messenger_global_dem_665m) and [GEBCO land relief for Earth](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/topography-bathymetry-maps/). Maps load on approach. Other worlds and offline flights without those maps use generated terrain. Local ridges, ground texture and stones are illustrative. The landing sensors follow the terrain, with loose stones drawn as scenery. Earth's sea-level mask is approximate and depends on its map.
+Regional elevations come from [lunar laser altimetry](https://svs.gsfc.nasa.gov/4720), [Mars Orbiter Laser Altimeter data](https://pds-geosciences.wustl.edu/missions/mgs/megdr.html), [MESSENGER's Mercury model](https://astrogeology.usgs.gov/search/map/mercury_messenger_global_dem_665m) and [GEBCO land relief for Earth](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/topography-bathymetry-maps/). Maps load during the survey or on approach. Other worlds and offline flights without those maps use generated terrain. Earth’s sea-level mask is approximate. If it’s missing, the planner allows manual guidance only.
+
+At ground level, craters, ridgelines, cliffs and valleys add detail between the measured samples. The survey, landing radar, touchdown and walking all use the same terrain. Ice fissures, glowing seams on Io and loose stones are visual details. The local terrain is illustrative, even at named landmarks.
+
+**Systems → Headlights** lights up the ground ahead. **Landing lights** illuminate the area around the ship when the gear is down. Both start enabled. Low thruster burns kick up dust that settles under local gravity. You can also switch the lights from the headset menu while walking.
+
+The sky changes with altitude, atmosphere and sunlight. Look toward the setting Sun on Mars for a [blue glow in the dusty sky](https://science.nasa.gov/solar-system/planets/mars/what-does-a-sunrise-sunset-look-like-on-mars/). With Mars selected or nearby, **Systems → Mars dust** cycles through **Local**, **Clear** and **Storm**. Local weather varies with position and simulation time. The storms affect visibility and lighting only.
 
 ### Ship systems
 

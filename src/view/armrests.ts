@@ -6,7 +6,7 @@ import { parts } from './hull.ts'
 import { paint } from './paint.ts'
 
 const keys = ['−', 'Warp', '+', 'Chart', 'Orbit', 'Menu'] as const
-export type Control = 'Throttle' | 'Joystick' | typeof keys[number] | ConsoleControl
+export type Control = 'Globe' | 'Throttle' | 'Joystick' | typeof keys[number] | ConsoleControl
 export interface Contact {
   control: Control
   range: number

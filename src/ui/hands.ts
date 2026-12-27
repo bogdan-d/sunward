@@ -129,6 +129,7 @@ export function hands(app: App, menu: Panel) {
     })
     // a pinch counts once it is over, as it may yet turn into a pull; if the hand is lost, only its end is announced
     session.addEventListener('select', (e) => {
+      if (e.inputSource.hand) deck.pinch(e.inputSource)
       if (throwing.source === e.inputSource) {
         pulse(e.inputSource, 0.6, 32)
         return throwing.end(e.inputSource, true)
@@ -238,7 +239,10 @@ export function hands(app: App, menu: Panel) {
       for (const i of [4, 5]) if (gamepad.buttons[i]?.pressed) now.add(`${handedness} ${i}`)
     }
     for (const key of now) if (!down.has(key)) {
-      if (key === 'warp') ship?.toggleWarp()
+      if (ship?.planner) {
+        if (key.endsWith('4')) menu.show(!menu.open)
+        else if (key.endsWith('5')) ship.finishPlan('Cancel')
+      } else if (key === 'warp') ship?.toggleWarp()
       else if (key.endsWith('4')) menu.show(!menu.open)
       else if (ship?.walker) ship.walk()
       else if (ship) { void app.pilot(); menu.show(true) }
@@ -247,6 +251,11 @@ export function hands(app: App, menu: Panel) {
     down = now
     if (ship) {
       if (xr.getSession()?.visibilityState !== 'visible') return ship.stop()
+      if (ship.planner) {
+        stage.vessel?.globe.rotate(-yaw * dt * 1.7, -pitch * dt * 1.7)
+        deck.apply(ship)
+        return
+      }
       if (ship.external && ship.inspecting) {
         ship.look(yaw * dt, pitch * dt, Math.exp(y * dt))
         x = y = pitch = yaw = roll = 0
@@ -315,7 +324,7 @@ export function hands(app: App, menu: Panel) {
       const target = targets.flatMap((t) => 'deck' in t ? [t.deck] : [])[0]
       stage.vessel.arms.hover = target?.control ?? null
       stage.vessel.chart.hover = target?.control ?? null
-      if (!target) return
+      if (!target || target.control === 'Globe') return
       const name = typeof target.control === 'string' ? target.control : target.control.body.name
       tag.write(name, (ink) => {
         tag.line(name, 24, 46, 50, INK, 512)

@@ -63,6 +63,15 @@ function plot(c: CanvasRenderingContext2D, reading: FlightReadings) {
   c.restore()
 }
 
+export function directions(ship: Ship) {
+  const { waypoint, ground } = ship
+  if (!waypoint || !ground) return ''
+  const { ahead, right } = waypoint.offsets(ground, ship.attitude)
+  if (Math.max(Math.abs(ahead), Math.abs(right)) < 0.001) return 'Over site'
+  return [Math.abs(ahead) >= 0.001 && (ahead > 0 ? 'Fwd ' : 'Aft ') + distance(Math.abs(ahead)),
+    Math.abs(right) >= 0.001 && (right > 0 ? 'Right ' : 'Left ') + distance(Math.abs(right))].filter(Boolean).join('   ·   ')
+}
+
 export function drawNavigation(board: Board, ship: Ship) {
   const { navigation: reading, radar: ground } = ship
   const warp = ship.drive.active, drag = ship.systems.simulation && ship.systems.space.density > 0
@@ -74,7 +83,7 @@ export function drawNavigation(board: Board, ship: Ship) {
   const far = !course ? '—' : course.bound ? distance(course.far - radius) : 'Open'
   const note = danger ? (drag ? 'Vacuum · ' : 'Coast · ') + danger.body.body.name + ' impact in ' + countdown(danger.seconds)
     : 'ETA · ' + target.body.name + '   ' + (Number.isFinite(eta) ? '≈ ' + countdown(eta) : '—')
-  const location = ground && coordinate(Math.asin(ground.local.y), 'NS') + '    ' + coordinate(Math.atan2(-ground.local.z, ground.local.x), 'EW')
+  const location = directions(ship) || ground && coordinate(Math.asin(ground.local.y), 'NS') + '    ' + coordinate(Math.atan2(-ground.local.z, ground.local.x), 'EW')
   board.write([host.body.name, warp, drag, degrees(heading), degrees(roll), degrees(pitch), near, far, note, reading.p.length().toPrecision(5), reading.v.length().toPrecision(5), course?.inbound,
     location, ship.gear, ship.landed, ship.hovering, ground?.tilt.toFixed(1), ground?.height.toPrecision(4), ground?.vertical.toFixed(4), ground?.lateral.toFixed(4), ground?.slope.toFixed(1)].join('|'), (c) => {
     c.fillStyle = '#071424'
@@ -114,7 +123,7 @@ export function drawNavigation(board: Board, ship: Ship) {
       label(degrees(ground.tilt), 302, 749, 37, low && ground.tilt > 12 ? amber : chalk)
       c.fillStyle = '#102d40'
       c.fillRect(0, 780, 600, 80)
-      label(location!, 28, 833, 35, cyan)
+      label(location!, 28, 833, 35, ship.waypoint ? '#87fbd5' : cyan)
       return
     }
     label(warp ? 'AT IMPULSE   /   COAST' : drag ? 'VACUUM ESTIMATE' : 'COAST   /   ALTITUDES', 28, 380, 30, cyan)

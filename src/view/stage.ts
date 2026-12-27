@@ -78,7 +78,7 @@ export class Stage {
     if (this.vessel) return
     const { Starship } = await import('./starship.ts')
     if (this.vessel) return
-    this.vessel = new Starship(this.renderer)
+    this.vessel = new Starship(this.renderer, this.textures)
     this.vessel.root.visible = false
     this.scene.add(this.vessel.root, this.vessel.landscape.root)
   }

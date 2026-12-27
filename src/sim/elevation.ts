@@ -1,5 +1,5 @@
 import type { Vector3 } from 'three'
-import type { Body } from '../data/bodies.ts'
+import type { Body, BodyId } from '../data/bodies.ts'
 import { LOOKS } from '../data/looks.ts'
 import type { State } from './world.ts'
 
@@ -14,19 +14,28 @@ export function landable({ body, exists }: State) {
  * Each sample covers a cell, so longitude ±180° lies between the first and last columns. */
 export class Heights {
   private readonly width: number
+  private readonly north: number
+  private readonly south: number
   constructor(readonly samples: Int16Array) {
     this.width = Math.sqrt(samples.length * 2)
-    if (!Number.isInteger(this.width) || !this.width) throw new Error('Invalid elevation grid')
+    if (!Number.isInteger(this.width) || !this.width || this.width % 2) throw new Error('Invalid elevation grid')
+    // Each end of a cylindrical grid converges to a single point. Do not leave a cliff at the pole.
+    const mean = (row: Int16Array) => row.reduce((sum, h) => sum + h, 0) / this.width
+    this.north = mean(samples.subarray(0, this.width))
+    this.south = mean(samples.subarray(-this.width))
   }
 
   at(p: Vector3) {
     const w = this.width, h = w / 2
     const u = (1.5 + Math.atan2(-p.z, p.x) / (Math.PI * 2)) * w - 0.5
-    const v = Math.max(0, Math.min(h - 1, (0.5 - Math.asin(Math.min(1, Math.max(-1, p.y))) / Math.PI) * h - 0.5))
+    const row = (0.5 - Math.asin(Math.min(1, Math.max(-1, p.y))) / Math.PI) * h - 0.5
+    const v = Math.max(0, Math.min(h - 1, row))
     const x = Math.floor(u) % w, right = (x + 1) % w, y = Math.floor(v) * w, below = Math.min(w * (h - 1), y + w)
     const fx = u - Math.floor(u), fy = v - Math.floor(v), a = this.samples
-    return 0.002 * ((a[y + x]! * (1 - fx) + a[y + right]! * fx) * (1 - fy)
-      + (a[below + x]! * (1 - fx) + a[below + right]! * fx) * fy)
+    const value = (a[y + x]! * (1 - fx) + a[y + right]! * fx) * (1 - fy)
+      + (a[below + x]! * (1 - fx) + a[below + right]! * fx) * fy
+    // Longitude cells shrink to zero width. Fade their gradient too, or adjacent pads can see wildly different slopes.
+    return 0.002 * (row === v ? value : mix(value, row < 0 ? this.north : this.south, curve(2 * Math.abs(row - v))))
   }
 }
 
@@ -50,6 +59,38 @@ function noise(p: Vector3, scale: number) {
   return mix(layer(n, u, v), layer(n + 132491, u, v), curve(z - k))
 }
 
+const step = (a: number, b: number, x: number) => curve(Math.min(1, Math.max(0, (x - a) / (b - a))))
+
+export function groundKind(id: BodyId) {
+  switch (id) {
+    case 'io': case 'venus': return 'volcanic'
+    case 'mercury': case 'moon': case 'mars': case 'earth': case 'ceres': return 'rock'
+    default: return 'ice'
+  }
+}
+
+/** Scatter bowls in 3D cells, projecting each centre onto the local tangent plane. Even the widest
+ * ejecta apron fits inside its cell, so no search of neighbouring cells or seam fixes are needed. */
+function crater(p: Vector3, r: number, size: number, spacing: number, volcanic: boolean) {
+  if (spacing >= size * 0.15) return 0
+  const x = p.x * r / size, y = p.y * r / size, z = p.z * r / size
+  const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z)
+  const n = Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ Math.imul(k, 83492791)
+  const a = x - i - 0.5 + 0.1 * hash(n), b = y - j - 0.5 + 0.1 * hash(n + 51), c = z - k - 0.5 + 0.1 * hash(n + 81)
+  const d2 = a * a + b * b + c * c
+  if (d2 >= 0.16) return 0
+  const off = a * p.x + b * p.y + c * p.z
+  const radius = 0.164 + 0.052 * hash(n + 121)
+  const d = Math.sqrt(Math.max(0, d2 - off * off)) / radius
+  if (d > 1.4 || Math.abs(off) > 0.22) return 0
+  const scale = size * radius * (1 - step(0.06, 0.22, Math.abs(off))) * (1 - step(0.04, 0.15, spacing / size))
+  if (volcanic) return scale * (0.4 * (1 - step(0.18, 1.4, d)) - 0.13 * (1 - step(0, 0.3, d)))
+  const bowl = 0.23 * (step(0.23, 1, d) - 1)
+  const rim = 0.058 * (1 - step(0, d < 1 ? 0.22 : 0.4, Math.abs(d - 1)))
+  const peak = size > 1 ? 0.063 * (1 - step(0, 0.25, d)) : 0
+  return scale * (bowl + rim + peak)
+}
+
 /** Centre-to-datum range at this latitude. Air pressure is referenced to the datum, not to mountaintops. */
 export function datum(body: Body, p: Vector3) {
   const ratio = 1 - (body.flattening ?? 0)
@@ -63,12 +104,33 @@ export function groundRadius(body: Body, p: Vector3, heights?: Heights, spacing 
   const r = body.radius, base = datum(body, p)
   const height = heights?.at(p) ?? 0
   if (body.id === 'earth' && heights && !height) return base
-  const hills = 0.65 + 0.45 * noise(p, r / 7)
-  let detail = noise(p, r / 2.8) * 0.22
-  if (spacing < 1) detail += noise(p, r / 0.49) * 0.045
-  if (spacing < 0.24) detail += noise(p, r / 0.096) * 0.005
-  if (spacing < 0.05) detail += noise(p, r / 0.022) * 0.00085
-  if (spacing < 0.007) detail += noise(p, r / 0.004) * 0.00014
-  if (spacing < 0.001) detail += noise(p, r / 0.00076) * 0.000023
-  return base + height + detail * hills * (body.id === 'earth' ? Math.min(1, height * 5) : 1)
+  const coast = body.id === 'earth' ? Math.min(1, height * 5) : 1
+  if (!coast || spacing >= 6) return base + height
+  const kind = groundKind(body.template ?? body.id), ice = kind === 'ice', volcanic = kind === 'volcanic'
+  const province = noise(p, r / 11)
+  const hills = 0.55 + 0.4 * province
+  // Fold belts with a steep scarp on one side and a branching valley along the fracture.
+  const fold = noise(p, r / 3.8) + 0.09 * noise(p, r / 0.94)
+  const ridge = (1 - Math.min(1, Math.abs(fold))) ** 3
+  const mountain = ridge * step(-0.2, 0.65, province) * 1.1
+  const cliff = step(-0.045, 0.052, fold - 0.29) * (ice ? 0.105 : 0.18)
+  const valley = (1 - step(0.015, ice ? 0.064 : 0.16, Math.abs(fold + 0.29))) * (ice ? 0.06 : 0.19)
+  // Surveyed worlds already contain their large landforms. Leave their measured slopes dominant.
+  const relief = (mountain + cliff - valley - 0.08) * (heights ? 0.14 : 1)
+  let detail = (relief + fold * (heights ? 0.13 : 0.21)) * (1 - step(1, 6, spacing))
+  if (body.id !== 'earth') {
+    const basins = (heights ? 0 : crater(p, r, 13, spacing, volcanic)) + crater(p, r, 1.55, spacing, volcanic)
+    const pits = crater(p, r, 0.226, spacing, false) + crater(p, r, 0.036, spacing, false)
+    detail += (basins + pits) * (ice ? 0.52 : 1)
+  }
+  if (spacing < 0.5) {
+    const fault = noise(p, r / 0.47)
+    const ledge = ice ? 0.012 * step(0.06, 0.01, Math.abs(fault)) : 0.008 * step(-0.11, 0.06, fault)
+    detail += hills * (fault * 0.05 + ledge) * (1 - step(0.1, 0.5, spacing))
+  }
+  if (spacing < 0.15) detail += hills * noise(p, r / 0.096) * 0.006 * (1 - step(0.03, 0.15, spacing))
+  if (spacing < 0.04) detail += hills * noise(p, r / 0.022) * 0.001 * (1 - step(0.006, 0.04, spacing))
+  if (spacing < 0.007) detail += hills * noise(p, r / 0.004) * 0.00015 * (1 - step(0.001, 0.007, spacing))
+  if (spacing < 0.001) detail += hills * noise(p, r / 0.00076) * 0.000024 * (1 - step(0.0002, 0.001, spacing))
+  return base + height + detail * coast
 }

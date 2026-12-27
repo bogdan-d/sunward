@@ -2,6 +2,8 @@ import { Euler, Matrix4, Quaternion, Vector3 } from 'three'
 import type { BodyId } from '../data/bodies.ts'
 import { FlightLab } from './flightlab.ts'
 import { landable } from './elevation.ts'
+import { sourcesAt } from './light.ts'
+import { Site } from './site.ts'
 import { Surface, Walker, STAND } from './surface.ts'
 import { accelerationAt, type Assist, circularVelocity, gravityAt, IMPULSE } from './propulsion.ts'
 import { SECONDS_PER_DAY, type State, type World } from './world.ts'
@@ -35,6 +37,8 @@ export class Ship {
   private readonly station = new Vector3()
   /** Actual engine acceleration during the last step, km/s². */
   output = 0
+  /** Upward engine acceleration over the local surface, before air resistance. */
+  lift = 0
   paused = false
   rate: 1 | 10 | 100 = 1
   chart = true
@@ -49,7 +53,8 @@ export class Ship {
   viewDistance = 3.2
   inspecting = false
 
-  get external() { return this.outside }
+  // The survey uses the bridge temporarily. Keep the pilot's chase distance and viewing angles.
+  get external() { return this.outside && !this.planner }
   set external(on: boolean) {
     if (this.walker) return
     this.outside = on
@@ -57,6 +62,7 @@ export class Ship {
   }
 
   get view() {
+    if (this.planner) return this.attitude
     return this.walker?.attitude ?? this.camera.setFromEuler(this.angles).premultiply(this.attitude)
   }
 
@@ -75,18 +81,74 @@ export class Ship {
   impact: State | null = null
   ground: Surface | null = null
   gear = false
+  headlights = true
+  landingLights = true
+  marsDust: 'Local' | 'Clear' | 'Storm' = 'Local'
+  cycleDust() {
+    this.marsDust = this.marsDust === 'Local' ? 'Clear' : this.marsDust === 'Clear' ? 'Storm' : 'Local'
+  }
   get landed() { return !!this.ground?.parked }
   get walker() { return this.ground?.walker }
   get radar() {
-    return this.ground && !this.drive.active && (this.gear || this.ground.height < 30 ||
+    return this.ground && !this.drive.active && (this.gear || this.site?.host === this.ground.host || this.ground.height < 30 ||
       this.autopilot?.command === 'Land' && this.target === this.ground.host) ? this.ground : null
+  }
+  get waypoint() {
+    return this.ground && this.site?.host === this.ground.host && !this.landed && !this.drive.active && !this.impact ? this.site : null
   }
   get hovering() { return this.gear && this.assist === 'damp' && !!this.ground && this.ground.height < 30 }
   /** Keep a chosen frame independent of subsequent navigation selections. */
   private primary: State
   pinned: State | null = null
   clearance = Infinity
-  target: State
+  private destination: State
+  site: Site | null = null
+  planner: Site | null = null
+  get target() { return this.destination }
+  set target(next: State) {
+    if (this.destination !== next) this.planner = this.site = null
+    this.destination = next
+  }
+
+  get canPlan() {
+    return !this.landed && !this.impact && !this.jumpTime && !this.systems.offline && landable(this.target)
+  }
+
+  planLanding() {
+    if (!this.canPlan) return
+    this.thrust.setScalar(0)
+    this.turn.setScalar(0)
+    this.boost = this.brake = false
+    const host = this.target, ground = this.ground?.host === host ? this.ground : null
+    const star = sourcesAt(this.world, host.position)[0]?.source
+    const sun = new Vector3()
+    if (star) sun.subVectors(star.position, host.position).normalize().applyQuaternion(host.spin.clone().invert())
+    const point = this.site?.local ?? ground?.local ?? (sun.lengthSq() ? sun : NORTH)
+    this.planner = new Site(host, sun, point, ground?.heights ?? this.site?.ground.heights, this.site?.name)
+    if (ground && ground.height <= 35) this.planner.mapped(ground.heights)
+  }
+
+  finishPlan(action: 'Cancel' | 'Automatic' | 'Guide' | 'Land') {
+    const plan = this.planner
+    if (!plan) return
+    if ((action === 'Land' && plan.hazard) || (action === 'Guide' && plan.searching)) return
+    this.planner = null
+    if (action === 'Cancel') return
+    this.site = action === 'Automatic' ? null : plan
+    if (this.site && this.ground?.host === plan.host && !this.ground.heights && plan.ground.heights) {
+      this.ground.heights = plan.ground.heights
+      this.ground.sample(this)
+    }
+    if (action === 'Guide') this.command(null)
+    else if (action === 'Land' || this.autopilot?.command === 'Land') this.command('Land')
+  }
+
+  private surface(host: State) {
+    const ground = new Surface(host)
+    if (this.site?.host === host) ground.heights = this.site.ground.heights
+    return ground
+  }
+
   readonly drive = new WarpDrive()
   readonly systems = new Systems()
   readonly lab: FlightLab
@@ -95,7 +157,7 @@ export class Ship {
   autopilot: Autopilot | null = null
 
   available(order: Command) {
-    if (this.landed || (order === 'Land' && !landable(this.target))) return false
+    if (this.landed || (order === 'Land' && (!this.canPlan || this.site?.hazard))) return false
     if (order === 'Enter orbit' && !canOrbit(this.target)) return false
     return !this.jumpTime && !this.impact && !this.systems.offline && (order !== 'Return to Earth' || canOrbit(this.world.get('earth')))
   }
@@ -146,7 +208,7 @@ export class Ship {
     const here = world.get(from)
     const home = [here, world.get('earth'), ...world.states].find(destination)
     if (!home) throw new Error('No world available for orbit')
-    this.primary = this.target = home
+    this.primary = this.destination = home
     this.lab = new FlightLab(this, home.body.id)
     for (const s of world.states) this.previous.set(s, new Vector3())
     this.orbit()
@@ -277,13 +339,14 @@ export class Ship {
     if (this.walker || this.jumpTime || !destination(this.target)) return
     this.stop()
     this.assist = 'coast'
-    this.output = 0
+    this.output = this.lift = 0
     this.jumpTime = 0.001
     this.paused = false
   }
 
   /** A prepared encounter starts with a fresh ship and keeps the pilot's controls, rate and mode. */
   arrive(target: State, at?: Vector3, velocity?: Vector3, face = target.position) {
+    this.planner = this.site = null
     this.target = target
     this.systems.restore()
     this.assist = 'coast'
@@ -322,7 +385,7 @@ export class Ship {
     this.refresh = 0
     this.primary = s
     this.gear = false
-    this.ground = landable(s) ? new Surface(s) : null
+    this.ground = landable(s) ? this.surface(s) : null
     this.clearance = this.altitude
     // Leave room under the planet for the helm.
     this.attitude.multiply(rotation.setFromEuler(turn.set(-0.09, 0.13, 0)))
@@ -406,7 +469,7 @@ export class Ship {
       }
     }
     const swept = this.ground
-    if (nearby !== swept?.host) this.ground = nearby ? new Surface(nearby) : null
+    if (nearby !== swept?.host) this.ground = nearby ? this.surface(nearby) : null
     if (this.impact) {
       const s = this.impact
       if (swept?.host === s) this.position.copy(swept.contact)
@@ -414,7 +477,7 @@ export class Ship {
       this.pinned = null
       this.primary = s
       this.assist = 'coast'
-      this.output = 0
+      this.output = this.lift = 0
       this.clearance = this.altitude
       if (canOrbit(s)) this.target = s
       this.stop()
@@ -432,7 +495,7 @@ export class Ship {
   }
 
   step(dt: number) {
-    if (!dt || this.paused) return
+    if (!dt || this.paused || this.planner) return
     this.refresh -= dt
     this.lab.tick(dt)
     if (this.jumpTime) {
@@ -479,6 +542,7 @@ export class Ship {
       impulse.sub(systems.space.drag)
     impulse.clampLength(0, systems.thrust * seconds)
     this.output = impulse.length() / seconds
+    this.lift = this.ground ? Math.max(0, impulse.dot(this.ground.up)) / seconds : 0
     if (systems.simulation) impulse.add(systems.space.drag)
     for (const [s, p] of this.previous) {
       if (s.exists) p.subVectors(this.position, s.position)

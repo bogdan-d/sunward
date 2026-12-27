@@ -4,6 +4,8 @@ import { COMMANDS } from '../sim/autopilot.ts'
 import { G } from '../sim/propulsion.ts'
 import { warpSpeed } from '../sim/warp.ts'
 import { telemetry } from './systems.ts'
+import { landingPicker } from './sites.ts'
+import { directions } from '../view/instruments.ts'
 import { distance, FINGERS, h, mark } from './dom.ts'
 
 /** Screen controls. The headset has the same commands on the left panel. */
@@ -66,11 +68,16 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
   const progress = h('output')
   const gear = action('Landing gear', 'Extend or retract the landing gear · L', () => app.ship?.toggleGear())
   const hover = action('Hover', 'Use thrusters to match the surface below 30 km', () => app.ship?.hover())
+  const picker = landingPicker(app)
+  const selectSite = action('Landing site', 'Pick a point on the globe', () => {
+    app.ship?.planLanding()
+    show(orders)
+  })
   const approach = h('p')
   const orders = h('aside', { class: 'helm orders', hidden: true, attr: { 'aria-label': 'Autopilot' } },
     progress, h('fieldset', {}, h('legend', {}, 'Flight plan'), ...commands.map(({ button }) => button)),
     cancel, h('p', {}, 'Long trips use warp. Steer, thrust or brake to take control.'),
-    h('fieldset', {}, h('legend', {}, 'Surface'), gear, hover), approach)
+    h('fieldset', {}, h('legend', {}, 'Surface'), selectSite, gear, hover), approach)
   const explore = action('Exploration', 'Unlimited reserves and hull', () => app.ship?.systems.mode(false))
   const simulate = action('Simulation', 'Enable heat, power drain and damage', () => app.ship?.systems.mode(true))
   const shields = action('Shields', 'Protect against radiation and impacts', () => {
@@ -81,10 +88,14 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
     const s = app.ship?.systems
     if (s) s.cooling = !s.cooling
   })
+  const headlights = action('Headlights', 'Forward beams · H', () => { if (app.ship) app.ship.headlights = !app.ship.headlights })
+  const landingLights = action('Landing lights', 'Downward lamps when the gear is deployed', () => { if (app.ship) app.ship.landingLights = !app.ship.landingLights })
+  const dust = action('Mars dust', 'Cycle between local weather, clear and dust storm', () => app.ship?.cycleDust())
   const field = action('Vesta fly-through', 'Jump into a practice asteroid field', () => app.ship?.flyField())
   const summary = h('output'), sensors = h('dl'), description = h('p')
   const systems = h('aside', { class: 'helm orders engineering', hidden: true, attr: { 'aria-label': 'Ship systems' } },
     summary, h('fieldset', {}, h('legend', {}, 'Flight mode'), explore, simulate), description, sensors,
+    h('fieldset', {}, h('legend', {}, 'Surface'), headlights, landingLights, dust),
     h('fieldset', {}, h('legend', {}, 'Engineering'), shields, cooling, field))
   const trials = LAB.map((key) => action(key, key, () => {
     const ship = app.ship
@@ -114,22 +125,23 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
       ['W S', 'Thrust forward / back'], ['A D', 'Strafe'], ['Q E', 'Descend / rise'], ['Drag or arrows', 'Steer'], ['Z X', 'Roll'],
       ['− +', 'Engine power'], ['Shift + drag', 'Look around the bridge'], ['Drag / scroll', 'Orbit / zoom in chase view'], ['C', 'Center view'], ['M', 'Star chart'], ['N', 'Navigation instruments'], ['R', 'Rotation assist'], ['I', 'Inertial dampeners'], ['K', 'Hold position'], ['O', 'Stabilize orbit'],
       ['Shift', 'Boost while thrusting'], ['Space', 'Cut warp and brake'], ['[ ]', 'Change target'], ['F', 'Manual warp · W / S for speed'], ['G', 'Jump into orbit'], ['V', 'Cockpit / chase'], ['T', 'Flight time · 1× / 10× / 100×'], ['P', 'Pause flight'], ['Esc', 'Exit ship'],
-      ['L', 'Lower / retract landing gear'], ['B', 'Walk outside / board ship'], ['U', 'Lift off into a hover'],
+      ['H', 'Headlights'], ['L', 'Lower / retract landing gear'], ['B', 'Walk outside / board ship'], ['U', 'Lift off into a hover'],
     ].flatMap(([key, label]) => [h('dt', {}, key!), h('dd', {}, label!)])),
     h('p', {}, 'Release thrust to coast. Amber marks your target. Cyan shows the direction of travel, a pink cross its opposite. Jump also recovers the ship after an impact.'),
-    h('p', {}, 'Use Autopilot → Land to descend. In a hover, use Q / E to settle or rise. On foot use W A S D to walk, Shift to run and drag to look.'),
+    h('p', {}, 'Open Autopilot → Landing site to choose a waypoint, or Land for an automatic survey. In a hover, use Q / E to settle or rise. On foot use W A S D to walk, Shift to run and drag to look.'),
     h('p', {}, 'Flight starts in real time. Your original timeline resumes when you leave.'))
   const status = h('div', { class: 'flight-status', attr: { role: 'status' } })
   const hint = h('p', { class: 'flight-hint' }, FINGERS ? 'Drag to steer • Hold thrust to accelerate' : 'W A S D to thrust   ·   Drag to steer   ·   Shift to boost   ·   Space to brake')
   const bar = h('div', { class: 'flight-bar' },
       h('div', {}, h('span', {}, 'Navigation'), target, jump, warp, rate, auto, experiments),
       h('div', {}, toggle, engineering, view, pause, h('button', { attr: { popovertarget: 'flight-help' } }, 'Controls'), wear, leave))
+  const guidance = h('output', { class: 'site-guidance', hidden: true, attr: { 'aria-live': 'off' } })
   const site = h('span')
   const walk = action('Walk outside', 'Go outside or return to the bridge · B', () => app.ship?.walk())
   const lift = action('Lift off', 'Lift off into a hover · U', () => app.ship?.liftOff())
   const surface = h('div', { class: 'flight-site', hidden: true }, site, walk, lift)
   const element = h('section', { class: 'flight', hidden: true, attr: { 'aria-label': 'Flight deck' } },
-    bar, helm, orders, systems, lab, help, hint, status, surface)
+    bar, helm, orders, systems, lab, help, hint, status, surface, guidance, picker.element)
   let touch: HTMLButtonElement[] | undefined
   if (FINGERS) {
     const press = (label: string, drive: (on: boolean) => void) => {
@@ -150,7 +162,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
     element.append(h('div', { class: 'flight-touch' }, ...touch))
   }
 
-  let nextDisplay = 0, revision = -1
+  let nextDisplay = 0, nextGuide = 0, revision = -1
   let current = app.world.sandbox
   function listTargets() {
     if (!app.ship) return
@@ -161,6 +173,8 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
   function tick() {
     const { ship } = app
     if (!ship) return
+    picker.tick()
+    if (ship.planner) return
     const walking = !!ship.walker
     if (bar.hidden !== walking) {
       bar.hidden = walking
@@ -168,7 +182,18 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
       const labels = walking ? ['Walk', 'Run', 'Back'] : ['Thrust', 'Boost', 'Brake']
       touch?.forEach((b, i) => b.textContent = labels[i]!)
     }
-    if (hint.hidden !== ship.landed) hint.hidden = ship.landed
+    const showGuide = !!ship.waypoint && !ship.autopilot && !ship.jumpTime && !ship.paused
+    if (guidance.hidden === showGuide) guidance.hidden = !showGuide
+    if (showGuide && performance.now() >= nextGuide) {
+      nextGuide = performance.now() + 150
+      const { height, vertical, lateral } = ship.ground!
+      const drift = height < 30 ? '   ·   ' + (Math.round(vertical * 10000) / 10).toFixed(1) + ' m/s vertical   ·   ' + (lateral * 1000).toFixed(1) + ' m/s drift' : ''
+      const { name, hazard } = ship.site!
+      guidance.classList.toggle('caution', !!hazard)
+      guidance.value = (hazard || name || 'Site') + '   ·   ' + directions(ship) + '\n' + distance(Math.max(0, height)) + ' above ground' + drift
+    }
+    const hideHint = showGuide || ship.landed
+    if (hint.hidden !== hideHint) hint.hidden = hideHint
     if (surface.hidden === ship.landed) surface.hidden = !ship.landed
     if (ship.landed) {
       const text = ship.walker ? ship.reference.body.name + ' · ' + distance(ship.walker.distance) + ' from ship'
@@ -209,6 +234,10 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
       nextDisplay = performance.now() + 150
       mark(explore, !s.simulation)
       mark(simulate, s.simulation)
+      mark(headlights, ship.headlights)
+      mark(landingLights, ship.landingLights)
+      dust.hidden = ship.target.body.id !== 'mars' && ship.ground?.host.body.id !== 'mars'
+      if (!dust.hidden) dust.textContent = 'Mars dust · ' + ship.marsDust
       mark(shields, s.shields)
       mark(cooling, s.cooling)
       shields.hidden = cooling.hidden = !s.simulation
@@ -232,8 +261,11 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
       mark(hover, ship.hovering)
       gear.disabled = !!ship.impact || !!ship.jumpTime || ship.landed || drive.active
       hover.disabled = gear.disabled || s.offline || !ship.ground || ship.ground.height >= 30
-      const tip = ship.available('Land') ? 'Land deploys the gear. Below 30 km use Hover. Settle on dry ground below 3 m/s with less than 2 m/s of drift.'
-        : ship.landed ? 'Walk outside or lift off to resume flight.' : 'For automatic landing choose a solid, round world such as the Moon or Mars.'
+      selectSite.disabled = !ship.canPlan
+      const tip = ship.landed ? 'Walk outside or lift off to resume flight.'
+        : ship.site ? (ship.site.name || 'Pinned site') + ' · ' + ship.site.status + '. Open Landing site to change it.'
+        : ship.available('Land') ? 'Land deploys the gear. Below 30 km use Hover. Settle on dry ground below 3 m/s with less than 2 m/s of drift.'
+        : 'For automatic landing choose a solid, round world such as the Moon or Mars.'
       if (approach.textContent !== tip) approach.textContent = tip
       for (const { order, button } of commands) {
         mark(button, ship.autopilot?.command === order || (order === 'Hold position' && ship.assist === 'hold'))

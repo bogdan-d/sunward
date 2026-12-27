@@ -193,7 +193,7 @@ export class BridgeAudio {
 
   update(ship: Ship, headset: Headset) {
     if (!this.context) return
-    this.silence(!!ship.walker || ship.paused || (headset.on ? !headset.visible : document.hidden))
+    this.silence(!!ship.walker || !!ship.planner || ship.paused || (headset.on ? !headset.visible : document.hidden))
     if (!this.quiet) this.mix?.(ship, headset, this.volume, this.computer)
   }
 

@@ -7,16 +7,17 @@ import { additive, paint } from './paint.ts'
 const ink = 0x0d1523, pad = 0x283646, bronzeEdge = 0xdd9c5d
 const shadow = 0x182637, graphite = 0x394857, steel = 0x728396, pearl = 0xc3cbd2, bronze = 0xae6332
 const ice = 0x48ceff, ember = 0xff9942, white = 0xfff0ce
+const beam = 0xd7f0ff, flood = 0xfff3cf
 
 /** Bake the plates, ribs and running lights together. Each view costs one draw per eye. */
 export function parts() {
   const pieces: BufferGeometry[] = []
   function add(g: BufferGeometry, tint: number) {
-    const light = tint === ice || tint === ember || tint === white
+    const light = tint === beam ? 2 : tint === flood ? 3 : tint === ice || tint === ember || tint === white ? 1 : 0
     const c = new Color(tint).multiplyScalar(light ? 1.65 : 1)
     const n = g.getAttribute('position').count
     const color = new BufferAttribute(new Float32Array(4 * n), 4)
-    for (let i = 0; i < n; i++) color.setXYZW(i, c.r, c.g, c.b, light ? 1 : 0)
+    for (let i = 0; i < n; i++) color.setXYZW(i, c.r, c.g, c.b, light)
     g.setAttribute('tint', color)
     pieces.push(g)
   }
@@ -28,6 +29,7 @@ export function parts() {
     uniforms: {
       sun: { value: new Vector3() }, tintSun: { value: new Color() }, exterior: { value: exterior },
       power: { value: 0 }, time: { value: 0 }, alert: { value: 0 },
+      headlights: { value: false }, landingLights: { value: false },
     },
     vertexShader: `
       attribute vec4 tint;
@@ -43,7 +45,7 @@ export function parts() {
       varying vec4 coat;
       varying vec3 at, n;
       uniform vec3 sun, tintSun;
-      uniform bool exterior;
+      uniform bool exterior, headlights, landingLights;
       uniform float power, time, alert;
       void main() {
         vec3 N = normalize(n);
@@ -69,7 +71,8 @@ export function parts() {
           hull = mix(hull, hull * vec3(1.7,.35,.32) + vec3(.19,.012,.007) * (.2+wash), pulse);
         }
         vec3 lamp = coat.rgb;
-        if (coat.a > .5 && exterior && abs(at.x) > .67 && at.z > .18) {
+        if (coat.a > 1.5) lamp *= (coat.a > 2.5 ? landingLights : headlights) ? 4. : .017;
+        else if (coat.a > .5 && exterior && abs(at.x) > .67 && at.z > .18) {
           float wave = pow(.5+.5*sin(at.z*25. - time*12.),3.);
           lamp *= (at.z > 1.7 ? 1. + power * 6. : .7 + power * (1. + 2. * wave));
         }
@@ -77,7 +80,7 @@ export function parts() {
           lamp *= .89 + .09 * sin(at.z*17.+time*2.);
           lamp = mix(lamp, vec3(2.4,.046,.017), pulse);
         }
-        gl_FragColor = vec4(mix(hull,lamp,coat.a),1.);
+        gl_FragColor = vec4(mix(hull,lamp,min(1.,coat.a)),1.);
       }`,
   }))
   return { add, box, oval, mesh }
@@ -127,6 +130,8 @@ export function cruiser() {
   oval(steel, 0, 0.115, 0.11, 0.145, 0.1, 0.66)
   box(bronze, 0, 0.213, 0.12, 0.076, 0.007, 0.42)
   for (const side of [-1, 1]) {
+    box(graphite, side * 0.456, -0.042, -1.469, 0.156, 0.06, 0.107)
+    box(beam, side * 0.456, -0.054, -1.519, 0.119, 0.024, 0.017, 0, -0.22)
     const x = 0.88 * side
     for (const [w, y, tint] of [[0.98, 0.005, graphite], [0.95, 0.044, pearl], [0.84, 0.081, bronze]] as const)
       box(tint, side * 0.47, y, 0.68, w, 0.065, tint === bronze ? 0.05 : 0.255, side * 0.36, 0, -side * 0.34)
@@ -203,6 +208,8 @@ export function undercarriage() {
     for (const side of [-1, 1]) {
       const x = w * side
       pads.push(new Vector3(x * 0.0175, -STAND, z * 0.0175))
+      box(graphite, x + 0.057 * side, -0.097, z, 0.09, 0.052, 0.092, side * 0.39)
+      box(flood, x + 0.068 * side, -0.124, z, 0.068, 0.018, 0.071, side * 0.39)
       add(new CylinderGeometry(0.063, 0.048, 0.21, 12).translate(x, y - 0.08, z), graphite)
       add(new CylinderGeometry(0.027, 0.027, 0.31, 12).translate(x, -0.35, z), steel)
       box(bronze, x - 0.09 * side, -0.246, z, 0.026, 0.423, 0.05, side * 0.45)

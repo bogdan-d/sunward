@@ -39,6 +39,7 @@ function scene(app: App) {
     if (app.world.sandbox) return 'Experiment'
     return app.wide ? 'Overview' : 'Close-up'
   }
+  if (ship.planner) return 'Landing globe'
   if (ship.walker) return 'On foot'
   if (ship.landed) return 'Landed'
   if (ship.jumpTime) return 'Jump'
@@ -90,7 +91,7 @@ export class Recorder {
     const view = headset.eyes[0]?.viewport
     if (!headset.visible || !view?.w || !view.z) return this.interrupt()
     const { ship } = app
-    const body = ship ? (ship.drive.active ? ship.target : ship.ground?.host ?? ship.reference).body.id
+    const body = ship ? (ship.drive.active || ship.planner ? ship.target : ship.ground?.host ?? ship.reference).body.id
       : rig.roam?.nearest ?? (app.wide ? '' : app.focus)
     this.measure(t, work, hz, scene(app), body, view.z, view.w, headset.full.y, renderer.info.render)
   }

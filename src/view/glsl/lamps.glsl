@@ -1,0 +1,33 @@
+// Use hull coordinates in metres, so the beams follow attitude on both the ground and the loose stones.
+uniform mat3 uToHull;
+uniform vec3 uShip;
+uniform bool uHeadlights, uLandingLights;
+
+float beam(vec3 fromLamp, vec3 axis, vec3 n, float outer, float inner, float falloff) {
+  float d2 = dot(fromLamp,fromLamp);
+  vec3 ray = fromLamp * inversesqrt(max(.01,d2));
+  float cone = smoothstep(outer,inner,dot(axis,ray));
+  return cone * max(0.,-dot(ray,n)) / (1. + d2 * falloff);
+}
+
+vec3 lamps(vec3 at, vec3 normal) {
+  if (!uHeadlights && !uLandingLights) return vec3(0.);
+  vec3 p = uToHull * (at-uShip) * 1000.;
+  if (dot(p,p) > 360000.) return vec3(0.);
+  vec3 n = uToHull * normal;
+  vec3 glow = vec3(0.);
+  if (uHeadlights && p.z < -26.) {
+    vec3 axis = vec3(0.,-.225,-.97436);
+    float left = beam(p-vec3(-8.,-.94,-26.4), axis, n, .946, .99, .00042);
+    float right = beam(p-vec3(8.,-.94,-26.4), axis, n, .946, .99, .00042);
+    glow += vec3(7.8,9.3,11.) * (left+right);
+  }
+  if (uLandingLights && p.y < -1.) {
+    // Fold into the nearest quadrant. Four wide pools angle out beyond the landing pads.
+    vec3 side = vec3(sign(p.x),1.,sign(p.z));
+    vec3 foot = vec3(p.z<0. ? 11.0 : 9.4, -2.17, p.z<0. ? 14.9 : 11.6);
+    float pool = beam(p*side-foot,vec3(.39,-.853,.35),n*side,.51,.89,.006);
+    glow += vec3(5.,4.7,3.8)*pool;
+  }
+  return glow * (1.-smoothstep(300.,600.,length(p)));
+}

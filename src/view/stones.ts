@@ -1,6 +1,7 @@
 import { IcosahedronGeometry, InstancedMesh, PlaneGeometry, type IUniform } from 'three'
 import { noiseGlsl } from './noise.ts'
 import { paint } from './paint.ts'
+import lamps from './glsl/lamps.glsl?raw'
 
 /** One shared set of transforms for the stones and their soft contact shadows. */
 export function stones(uniforms: Record<string, IUniform>) {
@@ -19,8 +20,10 @@ export function stones(uniforms: Record<string, IUniform>) {
         vPoint = (instanceMatrix * vec4(position * (1. + chip*.19),1.)).xyz;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(vPoint,1.);
       }`,
-    fragmentShader: noiseGlsl + `
-      uniform vec3 uSun, uLight, uTint, uAnchor;
+    fragmentShader: noiseGlsl + lamps + `
+      uniform vec3 uSun, uLight, uTint, uAnchor, uHaze, uViewer;
+      uniform float uFog, uAir;
+      uniform bool uIce, uVolcanic;
       varying vec3 vPoint, vLocal;
       varying float vTint;
       void main() {
@@ -28,7 +31,11 @@ export function stones(uniforms: Record<string, IUniform>) {
         float day = smoothstep(-.04,.025,dot(normalize(uAnchor),uSun));
         float grit = noise(vLocal*3.)*.52 + noise(vLocal*24.)*.37;
         vec3 stone = uTint * (.33 + vTint*.53) * (1.+grit);
-        gl_FragColor = vec4(stone * (vec3(.09,.10,.14) + uLight * max(0.,dot(n,uSun))*day),1.);
+        if (uIce) stone = stone*vec3(.7,.9,1.1) + vec3(.034,.063,.078);
+        if (uVolcanic) stone *= vec3(.31,.28,.33);
+        vec3 ambient = vec3(.04,.055,.08)+.19*uHaze*uAir;
+        vec3 color = stone * (ambient + uLight * max(0.,dot(n,uSun))*day + lamps(vPoint,n));
+        gl_FragColor = vec4(mix(color,uHaze,1.-exp(-uFog*distance(vPoint,uViewer))),1.);
       }`,
   }), capacity)
   const shadows = new InstancedMesh(new PlaneGeometry(2, 2), paint({
