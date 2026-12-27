@@ -1,0 +1,240 @@
+import { BackSide, BufferAttribute, BufferGeometry, Color, Group, MathUtils, Matrix3, Matrix4, Mesh, Quaternion, SphereGeometry, Vector3 } from 'three'
+import { colorOf, LOOKS } from '../data/looks.ts'
+import type { BodyId } from '../data/bodies.ts'
+import { Heights } from '../sim/elevation.ts'
+import type { Surface } from '../sim/surface.ts'
+import { AU } from '../sim/world.ts'
+import type { Rig } from './camera.ts'
+import type { PlanetView } from './planet.ts'
+import type { Patch, Survey } from './ground.worker.ts'
+import groundFrag from './glsl/ground.frag?raw'
+import { lightsAt, starColor } from './lighting.ts'
+import { noiseGlsl } from './noise.ts'
+import { paint } from './paint.ts'
+import { UNITS_PER_AU } from './scale.ts'
+import { stones } from './stones.ts'
+
+const units = UNITS_PER_AU / AU
+const segments = 144, rings = 112
+const { smoothstep } = MathUtils
+const inverse = new Quaternion(), rotation = new Quaternion(), matrix = new Matrix4(), centre = new Vector3()
+const origin = new Vector3(), eye = new Vector3()
+
+async function load(id: BodyId, signal: AbortSignal) {
+  const response = await fetch(import.meta.env.BASE_URL + 'data/' + id + '-heights.bin', { signal })
+  if (!response.ok || !response.body) throw new Error('No height map for ' + id)
+  const stream = response.body.pipeThrough(new DecompressionStream('gzip'))
+  const data = await new Response(stream).arrayBuffer()
+  return new Heights(new Int16Array(data))
+}
+
+function grid() {
+  const triangles: number[] = []
+  for (let j = 0; j < rings; j++) for (let i = 0; i < segments; i++) {
+    const a = 1 + j * segments + i, b = 1 + j * segments + (i + 1) % segments
+    triangles.push(j ? a - segments : 0, b, a)
+    if (j) triangles.push(a - segments, b - segments, b)
+  }
+  const geo = new BufferGeometry()
+  geo.setIndex(triangles)
+  for (const name of ['position', 'normal']) geo.setAttribute(name, new BufferAttribute(new Float32Array((rings * segments + 1) * 3), 3))
+  return geo
+}
+
+/** Inside the orbital atmosphere shell, a thin dome tints the stars and grades to the same haze as distant ground. */
+function air() {
+  const mesh = new Mesh(new SphereGeometry(1, 36, 22), paint({
+    uniforms: { uUp: { value: new Vector3() }, uSun: { value: new Vector3() }, uHaze: { value: new Color() }, uAir: { value: 0 } },
+    vertexShader: `
+      varying vec3 vRay;
+      void main() {
+        vRay = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+      }`,
+    fragmentShader: `
+      uniform vec3 uUp,uSun,uHaze;
+      uniform float uAir;
+      varying vec3 vRay;
+      void main() {
+        vec3 ray = normalize(vRay);
+        float sky = max(0., dot(ray, uUp));
+        float sun = dot(uSun,uUp);
+        float day = smoothstep(-.24,.55,sun);
+        float halo = pow(max(dot(ray,uSun),0.),15.);
+        vec3 horizon = mix(uHaze,vec3(1.,.32,.08),.67*(1.-smoothstep(.0,.32,abs(sun))));
+        float k = exp(-sky * 4.);
+        vec3 color = mix(uHaze * vec3(.32,.54,.88), horizon, k);
+        color += halo * vec3(.7,.47,.29);
+        gl_FragColor = vec4(color*(.012+.87*day), uAir*mix(.34+.66*day,1.,k));
+      }`,
+    side: BackSide, transparent: true, depthWrite: false,
+  }))
+  mesh.renderOrder = 4
+  mesh.frustumCulled = false
+  return mesh
+}
+
+/** One moving patch in body coordinates, shared by both eyes. Keep the previous mesh while the worker builds the next one. */
+export class Landscape {
+  readonly root = new Group()
+  private readonly sky = air()
+  private readonly grid = new Mesh(grid(), paint({
+    uniforms: {
+      uAnchor: { value: new Vector3() }, uViewer: { value: new Vector3() }, uTile: { value: new Vector3() },
+      uSun: { value: new Vector3() }, uLight: { value: new Color() }, uTint: { value: new Color() },
+      uShip: { value: new Vector3() }, uToHull: { value: new Matrix3() }, uShadow: { value: 0 },
+      uAir: this.sky.material.uniforms.uAir!, uHaze: this.sky.material.uniforms.uHaze!,
+      uMap: { value: null }, uFade: { value: 0 },
+    },
+    vertexShader: `
+      varying vec3 vPosition, vNormal;
+      uniform float uFade;
+      void main() {
+        vPosition = position;
+        vNormal = normal;
+        vec4 p = modelViewMatrix * vec4(position,1.);
+        // During the handoff the old globe can sit above a valley. Keep its silhouette while the mesh fades in.
+        p.xyz *= .52 + .48 * uFade;
+        gl_Position = projectionMatrix * p;
+      }`,
+    fragmentShader: noiseGlsl + groundFrag, transparent: true, depthWrite: true,
+  }))
+  private readonly stones = stones(this.grid.material.uniforms)
+  private worker?: Worker
+  private pending = false
+  private request?: { id: BodyId; controller: AbortController; loading: boolean; heights?: Heights }
+  private map?: Heights
+  private patch?: Surface
+  private readonly up = new Vector3()
+  private readonly anchor = new Vector3()
+  private readonly tile = new Vector3()
+  private altitude = Infinity
+  private fade = 0
+
+  constructor() {
+    this.grid.frustumCulled = false
+    this.grid.renderOrder = -4
+    this.root.add(this.grid, this.sky, this.stones.mesh, this.stones.shadows)
+    this.root.visible = false
+  }
+
+  private survey(ground: Surface, at: Vector3, altitude: number) {
+    if (this.pending) return
+    const { body } = ground.host
+    const same = this.patch === ground && this.map === ground.heights
+    const shifted = this.up.distanceTo(at) * body.radius > Math.max(0.003, altitude * 0.13)
+    if (same && !shifted && Math.abs(altitude - this.altitude) < Math.max(0.002, altitude * 0.45)) return
+    this.worker ??= new Worker(new URL('./ground.worker.ts', import.meta.url), { type: 'module' })
+    const heights = ground.heights
+    const data: Survey = {
+      body: { id: body.id, name: body.name, kind: body.kind, radius: body.radius, flattening: body.flattening },
+      up: at.toArray(), altitude, rings, segments, samples: same ? undefined : heights?.samples ?? null,
+    }
+    this.pending = true
+    this.worker.onmessage = ({ data: patch }: MessageEvent<Patch>) => {
+      this.pending = false
+      this.anchor.fromArray(patch.anchor)
+      this.stones.update(patch.stones)
+      if (!same || this.tile.distanceTo(this.anchor) > 4) this.tile.copy(this.anchor)
+      this.up.fromArray(data.up)
+      this.altitude = altitude
+      this.patch = ground
+      this.map = heights
+      for (const name of ['position', 'normal'] as const) {
+        const a = this.grid.geometry.getAttribute(name) as BufferAttribute
+        a.array = patch[name]
+        a.needsUpdate = true
+      }
+    }
+    this.worker.postMessage(data)
+  }
+
+  /** Fetch the destination during transfer. Only retain one extra grid and never delay a landing indefinitely. */
+  private prepare(id: BodyId) {
+    if (this.request?.id === id || !['moon', 'mars', 'mercury', 'earth'].includes(id)) return
+    this.request?.controller.abort()
+    const controller = new AbortController()
+    const request: typeof this.request = { id, controller, loading: true }
+    this.request = request
+    const timeout = setTimeout(() => controller.abort(), 20000)
+    void load(id, controller.signal).then((heights) => {
+      request.heights = heights
+    }).catch(() => { /* Keep procedural relief offline. */ }).finally(() => {
+      request.loading = false
+      clearTimeout(timeout)
+    })
+  }
+
+  clear() {
+    this.worker?.terminate()
+    this.request?.controller.abort()
+    this.worker = this.request = this.patch = this.map = undefined
+    this.fade = 0
+    this.root.visible = this.pending = false
+  }
+
+  update(rig: Rig, planet: PlanetView | undefined, dt: number) {
+    const { ship } = rig, ground = ship?.ground
+    this.root.visible = false
+    const landing = ship?.autopilot?.command === 'Land'
+    if (ship && landing) this.prepare(ship.target.body.id)
+    if (!ship || !ground || !planet) return
+    const { host } = ground, { body, spin } = host
+    if (!landing && ground.height < body.radius && !ground.heights) this.prepare(body.id)
+    ground.surveying = false
+    // A slow connection must never raise the ground through a pilot on final approach.
+    if (!ground.heights && ground.height > 35 && this.request?.id === body.id) {
+      ground.surveying = this.request.loading
+      if (this.request.heights) {
+        ground.heights = this.request.heights
+        ground.sample(ship)
+      }
+    }
+    const ratio = ground.height / body.radius
+    if (ratio > 0.25) { this.fade = 0; return }
+    inverse.copy(spin).invert()
+    eye.subVectors(rig.observer, host.position).applyQuaternion(inverse)
+    centre.copy(eye).normalize()
+    const altitude = Math.max(0.001, eye.length() - ground.radius(centre))
+    this.survey(ground, centre, altitude)
+    if (this.patch !== ground || ratio > 0.19) { this.fade = 0; return }
+    this.root.visible = true
+    this.fade = Math.min(1 - smoothstep(ratio, 0.09, 0.19), this.fade + 4 * dt)
+    if (this.fade === 1) planet.coverGround()
+    this.root.quaternion.copy(spin)
+    this.root.scale.setScalar(units)
+    origin.subVectors(this.anchor, eye)
+    this.root.position.copy(origin).applyQuaternion(spin).multiplyScalar(units).add(rig.eye)
+    const u = this.grid.material.uniforms, sky = this.sky.material.uniforms
+    u.uFade!.value = this.fade
+    u.uAnchor!.value.copy(this.anchor)
+    u.uTile!.value.subVectors(this.anchor, this.tile).multiplyScalar(1000)
+    u.uViewer!.value.copy(origin).negate()
+    u.uMap!.value = planet.groundMap
+    u.uTint!.value.set(body.id === 'earth' ? 0x9d926e : colorOf(body.id)).multiplyScalar(0.62)
+    const lamp = lightsAt(ship.world, ship.position)[0]
+    const sun: Vector3 = u.uSun!.value
+    if (lamp) {
+      sun.subVectors(lamp.source.position, ship.position).normalize().applyQuaternion(inverse)
+      starColor(lamp.kelvin, u.uLight!.value).multiplyScalar(lamp.intensity)
+    } else {
+      sun.set(0, -1, 0)
+      u.uLight!.value.setScalar(0)
+    }
+    const air = LOOKS[body.id]?.air
+    const depth = air ? (1 - smoothstep(ratio, 0, air.top)) ** 2.4 : 0
+    const strength = body.id === 'pluto' || body.id === 'triton' ? 0.08 : 1
+    sky.uAir!.value = depth * strength * this.fade
+    this.sky.visible = sky.uAir!.value > 0.001
+    if (this.sky.visible) {
+      this.sky.position.copy(origin).negate()
+      this.sky.scale.setScalar(body.radius * 2)
+      sky.uHaze!.value.set(body.id === 'earth' ? 0x84bdee : body.id === 'mars' ? 0xe7a174 : 0xeeb667)
+      sky.uUp!.value.copy(centre)
+      sky.uSun!.value.copy(sun)
+    }
+    u.uShadow!.value = 1 - smoothstep(ground.height, 0.07, 0.2)
+    u.uShip!.value.subVectors(ship.position, host.position).applyQuaternion(inverse).sub(this.anchor)
+    u.uToHull!.value.setFromMatrix4(matrix.makeRotationFromQuaternion(rotation.copy(ship.attitude).invert().multiply(spin)))
+  }
+}

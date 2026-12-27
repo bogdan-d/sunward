@@ -240,6 +240,7 @@ export function hands(app: App, menu: Panel) {
     for (const key of now) if (!down.has(key)) {
       if (key === 'warp') ship?.toggleWarp()
       else if (key.endsWith('4')) menu.show(!menu.open)
+      else if (ship?.walker) ship.walk()
       else if (ship) { void app.pilot(); menu.show(true) }
       else void app.overview()
     }
@@ -250,8 +251,15 @@ export function hands(app: App, menu: Panel) {
         ship.look(yaw * dt, pitch * dt, Math.exp(y * dt))
         x = y = pitch = yaw = roll = 0
       }
-      ship.thrust.set(x, lift, y)
-      ship.turn.set(pitch, yaw, roll)
+      if (ship.walker) {
+        const gaze = V.set(0, 0, -1).applyQuaternion(headset.orientation)
+        const angle = Math.atan2(-gaze.x, -gaze.z)
+        ship.thrust.set(x * Math.cos(angle) + y * Math.sin(angle), 0, y * Math.cos(angle) - x * Math.sin(angle))
+        ship.turn.set(0, yaw, 0)
+      } else {
+        ship.thrust.set(x, lift, y)
+        ship.turn.set(pitch, yaw, roll)
+      }
       deck.apply(ship)
       ship.boost = boost
       ship.brake = brake

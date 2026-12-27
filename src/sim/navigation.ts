@@ -2,6 +2,7 @@ import { Vector3 } from 'three'
 import { Orbit } from './kepler.ts'
 import { apsides } from './observe.ts'
 import type { Ship } from './ship.ts'
+import { KEEL, STAND } from './surface.ts'
 import { SECONDS_PER_DAY, type State } from './world.ts'
 
 const DEG = 180 / Math.PI
@@ -43,29 +44,33 @@ function otherThreat(ship: Ship, host: State, seconds: number) {
 
 export function flightReadings(ship: Ship) {
   const { world, position, velocity, target, reference: host } = ship
-  const radius = host.body.radius, mu = host.body.gm ?? 0
+  const mu = host.body.gm ?? 0
   const p = position.clone().sub(host.position)
+  // Near a solid world the local datum can be kilometres below the equatorial radius.
+  const radius = ship.ground?.host === host && p.length() < host.body.radius * 1.25
+    ? ship.ground.radius(p.clone().normalize().applyQuaternion(host.spin.clone().invert())) + (ship.gear ? STAND : KEEL)
+    : host.body.radius
   const v = world.motion(host.body.id).sub(velocity).negate()
   const offset = target.position.clone().sub(position)
   const range = offset.length()
   const relative = world.motion(target.body.id).sub(velocity).negate()
   if (ship.drive.active) relative.add(new Vector3(0, 0, -ship.drive.speed).applyQuaternion(ship.attitude))
   const closing = offset.normalize().dot(relative)
-  const eta = closing > 0.001 ? Math.max(0, range - target.body.radius) / closing : Infinity
+  const eta = closing > 0.001 ? Math.max(0, range - (target === host ? radius : target.body.radius)) / closing : Infinity
   const course = mu && p.lengthSq() ? apsides(p, v, mu) : null
   const orbit = course && Orbit.fromState(p, v.clone().multiplyScalar(SECONDS_PER_DAY), mu * SECONDS_PER_DAY ** 2, 0)
   const hit = orbit && course.near < radius ? orbit.inwardCrossing(radius) * SECONDS_PER_DAY : Infinity
   const threat = otherThreat(ship, host, hit)
-  const danger = ship.impact || ship.drive.active || ship.jumpTime || !Number.isFinite(threat.seconds)
+  const danger = ship.impact || ship.landed || ship.drive.active || ship.jumpTime || !Number.isFinite(threat.seconds)
     ? null : { body: threat.body ?? host, seconds: threat.seconds }
-  return { host, target, p, v, course, orbit, hit, danger, closing, eta, ...attitude(ship, host) }
+  return { host, target, radius, p, v, course, orbit, hit, danger, closing, eta, ...attitude(ship, host) }
 }
 
 export type FlightReadings = ReturnType<typeof flightReadings>
 
 /** Project the coasting path in its orbital plane. Stop at contact or at the edge of the local plot. */
 export function trace(reading: FlightReadings) {
-  const { orbit, p, hit, host } = reading
+  const { orbit, p, hit, radius } = reading
   const points: [number, number][] = []
   if (!orbit) return points
   const x = p.clone().normalize(), y = orbit.normal.cross(x)
@@ -80,7 +85,7 @@ export function trace(reading: FlightReadings) {
   for (let i = 0; i <= 96; i++) {
     orbit.pointAt(from + (end - from) * i / 96, sample)
     points.push([sample.dot(x), sample.dot(y)])
-    if (sample.length() > 5 * p.length() || sample.length() < host.body.radius) break
+    if (sample.length() > 5 * p.length() || sample.length() < radius) break
   }
   return points
 }

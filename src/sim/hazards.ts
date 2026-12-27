@@ -2,6 +2,7 @@ import { Vector3 } from 'three'
 import type { Body, BodyId } from '../data/bodies.ts'
 import { LOOKS, type Rings } from '../data/looks.ts'
 import { conditions } from './environment.ts'
+import { datum } from './elevation.ts'
 import { templateOf } from './experiment.ts'
 import { G } from './propulsion.ts'
 import type { RingState } from './rings.ts'
@@ -11,6 +12,7 @@ import { AU, SECONDS_PER_DAY, SOLAR_FLUX, type State, type World } from './world
 
 const pole = new Vector3(), radial = new Vector3(), air = new Vector3(), side = new Vector3()
 const path = new Vector3(), hit = new Vector3(), tangent = new Vector3()
+const axis = new Vector3(), toward = new Vector3(), relative = new Vector3()
 
 // Approximate density at the datum (kg/m³), scale height (km) and pressure (bar).
 // The visible atmosphere is deliberately exaggerated and isn't a density profile.
@@ -30,11 +32,20 @@ export function densityAt(body: Body, altitude: number) {
 }
 
 /** Velocity of a point fixed to a rotating body. Offset and result are in world axes. */
-export function surfaceMotion(world: World, s: State, offset: Vector3, out: Vector3) {
-  const days = s.body.day ?? (s.body.parent ? world.orbit(s.body.id)?.period : undefined)
+export function surfaceMotion(world: World, s: State, offset: Vector3, out: Vector3, centripetal?: Vector3) {
+  const { day, parent } = s.body
   world.motion(s.body.id, out)
-  if (days) out.addScaledVector(side.set(0, 1, 0).applyQuaternion(s.spin).cross(offset), 2 * Math.PI / (days * SECONDS_PER_DAY))
-  return out
+  axis.set(0, 1, 0).applyQuaternion(s.spin)
+  let omega = day ? 2 * Math.PI / (day * SECONDS_PER_DAY) : 0
+  if (!day && parent && world.get(parent).exists) {
+    // Match World.orient's locked face, including eccentric and retrograde orbits.
+    toward.subVectors(world.get(parent).position, s.position).projectOnPlane(axis)
+    world.motion(parent, relative).sub(out)
+    omega = side.crossVectors(toward, relative).dot(axis) / (toward.lengthSq() || 1)
+  }
+  side.crossVectors(axis, offset).multiplyScalar(omega)
+  centripetal?.crossVectors(axis, side).multiplyScalar(omega)
+  return out.add(side)
 }
 
 function bandOpacity(rings: Rings, r: number) {
@@ -102,7 +113,8 @@ export class Exposure {
       this.tides = Math.max(this.tides, 2 * body.gm * 0.06 / (Math.max(d, body.radius) ** 3 * G))
       if (templateOf(body) === 'jupiter') this.belts += (3 * body.radius / Math.max(d, body.radius)) ** 3
       if (d > body.radius + 1000) continue
-      const density = densityAt(body, d - body.radius)
+      const base = ship.ground?.host === s ? datum(body, ship.ground.local) : body.radius
+      const density = densityAt(body, d - base)
       if (density <= this.density || density < 1e-8) continue
       this.density = density
       surfaceMotion(world, s, radial, air).sub(velocity)

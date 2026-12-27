@@ -166,12 +166,19 @@ export class World {
 
   /** Track the actual fitted path for flight, including libration. The experiment engine
    * instead seeds moons at the physical speed for their mean period. */
-  motion(id: BodyId, out = new Vector3()) {
+  motion(id: BodyId, out = new Vector3()): Vector3 {
     const parent = this.get(id).body.parent
+    // At Pluto the interpolated position drifts from HelioState by decimetres per second.
+    // A landing or hover needs the derivative of the same path that moves the ground.
+    if (id === 'pluto' && !this.sandbox) {
+      const h = 0.0005
+      truePosition(id, MakeTime(this.ut + h), out)
+      return out.sub(truePosition(id, MakeTime(this.ut - h), new Vector3())).divideScalar(2 * h * SECONDS_PER_DAY)
+    }
     if (this.sandbox || !parent || !fixedOrbits.has(id) || !this.get(id).exists) return this.velocity(id, out)
     const h = 0.00005
     moonPosition(id, MakeTime(this.ut + h), out)
-    return out.sub(moonPosition(id, MakeTime(this.ut - h), new Vector3())).divideScalar(2 * h * SECONDS_PER_DAY).add(this.velocity(parent))
+    return out.sub(moonPosition(id, MakeTime(this.ut - h), new Vector3())).divideScalar(2 * h * SECONDS_PER_DAY).add(this.motion(parent))
   }
 
   /** Velocity relative to the Sun, km/s. */

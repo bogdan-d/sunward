@@ -1,4 +1,5 @@
-import { trace, type FlightReadings } from '../sim/navigation.ts'
+import { attitude, trace, type FlightReadings } from '../sim/navigation.ts'
+import type { Ship } from '../sim/ship.ts'
 import type { Board } from '../ui/board.ts'
 import { distance, duration } from '../ui/dom.ts'
 
@@ -6,6 +7,7 @@ const cyan = '#77e6ff', amber = '#ffae5d', chalk = '#e2f5fc', grey = '#92b4cb'
 export const countdown = (s: number) => s < 600 ? Math.ceil(s) + ' s' : duration(s)
 const rad = Math.PI / 180
 const degrees = (a: number) => Math.round(a) + '°'
+const coordinate = (a: number, hemispheres: string) => Math.abs(a / rad).toFixed(3) + '° ' + hemispheres[a < 0 ? 1 : 0]
 const speed = (v: number) => v < 1 ? Math.round(v * 1000) + ' m/s' : v.toFixed(2) + ' km/s'
 
 function disc(c: CanvasRenderingContext2D, x: number, y: number, radius: number, color: string) {
@@ -15,7 +17,7 @@ function disc(c: CanvasRenderingContext2D, x: number, y: number, radius: number,
   c.fill()
 }
 
-function horizon(c: CanvasRenderingContext2D, { pitch, roll }: FlightReadings) {
+function horizon(c: CanvasRenderingContext2D, { pitch, roll }: ReturnType<typeof attitude>) {
   c.save()
   c.translate(149, 203)
   disc(c, 0, 0, 118, '#264760')
@@ -51,7 +53,7 @@ function plot(c: CanvasRenderingContext2D, reading: FlightReadings) {
   const scale = 116 / span
   c.save()
   c.translate(149, 513)
-  disc(c, 0, 0, Math.max(4, reading.host.body.radius * scale), '#437392')
+  disc(c, 0, 0, Math.max(4, reading.radius * scale), '#437392')
   c.strokeStyle = Number.isFinite(reading.hit) ? amber : cyan
   c.lineWidth = 5
   c.beginPath()
@@ -61,14 +63,20 @@ function plot(c: CanvasRenderingContext2D, reading: FlightReadings) {
   c.restore()
 }
 
-export function drawNavigation(board: Board, reading: FlightReadings, warp: boolean, drag: boolean) {
-  const { course, host, target, eta, heading, roll, pitch, danger } = reading
-  const radius = host.body.radius
+export function drawNavigation(board: Board, ship: Ship) {
+  const { navigation: reading, radar: ground } = ship
+  const warp = ship.drive.active, drag = ship.systems.simulation && ship.systems.space.density > 0
+  const { course, host, target, eta, danger } = reading
+  const angles = ground && ground.host !== host ? attitude(ship, ground.host) : reading
+  const { heading, roll, pitch } = angles
+  const radius = reading.radius
   const near = !course ? '—' : course.near < radius ? 'Below surface' : distance(course.near - radius)
   const far = !course ? '—' : course.bound ? distance(course.far - radius) : 'Open'
   const note = danger ? (drag ? 'Vacuum · ' : 'Coast · ') + danger.body.body.name + ' impact in ' + countdown(danger.seconds)
     : 'ETA · ' + target.body.name + '   ' + (Number.isFinite(eta) ? '≈ ' + countdown(eta) : '—')
-  board.write([host.body.name, warp, drag, degrees(heading), degrees(roll), degrees(pitch), near, far, note, reading.p.length().toPrecision(5), reading.v.length().toPrecision(5), course?.inbound].join('|'), (c) => {
+  const location = ground && coordinate(Math.asin(ground.local.y), 'NS') + '    ' + coordinate(Math.atan2(-ground.local.z, ground.local.x), 'EW')
+  board.write([host.body.name, warp, drag, degrees(heading), degrees(roll), degrees(pitch), near, far, note, reading.p.length().toPrecision(5), reading.v.length().toPrecision(5), course?.inbound,
+    location, ship.gear, ship.landed, ship.hovering, ground?.tilt.toFixed(1), ground?.height.toPrecision(4), ground?.vertical.toFixed(4), ground?.lateral.toFixed(4), ground?.slope.toFixed(1)].join('|'), (c) => {
     c.fillStyle = '#071424'
     c.fillRect(0, 0, board.width, board.height)
     c.fillStyle = cyan
@@ -81,11 +89,33 @@ export function drawNavigation(board: Board, reading: FlightReadings, warp: bool
       c.fillStyle = color
       c.fillText(text, x, y, width)
     }
-    label('LOCAL   /   ' + host.body.name.toUpperCase(), 28, 56, 35, cyan)
-    horizon(c, reading)
+    label((ground ? 'SURFACE' : 'LOCAL') + '   /   ' + (ground ?? reading).host.body.name.toUpperCase(), 28, 56, 35, cyan)
+    horizon(c, angles)
     for (const [i, name] of ['HDG', 'PITCH', 'ROLL'].entries()) {
       label(name, 310, 145 + i * 70, 28, grey)
       label([String(Math.round(heading) % 360).padStart(3, '0') + '°', degrees(pitch), degrees(roll)][i]!, 433, 146 + i * 70, 43)
+    }
+    if (ground) {
+      const { vertical, lateral, slope, height } = ground
+      const rate = (v: number) => v < 0.02 ? (1000 * v).toFixed(1) + ' m/s' : speed(v)
+      const low = height < 0.1
+      label(ship.landed ? 'TOUCHDOWN' : ship.hovering ? 'HOVER' : 'TERRAIN RADAR', 28, 380, 30, cyan)
+      label('CLEARANCE', 28, 441, 28, grey)
+      label(distance(Math.max(0, height)), 28, 490, 38, chalk, 250)
+      label(vertical > 0 ? 'CLIMB' : 'DESCENT', 302, 441, 28, grey)
+      label(rate(Math.abs(vertical)), 302, 490, 38, low && vertical < -0.003 ? amber : chalk, 268)
+      label('DRIFT', 28, 551, 28, grey)
+      label(rate(lateral), 28, 600, 38, low && lateral > 0.002 ? amber : chalk, 250)
+      label('SLOPE', 302, 551, 28, grey)
+      label(height >= 30 ? '—' : ground.water ? 'Water' : slope.toFixed(1) + '°', 302, 600, 38, ground.water || slope > 14 ? amber : chalk, 268)
+      label('LANDING GEAR', 28, 698, 28, grey)
+      label(ship.gear ? 'Down' : 'Up', 28, 749, 37, ship.gear ? cyan : amber)
+      label('TILT', 302, 698, 28, grey)
+      label(degrees(ground.tilt), 302, 749, 37, low && ground.tilt > 12 ? amber : chalk)
+      c.fillStyle = '#102d40'
+      c.fillRect(0, 780, 600, 80)
+      label(location!, 28, 833, 35, cyan)
+      return
     }
     label(warp ? 'AT IMPULSE   /   COAST' : drag ? 'VACUUM ESTIMATE' : 'COAST   /   ALTITUDES', 28, 380, 30, cyan)
     plot(c, reading)

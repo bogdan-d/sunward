@@ -34,8 +34,12 @@ test('coast plot closes at orbital speed and stops at the predicted surface cros
   ship.world.velocity('earth', ship.velocity).z -= 1
   const reading = flightReadings(ship)
   expect(reading.danger?.body).toBe(earth)
-  expect(reading.eta).toBeCloseTo(100)
-  expect(Math.hypot(...trace(reading).at(-1)!)).toBeCloseTo(earth.body.radius, 4)
+  // The chosen path misses the equator. Intersect the actual oblate surface at this latitude.
+  const polar = new Vector3(0, 0, 1).applyQuaternion(earth.spin.clone().invert())
+  polar.y /= 1 - earth.body.flattening!
+  const contact = earth.body.radius / polar.length() + 0.0056
+  expect(reading.eta).toBeCloseTo(100 + earth.body.radius - contact)
+  expect(Math.hypot(...trace(reading).at(-1)!)).toBeCloseTo(contact, 4)
   ship.rate = 10
   let seconds = 0
   while (!ship.impact && seconds < 100) { ship.step(0.02); seconds += 0.2 }

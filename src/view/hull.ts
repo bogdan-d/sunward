@@ -1,5 +1,7 @@
 import { BoxGeometry, BufferAttribute, type BufferGeometry, Color, CylinderGeometry, Mesh, SphereGeometry, TorusGeometry, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import type { Surface } from '../sim/surface.ts'
+import { STAND } from '../sim/surface.ts'
 import { additive, paint } from './paint.ts'
 
 const ink = 0x0d1523, pad = 0x283646, bronzeEdge = 0xdd9c5d
@@ -191,6 +193,46 @@ export function exhaust() {
   }))
   jets.position.z = 1.795
   return jets
+}
+
+/** Four telescoping outriggers. Local hull units are 17.5 m, with the feet 10 m below the datum. */
+export function undercarriage() {
+  const { add, box, mesh } = parts()
+  const pads: Vector3[] = []
+  for (const [w, z, y] of [[0.56, -0.85, -0.076], [0.47, 0.665, -0.004]] as const) {
+    for (const side of [-1, 1]) {
+      const x = w * side
+      pads.push(new Vector3(x * 0.0175, -STAND, z * 0.0175))
+      add(new CylinderGeometry(0.063, 0.048, 0.21, 12).translate(x, y - 0.08, z), graphite)
+      add(new CylinderGeometry(0.027, 0.027, 0.31, 12).translate(x, -0.35, z), steel)
+      box(bronze, x - 0.09 * side, -0.246, z, 0.026, 0.423, 0.05, side * 0.45)
+      for (const h of [y - 0.18, -0.457]) add(new CylinderGeometry(0.044, 0.044, 0.026, 12).translate(x, h, z), bronze)
+      add(new CylinderGeometry(0.038, 0.083, 0.075, 12).translate(x, -0.51, z), shadow)
+      add(new CylinderGeometry(0.083, 0.114, 0.034, 12).translate(x, -0.5544, z), steel)
+      add(new TorusGeometry(0.083, 0.004, 5, 16).rotateX(Math.PI / 2).translate(x, -0.54, z), ember)
+    }
+  }
+  const legs = mesh(true), position = legs.geometry.getAttribute('position')
+  const rest = position.array.slice()
+  let parked: Surface['parked'] = null
+  function settle(ground: Surface | null) {
+    const pose = ground?.parked ?? null
+    if (pose === parked) return
+    parked = pose
+    const strokes = pads.map((pad) => {
+      if (!ground || !pose) return 0
+      const p = pad.clone().applyQuaternion(pose).addScaledVector(ground.local, ground.radius(ground.local) + STAND)
+      const r = p.length()
+      return (ground.radius(p.normalize()) - r - 0.00006) / 0.0175
+    })
+    for (let i = 0; i < position.count; i++) {
+      const foot = (position.getX(i) > 0 ? 1 : 0) + (position.getZ(i) > 0 ? 2 : 0)
+      const y = rest[3 * i + 1]!
+      position.setY(i, y + strokes[foot]! * Math.max(0, Math.min(1, (-y - 0.23) / 0.20)))
+    }
+    position.needsUpdate = true
+  }
+  return { mesh: legs, settle }
 }
 
 /** The helm is built around a seated pilot, in metres. Leave the sides clear for the two XR panels. */

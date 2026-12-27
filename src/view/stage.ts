@@ -72,6 +72,7 @@ export class Stage {
   readonly rig: Rig
   readonly headset: Headset
   vessel?: Starship
+  private onFoot = false
 
   async prepareShip() {
     if (this.vessel) return
@@ -79,7 +80,7 @@ export class Stage {
     if (this.vessel) return
     this.vessel = new Starship(this.renderer)
     this.vessel.root.visible = false
-    this.scene.add(this.vessel.root)
+    this.scene.add(this.vessel.root, this.vessel.landscape.root)
   }
 
   readonly sky: Sky
@@ -318,17 +319,18 @@ export class Stage {
     this.textures.tick()
     this.place()
     const { rig, headset } = this, { ship } = rig
-    const cut = !!ship !== !!this.vessel?.root.visible || (!ship && rig.flying)
+    const cut = !!ship !== !!this.vessel?.root.visible || (!ship && rig.flying) || !!ship?.walker !== this.onFoot
+    this.onFoot = !!ship?.walker
     rig.update(dt, this.camera.quaternion)
     if (this.vessel) {
       this.vessel.root.visible = !!ship
       if (ship) {
-        this.vessel.update(ship, rig.eye, headset.on, rig.camera.aspect, dt)
+        this.vessel.update(ship, rig, headset.on, dt)
         this.vessel.audio.update(ship, headset)
       } else if (this.vessel.audio.enabled) this.vessel.audio.close()
     }
     if (headset.on) {
-      headset.follow(rig.eye, rig.roam ? 0 : this.get(rig.focus).size, cut, dt, ship?.external ? ship.view : ship?.attitude)
+      headset.follow(rig.eye, rig.roam ? 0 : this.get(rig.focus).size, cut, dt, ship?.external || ship?.walker ? ship.view : ship?.attitude)
       this.fit(headset.full.x, headset.full.y, headset.share)
     }
     this.face.value = headset.on ? 0.2 * headset.seat.metre : 0
@@ -554,6 +556,7 @@ export class Stage {
       }
       view.update(world.get(id), d.size, d.pixels, embers, ring)
     }
+    if (rig.ship) this.vessel?.landscape.update(rig, rig.ship.ground ? this.planets.get(rig.ship.ground.host.body.id) : undefined, dt)
     const earth = this.planets.get('earth')!
     earth.cloudTurn = (this.time.value * 0.00006) % 1
     earth.cloudCover = this.cover = damp(this.cover, show.clouds ? 1 : 0, 4, dt)

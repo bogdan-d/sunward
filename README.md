@@ -23,6 +23,7 @@ Sunward opens with the whole solar system in view, running in real time. Choosin
 
 - **Visit a world.** Choose from 53 places including the Sun, 8 planets, 28 moons, 5 dwarf planets, comets, asteroids and spacecraft. Click one, pick it from the list, or press `/` and type.
 - **Pilot a ship.** Choose **View → Pilot ship** or press `J` to take the helm of Asteria. Start in Earth orbit from the overview, or visit a planet or moon first. Switch to **Chase** to see the ship from outside.
+- **Walk on the Moon.** Select **Moon**, set flight time to **100×** and choose **Autopilot → Land**. After touchdown, choose **Walk outside**. Look past the ship for Earth.
 - **Free roam.** Press `F` or choose **View → Free roam** to take over where you are, even halfway through a flight. Drag to look around. Use `W A S D` to fly and strafe, `Q` to descend, `E` to rise and `Shift` to boost. On a touchscreen use the pad and the up and down arrows. Scrolling or pinching moves you along your line of sight.
 - **Run time** forwards or backwards with the lever, from real time to six months per second, or click the date to jump between 1600 and 2400.
 - **Slide from Model to Real.** The model enlarges worlds so you can see them. Real shows how empty space is.
@@ -53,6 +54,8 @@ Try a lunar orbit. Select **Moon** under Navigation and press **Jump**. Set flig
 | Hold `Space` | Brake relative to the world named under Speed |
 | `F`, then `W` / `S` | Toggle manual warp, then increase / decrease warp speed |
 | `[` / `]`, then `G` | Select a destination, then jump into orbit |
+| `L` / `U` | Toggle landing gear / lift off into a hover |
+| `B` | Walk outside after landing / board again |
 | `T` / `P` | Cycle flight time through 1×, 10× and 100× / pause |
 | `V` / `Esc` | Switch camera / exit ship |
 
@@ -74,11 +77,24 @@ Turn on **Bridge sound** in **Helm** (in VR, **Seat**) to hear the engines behin
 |---|---|
 | Approach / Follow object | Close to a safe distance and hold there. Follow keeps facing the target and correcting the separation. |
 | Enter orbit / Return to Earth | Fly to the target or Earth, then stabilize a circular orbit. |
+| Land | Fly to a solid world, survey a site, descend, deploy the landing gear and touch down. |
 | Intercept / Match velocity | Intercept leads the target, brakes nearby and releases control. Match changes velocity at the current location. |
 | Face target | Turn to track the target while coasting. |
 | Maintain altitude / Hold position | Maintain altitude preserves sideways travel. Hold position keeps your offset from the reference world. |
 
 **Jump** places you in a new orbit with the destination's motion plus circular orbital speed. For spacecraft and other targets with negligible gravity, it matches their motion nearby. Jump again to recover after an impact or hull loss. The ship has no effect on other bodies. The boost, braking jets, warp and onboard systems are fictional.
+
+### Landing and exploring on foot
+
+**Land** works on 26 round, solid worlds in the original system, including Mercury, Venus, Earth, the Moon, Mars, Europa and Titan. From orbit, guidance seeks level ground with daylight and, on moons, a view of the parent planet. Its phase depends on the date. From low altitude the ship tries to settle close to the point beneath it. During **Survey**, the ship can wait for an elevation map. Flight time stays at your chosen setting. Try 100× for the trip and 1× to fly the final metres yourself.
+
+For a manual landing, choose **Autopilot → Hover** below 30 km. This lowers the gear and matches the rotating ground. Move with `W A S D`, rise with `E` and lower the ship with `Q`. Releasing the controls stops the drift. Hold `Shift` for faster translation and release it before touchdown. To resume free flight, retract the gear and choose **Coast**.
+
+The left instrument shows ground clearance, vertical speed, drift, slope and tilt. Touch down on dry ground with the gear down, vertical speed at most 3 m/s, drift at most 2 m/s, tilt at most 12° and slope at most 14°. A bad contact ends the approach. Use **Jump** to recover in orbit. In **Simulation**, a crash destroys the hull.
+
+After touchdown, press `B` to walk outside. Drag to look, use `W A S D` to walk and hold `Shift` to run. Walking stays at human speed while the sky follows flight time. Press `B` or `Esc` to board from anywhere. **Lift off** climbs to a hover about 60 m above the surface.
+
+Regional elevations come from [lunar laser altimetry](https://svs.gsfc.nasa.gov/4720), [Mars Orbiter Laser Altimeter data](https://pds-geosciences.wustl.edu/missions/mgs/megdr.html), [MESSENGER's Mercury model](https://astrogeology.usgs.gov/search/map/mercury_messenger_global_dem_665m) and [GEBCO land relief for Earth](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/topography-bathymetry-maps/). Maps load on approach. Other worlds and offline flights without those maps use generated terrain. Local ridges, ground texture and stones are illustrative. The landing sensors follow the terrain, with loose stones drawn as scenery. Earth's sea-level mask is approximate and depends on its map.
 
 ### Ship systems
 
@@ -235,6 +251,8 @@ Under **Seat**, recenter at your current seated height and heading, change turn 
 | Descend / rise | Left / right trigger with the menu hidden |
 | Toggle menu / exit ship | A or X / B or Y |
 
+In **Autopilot**, select **Land** for a round, solid world. After touchdown, choose **Walk outside**. The left stick moves relative to where you look, the right stick turns and the right grip lets you run. Press B or Y to return to the bridge. **Lift off** climbs to a hover. With the menu hidden, use the left trigger to settle gently or the right to climb. Keep the controller clear of the armrest controls while using the triggers for flight.
+
 Choose **View → Free roam** to fly where you look. Use the left stick to move forward, back or sideways and the right stick to rise or descend. With both grips held or both hands pinching, spread your hands to go forward or bring them together to back away. Change flight speed in **View**, select a world to orbit it or press B or Y to return to the whole system.
 
 In **Experiment**, choose an object and point among the orbits until you see a coloured dot. Hold the trigger or pinch to set the starting point. Move your hand to aim, even above or below the orbits. The farther you move the dot, the faster the throw. The dotted line estimates the path. Let go to launch, or select **Cancel throw** with your other hand. You can also choose **Throw for me** or pick a host and distance for a circular orbit.
@@ -280,7 +298,7 @@ TypeScript, three.js and plain DOM.
 - `src/view` draws that. `scale.ts` turns true distances into drawn ones, `lighting.ts` works in true ones, `headset.ts` stands in for the camera in VR, `paint.ts` turns light into colours, and `stage.ts` ties it together.
 - `src/app.ts` decides where you go, what time does and how to start or leave an experiment. `src/ui` is the interface on top.
 - `src/data` holds the catalogue: bodies, looks, notes, moments.
-- `tools` rebuilds the maps, orbits and catalogues. `tools/sources.tsv` lists the original files.
+- `tools` rebuilds the maps, orbits and catalogues. `tools/sources.tsv` lists the original files. Run `uv run tools/elevation.py` with those raw elevation files in the asset cache to rebuild the flight terrain.
 
 ## Licence
 

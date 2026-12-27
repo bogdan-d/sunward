@@ -222,6 +222,13 @@ export class PlanetView {
     return this.wanted !== 'small'
   }
 
+  /** The flight mesh samples the same resident colour map. Keep any rings and plumes. */
+  get groundMap(): Texture { return this.uniforms.uMap!.value }
+  coverGround() {
+    this.surface.visible = false
+    if (this.shell) this.shell.visible = false
+  }
+
   /** Load a set of maps and swap it in, unless it has been called `off` by the time it arrives. */
   private async show(maps: Maps, off: AbortSignal) {
     const { look, textures, uniforms } = this

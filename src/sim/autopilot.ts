@@ -1,11 +1,12 @@
 import { Quaternion, Vector3 } from 'three'
+import { Descent, DESCENT_THRUST } from './descent.ts'
 import { gravityAt, IMPULSE } from './propulsion.ts'
 import type { Ship } from './ship.ts'
 import { approachRadius, arrivalRange } from './warp.ts'
 import type { State } from './world.ts'
 
-export const COMMANDS = ['Approach', 'Enter orbit', 'Maintain altitude', 'Match velocity', 'Follow object', 'Intercept', 'Hold position', 'Face target', 'Return to Earth'] as const
-export type Command = typeof COMMANDS[number]
+export const COMMANDS = ['Approach', 'Enter orbit', 'Land', 'Maintain altitude', 'Match velocity', 'Follow object', 'Intercept', 'Hold position', 'Face target', 'Return to Earth'] as const
+export type Command = typeof COMMANDS[number] | 'Lift off'
 
 const aim = new Vector3(), bow = new Vector3(), toward = new Vector3(), relative = new Vector3()
 const centre = new Vector3(), side = new Vector3(), correction = new Quaternion(), rotation = new Quaternion()
@@ -44,8 +45,10 @@ function avoid(ship: Ship, range: number) {
     else side.set(0, 1, 0)
     side.cross(centre)
   }
+  // Blend through a tangent into a gentle climb. An abrupt turn here can repeatedly
+  // engage and cut warp as the departure orbit moves past the avoidance radius.
   const sin = (2 * approachRadius(nearest) + 4) / d
-  const angle = sin >= 1 ? 1.84 : Math.asin(sin)
+  const angle = sin < 0.9 ? Math.asin(sin) : Math.min(1.95, Math.asin(0.9) + 2.4 * (sin - 0.9))
   aim.copy(centre).multiplyScalar(Math.cos(angle)).addScaledVector(side.normalize(), Math.sin(angle))
   return true
 }
@@ -58,6 +61,8 @@ export class Autopilot {
   private readonly radius: number
   private captured = false
   private arrived = false
+  private descent?: Descent
+  private charging = false
 
   constructor(ship: Ship, readonly command: Command) {
     const local = command === 'Maintain altitude'
@@ -76,10 +81,17 @@ export class Autopilot {
   update(ship: Ship, dt: number, gravity: Vector3, burn: Vector3) {
     const { world, position, velocity, drive } = ship
     const { goal, command } = this
-    const thrust = ship.systems.thrust
+    // Reserve room to arrest interplanetary velocity before handing off to the landing jets.
+    const thrust = command === 'Land' ? Math.min(DESCENT_THRUST, ship.systems.thrust) : ship.systems.thrust
     const range = toward.subVectors(goal.position, position).length()
     toward.normalize()
     burn.setScalar(0)
+    if ((command === 'Land' || command === 'Lift off') && ship.ground?.host === goal) {
+      drive.cut()
+      this.descent ??= new Descent()
+      this.phase = this.descent.update(ship, ship.ground, dt, gravity, burn, command === 'Lift off')
+      return burn
+    }
     if (command === 'Face target') {
       this.phase = point(ship, toward, dt) > 0.01 ? 'Align' : 'Track'
       return burn
@@ -91,11 +103,19 @@ export class Autopilot {
     const local = command === 'Maintain altitude', match = command === 'Match velocity'
     const orbit = command === 'Enter orbit' || command === 'Return to Earth'
     const transfer = !local && !match
+    if (transfer && ship.gear && (ship.ground?.height ?? Infinity) > 3) ship.gear = false
     // Allow time to bleed off the entire incoming velocity, including lateral drift.
     const capture = 60 + relative.lengthSq() / thrust + 3 * relative.length()
     // Once under impulse, shrinking brake distance must not keep re-engaging warp.
     if (error <= capture) this.captured = true
     if (transfer && !this.captured) {
+      if (ship.systems.simulation && (ship.systems.energy < 0.13 || this.charging && ship.systems.energy < 0.85)) {
+        this.charging = true
+        this.phase = 'Recharge'
+        drive.cut()
+        return burn
+      }
+      this.charging = false
       // Lead a moving target during final approach. A slower warp setting can require a longer lead.
       const lead = Math.min(30, Math.max(0.8, error / drive.requested))
       aim.copy(toward).multiplyScalar(range).addScaledVector(relative, -lead).normalize()
@@ -110,10 +130,13 @@ export class Autopilot {
       drive.cut()
       this.phase = 'Align'
       // Coast while lining up. Arrest a dangerous dive before starting the transfer.
-      const here = ship.reference
-      const gap = ship.altitude
+      const here = ship.ground?.host ?? ship.reference
+      const gap = ship.ground?.height ?? ship.altitude
       world.motion(here.body.id, relative).sub(ship.velocity)
-      if (relative.lengthSq() / thrust + 10 * relative.length() > gap && relative.dot(centre.subVectors(position, here.position)) > 0) {
+      if (gap < 20 && ship.ground) {
+        gravityAt(world, here.position, burn).sub(gravity).multiplyScalar(dt * ship.rate)
+        burn.add(ship.ground.motion).sub(ship.velocity).addScaledVector(ship.ground.up, 0.5)
+      } else if (relative.lengthSq() / thrust + 10 * relative.length() > gap && relative.dot(centre.subVectors(position, here.position)) > 0) {
         burn.copy(relative).clampLength(0, thrust * dt * ship.rate)
       }
       return burn
@@ -128,7 +151,8 @@ export class Autopilot {
       if (relative.length() < 0.0005) ship.setReference(goal)
     } else {
       if (!local) point(ship, toward, dt)
-      const speed = Math.sign(error) * Math.min(Math.abs(error) / Math.max(1.5, 2 * seconds), Math.sqrt(1.25 * thrust * Math.abs(error)))
+      const limit = command === 'Land' ? Math.min(15, Math.sqrt(0.42 * goal.body.radius)) : Infinity
+      const speed = Math.sign(error) * Math.min(limit, Math.abs(error) / Math.max(1.5, 2 * seconds), Math.sqrt(1.25 * thrust * Math.abs(error)))
       this.phase = local ? 'Altitude' : this.arrived ? 'Follow' : closing > speed ? 'Brake' : 'Close'
       if (local) {
         // Preserve lateral velocity. Supply only the missing centripetal acceleration.

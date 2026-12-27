@@ -120,6 +120,7 @@ export class App {
     stage.scale.realism = this.dock.realism
     this.dock = null
     stage.vessel?.audio.close()
+    stage.vessel?.landscape.clear()
     rig.ship = null
     stage.place()
     rig.update(0)

@@ -37,7 +37,7 @@ export function deckInput(app: App, menu: Panel) {
 
   function hit(hand: Hand) {
     const { vessel } = stage
-    if (!app.ship?.controls || app.ship.external || !vessel) return null
+    if (!app.ship?.controls || app.ship.external || app.ship.walker || !vessel) return null
     const arm = vessel.arms.hit(hand.at, hand.ahead, hand.touch)
     const panel = vessel.chartHit(hand.at, hand.ahead, hand.touch)
     return arm?.direct || !panel ? arm : panel
@@ -74,7 +74,7 @@ export function deckInput(app: App, menu: Panel) {
 
   function apply(ship: Ship) {
     const { hands } = headset
-    if (ship.external || !ship.controls) reset()
+    if ((ship.external || !ship.controls || ship.walker) && (grabs.size || touched.size)) reset()
     for (const source of grabs.keys()) if (!hands.some((h) => h.source === source)) grabs.delete(source)
     for (const source of touched) if (!hands.some((h) => h.source === source)) touched.delete(source)
     for (const hand of hands) {

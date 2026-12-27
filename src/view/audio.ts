@@ -48,6 +48,7 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
   const electrical = bed(ctx, effects, console.node, 0.1, 5)
   let speaking: AudioBufferSourceNode | null = null, pending: Announcement | null = 'online'
   let alarm = 0, next = 0
+  let gear = false, landed = false
   let atmosphere = false, warp = false, jumping = false, guiding = '', inOrbit = false, phase = '', alert: Announcement | null = null
 
   function play(buffer: AudioBuffer, out: AudioNode, offset: number, seconds: number, level: number) {
@@ -93,7 +94,10 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
       speaking = null
       alarm = 0
     } else if (!warning) {
-      if (jumping && !jump) pending = 'jump'
+      if (ship.landed && !landed) pending = 'touchdown'
+      else if (landed && order === 'Lift off') pending = 'launch'
+      else if (ship.gear && !gear) pending = 'gear'
+      else if (jumping && !jump) pending = 'jump'
       else if (entry && !atmosphere) pending = 'atmosphere'
       else if (stable && !inOrbit) pending = 'orbit'
       else if (warp && !driving && order) pending = 'approach'
@@ -118,6 +122,8 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
       speaking = play(voice, console.node, lines.indexOf(pending) * 2.5, 2.5, 1)
       pending = null
     }
+    gear = ship.gear
+    landed = ship.landed
     atmosphere = entry
     warp = driving
     jumping = jump
@@ -187,7 +193,7 @@ export class BridgeAudio {
 
   update(ship: Ship, headset: Headset) {
     if (!this.context) return
-    this.silence(ship.paused || (headset.on ? !headset.visible : document.hidden))
+    this.silence(!!ship.walker || ship.paused || (headset.on ? !headset.visible : document.hidden))
     if (!this.quiet) this.mix?.(ship, headset, this.volume, this.computer)
   }
 

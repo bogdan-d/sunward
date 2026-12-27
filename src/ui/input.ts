@@ -13,7 +13,7 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
   const origin = new Vector3(), ray = new Vector3(), inverse = new Quaternion()
   function chartAt(e: PointerEvent) {
     const { ship } = app, { camera } = rig
-    if (!ship || ship.external || !stage.vessel) return null
+    if (!ship || ship.external || ship.walker || !stage.vessel) return null
     ray.set(2 * e.clientX / stage.width - 1, 1 - 2 * e.clientY / stage.height, 0.5).unproject(camera)
     ray.sub(camera.position).normalize().applyQuaternion(inverse.copy(ship.attitude).invert())
     const hit = stage.vessel.chartHit(origin, ray)
@@ -45,7 +45,7 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
     p.y = e.clientY
     if (app.ship && down.size === 1) {
       moved += Math.hypot(dx, dy)
-      if (app.ship.external || e.shiftKey) app.ship.look(-dx * grip(), -dy * grip())
+      if (app.ship.external || (e.shiftKey && !app.ship.walker)) app.ship.look(-dx * grip(), -dy * grip())
       else app.ship.steer(-dy * grip() / 2, -dx * grip() / 2)
       return
     }
@@ -184,7 +184,12 @@ export function keyboard(app: App, hooks: KeyHooks) {
       if (/^(?:[wasdqezx ]|arrow(up|down|left|right)|shift)$/.test(key)) {
         held.add(key)
         steer()
-      } else if (key === 'v') ship.external = !ship.external
+      } else if (key === 'b' || (ship.walker && key === 'escape')) ship.walk()
+      else if (key === 'p') ship.paused = !ship.paused
+      else if (ship.walker && key !== 'j') return
+      else if (key === 'l') ship.toggleGear()
+      else if (key === 'u') ship.liftOff()
+      else if (key === 'v') ship.external = !ship.external
       else if (key === 'g') ship.jump()
       else if (key === 'f') ship.toggleWarp()
       else if (key === '-' || key === '+' || key === '=') ship.adjustPower(key === '-' ? -5 : 5)
@@ -196,7 +201,6 @@ export function keyboard(app: App, hooks: KeyHooks) {
       else if (key === 'k') ship.setAssist(ship.assist === 'hold' ? 'coast' : 'hold')
       else if (key === 'o') ship.setAssist(ship.assist === 'orbit' ? 'coast' : 'orbit')
       else if (key === 't') ship.cycleRate()
-      else if (key === 'p') ship.paused = !ship.paused
       else if (key === '[' || key === ']') ship.select(key === ']' ? 1 : -1)
       else if (key === 'escape' || key === 'j') { stop(); void app.pilot() }
       else return

@@ -92,9 +92,20 @@ export class Armrests {
 /** Fade the periphery of each eye during turns, leaving the headset menus clear. */
 export function blinders() {
   const mesh = new Mesh(new PlaneGeometry(2, 2), paint({
-    uniforms: { amount: { value: 0 } },
+    uniforms: { amount: { value: 0 }, heat: { value: 0 }, time: { value: 0 } },
     vertexShader: `varying vec2 p; void main(){p=position.xy;gl_Position=vec4(position.xy,0.,1.);}`,
-    fragmentShader: `varying vec2 p; uniform float amount; void main(){gl_FragColor=vec4(0.,0.,0.,amount*smoothstep(.39,1.04,length(p)));}`,
+    fragmentShader: `
+      varying vec2 p;
+      uniform float amount, heat, time;
+      void main() {
+        float r = length(p);
+        float dim = amount*smoothstep(.39,1.04,r);
+        float wake = dot(p,vec2(23.,17.)) - r*15. + time*6.;
+        float glow = heat*smoothstep(.68,1.26,r + .025*sin(wake) + .018*sin(3.1*wake+time));
+        float veil = (1.-dim)*glow*.32;
+        vec3 plasma = mix(vec3(.94,.07,.008),vec3(1.7,.45,.09),glow);
+        gl_FragColor = vec4(plasma*veil/max(.001,dim+veil),dim+veil);
+      }`,
     depthTest: false, depthWrite: false, transparent: true,
   }))
   mesh.renderOrder = 90
