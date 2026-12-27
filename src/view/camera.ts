@@ -6,8 +6,14 @@ import { AU, type World } from '../sim/world.ts'
 import { Scale } from './scale.ts'
 
 const { clamp, damp, lerp, smoothstep } = MathUtils
-/** People who ask for less motion get a cut instead of a flight. */
-export const calm = matchMedia('(prefers-reduced-motion: reduce)')
+const lessMotion = matchMedia('(prefers-reduced-motion: reduce)')
+/** People who ask for less motion get a cut instead of a flight, and so does anyone with a headset on, whom flying would make sick. */
+export const calm = {
+  headset: false,
+  get matches() {
+    return this.headset || lessMotion.matches
+  },
+}
 const TURN = 2 * Math.PI
 const SUN = body('sun')
 /** the scale at which nothing is real, to compare with */
@@ -214,6 +220,7 @@ export class Rig {
 
   /** Fly to a body. */
   fly(id: BodyId, shot: Partial<Shot> = {}, seconds?: number) {
+    this.refit() // the shot is meant for the window as it is now, so it must not be fitted to it again
     this.drift.yaw = this.drift.pitch = 0
     const end = { ...this.compose(id), ...shot }
     // take the short way round
@@ -221,7 +228,7 @@ export class Rig {
     const fromWidth = this.distance || this.now.reach
     const trip = zoomPath(fromWidth, end.reach, this.target.distanceTo(this.at(id)))
     this.focus = id
-    this.flight = { from: this.target.clone(), fromWidth, start: { ...this.now }, end, t: 0, seconds: calm.matches ? 0.01 : (seconds ?? clamp(0.9 + trip.length * 0.42, 1.4, 5.2)) }
+    this.flight = { from: this.target.clone(), fromWidth, start: { ...this.now }, end, t: 0, seconds: seconds ?? clamp(0.9 + trip.length * 0.42, 1.4, 5.2) }
   }
 
   /** Jump straight to a view, without flying. */
@@ -284,6 +291,7 @@ export class Rig {
 
   /** How much further back to stand so that a world, with its rings, fits on a narrow screen. */
   private roomFor(id: BodyId) {
+    if (calm.headset) return 1 // there is room all around
     return Math.max(this.room.back, (hasBroadRings(id) ? 1.5 : 0.95) / this.camera.aspect)
   }
 
@@ -307,12 +315,12 @@ export class Rig {
     this.idle += dt
     if (this.telescope) return this.updateTelescope()
     this.refit()
-    this.followFlyby()
+    if (!calm.headset) this.followFlyby() // or the whole sky would turn around them
     const { now, goal, camera } = this
     let width: number
     if (this.flight) {
       const f = this.flight
-      f.t = Math.min(f.t + dt / f.seconds, 1)
+      f.t = calm.matches ? 1 : Math.min(f.t + dt / f.seconds, 1)
       const eased = ease(f.t)
       const to = this.at(this.focus)
       const [along, w] = zoomPath(f.fromWidth, f.end.reach, f.from.distanceTo(to)).at(eased)

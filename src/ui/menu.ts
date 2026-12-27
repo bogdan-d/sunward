@@ -1,7 +1,8 @@
 import type { App } from '../app.ts'
 import { CREDITS } from '../data/credits.ts'
 import { MOMENTS } from '../data/moments.ts'
-import { h } from './dom.ts'
+import { QUEST } from '../view/headset.ts'
+import { FINGERS, h } from './dom.ts'
 
 const year = (iso: string) => iso.slice(0, 4)
 
@@ -14,7 +15,7 @@ export interface MenuHooks {
 
 /** Moments, the tour, and what to show. */
 export function menu(app: App, hooks: MenuHooks, throwSheet: HTMLElement) {
-  const { show } = app.stage
+  const { show, headset } = app.stage
   const check = (name: string, key: string, get: () => boolean, set: (on: boolean) => void) => {
     const box = h('input', { type: 'checkbox', checked: get(), attr: { 'aria-keyshortcuts': key } })
     box.onchange = () => set(box.checked)
@@ -29,6 +30,7 @@ export function menu(app: App, hooks: MenuHooks, throwSheet: HTMLElement) {
     check('Earth’s clouds', 'E', () => show.clouds, (on) => (show.clouds = on)),
   ]
   const picture = () => {
+    if (headset.on) return // there is nothing on the screen
     app.stage.render()
     app.stage.renderer.domElement.toBlob((blob) => {
       if (!blob) return
@@ -46,11 +48,21 @@ export function menu(app: App, hooks: MenuHooks, throwSheet: HTMLElement) {
   const view = h('div', { class: 'sheet view', attr: { popover: 'auto', id: 'view', 'aria-label': 'View' } }, ...checks.map((c) => c.row), h('hr'), h('button', { on: { click: picture } }, h('span', {}, 'Save a picture'), shortcut('P')), h('button', { on: { click: () => { view.hidePopover(); hooks.quiet() } } }, h('span', {}, 'Hide the controls'), shortcut('H')), h('button', { on: { click: () => { view.hidePopover(); credits.showPopover() } } }, 'Credits'))
   const opener = (name: string, target: string) => h('button', { attr: { popovertarget: target } }, name)
   const tour = h('button', { attr: { 'aria-pressed': 'false' }, on: { click: () => app.tour(!app.touring) } }, 'Tour')
-  const element = h('div', { class: 'menu' }, opener('Moments', 'moments'), opener('Throw', 'throw'), tour, opener('View', 'view'), moments, throwSheet, view, credits)
+  // said on the page, because a headset has no console to look at
+  const trouble = h('div', { class: 'sheet', style: 'max-width: 340px', attr: { popover: 'auto', role: 'alert' } })
+  const refused = (e: unknown) => {
+    trouble.textContent = `VR did not start. ${e instanceof Error ? e.message : String(e)}`
+    trouble.showPopover()
+  }
+  const vr = h('button', { hidden: true, on: { click: () => (headset.on ? headset.leave() : app.wear().catch(refused)) } })
+  // phones say yes too, as they fit into a cardboard viewer, but that has no sticks or buttons
+  if (QUEST || !FINGERS) navigator.xr?.isSessionSupported('immersive-vr').then((yes) => (vr.hidden = !yes), () => {})
+  const element = h('div', { class: 'menu' }, opener('Moments', 'moments'), opener('Throw', 'throw'), tour, opener('View', 'view'), vr, moments, throwSheet, view, credits, trouble)
 
   return {
     element,
     update() {
+      vr.textContent = headset.on ? 'Leave VR' : 'Enter VR'
       tour.replaceChildren(...(app.touring ? ['Stop', h('span', { class: 'rest' }, ' the tour')] : ['Tour']))
       tour.setAttribute('aria-pressed', String(app.touring))
     },

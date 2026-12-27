@@ -123,11 +123,13 @@ export class App {
     this.onChange()
   }
 
-  /** The next or previous world in the list. */
-  neighbour(step: 1 | -1) {
-    const there = BODIES.filter((b) => this.world.get(b.id).exists)
-    const i = there.findIndex((b) => b.id === this.focus)
-    void this.visit(there[(i + step + there.length) % there.length]!.id)
+  /** The next or previous world in the list, or the next or previous planet. */
+  neighbour(step: 1 | -1, planet = false) {
+    const count = BODIES.length, here = BODIES.findIndex((b) => b.id === this.focus)
+    for (let i = 1; i <= count; i++) {
+      const b = BODIES[(here + i * step + count) % count]!
+      if (this.world.get(b.id).exists && (!planet || b.kind === 'planet')) return void this.visit(b.id)
+    }
   }
 
   // --- seeing one world from another ---
@@ -330,6 +332,16 @@ export class App {
     this.morph = { from: this.stage.scale.realism, to: x, t: 0 }
   }
 
+  // --- with a headset ---
+
+  /** Put it on, and stand in front of what we are looking at. To be called straight from a click, or the browser refuses. */
+  async wear() {
+    await this.stage.headset.enter()
+    // looking through a telescope and taking aim only work on a screen
+    if (this.telescope) void this.visit(this.focus)
+    else if (this.aiming) void this.aim(null)
+  }
+
   // --- the tour ---
 
   tour(on: boolean) {
@@ -350,7 +362,7 @@ export class App {
     const { rig } = this.stage
     // wait while someone is having a look around
     if (rig.flying || rig.idle < 3) return
-    rig.coast(0.045 * dt)
+    if (!calm.headset) rig.coast(0.045 * dt)
     if ((this.tourWait += dt) >= 15) this.nextStop()
   }
 
@@ -372,7 +384,7 @@ export class App {
     }
     if (this.morph) {
       const m = this.morph
-      m.t = Math.min(1, m.t + dt / 2.6)
+      m.t = calm.matches ? 1 : Math.min(1, m.t + dt / 2.6)
       const x = MathUtils.lerp(m.from, m.to, ease(m.t))
       stage.rig.rescale(() => (stage.scale.realism = x))
       if (m.t === 1) this.morph = null

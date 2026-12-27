@@ -5,11 +5,12 @@ import { App } from './app.ts'
 import type { Room } from './view/camera.ts'
 import { h } from './ui/dom.ts'
 import { body, isBodyId } from './data/bodies.ts'
-import { keyboard, pointer } from './ui/input.ts'
+import { hands, keyboard, pointer } from './ui/input.ts'
 import { label } from './ui/label.ts'
 import { menu } from './ui/menu.ts'
 import { names } from './ui/names.ts'
 import { scale } from './ui/scale.ts'
+import { sign } from './ui/sign.ts'
 import { thrower } from './ui/throw.ts'
 import { time } from './ui/time.ts'
 import { worlds } from './ui/worlds.ts'
@@ -22,7 +23,10 @@ const fail = (message: string) => {
 }
 
 const canvas = document.querySelector('canvas')!
-canvas.addEventListener('webglcontextlost', () => fail('The graphics card dropped the picture. Reload the page to carry on.'))
+canvas.addEventListener('webglcontextlost', () => {
+  fail('The graphics card dropped the picture. Reload the page to carry on.')
+  stage.headset.leave() // where nobody could read that
+})
 if (!document.createElement('canvas').getContext('webgl2')) {
   fail('This needs WebGL 2. Turn on hardware acceleration in the browser’s settings, or try another browser.')
   throw new Error('WebGL 2 is not available')
@@ -60,10 +64,12 @@ app.onChange = () => {
 }
 app.curtain = (closed) => {
   curtain.toggleAttribute('data-closed', closed)
-  return new Promise((done) => setTimeout(done, closed ? 320 : 0))
+  // with a headset on nobody sees the page, and its timers may be asleep
+  return stage.headset.on ? Promise.resolve() : new Promise((done) => setTimeout(done, closed ? 320 : 0))
 }
 pointer(app, canvas, tags.at)
 keyboard(app, { find: () => index.field.focus(), quiet, menuKey: bar.key })
+const grip = hands(app)
 
 // --- the picture ---
 
@@ -80,6 +86,13 @@ addEventListener('resize', () => {
   if (turned && app.wide && !app.aiming && !app.clock.travelling) void app.overview(app.clock.gear, 1)
 })
 resize()
+stage.headset.onChange = (worn) => {
+  resize()
+  bar.update()
+  if (!worn) return
+  stage.rig.release(0, 0) // the last push of a mouse must not keep turning the world around them
+  if (app.wide) stage.rig.fly('sun', stage.wideShot()) // a headset has its own view of the whole
+}
 
 function govern(dt: number) {
   if (settled || document.hidden || dt >= 0.1) return
@@ -122,12 +135,19 @@ function room(): Room {
   return { right: 0, up: 0, back: 1, beside: 'left' }
 }
 
+const board = sign(app) // only now, so that nobody waits for it
 let last = performance.now(), ticks = 0, manual = false
-function frame(t: number) {
-  requestAnimationFrame(frame) // first, so that one bad frame cannot stop the rest
-  const dt = Math.min((t - last) / 1000, 0.1)
+/** While a headset is on, it sets the pace, and every frame comes with word of where the head is. */
+function frame(t: number, headset?: XRFrame) {
+  const seconds = Math.max(t - last, 0) / 1000, dt = Math.min(seconds, 0.1)
   last = t
-  if (!manual) {
+  if (manual) return
+  if (headset) {
+    if (!stage.headset.begin(headset, seconds)) return
+    grip.tick(dt)
+    board.tick() // before anything is drawn, or a Quest would have to put down the picture to take in the sign
+    app.step(dt)
+  } else {
     govern(dt)
     app.step(dt)
     tags.tick()
@@ -137,6 +157,6 @@ function frame(t: number) {
     stage.rig.room = room()
   }
 }
-requestAnimationFrame(frame)
+stage.renderer.setAnimationLoop(frame)
 
 if (import.meta.env.DEV) Object.assign(window, { app, ui: { tags, ruler, clockwork, wall }, manual: (on: boolean) => (manual = on) })

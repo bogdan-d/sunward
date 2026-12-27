@@ -69,6 +69,32 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
   }, { passive: false })
 }
 
+/** The sticks and buttons of a headset's controllers, and bare hands, for which a pinch does what the trigger does. */
+export function hands(app: App) {
+  const { rig, renderer } = app.stage, { xr } = renderer
+  let pushed = false
+  xr.addEventListener('sessionstart', () => {
+    const session = xr.getSession()!
+    pushed = false
+    session.addEventListener('select', () => app.neighbour(1))
+    session.addEventListener('squeeze', () => void app.overview())
+  })
+  return {
+    tick(dt: number) {
+      let [x, y] = [0, 0]
+      // either hand; the first two axes are for touchpads, which these controllers do not have
+      for (const { gamepad } of xr.getSession()!.inputSources) [x, y] = [x + (gamepad?.axes[2] ?? 0), y + (gamepad?.axes[3] ?? 0)]
+      const sideways = Math.abs(x) > Math.abs(y)
+      if (Math.abs(x) < 0.3) pushed = false
+      else if (sideways && Math.abs(x) > 0.7 && !pushed) {
+        pushed = true
+        app.neighbour(x > 0 ? 1 : -1, true)
+      }
+      if (!sideways && Math.abs(y) > 0.15) rig.zoom(Math.exp(y * dt))
+    },
+  }
+}
+
 /** The world under a point on screen, with some allowance for small targets. */
 function bodyAt(app: App, x: number, y: number, slack: number): BodyId | null {
   const { stage } = app

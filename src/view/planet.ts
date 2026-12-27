@@ -14,6 +14,7 @@ import ringVert from './glsl/ring.vert?raw'
 import rockFrag from './glsl/rock.frag?raw'
 import shellFrag from './glsl/shell.frag?raw'
 import shellVert from './glsl/shell.vert?raw'
+import { trackEye } from './eye.ts'
 import { aurora, geysers } from './glow.ts'
 import type { Lighting } from './lighting.ts'
 import type { Kind, Textures } from './textures.ts'
@@ -51,6 +52,8 @@ export class PlanetView {
   private wanted: Maps = 'small'
   private showing: Maps | null = null
   private retry: number | null = null
+  /** calls off the maps asked for */
+  private call = new AbortController()
   /** full-size maps in use, to be freed when they are replaced */
   private large: Texture[] = []
   /** how far the world has been cut open, 0 to 1 */
@@ -123,6 +126,7 @@ export class PlanetView {
     if (id === 'earth') this.group.add(aurora(shared))
     if (id === 'enceladus') this.group.add(geysers(shared))
     this.group.traverse((o) => (o.frustumCulled = false))
+    trackEye(this.group, this.eye)
   }
 
   /** Load what is needed for a first look, once. */
@@ -141,10 +145,12 @@ export class PlanetView {
   }
 
   private async ask(maps: Maps) {
+    this.call.abort()
+    this.call = new AbortController()
     this.wanted = maps
     this.retry = null
     try {
-      await this.show(maps)
+      await this.show(maps, this.call.signal)
     } catch (e) {
       this.retry = performance.now() + 10000
       throw e
@@ -165,22 +171,22 @@ export class PlanetView {
     return this.wanted !== 'small'
   }
 
-  /** Load a set of maps and swap it in, unless something else has been asked for by the time it arrives. */
-  private async show(maps: Maps) {
+  /** Load a set of maps and swap it in, unless it has been called `off` by the time it arrives. */
+  private async show(maps: Maps, off: AbortSignal) {
     const { look, textures, uniforms } = this
     const slots: [slot: string, name: string, kind: Kind][] = []
     const map = maps === 'under' ? look.surface!.map : look.map
     if (map) slots.push(['uMap', map, 'color'])
     if (look.reliefMap) slots.push(['uRelief', look.reliefMap, 'data'])
     if (look.shader === 'earth') slots.push(['uRelief', 'earth-relief', 'data'], ['uNight', 'earth-night', 'grey'], ['uClouds', 'earth-clouds', 'grey'])
-    const results = await Promise.allSettled(slots.map(([, name, kind]) => (maps === 'small' ? textures.lo(name, kind) : textures.hi(name, kind))))
+    const results = await Promise.allSettled(slots.map(([, name, kind]) => (maps === 'small' ? textures.lo(name, kind) : textures.hi(name, kind, off))))
     const loaded = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
     const failed = loaded.length < slots.length
-    // something else has been asked for meanwhile, but small maps are better than none
-    const late = maps !== this.wanted && !(maps === 'small' && !this.isLoaded)
+    // small maps are better than none, even if larger ones are on their way
+    const late = off.aborted && (maps !== 'small' || this.isLoaded)
     if (failed || late) {
       if (maps !== 'small') loaded.forEach((t) => t.dispose())
-      if (failed) throw new Error(`Some maps of ${this.body.name} did not load`)
+      if (failed && !off.aborted) throw new Error(`Some maps of ${this.body.name} did not load`)
       return
     }
     slots.forEach(([slot], i) => (uniforms[slot]!.value = loaded[i]))
@@ -190,10 +196,9 @@ export class PlanetView {
     this.showing = maps
   }
 
-  /** `eye` is the camera relative to the body, in scene units; `size` its drawn radius; `pixels` its radius on screen. */
-  update(state: State, eye: Vector3, size: number, pixels: number) {
+  /** `size` is its drawn radius, `pixels` its radius on screen. */
+  update(state: State, size: number, pixels: number) {
     this.group.scale.setScalar(size)
-    this.eye.copy(eye).divideScalar(size)
     this.spin.setFromMatrix4(ROTATION.makeRotationFromQuaternion(state.spin))
     this.surface.quaternion.copy(state.spin)
     this.shell?.quaternion.copy(state.spin)
@@ -241,7 +246,7 @@ export class PlanetView {
     map.magFilter = LinearFilter
     map.generateMipmaps = true
     map.anisotropy = 16
-    map.needsUpdate = true
+    this.textures.send(map)
     this.ringMesh!.material.uniforms.uRingMap!.value = map
     if (this.uniforms.uRingMap) {
       this.uniforms.uRingMap.value = map

@@ -9,6 +9,7 @@ import loopFrag from './glsl/loop.frag?raw'
 import loopVert from './glsl/loop.vert?raw'
 import noiseGlsl from './glsl/noise.glsl?raw'
 import sunFrag from './glsl/sun.frag?raw'
+import { trackEye } from './eye.ts'
 import { additive } from './planet.ts'
 
 const REGIONS = 7
@@ -31,7 +32,6 @@ export class SunView {
   readonly showing = new Vector3()
   private readonly eye = new Vector3()
   private readonly spin = new Matrix3()
-  private readonly facing = new Matrix3()
   private readonly dim = { value: 0 }
   private readonly strength = { value: 1 }
   private readonly surface: Mesh
@@ -52,7 +52,7 @@ export class SunView {
 
     this.surface = new Mesh(new SphereGeometry(1, 256, 128), new ShaderMaterial({ uniforms: { ...shared, uRegions: { value: regions } }, vertexShader: bodyVert, fragmentShader: noiseGlsl + cutGlsl + sunFrag }))
 
-    const corona = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({ uniforms: { ...shared, uFacing: { value: this.facing }, uExtent: { value: 7 } }, vertexShader: coronaVert, fragmentShader: noiseGlsl + coronaFrag, ...additive }))
+    const corona = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({ uniforms: { ...shared, uExtent: { value: 7 } }, vertexShader: coronaVert, fragmentShader: noiseGlsl + coronaFrag, ...additive }))
     corona.renderOrder = 4
 
     const loops = new Mesh(archGeometry(regions, random), new ShaderMaterial({ uniforms: shared, vertexShader: loopVert, fragmentShader: noiseGlsl + loopFrag, ...additive, side: 2 }))
@@ -70,28 +70,24 @@ export class SunView {
 
     this.group.add(this.surface, corona, loops, this.glare)
     this.group.traverse((o) => (o.frustumCulled = false))
+    trackEye(this.group, this.eye)
   }
 
-  update(state: State, eye: Vector3, size: number, pixels: number) {
+  /** `range` is how far away the camera is, `size` its drawn radius, `pixels` its radius on screen. */
+  update(state: State, range: number, size: number, pixels: number) {
     this.group.scale.setScalar(size)
-    this.eye.copy(eye).divideScalar(size)
-    const range = this.eye.length()
     this.spin.setFromMatrix4(M.makeRotationFromQuaternion(state.spin))
     this.surface.quaternion.copy(state.spin)
-    const forward = F.copy(this.eye).divideScalar(range)
-    const right = R.set(0, 1, 0).cross(forward).normalize()
-    U.crossVectors(forward, right)
-    this.facing.set(right.x, U.x, forward.x, right.y, U.y, forward.y, right.z, U.z, forward.z)
     // the larger it appears, the darker the filter: a small disc is only a blinding point of light
     this.dim.value = 1 - MathUtils.smoothstep(Math.log(pixels), Math.log(14), Math.log(230))
     // up close the glare would drown the surface
     this.strength.value = this.exposed * this.dim.value
-    this.glare.scale.setScalar(range * 0.42)
+    this.glare.scale.setScalar((range / size) * 0.42)
     this.glare.position.copy(this.showing)
   }
 }
 
-const [M, F, R, U] = [new Matrix4(), new Vector3(), new Vector3(), new Vector3()]
+const M = new Matrix4()
 
 function archGeometry(regions: Vector4[], random: () => number): BufferGeometry {
   const steps = 44

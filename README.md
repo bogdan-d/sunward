@@ -22,6 +22,7 @@ bun dev        # then open http://localhost:5173
 - **Look inside** the Sun, the planets and the larger moons.
 - **Throw something in.** Press to place a comet, planet, red dwarf or black hole, drag to aim, and let go. Gravity takes over from there.
 - **See it from Earth**, as through a telescope.
+- **Step inside** with a VR headset.
 
 | Key | Does | Key | Does |
 | --- | --- | --- | --- |
@@ -30,6 +31,25 @@ bun dev        # then open http://localhost:5173
 | `1` to `9`, `0` | Mercury to Pluto, Sun | `t` | tour |
 | `[` `]` | previous, next world | `o` `n` `a` `c` `e` | orbits, names, asteroids, constellations, clouds |
 | arrows, `+` `-` | turn, zoom | `p` `h` | save a picture, hide the controls |
+
+## In a headset
+
+```sh
+bun run vr     # then open the https address it prints in the headset's browser
+```
+
+The browser will warn about the certificate, which was made on the spot; accept it, then press **Enter VR**. If the page does not open at all, let port 5173 through your computer's firewall.
+
+The world in focus floats before you, about an arm's length away. Walk around it, or use the controllers:
+
+| Control | Does |
+| --- | --- |
+| stick left, right | previous, next planet |
+| stick up, down | larger, smaller |
+| trigger, or a pinch with bare hands | next moon or world |
+| grip | the whole system |
+
+A sign beside it says how many frames a second it draws, and how finely. This is a first version. [docs/vr.md](docs/vr.md) has the background and what could come next.
 
 ## What is real
 
@@ -46,7 +66,7 @@ Some things are tuned for looks. The light is equally bright everywhere, thin ri
 TypeScript, three.js and plain DOM.
 
 - `src/sim` knows where things are, in kilometres. It does not know it is being drawn.
-- `src/view` draws that. `scale.ts` turns true distances into drawn ones, `lighting.ts` works in true ones, and `stage.ts` ties it together.
+- `src/view` draws that. `scale.ts` turns true distances into drawn ones, `lighting.ts` works in true ones, `headset.ts` stands in for the camera in VR, and `stage.ts` ties it together.
 - `src/app.ts` decides where you go, what time does and what has been thrown in. `src/ui` is the interface on top.
 - `src/data` holds the catalogue: bodies, looks, notes, moments.
 - `tools` rebuilds the maps, orbits and catalogues. `tools/sources.tsv` lists the original files.

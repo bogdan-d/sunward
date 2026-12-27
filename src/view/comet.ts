@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, Group, Mesh, PlaneGeometry, ShaderMaterial, Vector3, type IUniform } from 'three'
+import { trackEye } from './eye.ts'
 import noiseGlsl from './glsl/noise.glsl?raw'
 import { additive } from './planet.ts'
 
@@ -76,10 +77,11 @@ export class CometView {
     this.coma.renderOrder = 7
     this.coma.frustumCulled = false
     this.group.add(ribbon(ION, 1, 0, 0.012, 0.055), ribbon(DUST, 0.72, 0.55, 0.014, 0.20), this.coma)
+    trackEye(this.group, shared.uEye.value)
   }
 
-  /** `sun` and `velocity` point from the comet to the Sun and along its motion; `au` is its distance from the Sun. */
-  update(sun: Vector3, velocity: Vector3, au: number, eye: Vector3, nucleus: number) {
+  /** `sun` and `velocity` point from the comet to the Sun and along its motion; `au` is its distance from the Sun, `range` from the camera. */
+  update(sun: Vector3, velocity: Vector3, au: number, range: number, nucleus: number) {
     const active = this.vigour * Math.min(1.7, (1.15 / au) ** 1.6) * Math.min(1, Math.max(0, (4.5 - au) / 2))
     this.group.visible = active > 0.004
     if (!this.group.visible) return
@@ -87,11 +89,9 @@ export class CometView {
     this.group.scale.setScalar(length)
     this.uniforms.uAway.value.copy(sun).negate()
     this.uniforms.uDrag.value.copy(velocity).normalize().negate()
-    this.uniforms.uEye.value.copy(eye).divideScalar(length)
     this.uniforms.uNucleus.value = nucleus
-    const near = eye.length()
     // inside the coma its own light would hide the nucleus
-    this.uniforms.uPower.value = Math.min(1.25, 0.35 + active) * Math.min(1, 0.05 + (near / 2.2) ** 1.4)
+    this.uniforms.uPower.value = Math.min(1.25, 0.35 + active) * Math.min(1, 0.05 + (range / 2.2) ** 1.4)
     this.coma.scale.setScalar((1.5 + 1.3 * active) / length)
   }
 }

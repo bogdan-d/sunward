@@ -1,4 +1,4 @@
-import { BufferAttribute, Color, DynamicDrawUsage, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, MathUtils, Mesh, ShaderMaterial, Vector3, type Vector2 } from 'three'
+import { BufferAttribute, Color, DynamicDrawUsage, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, MathUtils, Mesh, ShaderMaterial, Vector3, type IUniform, type Vector2 } from 'three'
 import { body, type Body, type BodyId } from '../data/bodies.ts'
 import { colorOf } from '../data/looks.ts'
 import type { Orbit } from '../sim/kepler.ts'
@@ -28,7 +28,7 @@ const VERTEX = `
   }`
 
 const FRAGMENT = `
-  uniform vec3 uColor; uniform float uPhase, uOpacity, uWidth, uClear, uOpen, uEnds;
+  uniform vec3 uColor; uniform float uPhase, uOpacity, uWidth, uClear, uOpen, uEnds, uFace;
   varying float vAlong, vAcross; varying vec3 vAt;
   void main() {
     float behind = uOpen > 0.5 ? uPhase - vAlong : fract(uPhase - vAlong);
@@ -36,7 +36,8 @@ const FRAGMENT = `
     float edge = clamp((1.0 - abs(vAcross)) * (uWidth + 1.0) * 0.5, 0.0, 1.0);
     float room = smoothstep(1.3, 5.0, length(vAt) / uClear);
     float ends = 1.0 - uEnds * smoothstep(0.40, 0.5, abs(vAlong)); // it goes on, but this is where we stop drawing it
-    gl_FragColor = vec4(uColor * uOpacity * trail * edge * room * ends, 1.0);
+    float away = clamp((1.0 / gl_FragCoord.w - uFace) / max(uFace, 1e-12), 0.0, 1.0);
+    gl_FragColor = vec4(uColor * uOpacity * trail * edge * room * ends * away, 1.0);
   }`
 
 /** Four corners of one line segment: x picks the end, y the side. */
@@ -67,7 +68,7 @@ export class Path {
   /** made while gravity had taken over */
   private free = false
 
-  constructor(id: BodyId, viewport: Vector2) {
+  constructor(id: BodyId, viewport: Vector2, face: IUniform<number>) {
     this.body = body(id)
     this.parent = body(this.body.parent ?? 'sun')
     if (this.body.kind === 'craft') {
@@ -100,7 +101,7 @@ export class Path {
       new ShaderMaterial({
         uniforms: {
           uBody: { value: new Vector3() }, uViewport: { value: viewport }, uWidth: { value: 1.5 }, uColor: { value: color },
-          uPhase: { value: 0 }, uOpacity: { value: 0 }, uClear: { value: 1 }, uOpen: { value: this.span ? 1 : 0 }, uEnds: { value: 0 },
+          uPhase: { value: 0 }, uOpacity: { value: 0 }, uClear: { value: 1 }, uOpen: { value: this.span ? 1 : 0 }, uEnds: { value: 0 }, uFace: face,
         },
         vertexShader: VERTEX, fragmentShader: FRAGMENT, side: 2, ...additive,
       }),

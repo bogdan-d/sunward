@@ -10,6 +10,7 @@ import { cover } from './cover.ts'
 import { CraftView } from './craft.ts'
 import { Cutaway } from './cutaway.ts'
 import { drawWaypoint, waypoint } from './flyby.ts'
+import { Headset } from './headset.ts'
 import { Lighting } from './lighting.ts'
 import { Markers } from './markers.ts'
 import { Path } from './paths.ts'
@@ -58,6 +59,7 @@ export class Stage {
   readonly renderer: WebGLRenderer
   readonly scale = new Scale()
   readonly rig: Rig
+  readonly headset: Headset
   readonly sky: Sky
   readonly drawn: readonly Drawn[] = BODIES.map((b) => ({ body: b, at: new Vector3(), rel: new Vector3(), size: 1, pixels: 0, x: 0, y: 0, visible: false, astray: false }))
   readonly show: Show = { orbits: true, asteroids: true, constellations: false, clouds: true }
@@ -72,6 +74,8 @@ export class Stage {
   private readonly time = { value: 0 }
   private readonly pixelScale = { value: 1 }
   private readonly viewport = new Vector2(1, 1)
+  /** lines closer than this would run through someone's face */
+  private readonly face = { value: 0 }
   readonly cutaway = new Cutaway()
   private readonly sun: SunView
   private readonly dwarf: SunView
@@ -87,7 +91,8 @@ export class Stage {
   private cover = 1
 
   constructor(canvas: HTMLCanvasElement, private readonly world: World) {
-    this.renderer = new WebGLRenderer({ canvas, reversedDepthBuffer: true, powerPreference: 'high-performance', depth: false })
+    // the canvas has no use for its own depth buffer, but without one three r188 cannot start a headset
+    this.renderer = new WebGLRenderer({ canvas, reversedDepthBuffer: true, powerPreference: 'high-performance' })
     this.renderer.outputColorSpace = LinearSRGBColorSpace // the post pipeline encodes for the screen itself
     this.renderer.setClearColor(0x000000, 1)
     this.renderer.info.autoReset = false
@@ -95,15 +100,16 @@ export class Stage {
     this.post = new Post(this.renderer)
     this.textures = new Textures(this.renderer)
     this.rig = new Rig(world, this.scale, (id) => this.get(id).at)
+    this.headset = new Headset(this.renderer)
 
     this.sky = new Sky(this.textures, this.pixelScale)
     this.sun = new SunView(this.time, this.cutaway.uniforms)
     this.dwarf = new SunView(this.time, this.cutaway.uniforms, new Color(1.0, 0.34, 0.16))
     this.belts = new Belts(this.pixelScale, this.scale, this.rig.target)
     this.markers = new Markers(this.pixelScale)
-    this.paths = BODIES.filter((b) => b.id !== 'sun').map((b) => new Path(b.id, this.viewport))
+    this.paths = BODIES.filter((b) => b.id !== 'sun').map((b) => new Path(b.id, this.viewport, this.face))
     this.scene.add(this.sky.group, this.sun.group, this.belts.points, this.markers.points, ...this.paths.map((p) => p.mesh))
-    this.scene.add(this.lamp, this.lamp.target, new AmbientLight(0x8fa6d0, 0.10))
+    this.scene.add(this.lamp, this.lamp.target, new AmbientLight(0x8fa6d0, 0.10), this.headset.seat.home)
     for (const b of BODIES) {
       if (b.kind === 'craft') {
         const craft = new CraftView(b.id)
@@ -123,16 +129,26 @@ export class Stage {
     }
   }
 
+  /** What the scene is seen with. */
+  private get camera() {
+    return this.headset.on ? this.headset.camera : this.rig.camera
+  }
+
+  /** Where it is seen from, relative to what we are looking at. */
+  private get eye() {
+    return this.headset.on ? this.headset.eye : this.rig.eye
+  }
+
   /** A view of the whole system from the side where the most planets are in the picture today. */
   wideShot(): Shot {
     this.place()
-    const aspect = this.width / this.height
-    // on a tall screen look down more steeply, so that the orbits fill it
-    const reach = this.scale.distance(body('sun'), 28 * AU) * Math.max(1, 0.7 / aspect)
-    const pitch = aspect < 1 ? 0.85 : 0.38
+    const aspect = this.width / this.height, { on } = this.headset
+    // on a tall screen look down more steeply, so that the orbits fill it; with a headset on, step in among the planets
+    const reach = this.scale.distance(body('sun'), 28 * AU) * (on ? 0.55 : Math.max(1, 0.7 / aspect))
+    const pitch = aspect < 1 && !on ? 0.85 : 0.38
     const eye = new Vector3(), right = new Vector3(), up = new Vector3(), ahead = new Vector3()
     let best = { score: -Infinity, yaw: 0 }
-    const half = Math.tan((this.rig.camera.fov * Math.PI) / 360)
+    const half = Math.tan((this.camera.fov * Math.PI) / 360)
     for (let k = 0; k < 72; k++) {
       const yaw = (k / 72) * 2 * Math.PI
       direction(yaw, pitch, eye).multiplyScalar(reach)
@@ -183,30 +199,43 @@ export class Stage {
     await this.sky.sharpen()
   }
 
+  /** Fill a window. A headset keeps its own size. */
   resize(width: number, height: number, pixelRatio: number) {
+    if (this.headset.on) return
+    this.fit(width, height, pixelRatio)
+    this.renderer.setPixelRatio(1)
+    this.renderer.setSize(this.viewport.x, this.viewport.y, false)
+    this.rig.camera.aspect = width / height
+  }
+
+  private fit(width: number, height: number, pixelRatio: number, eyes = 1) {
     this.width = width
     this.height = height
-    const [w, h] = [Math.round(width * pixelRatio), Math.round(height * pixelRatio)]
-    this.renderer.setPixelRatio(1)
-    this.renderer.setSize(w, h, false)
-    this.post.resize(w, h)
-    this.viewport.set(w, h)
     this.pixelScale.value = pixelRatio
-    this.rig.camera.aspect = width / height
+    this.viewport.set(width, height).multiplyScalar(pixelRatio).round()
+    this.post.resize(this.viewport.x, this.viewport.y, eyes)
   }
 
   /** Work out where everything is drawn, move the camera, then update every view. */
   update(dt: number) {
     this.time.value += dt
     this.place()
-    this.rig.update(dt)
+    const { rig, headset } = this, cut = rig.flying // with a headset on, flights are over in no time
+    rig.update(dt)
+    if (headset.on) {
+      headset.follow(rig.eye, this.get(rig.focus).size, cut, dt)
+      this.fit(headset.full.x, headset.full.y, headset.pace.quality, headset.eyes.length)
+    }
+    this.face.value = headset.on ? 0.2 * headset.seat.metre : 0
     this.project()
     this.updateViews(dt)
   }
 
   render() {
     this.renderer.info.reset()
-    this.post.render(this.scene, this.rig.camera, this.frame++)
+    const { headset, post } = this
+    post.exposure = headset.on ? (1 - headset.dark) ** 2 : 1
+    post.render(this.scene, this.camera, this.frame++, headset.on ? headset.eyes : undefined)
   }
 
   /** Where a point on screen (CSS pixels) meets the plane of Earth's orbit, as a true position in km. */
@@ -253,7 +282,7 @@ export class Stage {
   }
 
   private project() {
-    const { camera, target, eye } = this.rig
+    const { camera, eye } = this, { target } = this.rig
     const perRadian = this.height / (2 * Math.tan((camera.fov * Math.PI) / 360))
     for (const d of this.drawn) {
       d.rel.subVectors(d.at, target)
@@ -280,7 +309,7 @@ export class Stage {
 
   /** Is a body's centre behind another body? */
   private hidden(d: Drawn): boolean {
-    const { eye } = this.rig
+    const { eye } = this
     const dir = W.subVectors(d.rel, eye)
     const range = dir.length()
     dir.divideScalar(range)
@@ -302,23 +331,22 @@ export class Stage {
   }
 
   private updateViews(dt: number) {
-    const { world, rig, show } = this
+    const { world, rig, show, eye } = this
     const tt = world.ut + 0.0008 // terrestrial time runs about 69 s ahead; close enough for the drift of a line
-    const eye = new Vector3()
     const focusSystem = systemOf(rig.focus)
 
     const sun = this.get('sun')
     this.sun.group.visible = this.exists(sun)
     this.sun.group.position.copy(sun.rel)
     this.sun.exposed = damp(this.sun.exposed, this.sunExposure(this.sun.showing), 18, dt)
-    this.sun.update(world.get('sun'), eye.subVectors(rig.eye, sun.rel), sun.size, sun.pixels)
+    this.sun.update(world.get('sun'), eye.distanceTo(sun.rel), sun.size, sun.pixels)
     const dwarf = this.get('reddwarf')
     this.dwarf.group.visible = world.get('reddwarf').exists
     this.dwarf.group.position.copy(dwarf.rel)
-    if (this.dwarf.group.visible) this.dwarf.update(world.get('reddwarf'), eye.subVectors(rig.eye, dwarf.rel), dwarf.size, dwarf.pixels)
+    if (this.dwarf.group.visible) this.dwarf.update(world.get('reddwarf'), eye.distanceTo(dwarf.rel), dwarf.size, dwarf.pixels)
     this.bendLight()
     this.cutaway.update(dt)
-    this.sky.glow.value = smoothstep(rig.camera.fov, 1, 22)
+    this.sky.glow.value = smoothstep(this.camera.fov, 1, 22)
 
     for (const [id, view] of this.planets) {
       const d = this.get(id)
@@ -326,7 +354,7 @@ export class Stage {
       view.group.visible = d.pixels > 0.3 && this.exists(d)
       if (!view.group.visible) continue
       view.lighting.update(world)
-      view.update(world.get(id), eye.subVectors(rig.eye, d.rel), d.size, d.pixels)
+      view.update(world.get(id), d.size, d.pixels)
     }
     const earth = this.planets.get('earth')!
     earth.cloudTurn = (this.time.value * 0.00006) % 1
@@ -339,7 +367,7 @@ export class Stage {
       view.group.position.copy(d.rel)
       if (!this.exists(d) || !world.get('sun').exists) { view.group.visible = false; continue }
       const velocity = world.velocity(id, V).normalize()
-      view.update(W.copy(position).normalize().negate(), velocity, position.length() / AU, eye.subVectors(rig.eye, d.rel), d.size)
+      view.update(W.copy(position).normalize().negate(), velocity, position.length() / AU, eye.distanceTo(d.rel), d.size)
     }
 
     for (const [id, view] of this.crafts) {
@@ -352,7 +380,7 @@ export class Stage {
       this.lamp.intensity = LAMP * this.daylight(id)
     }
 
-    const width = rig.distance
+    const width = eye.length()
     const near = 1 - smoothstep(width / this.get(rig.focus).size, 12, 60)
     for (const p of this.paths) {
       const d = this.get(p.body.id)
@@ -393,10 +421,8 @@ export class Stage {
 
   /** A black hole gives off no light. What gives it away is the sky behind it, wrapped into a ring. */
   private bendLight() {
-    const hole = this.get('blackhole')
-    const { lens } = this.post
-    lens.set(hole.x / this.width, 1 - hole.y / this.height, 0)
-    if (this.world.get('blackhole').exists && V.copy(hole.rel).applyMatrix4(this.rig.camera.matrixWorldInverse).z < 0) lens.z = Math.max(0.010, (hole.pixels * 0.9) / this.height)
+    const { rel, pixels } = this.get('blackhole')
+    this.post.hole = this.world.get('blackhole').exists ? { at: rel, ring: Math.max(0.010, (pixels * 0.9) / this.height) } : null
   }
 
   /** Keep full-size maps for the body in focus and anything large on screen. */
@@ -406,13 +432,14 @@ export class Stage {
     /** size on screen of whatever is on screen */
     const size = (id: BodyId) => {
       const d = this.get(id)
-      const behind = V.copy(d.rel).applyMatrix4(this.rig.camera.matrixWorldInverse).z > d.size
+      const behind = V.copy(d.rel).applyMatrix4(this.camera.matrixWorldInverse).z > d.size
       const outside = Math.max(Math.abs(d.x - this.width / 2) - this.width / 2, Math.abs(d.y - this.height / 2) - this.height / 2)
       return this.exists(d) && !behind && outside < d.pixels ? d.pixels : 0
     }
     const wanted = [...this.planets].map(([id, view]) => ({ view, size: id === focus ? Infinity : size(id) })).filter((w) => w.size > (w.view.isDetailed ? 90 : 190))
     const keep = new Set(wanted.sort((a, b) => b.size - a.size).slice(0, 3).map((w) => w.view))
-    for (const view of this.planets.values()) view.detail(keep.has(view))
+    for (const view of this.planets.values()) if (!keep.has(view)) view.detail(false)
+    keep.forEach((view) => view.detail(true)) // the one in focus first, as maps come one at a time
   }
 
   /** How much of the Sun's disc the camera can see, and the middle of the part that shows, in Sun radii from its centre. */
@@ -420,14 +447,14 @@ export class Stage {
     const sun = this.get('sun')
     showing.set(0, 0, 0)
     if (!this.exists(sun)) return 0
-    const to = W.subVectors(sun.rel, this.rig.eye)
+    const to = W.subVectors(sun.rel, this.eye)
     const range = to.length()
     to.divideScalar(range)
     const size = sun.size / range
     let seen = 1
     for (const o of this.drawn) {
       if (o === sun || o.pixels < 1 || !this.exists(o)) continue
-      V.subVectors(o.rel, this.rig.eye)
+      V.subVectors(o.rel, this.eye)
       const r = V.length()
       if (r > range || V.dot(to) <= 0) continue
       const apart = Math.acos(clamp(V.dot(to) / r, -1, 1)), other = Math.asin(Math.min(1, o.size / r))
