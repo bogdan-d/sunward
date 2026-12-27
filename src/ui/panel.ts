@@ -112,7 +112,7 @@ export function panel(app: App) {
         { text: ship.external ? 'Cockpit' : 'Chase camera', press: () => ship.external = !ship.external },
         { text: ship.paused ? 'Resume flight' : 'Pause flight', press: () => ship.paused = !ship.paused },
         ship.drive.active ? null : { text: 'Flight time   ' + ship.rate + '×  ›', press: () => ship.cycleRate() },
-        null,
+        { text: 'Instruments', on: ship.instruments, press: () => ship.instruments = !ship.instruments },
         { text: 'Previous target', press: () => ship.select(-1) },
         { text: 'Next target', press: () => ship.select(1) },
         null,

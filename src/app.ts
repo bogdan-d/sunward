@@ -104,6 +104,7 @@ export class App {
     const from = rig.roam?.nearest ?? (this.wide ? 'earth' : this.focus)
     rig.release(0, 0)
     rig.ship = new Ship(world, from)
+    rig.ship.instruments = stage.headset.on || rig.camera.aspect >= 0.78
     this.onChange()
   }
 

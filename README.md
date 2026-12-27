@@ -45,6 +45,7 @@ Try a lunar orbit. Select **Moon** under Navigation and press **Jump**. Set flig
 | `W` / `S`, `A` / `D`, `Q` / `E` | Forward / reverse, strafe, descend / rise |
 | `−` / `+` | Reduce / increase engine power |
 | `I` / `R` | Toggle inertial dampeners / rotation assist |
+| `N` | Show or hide navigation instruments |
 | `K` / `O` | Hold position / stabilize orbit |
 | Hold `Shift` with thrust | Boost |
 | Hold `Space` | Brake relative to the world named under Speed |
@@ -56,6 +57,8 @@ Try a lunar orbit. Select **Moon** under Navigation and press **Jump**. Set flig
 Flight uses real distances and Newtonian gravity. Turning changes where thrust points. Speed and altitude refer to the body exerting the strongest pull unless you pin a world in **Helm**. Pin Earth, then select the Moon to see how fast you're approaching it while keeping Earth as your braking reference. Flight starts at 1× and runs independently of the timeline. Leaving restores the original date, speed, scale and experiment.
 
 On screen and in VR, open **Helm** to adjust engine power and flight assistance. You start at 1 g with rotation assist on and linear coasting. With rotation assist off, a stick or arrow adds spin and opposite input arrests it. **Dampeners** gradually match the reference world's velocity when you release thrust. **Hold position** keeps your offset from that world's centre as it moves. **Stabilize orbit** steers velocity toward a circular orbit in the current plane. Both holds pin the reference and disengage on manual thrust or braking. **Full brake** estimates stopping distance at maximum thrust, ignoring changes in gravity.
+
+**Instruments** show your attitude relative to the reference world. A pink crossed ring marks retrograde, opposite the cyan direction of travel. The plot predicts coasting under that world's gravity alone, starting at the white dot. Periapsis and apoapsis are heights above the surface. During warp the plot shows the path you'd take at impulse. ETA assumes constant closing speed toward your target. Impact predictions also check nearby bodies over the next two minutes using relative motion. Further thrust, drag and other bodies' gravity can change the outcome.
 
 **Warp** flies along the bow. Steer as usual, change your speed with the left stick in VR or the slider under **Helm**, and toggle warp again to slow to impulse. The ship limits warp near bodies and drops out on a close approach. Braking cuts warp immediately. Warp advances the world at 1× and preserves ordinary momentum. Speed settings span 10 km/s to 1,000 times the speed of light, marked `c`.
 

@@ -26,6 +26,7 @@ export function flight(app: App, vr: HTMLButtonElement) {
   const limit = h('input', { type: 'range', min: '0', max: '100', attr: { 'aria-label': 'Warp speed' } })
   limit.oninput = () => { if (app.ship) app.ship.drive.level = limit.valueAsNumber }
   const cruise = h('output')
+  const instruments = action('Instruments', 'Show navigation instruments · N', () => { if (app.ship) app.ship.instruments = !app.ship.instruments })
   const rotation = action('Rotation assist', 'Stabilize turns · R', () => { if (app.ship) app.ship.rotationAssist = !app.ship.rotationAssist })
   const modes = (['coast', 'damp', 'hold', 'orbit'] as const).map((mode, i) => {
     const button = action(['Coast', 'Dampeners', 'Hold position', 'Stabilize orbit'][i]!, ['Free flight', 'Match velocity on release · I', 'Keep this offset · K', 'Circularize here · O'][i]!, () => app.ship?.setAssist(mode))
@@ -38,16 +39,16 @@ export function flight(app: App, vr: HTMLButtonElement) {
     h('label', {}, 'Engine power', setting, thrust),
     h('label', {}, 'Warp speed', cruise, limit),
     h('fieldset', {}, h('legend', {}, 'Flight assist'), rotation, ...modes.map(({ button }) => button)),
-    h('fieldset', {}, h('legend', {}, 'Reference world'), frame, pin), braking)
+    h('fieldset', {}, h('legend', {}, 'Reference world'), frame, pin, instruments), braking)
   const toggle = action('Helm', 'Power and flight assist', () => { helm.hidden = !helm.hidden; mark(toggle, !helm.hidden) })
   const help = h('div', { class: 'sheet flight-help', attr: { id: 'flight-help', popover: 'auto' } },
     h('strong', {}, 'Flight controls'),
     h('dl', {}, ...[
       ['W S', 'Thrust forward / back'], ['A D', 'Strafe'], ['Q E', 'Descend / rise'], ['Drag or arrows', 'Steer'], ['Z X', 'Roll'],
-      ['− +', 'Engine power'], ['R', 'Rotation assist'], ['I', 'Inertial dampeners'], ['K', 'Hold position'], ['O', 'Stabilize orbit'],
+      ['− +', 'Engine power'], ['N', 'Navigation instruments'], ['R', 'Rotation assist'], ['I', 'Inertial dampeners'], ['K', 'Hold position'], ['O', 'Stabilize orbit'],
       ['Shift', 'Boost while thrusting'], ['Space', 'Cut warp and brake'], ['[ ]', 'Change target'], ['F', 'Manual warp · W / S for speed'], ['G', 'Jump into orbit'], ['V', 'Cockpit / chase'], ['T', 'Flight time · 1× / 10× / 100×'], ['P', 'Pause flight'], ['Esc', 'Exit ship'],
     ].flatMap(([key, label]) => [h('dt', {}, key!), h('dd', {}, label!)])),
-    h('p', {}, 'Release thrust to coast. Amber marks your target. The cyan circle shows the direction of travel when in view. Jump also recovers the ship after an impact.'),
+    h('p', {}, 'Release thrust to coast. Amber marks your target. Cyan shows the direction of travel, a pink cross its opposite. Jump also recovers the ship after an impact.'),
     h('p', {}, 'Flight starts in real time. Your original timeline resumes when you leave.'))
   const status = h('div', { class: 'flight-status', attr: { role: 'status' } })
   const hint = h('p', { class: 'flight-hint' }, FINGERS ? 'Drag to steer • Hold thrust to accelerate' : 'W A S D to thrust   ·   Drag to steer   ·   Shift to boost   ·   Space to brake')
@@ -95,6 +96,7 @@ export function flight(app: App, vr: HTMLButtonElement) {
       const g = (ship.acceleration / G).toFixed(2) + ' g'
       if (setting.value !== g) setting.value = g
       mark(rotation, ship.rotationAssist)
+      mark(instruments, ship.instruments)
       for (const { mode, button } of modes) mark(button, ship.assist === mode)
       mark(frame, !ship.pinned)
       mark(pin, ship.pinned === ship.target)

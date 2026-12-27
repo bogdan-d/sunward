@@ -4,6 +4,7 @@ import { G, IMPULSE } from '../sim/propulsion.ts'
 import { warpSpeed } from '../sim/warp.ts'
 import { Board } from '../ui/board.ts'
 import { distance } from '../ui/dom.ts'
+import { countdown, drawNavigation } from './instruments.ts'
 import { bridge, cruiser } from './hull.ts'
 import { develops, paint } from './paint.ts'
 
@@ -13,17 +14,18 @@ const speed = (v: number) => Math.abs(v) < 1 ? Math.round(v * 1000) + ' m/s' : v
 
 /** One shared instrument strip for both eyes, mounted on the sloping console. */
 function instruments(board: Board, ship: Ship, throttle: number) {
-  const { reference, target, world, position, drive } = ship
-  const v = ship.velocity.distanceTo(world.velocity(reference.body.id, relative))
+  const { reference, target, position, drive } = ship
+  const { v: velocity, closing, danger } = ship.navigation
+  const v = velocity.length()
   const alt = Math.max(0, ship.altitude)
-  const to = bearing.subVectors(target.position, position)
-  const range = distance(to.length())
-  const closing = -to.normalize().dot(world.velocity(target.body.id, relative).sub(ship.velocity))
+  const range = distance(position.distanceTo(target.position))
+  const alert = danger && danger.seconds < 120
   const state = ship.paused ? 'PAUSED' : ship.jumpTime ? 'JUMP' : ship.impact ? 'CONTACT' : drive.active ? 'WARP' : ship.brake ? 'BRAKING' : ship.thrust.lengthSq() && throttle ? ship.boost ? 'IMPULSE' : 'THRUST' : ship.assist.toUpperCase()
   const warning = !!ship.impact || ship.brake || ship.paused
   const power = Math.round(throttle * 16)
   const message = ship.impact ? 'Jump to recover' : ship.jumpTime ? 'Orbit insertion'
     : drive.active ? drive.limitedBy ? 'Limited · ' + drive.limitedBy.body.name : 'Manual warp'
+    : alert ? 'Impact · ' + danger.body.body.name + ' in ' + countdown(danger.seconds)
     : drive.droppedAt ? 'Warp cut · ' + drive.droppedAt.body.name : speed(Math.abs(closing)) + (closing < -0.0005 ? ' receding' : ' closing')
   const engine = drive.active ? 'SET   ' + warpSpeed(drive.requested) : (ship.acceleration / G).toFixed(1) + ' g' + (ship.rotationAssist ? '    AUTO ROT' : '    FREE ROT')
   const stop = drive.active ? 'Impulse · ' + speed(v) : 'Brake ≈ ' + distance(ship.stoppingDistance)
@@ -52,7 +54,7 @@ function instruments(board: Board, ship: Ship, throttle: number) {
     label(drive.active ? 'Set ' + warpSpeed(drive.requested) : 'Rel. ' + reference.body.name, 439, 172, 28, grey, 238)
     label('NAV   /   ' + target.body.name.toUpperCase(), 744, 52, 33, amber, 441)
     label(range, 743, 118, 49, chalk, 441)
-    label(message, 745, 172, 30, ship.impact ? amber : grey, 441)
+    label(message, 745, 172, 30, ship.impact || alert ? amber : grey, 441)
     label('ALTITUDE', 1250, 49, 25, cyan)
     label(distance(alt), 1249, 112, 40, chalk, 238)
     label(reference.body.name, 1250, 172, 28, grey, 238)
@@ -64,10 +66,10 @@ function instruments(board: Board, ship: Ship, throttle: number) {
 
 function locator(kind: 'bearing' | 'course' | 'nose') {
   const mesh = new Mesh(new PlaneGeometry(0.23, 0.23), paint({
-    uniforms: { edge: { value: false }, course: { value: kind === 'course' }, nose: { value: kind === 'nose' } },
+    uniforms: { edge: { value: false }, retro: { value: false }, course: { value: kind === 'course' }, nose: { value: kind === 'nose' } },
     vertexShader: `varying vec2 p; void main(){p = uv*2.-1.; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader: `
-      varying vec2 p; uniform bool edge, course, nose;
+      varying vec2 p; uniform bool edge, course, retro, nose;
       void main(){
         if (nose) {
           float d = min(length(p), max(abs(p.y),.46-abs(p.x)));
@@ -76,7 +78,8 @@ function locator(kind: 'bearing' | 'course' | 'nose') {
         }
         if (course) {
           float d = min(abs(length(p)-.38), max(abs(p.y), .38-abs(p.x)));
-          gl_FragColor = vec4(vec3(.16,.85,1.)*(1.-smoothstep(.04,.11,d)), .9*(1.-smoothstep(.12,.2,d)));
+          if (retro) d = min(d, max(abs(abs(p.x)-abs(p.y))*.7, length(p)-.38));
+          gl_FragColor = vec4((retro ? vec3(1.,.34,.4) : vec3(.16,.85,1.))*(1.-smoothstep(.04,.11,d)), .9*(1.-smoothstep(.12,.2,d)));
           return;
         }
         float d = edge ? abs(p.x + abs(p.y)*.86 - .34) : abs(length(p)-.68);
@@ -124,16 +127,21 @@ export class Starship {
   private readonly nose = locator('nose')
   private readonly jump = corridor()
   private readonly panel: Board
+  private readonly display: Board
   private elapsed = 1
   private travel = 0
 
   constructor(renderer: WebGLRenderer) {
     this.panel = new Board(renderer, 1920, 216, 1.92)
     const { mesh } = this.panel
-    mesh.material.map!.colorSpace = SRGBColorSpace
-    mesh.material.onBeforeCompile = develops
-    mesh.material.transparent = false
-    mesh.material.depthTest = mesh.material.depthWrite = true
+    this.display = new Board(renderer, 600, 860, 0.422)
+    this.root.add(this.display.mesh)
+    for (const { mesh } of [this.panel, this.display]) {
+      mesh.material.map!.colorSpace = SRGBColorSpace
+      mesh.material.onBeforeCompile = develops
+      mesh.material.transparent = false
+      mesh.material.depthTest = mesh.material.depthWrite = true
+    }
     mesh.rotation.x = 0.37
     this.jump.renderOrder = 20
     this.nose.position.z = -5
@@ -168,9 +176,17 @@ export class Starship {
     map.offset.x = compact ? 0.21 : 0
     map.repeat.x = 1 - map.offset.x * 2
     panel.mesh.scale.x = compact ? 0.61 * width : 1
+    const { display } = this
+    const ratio = vr ? 1 : Math.min(1, aspect / 1.6)
+    display.mesh.visible = pilot.instruments && !pilot.external
+    const portrait = !vr && aspect < 0.78
+    display.mesh.scale.setScalar(portrait ? Math.min(1, aspect * 1.65) : ratio)
+    display.mesh.rotation.y = portrait ? 0 : 0.38
+    display.mesh.position.set(portrait ? 0 : -0.716 * ratio, -0.024, -0.984)
     this.elapsed += dt
     if (this.elapsed >= 0.12) {
       instruments(panel, pilot, power)
+      if (display.mesh.visible) drawNavigation(display, pilot.navigation, pilot.drive.active)
       this.elapsed = 0
     }
 
@@ -187,9 +203,10 @@ export class Starship {
     nav.rotation.z = away ? Math.atan2(dir.y, dir.x) : 0
     const scale = 3 / Math.max(1e-8, edge, -dir.z)
     nav.position.set(dir.x * scale, dir.y * scale, -3)
-    // The prograde cue follows the actual velocity even while the nose turns away.
+    // A crossed ring marks the opposite direction when the ship flies backwards.
     const path = pilot.world.velocity(pilot.reference.body.id, relative).sub(pilot.velocity).negate().applyQuaternion(inverse)
-    course.visible = nav.visible && !pilot.drive.active && path.z < -0.001
+    course.visible = nav.visible && !pilot.drive.active && Math.abs(path.z) > 0.001
+    course.material.uniforms.retro!.value = path.z > 0
     if (course.visible) course.position.copy(path).multiplyScalar(-3 / path.z)
   }
 }

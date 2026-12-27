@@ -82,6 +82,18 @@ export class Orbit {
     return this.closed ? 360 / this.el.n : Infinity
   }
 
+  /** Days after the epoch of a state vector until it next crosses this radius going in. */
+  inwardCrossing(radius: number) {
+    const { a, e, ma, n } = this.el
+    if (!e || radius < a * (1 - e) || (this.closed && radius > a * (1 + e))) return Infinity
+    const x = (1 - radius / a) / e
+    const E = this.closed ? -Math.acos(Math.max(-1, Math.min(1, x))) : -Math.acosh(Math.max(1, x))
+    const mean = this.closed ? E - e * Math.sin(E) : e * Math.sinh(E) - E
+    const days = (mean / DEG - ma) / n
+    if (!this.closed) return days < 0 ? Infinity : days
+    return ((days % this.period) + this.period) % this.period
+  }
+
   /** Eccentric (or hyperbolic) anomaly at time `t`, radians. */
   anomaly(t: number): number {
     const { e, ma, n, epoch, lib } = this.el

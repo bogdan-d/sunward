@@ -164,6 +164,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
       else if (key === 'g') ship.jump()
       else if (key === 'f') ship.toggleWarp()
       else if (key === '-' || key === '+' || key === '=') ship.adjustPower(key === '-' ? -5 : 5)
+      else if (key === 'n') ship.instruments = !ship.instruments
       else if (key === 'r') ship.rotationAssist = !ship.rotationAssist
       else if (key === 'i') ship.setAssist(ship.assist === 'damp' ? 'coast' : 'damp')
       else if (key === 'k') ship.setAssist(ship.assist === 'hold' ? 'coast' : 'hold')

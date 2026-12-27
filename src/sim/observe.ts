@@ -23,14 +23,21 @@ export function readings(world: World, b: Body) {
   const p = world.get(b.id).position.clone().sub(host.position), r = p.length()
   if (!r) return null
   const v = relativeVelocity(world, b), mu = host.body.gm + (b.gm ?? 0)
+  const orbit = apsides(p, v, mu)
+  const limit = tidalRadius(binding(b), host.body.gm)
+  return { host: host.body, ...orbit, limit, margin: r - limit }
+}
+
+/** Distances from the centre of attraction, km. */
+export function apsides(p: Vector3, v: Vector3, mu: number) {
+  const r = p.length()
   const h = p.clone().cross(v), parameter = h.lengthSq() / mu
   const e = v.clone().cross(h).divideScalar(mu).addScaledVector(p, -1 / r).length()
   const energy = 2 / r - v.lengthSq() / mu
   const near = parameter / (1 + e)
-  const limit = tidalRadius(binding(b), host.body.gm)
   return {
-    host: host.body, e, near, far: energy > 0 ? 2 / energy - near : Infinity,
-    escape: Math.sqrt(2 * mu / r), limit, margin: r - limit, inbound: p.dot(v) < 0,
+    e, near, far: energy > 0 ? 2 / energy - near : Infinity,
+    escape: Math.sqrt(2 * mu / r), inbound: p.dot(v) < 0,
     bound: energy > 0,
   }
 }

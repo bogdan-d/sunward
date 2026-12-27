@@ -4,6 +4,7 @@ import { isHole } from './experiment.ts'
 import { accelerationAt, type Assist, circularVelocity, gravityAt, IMPULSE } from './propulsion.ts'
 import { SECONDS_PER_DAY, type State, type World } from './world.ts'
 import { WarpDrive } from './warp.ts'
+import { flightReadings, type FlightReadings } from './navigation.ts'
 
 const NORTH = new Vector3(0, 1, 0)
 const gravity = new Vector3(), relative = new Vector3(), desired = new Vector3(), ahead = new Vector3()
@@ -37,6 +38,17 @@ export class Ship {
   clearance = Infinity
   target: State
   readonly drive = new WarpDrive()
+  instruments = true
+  private sample?: FlightReadings
+  private refresh = 0
+
+  get navigation() {
+    if (!this.sample || this.refresh <= 0 || this.sample.target !== this.target || this.sample.host !== this.reference) {
+      this.sample = flightReadings(this)
+      this.refresh = 0.1
+    }
+    return this.sample
+  }
   /** Seconds into a fictional jump, or zero in normal flight. */
   jumpTime = 0
 
@@ -211,6 +223,7 @@ export class Ship {
 
   step(dt: number) {
     if (!dt || this.paused) return
+    this.refresh -= dt
     if (this.jumpTime) {
       const elapsed = this.jumpTime + dt
       if (this.jumpTime < 1 && elapsed >= 1) this.orbit()
