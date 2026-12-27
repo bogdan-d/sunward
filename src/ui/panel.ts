@@ -11,6 +11,7 @@ import { collapsedSun, guest, horizon, isHole, massLabel, openLongitude, orbitAr
 import { AU } from '../sim/world.ts'
 import { defaults, SCENARIOS, YEAR, type Scenario } from '../sim/scenarios.ts'
 import { initialTemperature, starTemperature } from '../sim/thermal.ts'
+import { adjustEnvironment, dryPressure, environmentFor } from '../sim/environment.ts'
 import { GROUPS } from './worlds.ts'
 import { elapsed } from './timeline.ts'
 import { OVERLAYS } from '../view/observations.ts'
@@ -54,7 +55,7 @@ export function panel(app: App) {
 
   const go = (b: Body, x: number, y: number, w: number): Button => ({ x, y, w, text: b.name, on: !app.wide && b.id === app.focus, press: () => void app.visit(b.id) })
   let changing = false, confirming: BodyId | null = null, offset = 0
-  let evolving: BodyId | null = null
+  let tuning: BodyId | null = null
   let scenario: Scenario | null = null, values: number[] = [], replacing = false
   const choose = (preset: Scenario) => {
     scenario = preset
@@ -64,7 +65,7 @@ export function panel(app: App) {
   let host: BodyId = 'sun', radii = 8
   const active = () => app.world.states.filter((s) => s.exists).map((s) => s.body)
   const subject = () => app.world.get(app.wide && app.world.get('earth').exists ? 'earth' : app.focus).body
-  const clear = () => { changing = false; evolving = null; confirming = null; offset = 0; scenario = null }
+  const clear = () => { changing = false; tuning = null; confirming = null; offset = 0; scenario = null }
 
   function lay(): Button[] {
     const pages = PAGES.filter((p) => p !== 'Replay' || app.history)
@@ -140,6 +141,7 @@ export function panel(app: App) {
       const edit = changing && !draft && app.world.get(focus.id).exists
       const b = edit ? focus : draft
       const starTrack = edit && trackFor(focus)
+      const env = b && (edit || app.tool === 'add') && environmentFor(b)
       column(left, half, [
         ...PRESETS.map((preset) => {
           const object = guest(app.world, preset)
@@ -148,17 +150,32 @@ export function panel(app: App) {
         app.world.get(focus.id).exists ? { text: `Change ${focus.name}`, on: !!edit, press: () => {
           if (app.aiming) void app.aim(null)
           changing = !edit
-          evolving = null
+          tuning = null
           confirming = null
           host = focus.parent ?? 'sun'
         } } : null,
         app.world.sandbox && !draft ? { text: 'Put everything back', press: () => { clear(); app.restore() } } : null,
-        starTrack ? { text: 'Stellar evolution', on: evolving === focus.id, press: () => { evolving = evolving === focus.id ? null : focus.id } } : null,
+        b && (starTrack || env) ? { text: starTrack ? 'Stellar evolution' : 'Atmosphere and water', on: tuning === b.id,
+          press: () => { tuning = tuning === b.id ? null : b.id } } : null,
       ])
       if (!edit && !draft) {
         list.push({ x: right, y: top + 5 * ROW, w: half, text: 'Scenarios', press: () => choose(app.scenario?.preset ?? SCENARIOS[0]!) })
-      } else if (starTrack && evolving === focus.id) {
-        column(right, half, [null, ...stellarActions(focus, starTrack, (a) => app.apply(a)), { text: '‹ Back', press: () => { evolving = null } }])
+      } else if (starTrack && tuning === focus.id) {
+        column(right, half, [null, ...stellarActions(focus, starTrack, (a) => app.apply(a)), { text: '‹ Back', press: () => { tuning = null } }])
+      } else if (env && b && tuning === b.id) {
+        const cycle = (label: string, key: 'pressure' | 'co2' | 'water', current: number, unit: string, options: number[]) => {
+          const next = options.find((x) => x > current * 1.001) ?? 0
+          return { text: `${label} · ${+current.toPrecision(3)} ${unit}  ›`, press: () => {
+            const environment = adjustEnvironment(b, b, { [key]: next })
+            if (edit) app.apply({ kind: 'edit', id: b.id, values: { gm: b.gm, radius: b.radius, environment } })
+            else b.environment = environment
+          } }
+        }
+        column(right, half, [null,
+          cycle('Dry air', 'pressure', dryPressure(b, env), 'bar', [0.006, 0.1, 0.5, 1, 2, 5, 10, 92]),
+          cycle('Dry CO₂', 'co2', env.co2 * 100, '%', [0.042, 0.1, 1, 10, 50, 95, 100]),
+          cycle('Total water', 'water', env.water / 1000, 'm', [1, 20, 100, 500, 1000, 2600, 5000]),
+          { text: '‹ Back', press: () => { tuning = null } }])
       } else if (b && (edit || app.tool === 'add')) {
         const adjust = (property: 'gm' | 'radius', factor: number) => {
           const value = (b[property] ?? 1) * factor
@@ -166,7 +183,7 @@ export function panel(app: App) {
           if (isHole(b)) values.radius = horizon(values.gm ?? 0)
           if (values.radius < 0.001 || values.radius > 1e9 || (values.gm ?? 0) > 1.327e14) return
           if (edit) app.apply({ kind: 'edit', id: b.id, values })
-          else Object.assign(b, values)
+          else Object.assign(b, values, { environment: adjustEnvironment(b, values) })
         }
         const hosts = active().filter((o) => o.id !== b.id && o.gm && o.kind !== 'moon' && o.kind !== 'asteroid')
         const around = hosts.find((o) => o.id === host) ?? hosts[0]

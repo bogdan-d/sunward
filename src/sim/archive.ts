@@ -7,6 +7,7 @@ import { STREAM_LIMIT } from './debris.ts'
 import { canHostRing } from './rings.ts'
 import { END, massive, PEAK, RATES } from './stellar.ts'
 import { SOLAR_GM } from './experiment.ts'
+import { environmentFor } from './environment.ts'
 
 /** One shared table of physical properties per configuration, even in a JSON file. */
 export function archive(sim: Sandbox, gear: number, focus?: BodyId) {
@@ -154,7 +155,7 @@ function decode(frames: Archive['frames'], cursor: number, scenes: Layout[]) {
   check(Array.isArray(frames) && frames.length && frames.length <= MAX_FRAMES + 1)
   check(Number.isInteger(cursor) && cursor >= 0 && cursor < frames.length)
   const sign = Math.sign(frames.at(-1)!.ut - frames[0]!.ut)
-  return frames.map(({ ut, layout, state, temperatures, ringRadii, ages, winds, events }, i): Frame => {
+  return frames.map(({ ut, layout, state, temperatures, environments, ringRadii, ages, winds, events }, i): Frame => {
     const scene = scenes[layout]
     check(Number.isInteger(layout) && scene && date(ut))
     if (i) {
@@ -176,6 +177,14 @@ function decode(frames: Archive['frames'], cursor: number, scenes: Layout[]) {
       ages.every((age, k) => bounded(age, massive(stars[k]!.stellar!) ? PEAK : END) && age >= stars[k]!.stellar!.age))
     if (winds !== undefined) check(Array.isArray(winds) && winds.length === stars.length &&
       winds.every((gm, k) => bounded(gm, 1e17) && gm >= (stars[k]!.stellar!.wind ?? 0)))
-    return { ut, layout: scene, state, temperatures, ringRadii, ages, winds, events }
+    if (environments !== undefined) {
+      check(environments && typeof environments === 'object' && !Array.isArray(environments))
+      for (const [id, env] of Object.entries(environments)) {
+        const b = scene.bodies.find((b) => b.id === id)
+        check(b && environmentFor(b) && env && bounded(env.gas, 1e60) && env.gas >= 0)
+        check(bounded(env.water, 1e60) && env.water >= 0 && bounded(env.co2, 1) && env.co2 >= 0)
+      }
+    }
+    return { ut, layout: scene, state, temperatures, environments, ringRadii, ages, winds, events }
   })
 }

@@ -6,6 +6,7 @@ import { EARLIEST, LATEST } from './clock.ts'
 import { DENSITY, horizon, isHole, type Change } from './experiment.ts'
 import { integrate, tidalLoad, type Particle, type Progress } from './gravity.ts'
 import { equilibrium, initialTemperature, radiation, reservoir, starTemperature } from './thermal.ts'
+import { adjustEnvironment, environmentFor } from './environment.ts'
 import { impact } from './impact.ts'
 import { binding, feed, particle, split, stream, STREAM_LIMIT, type Mass, type Stream } from './debris.ts'
 import { diskAt, type AccretionState, type Disk } from './accretion.ts'
@@ -119,6 +120,7 @@ export class Sandbox {
     this.stars = this.masses.filter((m) => starTemperature(m) != null)
     this.blasts = this.masses.filter((m) => m.blast)
     for (const m of this.masses) {
+      m.environment = environmentFor(m)
       if (m.temperature != null) continue
       const start = initialTemperature(m)
       if (start != null) { m.temperature = start; continue }
@@ -169,7 +171,7 @@ export class Sandbox {
           b.disk = { source: d.disk, ut: this.ut }
         }
       }
-      if (surface) b.heat = { ...surface, kelvin: m.temperature! }
+      if (surface) b.heat = { ...surface, kelvin: m.temperature!, environment: m.environment, template: m.template ?? m.id }
       const ring = this.rings.find((r) => r.host === m.id)
       if (ring) b.ring = { source: ring, ut: this.ut }
       return b
@@ -180,7 +182,10 @@ export class Sandbox {
     let consumed = 0
     const events: Event[] = []
     bodies.forEach(({ heat, ring, radius, star }, i) => {
-      if (heat) this.masses[i]!.temperature = heat.kelvin
+      if (heat) {
+        this.masses[i]!.temperature = heat.kelvin
+        this.masses[i]!.environment = heat.environment
+      }
       if (ring) this.masses[i]!.radius = radius
       if (star && (star.pace || star.donor)) {
         const m = this.masses[i]!
@@ -217,7 +222,7 @@ export class Sandbox {
         pole: this.tide.pole.toArray(), spin: this.tide.spin, pull: this.tide.pull,
       } : undefined
       this.layout = {
-        bodies: this.masses.map(({ p, v, ...b }) => b), centre: this.centreId, north: this.solarNorth.toArray(),
+        bodies: this.masses.map(({ p, v, environment, ...b }) => b), centre: this.centreId, north: this.solarNorth.toArray(),
         spin: this.masses.map((m) => this.spin.get(m.id) ?? null), disk,
         streams: this.streams, disks: this.disks, rings: this.rings,
       }
@@ -230,7 +235,9 @@ export class Sandbox {
     const tracks = this.stars.flatMap((m) => m.stellar ? [m.stellar] : [])
     const ages = tracks.length ? tracks.map((t) => t.age) : undefined
     const winds = tracks.some((t) => t.wind) ? tracks.map((t) => t.wind ?? 0) : undefined
-    return { ut: this.ut, layout: this.layout, state, ringRadii, ages, winds, temperatures: this.masses.map((m) => m.temperature ?? null), events }
+    const environments: NonNullable<Frame['environments']> = {}
+    for (const m of this.masses) if (m.environment) environments[m.id] = m.environment
+    return { ut: this.ut, layout: this.layout, state, ringRadii, ages, winds, environments, temperatures: this.masses.map((m) => m.temperature ?? null), events }
   }
 
   restore(frame: Frame, seek = true) {
@@ -273,6 +280,7 @@ export class Sandbox {
       m.p.fromArray(state, 6 * i + 6)
       m.v.fromArray(state, 6 * i + 9)
       m.temperature = frame.temperatures?.[i] ?? layout.bodies[i]!.temperature
+      m.environment = frame.environments?.[m.id]
       if (m.stellar && frame.ages) {
         m.stellar = { ...layout.bodies[i]!.stellar!, age: frame.ages[age]! }
         if (frame.winds) m.stellar.wind = frame.winds[age]
@@ -353,6 +361,7 @@ export class Sandbox {
           if (isHole(m) && m.gm !== action.values.gm) this.disks = this.disks.filter((d) => d.host !== m.id)
           if (m.gm !== action.values.gm) this.rings = this.rings.filter((r) => r.host !== m.id)
           if (('tilt' in action.values && action.values.tilt !== m.tilt) || ('day' in action.values && action.values.day !== m.day)) this.spin.set(m.id, this.ut)
+          m.environment = action.values.environment ?? adjustEnvironment(m, action.values)
           Object.assign(m, action.values, { gm: action.values.gm ?? 0 })
           break
         case 'push': m.v.add(action.delta); break

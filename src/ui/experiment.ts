@@ -6,6 +6,7 @@ import { AU } from '../sim/world.ts'
 import { GEARS } from '../sim/clock.ts'
 import { defaults, SCENARIOS, YEAR, type Scenario } from '../sim/scenarios.ts'
 import { initialTemperature, starTemperature } from '../sim/thermal.ts'
+import { adjustEnvironment, dryPressure, environmentFor } from '../sim/environment.ts'
 import { h, number } from './dom.ts'
 import { saved } from './saved.ts'
 import { ageLabel, phase, trackFor, type StellarTrack } from '../sim/stellar.ts'
@@ -218,6 +219,13 @@ export function experiment(app: App) {
     if (start == null) { heat.value = ''; heat.placeholder = 'Automatic'; heat.required = false }
     else heat.value = decimal(start, 6)
     heat.defaultValue = heat.value
+    const env = environmentFor(b)
+    const pressure = env ? dryPressure(b, env) : 0
+    const air = field(pressure, 0, Math.max(1000, pressure * 1.01))
+    const carbon = field((env?.co2 ?? 0) * 100, 0, 100)
+    const water = field((env?.water ?? 0) / 1000, 0, Math.max(100000, (env?.water ?? 0) / 990))
+    for (const input of [air, carbon, water]) input.defaultValue = input.value
+    const edited = (input: HTMLInputElement) => input.value === input.defaultValue ? undefined : input.valueAsNumber
     const material = h('input', { type: 'text', value: b.material ?? '', placeholder: 'Unchanged', maxLength: 32 })
     const save = () => {
       const changedSpin = spin.value !== spin.defaultValue || tilt.value !== tilt.defaultValue
@@ -227,8 +235,10 @@ export function experiment(app: App) {
         material: material.value.trim() || b.material,
         ...(heat.value && heat.value !== heat.defaultValue ? { temperature: heat.valueAsNumber } : {}),
       }
-      if (adding) position({ ...b, ...values, name: name.value.trim() }, true)
-      else run({ kind: 'edit', id: b.id, values })
+      const changed = [air, carbon, water].some((input) => edited(input) != null)
+      const environment = adjustEnvironment(b, values, { pressure: edited(air), co2: edited(carbon), water: edited(water) })
+      if (adding) position({ ...b, ...values, environment, name: name.value.trim() }, true)
+      else run({ kind: 'edit', id: b.id, values: changed ? { ...values, environment } : values })
     }
     spin.defaultValue = spin.value
     tilt.defaultValue = tilt.value
@@ -240,6 +250,9 @@ export function experiment(app: App) {
       h('details', {}, h('summary', {}, 'Composition and temperature'), row('Composition', material), row('Temperature', heat, 'K'),
         help(starTemperature(b) != null ? 'Radius and temperature set the light and heat this star gives off.'
           : 'Temperature evolves with starlight. Ice, rock and iron affect how easily small bodies break apart.')))
+    if (env) fields.push(h('details', {}, h('summary', {}, 'Atmosphere and water'),
+      row('Dry pressure', air, 'bar'), row('CO₂ in dry air', carbon, '%'), row('Total water', water, 'm'),
+      help('Water depth includes ice, oceans and vapour spread over the whole surface. Vapour adds to the dry pressure. Set both pressure and water to zero for a bare world.')))
     show(title(b, adding ? catalogue : () => edit(b.id)), form(adding ? 'Choose how to launch' : 'Apply changes', save, ...fields))
   }
 

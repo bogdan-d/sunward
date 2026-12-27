@@ -29,6 +29,8 @@ export interface Frame {
   state: number[]
   /** Kelvin per body, aligned with the layout. Older recordings lack this channel. */
   temperatures?: (number | null)[]
+  /** Immutable atmospheric and water inventories for the rocky worlds in this sample. */
+  environments?: Partial<Record<BodyId, NonNullable<Body['environment']>>>
   /** Radii including settled dust, in layout ring order. */
   ringRadii?: number[]
   /** One age per evolving star, in layout order. */
@@ -47,6 +49,7 @@ export function intervention(action: Exclude<Change, { kind: 'supernova' }>, nam
     : action.rate ? `Set ${name} to age at ${100 * action.rate}% per second` : `Held ${name}’s stellar age` }
   const verb = action.kind === 'edit' ? 'Changed' : action.kind === 'move' ? 'Moved' : 'Pushed'
   const detail = action.kind === 'push' ? ' by ' + +action.delta.length().toPrecision(4) + ' km/s'
+    : action.kind === 'edit' && action.values.environment ? ' · atmosphere and water'
     : action.kind === 'edit' && action.values.temperature != null ? ` · ${+action.values.temperature.toPrecision(6)} K`
     : action.kind === 'edit' ? ' · ' + massLabel(action.values.gm ?? 0) : ''
   return { kind, focus: action.id, text: verb + ' ' + name + detail }
@@ -216,5 +219,12 @@ export function sampleAt(frames: Frame[], ut: number, i = indexAt(frames, ut)): 
   const ringRadii = a.ringRadii?.map((r, i) => r + t * ((b.ringRadii?.[i] ?? r) - r))
   const ages = a.ages?.map((age, i) => age + t * ((b.ages?.[i] ?? age) - age))
   const winds = a.winds?.map((gm, i) => gm + t * ((b.winds?.[i] ?? gm) - gm))
-  return { ut, state, temperatures, ringRadii, ages, winds, layout: a.layout, events: [] }
+  const environments = a.environments && { ...a.environments }
+  if (environments && b.environments) for (const { id } of a.layout.bodies) {
+    const start = environments[id], end = b.environments[id]
+    if (start && end) environments[id] = {
+      gas: start.gas + t * (end.gas - start.gas), water: start.water + t * (end.water - start.water), co2: start.co2,
+    }
+  }
+  return { ut, state, temperatures, environments, ringRadii, ages, winds, layout: a.layout, events: [] }
 }

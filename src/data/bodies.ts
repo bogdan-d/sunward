@@ -1,5 +1,6 @@
 import type { StellarTrack } from '../sim/stellar.ts'
 import type { Blast } from '../sim/supernova.ts'
+import type { Environment } from '../sim/environment.ts'
 
 /**
  * The catalogue. Radii are equatorial and in km, gravity (`gm`) in km^3/s^2, `day` is the sidereal
@@ -104,6 +105,7 @@ export interface Body extends Spec {
   template?: Template
   tilt?: number
   temperature?: number
+  environment?: Environment
   material?: string
   remnant?: 'core' | 'fragment'
   stellar?: StellarTrack

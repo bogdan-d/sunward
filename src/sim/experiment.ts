@@ -61,14 +61,15 @@ export function guest(world: World, source: Preset | Body): Body | null {
   const { gm, radius, material, temperature } = source
   const tilt = 'id' in source ? axialTilt(world, source) : 0
   const day = source.day ?? ('id' in source ? world.orbit(source.id)?.period : undefined)
-  return { id, template, kind: 'guest', name, gm, radius: template === 'blackhole' ? horizon(gm!) : radius, day: Number.isFinite(day) ? day : 0, material, temperature, tilt }
+  const environment = 'id' in source ? source.environment : undefined
+  return { id, template, kind: 'guest', name, gm, radius: template === 'blackhole' ? horizon(gm!) : radius, day: Number.isFinite(day) ? day : 0, material, temperature, tilt, environment }
 }
 
 export type Change =
   | { kind: 'supernova'; id: BodyId }
   | { kind: 'evolve'; id: BodyId; age?: number; rate?: number }
   | { kind: 'add'; object: Body; at: Vector3; velocity: Vector3 }
-  | { kind: 'edit'; id: BodyId; values: Pick<Body, 'gm' | 'radius' | 'day' | 'tilt' | 'temperature' | 'material'> }
+  | { kind: 'edit'; id: BodyId; values: Pick<Body, 'gm' | 'radius' | 'day' | 'tilt' | 'temperature' | 'material' | 'environment'> }
   | { kind: 'move'; id: BodyId; at: Vector3; velocity?: Vector3; withMoons?: boolean }
   | { kind: 'push'; id: BodyId; delta: Vector3 }
   | { kind: 'remove'; id: BodyId }

@@ -4,6 +4,7 @@ import type { Particle } from './gravity.ts'
 import { diskAt, horizon, SIGMA } from './accretion.ts'
 import { ringAt, ringEvent, ringShade, type RingState, type RingEvent } from './rings.ts'
 import { flashFlux } from './supernova.ts'
+import { environmentState, evolveEnvironment, type Environment } from './environment.ts'
 
 export const SOLAR_TEMPERATURE = 5772
 
@@ -41,13 +42,17 @@ const surfaces: Partial<Record<Body['id'], typeof rock>> = {
 
 export function reservoir(b: Body) {
   const id = b.template ?? b.id
+  if (b.environment && b.temperature != null) {
+    const { albedo, emission } = environmentState(b, b.environment, b.temperature, id)
+    return surface(albedo, emission, 1.5e6)
+  }
   if (id === 'blackhole' || b.kind === 'craft' || starTemperature(b) != null) return undefined
   if (b.kind === 'comet' || id === 'straycomet') return dust
   if (/ice/i.test(b.material ?? '')) return ice
   return surfaces[id] ?? rock
 }
 
-export type Heat = typeof rock & { kelvin: number }
+export type Heat = typeof rock & { kelvin: number; environment?: Environment; template?: Body['id'] }
 
 export function equilibrium(s: typeof rock, flux: number) {
   return Math.min(1e9, Math.sqrt(Math.sqrt(s.floor4 + flux * s.absorb)))
@@ -109,7 +114,12 @@ export function heatStep(bodies: Particle[], moving: Particle[]) {
         event ??= ringEvent(state, index, bodies)
       }
       const flux = incoming(target, stars, rings[i], seconds)
-      evolve(target.heat!, (previous[i]! + flux) / 2, elapsed)
+      const heat = target.heat!, mean = (previous[i]! + flux) / 2
+      if (heat.environment) {
+        const next = evolveEnvironment(target, heat.template!, heat.environment, heat.kelvin, mean, elapsed)
+        heat.environment = next.environment
+        heat.kelvin = next.kelvin
+      } else evolve(heat, mean, elapsed)
       previous[i] = flux
     }
     return event
