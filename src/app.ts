@@ -54,7 +54,7 @@ export class App {
   private tourWait = 0
   /** What to restore on leaving the telescope or finishing a throw. */
   private before = { realism: 0, paused: false }
-  private dock: { realism: number; sandbox: Sandbox | null } | null = null
+  private dock: { realism: number; ut: number; sandbox: Sandbox | null } | null = null
   /** changes whenever something comes into being or goes */
   private present = 0
 
@@ -91,7 +91,7 @@ export class App {
     await stage.prepareShip()
     if (trip !== this.trip) return
     if (clock.travelling) clock.set(world.ut)
-    this.dock = { realism: stage.scale.realism, sandbox: world.sandbox }
+    this.dock = { realism: stage.scale.realism, ut: world.ut, sandbox: world.sandbox }
     if (world.sandbox) {
       const initial = new World()
       initial.update(world.ut, true)
@@ -116,7 +116,7 @@ export class App {
     const { stage, world } = this, { rig } = stage
     world.sandbox?.dispose()
     world.sandbox = this.dock.sandbox
-    world.update(this.clock.ut, true)
+    world.update(this.dock.ut, true)
     stage.scale.realism = this.dock.realism
     this.dock = null
     stage.vessel?.audio.close()

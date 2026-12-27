@@ -1,0 +1,185 @@
+import { Vector3 } from 'three'
+import type { BodyId } from '../data/bodies.ts'
+import { collapsedSun, guest, horizon, isHole, PRESETS, SOLAR_GM } from './experiment.ts'
+import { Sandbox } from './sandbox.ts'
+import { SCENARIOS } from './scenarios.ts'
+import type { Ship } from './ship.ts'
+import { AU, type State, World } from './world.ts'
+
+export const LAB = ['Hole mass', 'Replace Sun', 'Fire asteroid', 'Ride asteroid', 'Giant impact', 'Sun disruption',
+  'Binary stars', 'Supernova', 'Follow Voyager 1', 'Reset flight'] as const
+export type Trial = typeof LAB[number]
+export type ConsoleControl = Trial | State | 'Lab' | 'Back to chart'
+const masses = [1, 10, 100, 1000, 5000]
+
+/** Interventions continue from the current state. Prepared encounters start from a clean sky at the departure date. */
+export class FlightLab {
+  readonly start
+  readonly departure
+  private mass = 3
+  open = false
+  message = ''
+  private remaining = 0
+
+  constructor(private readonly ship: Ship, private readonly home: BodyId) {
+    this.start = ship.world.ut
+    this.departure = ship.world.sandbox?.snapshot()
+  }
+
+  get solarMasses() { return masses[this.mass]! }
+
+  get brief() {
+    if (this.message.length <= 31) return this.message
+    const action = this.message.split(' · ')[0]!
+    return action.length > 32 ? action.slice(0, 31) + '…' : action
+  }
+
+  tick(dt: number) {
+    if (this.remaining > 0 && (this.remaining -= dt) <= 0) this.message = ''
+  }
+
+  private say(text: string) {
+    this.message = text
+    this.remaining = 8
+  }
+
+  events(sim: Sandbox) {
+    const { ship } = this
+    for (const event of sim.takeCollisions()) {
+      const lost = ship.world.get(event.lost), into = ship.world.get(event.into)
+      if (!into.exists) continue
+      this.say(event.message ?? lost.body.name + (isHole(into.body) ? ' fell into ' : ' hit ') + into.body.name)
+      if (!ship.target.exists && (lost === ship.target || event.alsoLost === ship.target.body.id)) {
+        const tracking = ship.autopilot?.command === 'Face target' || ship.autopilot?.command === 'Follow object'
+        ship.target = into
+        ship.command(tracking ? 'Face target' : null)
+      }
+    }
+  }
+
+  label(key: Trial) {
+    return key === 'Hole mass' ? 'Hole mass · ' + this.solarMasses + ' M☉' : key
+  }
+
+  press(key: ConsoleControl) {
+    if (typeof key !== 'string') {
+      if (!this.ship.jumpTime && key.exists) this.ship.target = key
+    } else if (key === 'Lab' || key === 'Back to chart') this.open = key === 'Lab'
+    else this.run(key)
+  }
+
+  run(key: Trial) {
+    const { ship } = this, { world, target } = ship
+    if (ship.jumpTime) return
+    if (key === 'Hole mass') {
+      this.mass = (this.mass + 1) % masses.length
+      return
+    }
+    if (key === 'Replace Sun' || key === 'Fire asteroid') {
+      const collapse = key === 'Replace Sun'
+      if (collapse && !world.get('sun').exists) return this.say('The Sun is gone · Reset flight')
+      if (!collapse && (!target.exists || target.body.kind === 'craft')) return this.say('Select a world first')
+      const object = collapse ? collapsedSun(world) : guest(world, PRESETS.find((p) => p.name === 'Asteroid')!)
+      if (!object) return this.say('No free objects · Reset flight')
+      const sim = world.sandbox ??= new Sandbox(world)
+      if (collapse) {
+        const gm = this.solarMasses * SOLAR_GM
+        sim.change({ kind: 'collapse', id: 'sun', object })
+        sim.change({ kind: 'edit', id: object.id, values: { gm, radius: horizon(gm) } })
+        this.say('Sun replaced · ' + this.solarMasses + ' solar masses')
+      } else {
+        const axis = ship.position.clone().sub(target.position).cross(new Vector3(0, 1, 0)).normalize()
+        if (!axis.lengthSq()) axis.set(1, 0, 0)
+        const r = target.body.radius
+        const at = target.position.clone().addScaledVector(axis, r + object.radius + Math.max(1000, 0.65 * r))
+        const velocity = world.motion(target.body.id).addScaledVector(axis, -20)
+        sim.change({ kind: 'add', object, at, velocity })
+        this.say('Asteroid inbound · ' + target.body.name)
+      }
+      world.update(world.ut, true)
+      ship.takeControl()
+      ship.target = world.get(object.id)
+      if (ship.pinned && !ship.pinned.exists) ship.setReference(null)
+      this.open = false
+      return
+    }
+    this.open = false
+    this.encounter(key)
+  }
+
+  private encounter(key: Exclude<Trial, 'Hole mass' | 'Replace Sun' | 'Fire asteroid'>) {
+    const { ship } = this, { world } = ship
+    const launch = new World()
+    launch.update(this.start, true)
+    const reset = key === 'Reset flight', voyager = key === 'Follow Voyager 1'
+    if (voyager && !launch.get('voyager1').exists) return this.say('Voyager 1 has yet to launch')
+    const sim = new Sandbox(launch)
+    if (reset && this.departure) sim.restore(this.departure)
+    let target: BodyId = this.home
+    const at = new Vector3(), velocity = new Vector3(), face = new Vector3()
+    let tip = ''
+    if (key === 'Ride asteroid') {
+      const earth = launch.get('earth'), stone = guest(launch, PRESETS.find((p) => p.name === 'Asteroid')!)!
+      // Aim for a grazing collision. Offset the ship outwards so the pilot clears the limb.
+      const outward = earth.position.clone().negate().normalize()
+      const across = new Vector3().crossVectors(outward, new Vector3(0, 1, 0)).normalize()
+      const r = 12000, v = 40, periapsis = earth.body.radius + 25
+      const sine = periapsis * Math.sqrt(v ** 2 + 2 * earth.body.gm! * (1 / periapsis - 1 / r)) / (r * v)
+      const cosine = Math.sqrt(1 - sine ** 2)
+      const p = earth.position.clone().addScaledVector(outward, r)
+      velocity.copy(launch.motion('earth')).addScaledVector(outward, -cosine * v).addScaledVector(across, sine * v)
+      sim.change({ kind: 'add', object: stone, at: p, velocity })
+      at.copy(p).addScaledVector(outward, 5 * stone.radius * sine).addScaledVector(across, 5 * stone.radius * cosine)
+      face.copy(p)
+      target = stone.id
+      tip = 'Follow the asteroid · Try 10×'
+    } else if (!reset && !voyager) {
+      const [name, first, second] = ({
+        'Giant impact': ['The giant impact', 15, 3], 'Sun disruption': ['Feeding the void', 10, 74],
+        'Binary stars': ['Two Suns', 1, 0.055], 'Supernova': ['Nearby supernova', 12, 60],
+      } as const)[key]
+      const setup = SCENARIOS.find((s) => s.name === name)!.prepare(launch, first, second)
+      for (const change of setup.changes) sim.change(change)
+      target = setup.focus
+      if (key === 'Giant impact') {
+        const earth = launch.get('earth')
+        face.copy(earth.position)
+        const sun = face.clone().normalize().negate()
+        at.copy(face).addScaledVector(sun, 29000).addScaledVector(new Vector3(sun.z, 0, -sun.x), 4500)
+        face.addScaledVector(new Vector3(sun.z, 0, -sun.x), 4100)
+        velocity.copy(launch.motion('earth'))
+        tip = 'Impactor closing · Try 10×'
+      } else if (key === 'Supernova') {
+        const source = sim.find(target)!
+        face.copy(source.p)
+        at.copy(face).add(new Vector3(0, 0, 4e7))
+        tip = 'Watch for the expanding shell · Try 100×'
+      } else {
+        const binary = key === 'Binary stars', separation = binary ? second * AU : 4.5e6
+        if (binary) target = sim.stars.find((s) => s.id !== 'sun')!.id
+        face.set(separation / 2, 0, 0)
+        const range = separation * (binary ? 2.4 : 1.94)
+        at.copy(face).addScaledVector(new Vector3(0, 0.43, 1).normalize(), range)
+        velocity.x = (binary ? 1 : 0.38) * Math.sqrt((binary ? 2 : 11) * SOLAR_GM / range)
+        velocity.z = sim.find(target)!.v.z * (binary ? 0.5 : 10 / 11)
+        tip = binary ? 'Two Suns · Jump to visit the companion' : 'Watch the Sun unravel · Try 100×'
+      }
+    }
+    sim.takeCollisions()
+    world.sandbox?.dispose()
+    world.sandbox = voyager || (reset && !this.departure) ? null : sim
+    world.update(this.start, true)
+    if (reset) {
+      ship.arrive(world.get(this.home))
+      this.say('Departure restored')
+    } else if (voyager) {
+      ship.arrive(world.get('voyager1'))
+      ship.command('Follow object')
+      this.say('Flying with Voyager 1')
+    } else {
+      ship.arrive(world.get(target), at, velocity, face)
+      if (key === 'Ride asteroid') ship.command('Follow object')
+      this.say(tip)
+    }
+  }
+}

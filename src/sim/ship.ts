@@ -1,18 +1,20 @@
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three'
 import type { BodyId } from '../data/bodies.ts'
-import { isHole } from './experiment.ts'
+import { FlightLab } from './flightlab.ts'
 import { accelerationAt, type Assist, circularVelocity, gravityAt, IMPULSE } from './propulsion.ts'
 import { SECONDS_PER_DAY, type State, type World } from './world.ts'
 import { Autopilot, type Command } from './autopilot.ts'
 import { Field } from './field.ts'
 import { Systems } from './systems.ts'
-import { WarpDrive } from './warp.ts'
+import { arrivalRange, WarpDrive } from './warp.ts'
 import { flightReadings, type FlightReadings } from './navigation.ts'
 
 const NORTH = new Vector3(0, 1, 0)
 const gravity = new Vector3(), relative = new Vector3(), desired = new Vector3(), ahead = new Vector3()
 const delta = new Vector3(), step = new Vector3(), burn = new Vector3(), turn = new Euler(), rotation = new Quaternion()
-export const canOrbit = ({ exists, body }: State) => exists && !!body.gm && !isHole(body) && body.radius >= 1
+const origin = new Vector3(), drift = new Vector3()
+export const canOrbit = ({ exists, body }: State) => exists && !!body.gm && body.radius > 0
+const destination = ({ exists, body }: State) => exists && body.radius > 0
 
 /** A negligible mass in the world's translating frame. Distances are km, velocities km/s, local forward is −Z. */
 export class Ship {
@@ -75,11 +77,13 @@ export class Ship {
   target: State
   readonly drive = new WarpDrive()
   readonly systems = new Systems()
+  readonly lab: FlightLab
   field: Field | null = null
   private training = false
   autopilot: Autopilot | null = null
 
   available(order: Command) {
+    if (order === 'Enter orbit' && !canOrbit(this.target)) return false
     return !this.jumpTime && !this.impact && !this.systems.offline && (order !== 'Return to Earth' || canOrbit(this.world.get('earth')))
   }
 
@@ -126,15 +130,16 @@ export class Ship {
 
   constructor(readonly world: World, from: BodyId) {
     const here = world.get(from)
-    const home = [here, world.get('earth'), ...world.states].find(canOrbit)
+    const home = [here, world.get('earth'), ...world.states].find(destination)
     if (!home) throw new Error('No world available for orbit')
     this.primary = this.target = home
+    this.lab = new FlightLab(this, home.body.id)
     for (const s of world.states) this.previous.set(s, new Vector3())
     this.orbit()
   }
 
   get destinations() {
-    return this.world.states.filter(canOrbit)
+    return this.world.states.filter(destination)
   }
 
   get reference() { return this.pinned ?? this.primary }
@@ -152,7 +157,7 @@ export class Ship {
   }
 
   setAssist(mode: Assist) {
-    if (this.jumpTime || this.impact || (mode !== 'coast' && this.systems.offline)) return
+    if (this.jumpTime || this.impact || (mode !== 'coast' && this.systems.offline) || (mode === 'orbit' && !canOrbit(this.reference))) return
     this.command(null)
     if (mode !== 'coast') this.drive.cut()
     this.assist = mode
@@ -215,7 +220,7 @@ export class Ship {
 
   /** A jump changes orbit at the midpoint. It never gives the ship a superluminal velocity. */
   jump() {
-    if (this.jumpTime || !canOrbit(this.target)) return
+    if (this.jumpTime || !destination(this.target)) return
     this.stop()
     this.assist = 'coast'
     this.output = 0
@@ -223,15 +228,33 @@ export class Ship {
     this.paused = false
   }
 
+  /** A prepared encounter starts with a fresh ship and keeps the pilot's controls, rate and mode. */
+  arrive(target: State, at?: Vector3, velocity?: Vector3, face = target.position) {
+    this.target = target
+    this.systems.restore()
+    this.assist = 'coast'
+    this.training = false
+    this.jumpTime = 0
+    this.external = false
+    this.orbit()
+    if (at && velocity) {
+      this.position.copy(at)
+      this.velocity.copy(velocity)
+      this.attitude.setFromRotationMatrix(new Matrix4().lookAt(at, face, NORTH))
+      this.clearance = this.altitude
+    }
+  }
+
   private orbit() {
     const s = this.target
-    const r = s.body.radius * (s.body.id === 'saturn' ? 4.4 : 3.05)
+    const disk = this.world.sandbox?.accreting(s.body.id)
+    const r = Math.max(arrivalRange(s), disk ? disk.radius * 2.8 : 0)
     const radial = s.position.clone().negate().normalize().applyAxisAngle(NORTH, 0.83)
     radial.y += 0.29
     if (!s.position.lengthSq()) radial.z = 1
     radial.setLength(r)
     this.position.copy(s.position).add(radial)
-    const tangent = delta.crossVectors(NORTH, radial).setLength(Math.sqrt(s.body.gm! / r))
+    const tangent = delta.crossVectors(NORTH, radial).setLength(Math.sqrt((s.body.gm ?? 0) / r))
     this.world.motion(s.body.id, this.velocity).add(tangent)
     this.field = this.training ? new Field(s, this.position, tangent, this.world.ut) : null
     this.training = false
@@ -240,7 +263,8 @@ export class Ship {
     this.stop()
     this.impact = null
     this.paused = false
-    this.pinned = null
+    this.pinned = canOrbit(s) ? null : s
+    this.refresh = 0
     this.primary = s
     this.clearance = this.altitude
     // Leave room under the planet for the helm.
@@ -277,17 +301,20 @@ export class Ship {
     let fraction = Infinity, strongest = 0
     this.clearance = Infinity
     for (const s of this.world.states) {
-      if (!s.exists || s.body.kind === 'craft') continue
+      if (!s.exists) continue
       const r = s.body.radius
       const end = delta.subVectors(this.position, s.position)
       const range = end.length()
       this.clearance = Math.min(this.clearance, range - r)
+      if (s.body.kind === 'craft') continue
       const pull = (s.body.gm ?? 0) / range ** 2
       if (pull > strongest) {
         strongest = pull
         this.primary = s
       }
       const begin = this.previous.get(s)!
+      // A new fragment has no trajectory before its birth.
+      if (Number.isNaN(begin.x)) begin.copy(end)
       this.systems.space.sweep(this.world, s, begin, end, seconds)
       step.subVectors(end, begin)
       const a = step.lengthSq(), b = begin.dot(step), c = begin.lengthSq() - r * r
@@ -315,6 +342,7 @@ export class Ship {
   step(dt: number) {
     if (!dt || this.paused) return
     this.refresh -= dt
+    this.lab.tick(dt)
     if (this.jumpTime) {
       const elapsed = this.jumpTime + dt
       if (this.jumpTime < 1 && elapsed >= 1) this.orbit()
@@ -342,7 +370,10 @@ export class Ship {
     this.output = impulse.length() / seconds
     systems.space.sample(this, seconds)
     if (systems.simulation) impulse.add(systems.space.drag)
-    for (const [s, p] of this.previous) p.subVectors(this.position, s.position)
+    for (const [s, p] of this.previous) {
+      if (s.exists) p.subVectors(this.position, s.position)
+      else p.x = NaN
+    }
     if (cruising) {
       this.drive.adjust(-this.thrust.z * 28 * dt)
       ahead.set(0, 0, -1).applyQuaternion(this.attitude)
@@ -352,7 +383,18 @@ export class Ship {
     velocity.addScaledVector(gravity, seconds / 2)
     this.position.addScaledVector(velocity, seconds).addScaledVector(impulse, seconds / 2)
     velocity.add(impulse)
-    world.update(world.ut + seconds / SECONDS_PER_DAY, true)
+    // Do the drift in an inertial frame. Captures can replace the origin or change its momentum mid-step.
+    const sim = world.sandbox
+    if (sim) {
+      drift.copy(sim.originVelocity)
+      origin.copy(sim.origin).addScaledVector(drift, seconds)
+    }
+    world.update(world.ut + seconds / SECONDS_PER_DAY, true, false, dt)
+    if (sim) {
+      this.position.add(origin.sub(sim.origin))
+      velocity.add(drift.sub(sim.originVelocity))
+      this.lab.events(sim)
+    }
     this.checkPath(seconds)
     let strike = 0
     if (this.field && !this.field.host.exists) this.field = null
@@ -370,6 +412,6 @@ export class Ship {
     }
     if (!this.impact) velocity.addScaledVector(gravityAt(world, this.position, gravity), seconds / 2)
     if (this.pinned && !this.pinned.exists) this.setReference(null)
-    if (!canOrbit(this.target)) this.select(1)
+    if (!destination(this.target)) this.select(1)
   }
 }

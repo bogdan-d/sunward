@@ -1,6 +1,19 @@
 import type { Vector3 } from 'three'
+import { lensRadius } from './accretion.ts'
 import { isHole } from './experiment.ts'
 import type { State, World } from './world.ts'
+
+/** Navigation keeps clear of the apparent lens. Actual collisions still use the event horizon. */
+export const approachRadius = ({ body }: State) => isHole(body) ? Math.max(100 * body.radius, lensRadius(body.radius)) : body.radius
+
+export function arrivalRange(s: State, multiple = 3.05) {
+  const b = s.body
+  if (b.kind === 'craft') return Math.max(0.035, b.radius * 8)
+  const r = approachRadius(s)
+  // Resolve compact remnant orbits even at 100× (at most 0.1 radian per ten-second step).
+  const resolved = Math.cbrt((b.gm ?? 0) * 10000)
+  return Math.max(resolved, r + 0.1, r * (b.id === 'saturn' ? 4.4 : multiple))
+}
 
 const C = 299792.458
 export const warpSpeed = (km: number) => km < C * 0.01 ? Math.round(km).toLocaleString('en') + ' km/s' : +(km / C).toPrecision(3) + ' c'
@@ -54,7 +67,7 @@ export class WarpDrive {
       if (!s.exists || body.kind === 'craft') continue
       const range = at.distanceTo(position)
       const closing = (position.x - at.x) * ahead.x + (position.y - at.y) * ahead.y + (position.z - at.z) * ahead.z
-      const radius = isHole(body) ? 100 * body.radius : body.radius
+      const radius = approachRadius(s)
       const gap = Math.max(0, range - radius)
       if (closing > 0 && gap < Math.max(2, 0.6 * radius)) {
         this.cut()

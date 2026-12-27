@@ -1,4 +1,5 @@
 import type { App } from '../app.ts'
+import { LAB } from '../sim/flightlab.ts'
 import { COMMANDS } from '../sim/autopilot.ts'
 import { G } from '../sim/propulsion.ts'
 import { warpSpeed } from '../sim/warp.ts'
@@ -77,15 +78,27 @@ export function flight(app: App, vr: HTMLButtonElement) {
   const systems = h('aside', { class: 'helm orders engineering', hidden: true, attr: { 'aria-label': 'Ship systems' } },
     summary, h('fieldset', {}, h('legend', {}, 'Flight mode'), explore, simulate), description, sensors,
     h('fieldset', {}, h('legend', {}, 'Engineering'), shields, cooling, field))
+  const trials = LAB.map((key) => action(key, key, () => {
+    const ship = app.ship
+    if (!ship) return
+    ship.lab.run(key)
+    if (key !== 'Hole mass') show(lab)
+  }))
+  const lab = h('aside', { class: 'helm orders', hidden: true, attr: { 'aria-label': 'Flight lab' } },
+    h('fieldset', {}, h('legend', {}, 'Current flight'), ...trials.slice(0, 3)),
+    h('p', {}, 'Replace the Sun or fire an asteroid at your navigation target.'),
+    h('fieldset', {}, h('legend', {}, 'New encounter'), ...trials.slice(3, -1)),
+    h('p', {}, 'Each encounter starts fresh. Reset returns to your departure.'), trials.at(-1)!)
   function show(panel: HTMLElement) {
     const open = panel.hidden
-    for (const [page, button] of [[helm, toggle], [orders, auto], [systems, engineering]] as const) {
+    for (const [page, button] of [[helm, toggle], [orders, auto], [systems, engineering], [lab, experiments]] as const) {
       page.hidden = page !== panel || !open
       mark(button, !page.hidden)
     }
   }
   const toggle = action('Helm', 'Power and flight assist', () => show(helm))
   const auto = action('Autopilot', 'Choose a flight plan', () => show(orders))
+  const experiments = action('Lab', 'Experiment in flight', () => show(lab))
   const engineering = action('Systems', 'Ship systems and environmental sensors', () => show(systems))
   const help = h('div', { class: 'sheet flight-help', attr: { id: 'flight-help', popover: 'auto' } },
     h('strong', {}, 'Flight controls'),
@@ -100,9 +113,9 @@ export function flight(app: App, vr: HTMLButtonElement) {
   const hint = h('p', { class: 'flight-hint' }, FINGERS ? 'Drag to steer • Hold thrust to accelerate' : 'W A S D to thrust   ·   Drag to steer   ·   Shift to boost   ·   Space to brake')
   const element = h('section', { class: 'flight', hidden: true, attr: { 'aria-label': 'Flight deck' } },
     h('div', { class: 'flight-bar' },
-      h('div', {}, h('span', {}, 'Navigation'), target, jump, warp, rate, auto),
+      h('div', {}, h('span', {}, 'Navigation'), target, jump, warp, rate, auto, experiments),
       h('div', {}, toggle, engineering, view, pause, h('button', { attr: { popovertarget: 'flight-help' } }, 'Controls'), wear, leave)),
-    helm, orders, systems, help, hint, status)
+    helm, orders, systems, lab, help, hint, status)
   if (FINGERS) {
     const press = (label: string, drive: (on: boolean) => void) => {
       const button = h('button', {}, label)
@@ -116,10 +129,24 @@ export function flight(app: App, vr: HTMLButtonElement) {
       press('Brake', (on) => { if (app.ship) app.ship.brake = on })))
   }
 
-  let nextDisplay = 0
+  let nextDisplay = 0, revision = -1
+  let current = app.world.sandbox
+  function listTargets() {
+    if (!app.ship) return
+    current = app.world.sandbox
+    revision = current?.revision ?? 0
+    target.replaceChildren(...app.ship.destinations.map(({ body }) => h('option', { value: body.id }, body.name)))
+  }
   function tick() {
     const { ship } = app
     if (!ship) return
+    if (current !== app.world.sandbox || revision !== (current?.revision ?? 0)) listTargets()
+    if (!lab.hidden) {
+      const text = ship.lab.label('Hole mass')
+      if (trials[0]!.textContent !== text) trials[0]!.textContent = text
+      const disabled = !!ship.jumpTime
+      if (trials[0]!.disabled !== disabled) for (const button of trials) button.disabled = disabled
+    }
     if (wear.hidden !== vr.hidden) wear.hidden = vr.hidden
     if (target.value !== ship.target.body.id) target.value = ship.target.body.id
     if (target.disabled !== !!ship.jumpTime) target.disabled = jump.disabled = !!ship.jumpTime
@@ -128,10 +155,11 @@ export function flight(app: App, vr: HTMLButtonElement) {
     const pace = drive.active ? '1×' : ship.rate + '×'
     if (rate.textContent !== pace) rate.textContent = pace
     if (rate.disabled !== drive.active) rate.disabled = drive.active
-    const state = ship.paused ? 'Flight paused' : ship.jumpTime ? 'Jump   /   ' + ship.target.body.name : ship.impact ? 'Contact with ' + ship.impact.body.name + ' · Jump to return to orbit' : s.warning || s.offline ? s.status : ''
+    const state = ship.paused ? 'Flight paused' : ship.jumpTime ? 'Jump   /   ' + ship.target.body.name : ship.impact ? 'Contact with ' + ship.impact.body.name + ' · Jump to return to orbit' : s.warning || s.offline ? s.status : ship.lab.message
     const warpLabel = drive.active ? 'Drop warp' : 'Warp'
     if (warp.textContent !== warpLabel) warp.textContent = warpLabel
     if (status.textContent !== state) status.textContent = state
+    status.classList.toggle('event', !!ship.lab.message && state === ship.lab.message)
     const camera = ship.external ? 'Cockpit' : 'Chase', time = ship.paused ? 'Resume' : 'Pause'
     if (view.textContent !== camera) view.textContent = camera
     if (pause.textContent !== time) pause.textContent = time
@@ -193,7 +221,7 @@ export function flight(app: App, vr: HTMLButtonElement) {
   function update() {
     element.hidden = !app.ship
     if (!app.ship) return help.hidePopover()
-    target.replaceChildren(...app.ship.destinations.map(({ body }) => h('option', { value: body.id }, body.name)))
+    listTargets()
     tick()
   }
   return { element, update, tick }

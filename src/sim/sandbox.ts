@@ -826,6 +826,7 @@ export class Sandbox {
 
   has(id: BodyId) { return this.find(id) !== undefined }
   get origin() { return this.centre.p }
+  get originVelocity() { return this.centre.v }
   get centreId(): BodyId { return this.centre.id }
   get centreGm() { return this.centre.gm }
   spinSince(id: BodyId) { return this.spin.get(id) }

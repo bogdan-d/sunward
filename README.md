@@ -78,7 +78,7 @@ Turn on **Bridge sound** in **Helm** (in VR, **Seat**) to hear the engines behin
 | Face target | Turn to track the target while coasting. |
 | Maintain altitude / Hold position | Maintain altitude preserves sideways travel. Hold position keeps your offset from the reference world. |
 
-**Jump** places you in a new orbit with the destination's motion plus circular orbital speed. Jump again to recover after an impact or hull loss. The ship has no effect on other bodies. The boost, braking jets, warp and onboard systems are fictional.
+**Jump** places you in a new orbit with the destination's motion plus circular orbital speed. For spacecraft and other targets with negligible gravity, it matches their motion nearby. Jump again to recover after an impact or hull loss. The ship has no effect on other bodies. The boost, braking jets, warp and onboard systems are fictional.
 
 ### Ship systems
 
@@ -90,6 +90,17 @@ Open **Systems** on screen or in VR. **Exploration** starts with unlimited power
 - A ring crossing depends on angle, speed relative to the grains and density. Saturn uses the visible opacity profile once loaded. **Vesta fly-through** jumps to a fictional swarm in the main belt. Fly between its orbiting rocks or select **Clear practice field**. The distant asteroid catalogue remains a point display.
 
 Atmospheric profiles, radiation belts, particle loads and failure thresholds are approximations for flight. They don't predict survival times for real vehicles.
+
+### Flight lab
+
+Start an experiment before boarding to fly through a copy of it. You can also open **Lab** from the flight menu or touch **LAB** on the right console. In VR, use **Seat → Chart in reach** to bring it closer.
+
+- **Replace Sun** and **Fire asteroid** change the current flight. Choose the hole's mass before replacing the Sun, or choose a destination before firing an asteroid at it.
+- The other encounters start fresh at your departure date. Try **Ride asteroid** to fly in formation during a grazing impact or **Giant impact** to watch debris form around Earth. Set flight time to 10× to see the collision sooner.
+- Try **Sun disruption** at 100×. After the capture, **Jump** to the black hole to see the disk up close. **Binary stars** starts you beside two orbiting stars. **Supernova** starts you near an expanding blast.
+- **Follow Voyager 1** joins the probe along its recorded path. **Take control** to break formation.
+
+**Reset flight** restores the sky and starting orbit from when you boarded. The lab keeps your chosen flight speed. Exit the ship to resume the original timeline and experiment.
 
 ### Experiments
 

@@ -306,6 +306,7 @@ export function hands(app: App, menu: Panel) {
     if (app.ship && stage.vessel) {
       const target = targets.flatMap((t) => 'deck' in t ? [t.deck] : [])[0]
       stage.vessel.arms.hover = target?.control ?? null
+      stage.vessel.chart.hover = target?.control ?? null
       if (!target) return
       const name = typeof target.control === 'string' ? target.control : target.control.body.name
       tag.write(name, (ink) => {

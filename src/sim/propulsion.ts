@@ -10,7 +10,7 @@ export function accelerationAt(power: number) {
 }
 
 const delta = new Vector3(), radial = new Vector3()
-/** Subtract the origin's acceleration because all the planets are in a translating frame. */
+/** The ephemeris is Sun-relative. In experiments we integrate inertially and subtract the actual motion of the origin. */
 export function gravityAt(world: World, at: Vector3, out: Vector3) {
   out.setScalar(0)
   for (const { body, exists, position } of world.states) {
@@ -18,7 +18,7 @@ export function gravityAt(world: World, at: Vector3, out: Vector3) {
     const r = delta.subVectors(position, at).length()
     if (r) out.addScaledVector(delta, body.gm / r ** 3)
     const d = position.length()
-    if (d) out.addScaledVector(position, -body.gm / d ** 3)
+    if (d && !world.sandbox) out.addScaledVector(position, -body.gm / d ** 3)
   }
   return out
 }

@@ -72,7 +72,7 @@ export class World {
 
   /** Pass `exact` to put every moon in its true place at once, instead of letting fast ones catch up. */
   update(ut: number, exact = false, frame = false, elapsed = 0) {
-    if (this.sandbox) ut = frame ? this.sandbox.tick(ut, elapsed) : this.sandbox.advance(ut)
+    if (this.sandbox) ut = frame ? this.sandbox.tick(ut, elapsed) : this.sandbox.advance(ut, Infinity, elapsed)
     const step = exact ? Infinity : ut - this.ut
     this.ut = ut
     const now = MakeTime(ut)

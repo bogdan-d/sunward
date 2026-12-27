@@ -443,7 +443,7 @@ export class Stage {
     }
     // At contact gravity changes its origin from the Sun to the hole. Ease the picture across that last radius.
     const tide = this.world.sandbox?.tide
-    if (tide && !this.world.get('sun').exists && tide.hours < 0.75)
+    if (!this.rig.ship && tide && !this.world.get('sun').exists && tide.hours < 0.75)
       this.get(this.world.sandbox!.holeId!).at.copy(tide.radial).multiplyScalar(-this.get('sun').size * (1 - smoothstep(tide.hours, 0, 0.75)))
   }
 
@@ -575,7 +575,7 @@ export class Stage {
       const position = world.get(id).position
       view.group.position.copy(d.rel)
       view.update(V.subVectors(world.get('earth').position, position).normalize(), d.size, this.exists(d) && this.sight.has(d.rel, d.size) ? d.pixels : 0)
-      if (id !== nearby) continue
+      if (id !== nearby && id !== rig.ship?.target.body.id) continue
       const lights = lightsAt(world, position)
       for (const [i, lamp] of this.lamps.entries()) {
         const l = lights[i]

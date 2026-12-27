@@ -1,15 +1,14 @@
 import type { Vector3 } from 'three'
 import { body, type Body } from '../data/bodies.ts'
 import { isHole } from '../sim/experiment.ts'
-import type { AccretionState } from '../sim/accretion.ts'
+import { lensRadius, type AccretionState } from '../sim/accretion.ts'
 import { starTemperature } from '../sim/thermal.ts'
 import { explosionAt } from '../sim/supernova.ts'
 import { AU, type World } from '../sim/world.ts'
 
 /** Scene units per astronomical unit. The same at every scale, so Earth's orbit never changes size. */
 export const UNITS_PER_AU = 100
-/** Draw the black hole at the size of its effect on light. */
-export const LENS_RADIUS = 40000
+export { LENS_RADIUS } from '../sim/accretion.ts'
 
 const EARTH_KM = 6378.14
 /** Radius Earth is drawn at in the model, in scene units. */
@@ -44,8 +43,7 @@ export class Scale {
         return this.radius(planet) * (b.radius / planet.radius) ** mix(0.75, 1, this.realism)
     }
     // A linear extrapolation of the enlarged lens would hide a planet before it broke apart.
-    const lens = LENS_RADIUS * Math.min(b.radius / 30, Math.cbrt(b.radius / 30))
-    const x = (isHole(b) ? Math.max(2.6 * b.radius, lens) : b.radius) / EARTH_KM
+    const x = (isHole(b) ? lensRadius(b.radius) : b.radius) / EARTH_KM
     const real = (EARTH_KM / AU) * UNITS_PER_AU
     return EARTH_MODEL ** (1 - this.realism) * real ** this.realism * x ** mix(0.5, 1, this.realism)
   }

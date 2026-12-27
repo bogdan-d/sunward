@@ -1,6 +1,7 @@
 import { Quaternion, Vector3 } from 'three'
-import { gravityAt } from './propulsion.ts'
+import { gravityAt, IMPULSE } from './propulsion.ts'
 import type { Ship } from './ship.ts'
+import { approachRadius, arrivalRange } from './warp.ts'
 import type { State } from './world.ts'
 
 export const COMMANDS = ['Approach', 'Enter orbit', 'Maintain altitude', 'Match velocity', 'Follow object', 'Intercept', 'Hold position', 'Face target', 'Return to Earth'] as const
@@ -29,7 +30,7 @@ function avoid(ship: Ship, range: number) {
     const to = centre.subVectors(s.position, ship.position)
     const along = to.dot(aim)
     if (along <= 0 || along >= range) continue
-    const margin = 1.95 * s.body.radius + 3
+    const margin = 1.95 * approachRadius(s) + 3
     if (to.lengthSq() - along * along >= margin * margin) continue
     nearest = s
     range = along
@@ -43,7 +44,7 @@ function avoid(ship: Ship, range: number) {
     else side.set(0, 1, 0)
     side.cross(centre)
   }
-  const sin = (2 * nearest.body.radius + 4) / d
+  const sin = (2 * approachRadius(nearest) + 4) / d
   const angle = sin >= 1 ? 1.84 : Math.asin(sin)
   aim.copy(centre).multiplyScalar(Math.cos(angle)).addScaledVector(side.normalize(), Math.sin(angle))
   return true
@@ -62,10 +63,13 @@ export class Autopilot {
     const local = command === 'Maintain altitude'
     const goal = this.goal = local ? ship.reference : ship.target
     const range = ship.position.distanceTo(goal.position)
-    const r = goal.body.radius
     const orbit = command === 'Enter orbit' || command === 'Return to Earth'
-    const factor = goal.body.id === 'saturn' ? 4.4 : orbit ? 3.05 : command === 'Intercept' ? 1.7 : 2.2
-    this.radius = local ? range : Math.max(r + 5, factor * r)
+    // A transfer must bleed off speed and build orbital velocity on finite thrust.
+    // Deep gravity wells can exceed even the ship's maximum acceleration.
+    const safe = Math.sqrt((goal.body.gm ?? 0) / (0.25 * IMPULSE))
+    const offset = arrivalRange(goal, orbit ? 3.05 : command === 'Intercept' ? 1.7 : 2.2)
+    const formation = command === 'Follow object' && range >= offset && range < 3 * offset
+    this.radius = local || formation ? range : Math.max(safe, offset)
     if (local) ship.pinned = goal
   }
 
@@ -132,7 +136,8 @@ export class Autopilot {
         compensation.addScaledVector(toward, desired.lengthSq() / range)
       }
       desired.addScaledVector(toward, speed)
-      if (transfer && Math.abs(error) < 0.05 && (orbit ? Math.abs(closing) : relative.length()) < 0.05) {
+      const tolerance = Math.min(0.05, this.radius * 0.01)
+      if (transfer && Math.abs(error) < tolerance && (orbit ? Math.abs(closing) : relative.length()) < tolerance) {
         this.arrived = true
         ship.pinned = goal
         if (command !== 'Follow object') ship.setAssist(orbit ? 'orbit' : command === 'Approach' ? 'hold' : 'coast')

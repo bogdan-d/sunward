@@ -1,13 +1,12 @@
 import { CylinderGeometry, Group, Mesh, PlaneGeometry, Vector3, type WebGLRenderer } from 'three'
 import type { Ship } from '../sim/ship.ts'
-import type { State } from '../sim/world.ts'
+import type { ConsoleControl } from '../sim/flightlab.ts'
 import { Board } from '../ui/board.ts'
-import type { Chart } from './chart.ts'
 import { parts } from './hull.ts'
 import { paint } from './paint.ts'
 
 const keys = ['−', 'Warp', '+', 'Chart', 'Orbit', 'Menu'] as const
-export type Control = 'Throttle' | 'Joystick' | typeof keys[number] | State
+export type Control = 'Throttle' | 'Joystick' | typeof keys[number] | ConsoleControl
 export interface Contact {
   control: Control
   range: number
@@ -69,7 +68,7 @@ export class Armrests {
   }
 
   /** A direct fingertip or grip always wins over a more distant ray target. */
-  hit(at: Vector3, ahead: Vector3, touch: Vector3, chart: Chart): Contact | null {
+  hit(at: Vector3, ahead: Vector3, touch: Vector3): Contact | null {
     let found: Contact | null = null, best = Infinity
     function tryPoint(control: Control, centre: Vector3, size: number, reach: number) {
       const separation = touch.distanceTo(centre)
@@ -86,8 +85,6 @@ export class Armrests {
     tryPoint('Joystick', point.set(0, 0.1, 0).applyQuaternion(this.stick.quaternion).add(this.stick.position), 0.047, 0.078)
     for (const [i, key] of keys.entries())
       tryPoint(key, point.set((i < 3 ? -0.355 : 0.355) + (i % 3 - 1) * 0.046, -0.38, -0.474), 0.026, 0.022)
-    if (chart.root.visible) for (const [state, dot] of chart.dots)
-      tryPoint(state, point.copy(dot).multiplyScalar(chart.root.scale.x).applyQuaternion(chart.root.quaternion).add(chart.root.position), 0.016, 0.021)
     return found
   }
 }

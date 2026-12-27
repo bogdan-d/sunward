@@ -495,7 +495,7 @@ body:not([data-ready]) :is(.worlds, .label, .foot, .menu, .names) { opacity: 0; 
 /* Asteria */
 body[data-pilot] > :not(canvas, .flight, .curtain, .loading), body[data-pilot]::after { display: none; }
 .flight { position: fixed; inset: 0; z-index: 4; pointer-events: none; user-select: none; text-shadow: var(--halo); }
-.flight-bar, .flight-bar > div, .flight-touch { display: flex; align-items: center; gap: clamp(14px, 2vw, 32px); }
+.flight-bar, .flight-bar > div, .flight-touch { display: flex; align-items: center; gap: clamp(12px, 1.65vw, 32px); }
 .flight-bar { padding: 18px var(--edge) 32px; justify-content: space-between; background: linear-gradient(#010610d9, transparent); font-size: 17px; }
 .flight-bar span { font-size: 13px; letter-spacing: 0.13em; text-transform: uppercase; color: #adc8dc; }
 .flight button, .flight select, .flight-help { pointer-events: auto; touch-action: none; }
@@ -507,6 +507,7 @@ body[data-pilot] > :not(canvas, .flight, .curtain, .loading), body[data-pilot]::
 .flight-hint { color: #cee3ef; animation: brief 9s both; white-space: pre-wrap; }
 @keyframes brief { 80% { opacity: 1; } 100% { opacity: 0; } }
 .flight-status { position: absolute; top: 28%; width: 100%; color: var(--ember); font-size: 23px; }
+.flight-status.event { top: 14%; left: 50%; width: max-content; max-width: 85vw; transform: translateX(-50%); font-size: 17px; color: #b7eeff; border-radius: 6px; background: #041423cc; padding: 6px 12px; }
 .flight-help, .helm { width: 342px; padding: 20px; background: #09121ef5; border: 1px solid #69bdde3b; max-height: calc(100dvh - 86px); overflow: auto; }
 .helm { position: absolute; top: 66px; right: var(--edge); width: min(282px, 94vw); border-radius: 9px; pointer-events: auto; }
 .orders output { font-size: 19px; color: #86daf6; }
@@ -537,7 +538,8 @@ body[data-pilot] > :not(canvas, .flight, .curtain, .loading), body[data-pilot]::
   .flight-bar { padding-inline: 8px; }
   .flight select { min-width: 52px; }
   .flight button { white-space: nowrap; }
-  .flight select { max-width: 45vw; }
+  .flight select { max-width: min(35vw, calc(100vw - 245px)); }
+  .flight-status.event { top: 103px; font-size: 14px; }
   .flight-hint { font-size: 13px; }
   .flight-help, .helm { top: 95px; max-height: calc(100dvh - 110px); }
 }

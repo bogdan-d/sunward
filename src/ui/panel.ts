@@ -7,6 +7,7 @@ import { MOMENTS } from '../data/moments.ts'
 import { GEARS, utToDate } from '../sim/clock.ts'
 import { Board, EMBER, INK, SOFT } from './board.ts'
 import { day, distance } from './dom.ts'
+import { LAB } from '../sim/flightlab.ts'
 import { COMMANDS } from '../sim/autopilot.ts'
 import { G } from '../sim/propulsion.ts'
 import { warpSpeed } from '../sim/warp.ts'
@@ -72,7 +73,7 @@ export function panel(app: App) {
   const subject = () => app.world.get(app.wide && app.world.get('earth').exists ? 'earth' : app.focus).body
   const clear = () => { changing = false; tuning = null; confirming = null; offset = 0; scenario = null }
 
-  const tabs = ['Flight', 'Helm', 'Autopilot', 'Systems', 'Seat'] as const
+  const tabs = ['Flight', 'Helm', 'Autopilot', 'Systems', 'Lab', 'Seat'] as const
   let shipPage: typeof tabs[number] = 'Flight'
 
   function lay(): Button[] {
@@ -107,7 +108,12 @@ export function panel(app: App) {
         ])
         return list
       }
-      if (shipPage === 'Seat') column(left, half, [
+      if (shipPage === 'Lab') {
+        const action = (key: typeof LAB[number]) => ({
+          text: ship.lab.label(key), press: () => { ship.lab.run(key); if (key !== 'Hole mass') offset = 0 },
+        })
+        column(left, half, [...LAB.slice(0, 3).map(action), null, ...LAB.slice(3, -1).map(action), null, action('Reset flight')])
+      } else if (shipPage === 'Seat') column(left, half, [
         { text: 'Recenter seat', press: () => { ship.centerView(); headset.recenter() } },
         { text: 'Armrest controls', on: ship.controls, press: () => ship.controls = !ship.controls },
         ship.controls ? { text: 'Chart in reach', on: ship.chartClose, press: () => { ship.chart = true; ship.chartClose = !ship.chartClose } } : null,
@@ -401,7 +407,7 @@ export function panel(app: App) {
     const mass = object && massLabel(object.gm ?? 0)
     const climate = object && tuning === object.id ? climateReadings(object) : []
     const systems = app.ship && shipPage === 'Systems' ? telemetry(app.ship) : null
-    board.write((systems ? systems.join() + app.ship!.systems.status : '') + (app.ship?.reference.body.id ?? '') + (app.ship?.target.body.id ?? '') + (app.ship?.autopilot?.phase ?? '') + mass + '\n' + climate.join('\n') + '\n' + buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on} ${b.hint ?? ''}`).join('\n'), (ink) => {
+    board.write((app.ship?.lab.message ?? '') + (systems ? systems.join() + app.ship!.systems.status : '') + (app.ship?.reference.body.id ?? '') + (app.ship?.target.body.id ?? '') + (app.ship?.autopilot?.phase ?? '') + mass + '\n' + climate.join('\n') + '\n' + buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on} ${b.hint ?? ''}`).join('\n'), (ink) => {
       ink.fillStyle = 'rgb(245 242 238 / 0.16)'
       for (const y of [14 + ROW + 5, HEIGHT - FOOT]) ink.fillRect(PAD, y, WIDTH - 2 * PAD, 2)
       for (const { x, y, w, text, lead, on, hint } of buttons) {
@@ -428,9 +434,10 @@ export function panel(app: App) {
           })
           board.paragraph(app.ship.systems.simulation ? 'Power and cooling are finite. Coast to recharge. Jump to recover a lost ship.' : 'Unlimited power and protection. Try flying through the practice asteroid field at Vesta.', PAD + 22, 100 + 8.5 * ROW, 35, SOFT, 410)
         }
-        const note = systems ? app.ship.systems.status : shipPage === 'Helm' ? 'Frame · ' + app.ship.reference.body.name
-          : app.ship.autopilot ? app.ship.autopilot.phase + ' · ' + app.ship.autopilot.goal.body.name : 'Target · ' + app.ship.target.body.name
-        board.line(note, PAD + 22, HEIGHT - ROW - 14, 36, SOFT)
+        const note = systems ? app.ship.systems.status : app.ship.lab.message ||
+          (shipPage === 'Lab' ? 'Fire at target · Encounters start fresh' : shipPage === 'Helm' ? 'Frame · ' + app.ship.reference.body.name
+          : app.ship.autopilot ? app.ship.autopilot.phase + ' · ' + app.ship.autopilot.goal.body.name : 'Target · ' + app.ship.target.body.name)
+        board.line(note, PAD + 22, HEIGHT - ROW - 14, 36, SOFT, WIDTH - 2 * PAD - 38)
       } else if (scenario) {
         const x = WIDTH / 2 + 22, room = WIDTH / 2 - 2 * PAD
         board.paragraph(scenario.description, x, 114, 35, INK, room)

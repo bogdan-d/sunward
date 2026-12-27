@@ -1,3 +1,4 @@
+import { Quaternion, Vector3 } from 'three'
 import type { App } from '../app.ts'
 import type { BodyId } from '../data/bodies.ts'
 import { DRAG } from '../view/camera.ts'
@@ -9,6 +10,15 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
   const { rig } = stage
   const down = new Map<number, { x: number; y: number }>()
   const under = (x: number, y: number, near: number) => nameAt(x, y) ?? worldAt(app, { near, large: 40, close: 5 }, (d) => ({ away: Math.hypot(d.x - x, d.y - y), radius: d.pixels }))
+  const origin = new Vector3(), ray = new Vector3(), inverse = new Quaternion()
+  function chartAt(e: PointerEvent) {
+    const { ship } = app, { camera } = rig
+    if (!ship || ship.external || !stage.vessel) return null
+    ray.set(2 * e.clientX / stage.width - 1, 1 - 2 * e.clientY / stage.height, 0.5).unproject(camera)
+    ray.sub(camera.position).normalize().applyQuaternion(inverse.copy(ship.attitude).invert())
+    const hit = stage.vessel.chartHit(origin, ray)
+    return stage.vessel.chart.hover = hit?.control ?? null
+  }
   let moved = 0, spread = 0
   let trail: { t: number; dx: number; dy: number }[] = []
   /** radians per pixel */
@@ -27,13 +37,14 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
     const p = down.get(e.pointerId)
     if (!p) {
       if (!app.ship && e.pointerType === 'mouse') stage.hovered = under(e.clientX, e.clientY, 10)
-      canvas.style.cursor = stage.hovered ? 'pointer' : 'grab'
+      canvas.style.cursor = (app.ship ? chartAt(e) : stage.hovered) ? 'pointer' : 'grab'
       return
     }
     const [dx, dy] = [e.clientX - p.x, e.clientY - p.y]
     p.x = e.clientX
     p.y = e.clientY
     if (app.ship && down.size === 1) {
+      moved += Math.hypot(dx, dy)
       if (app.ship.external || e.shiftKey) app.ship.look(-dx * grip(), -dy * grip())
       else app.ship.steer(-dy * grip() / 2, -dx * grip() / 2)
       return
@@ -58,7 +69,12 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
   const up = (e: PointerEvent) => {
     if (!down.delete(e.pointerId)) return
     spread = 0
-    if (down.size || app.ship) return
+    if (down.size) return
+    if (app.ship) {
+      const key = moved <= 5 && e.type === 'pointerup' && chartAt(e)
+      if (key) app.ship.lab.press(key)
+      return
+    }
     const recent = trail.filter((s) => e.timeStamp - s.t < 90)
     const span = recent.length > 1 ? Math.max(16, e.timeStamp - recent[0]!.t) / 1000 : 0
     const sum = (k: 'dx' | 'dy') => recent.reduce((total, s) => total + s[k], 0)

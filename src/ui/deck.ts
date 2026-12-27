@@ -38,13 +38,13 @@ export function deckInput(app: App, menu: Panel) {
   function hit(hand: Hand) {
     const { vessel } = stage
     if (!app.ship?.controls || app.ship.external || !vessel) return null
-    return vessel.arms.hit(hand.at, hand.ahead, hand.touch, vessel.chart)
+    const arm = vessel.arms.hit(hand.at, hand.ahead, hand.touch)
+    const panel = vessel.chartHit(hand.at, hand.ahead, hand.touch)
+    return arm?.direct || !panel ? arm : panel
   }
 
   function press(ship: Ship, control: Control) {
-    if (typeof control !== 'string') {
-      if (!ship.jumpTime && control.exists && ship.destinations.includes(control)) ship.target = control
-    } else if (control === '−' || control === '+') {
+    if (control === '−' || control === '+') {
       const by = control === '+' ? 5 : -5
       if (ship.drive.active) ship.drive.adjust(by)
       else ship.adjustPower(by)
@@ -54,7 +54,7 @@ export function deckInput(app: App, menu: Panel) {
     else if (control === 'Chart') {
       ship.chart = true
       ship.chartClose = !ship.chartClose
-    }
+    } else if (control !== 'Throttle' && control !== 'Joystick') ship.lab.press(control)
   }
 
   function begin(hand: Hand, contact: Contact, grip: boolean) {

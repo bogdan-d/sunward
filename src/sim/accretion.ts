@@ -2,6 +2,10 @@ import type { BodyId } from '../data/bodies.ts'
 
 const C = 299792.458 // km/s
 const G = 6.6743e-20 // km³/(kg s²)
+/** Radius of the lens drawn around a hole. Keep normal arrivals outside it. */
+export const LENS_RADIUS = 40000
+export const lensRadius = (radius: number) => Math.max(2.6 * radius, LENS_RADIUS * Math.min(radius / 30, Math.cbrt(radius / 30)))
+
 export const SIGMA = 5.670374419e-8
 export const horizon = (gm: number) => 2 * gm / C ** 2
 

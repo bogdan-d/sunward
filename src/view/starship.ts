@@ -30,9 +30,10 @@ function instruments(board: Board, ship: Ship, throttle: number) {
   const state = ship.paused ? 'PAUSED' : ship.systems.offline ? 'OFFLINE' : ship.jumpTime ? 'JUMP' : ship.impact ? 'CONTACT' : ship.autopilot ? ship.autopilot.phase.toUpperCase() : drive.active ? 'WARP' : ship.brake ? 'BRAKING' : ship.thrust.lengthSq() && throttle ? ship.boost ? 'IMPULSE' : 'THRUST' : ship.assist.toUpperCase()
   const warning = !!ship.alert || ship.brake || ship.paused
   const power = Math.round(throttle * 16)
-  const message = ship.impact ? 'Jump to recover' : ship.jumpTime ? 'Orbit insertion'
+  const message = ship.impact ? 'Jump to recover' : ship.jumpTime ? target.body.gm ? 'Orbit insertion' : 'Rendezvous'
     : ship.systems.warning || ship.systems.offline ? ship.systems.status
     : alert ? (drag ? 'Vacuum impact · ' : 'Coast impact · ') + danger.body.body.name + ' in ' + countdown(danger.seconds)
+    : ship.lab.message ? ship.lab.brief
     : ship.autopilot ? 'Auto · ' + ship.autopilot.command
     : drive.active ? drive.limitedBy ? 'Limited · ' + drive.limitedBy.body.name : 'Manual warp'
     : drive.droppedAt ? 'Warp cut · ' + drive.droppedAt.body.name : speed(Math.abs(closing)) + (closing < -0.0005 ? ' receding' : ' closing')
@@ -170,6 +171,10 @@ export class Starship {
     this.root.add(this.helm, this.ship, mesh, this.nav, this.course, this.nose, this.jump)
   }
 
+  chartHit(at: Vector3, ahead: Vector3, touch?: Vector3) {
+    return this.chart.hit(this.systems, at, ahead, touch)
+  }
+
   update(pilot: Ship, eye: Vector3, vr: boolean, aspect: number, dt: number) {
     const { root, ship, helm, nav, course, jump, panel } = this
     root.position.copy(eye)
@@ -235,7 +240,9 @@ export class Starship {
     display.mesh.rotation.y = portrait ? 0 : 0.38
     display.mesh.position.set(portrait ? 0 : -0.716 * ratio, -0.024, -0.984)
     const { chart, systems } = this
-    chart.root.visible = systems.mesh.visible = pilot.chart && !pilot.external
+    systems.mesh.visible = pilot.chart && !pilot.external
+    chart.lab = pilot.lab.open
+    chart.root.visible = systems.mesh.visible && !chart.lab
     systems.mesh.scale.setScalar(size)
     systems.mesh.rotation.y = -display.mesh.rotation.y
     systems.mesh.position.set(-display.mesh.position.x, -0.024, -0.984)
@@ -243,18 +250,18 @@ export class Starship {
     chart.root.position.set(portrait ? 0 : 0.532 * ratio, 0.098 * size - 0.018, -0.731)
     chart.root.rotation.set(0.69, portrait ? 0 : -0.62 * ratio, 0, 'YXZ')
     if (vr && pilot.chartClose && pilot.controls) {
-      systems.mesh.visible = false
-      chart.root.position.set(0.25, -0.084, -0.445)
+      systems.mesh.position.set(0.267, -0.09, -0.54)
+      systems.mesh.rotation.y = -0.45
+      systems.mesh.scale.setScalar(0.66)
+      chart.root.position.set(0.25, -0.01, -0.445)
       chart.root.rotation.set(0.48, -0.44, 0, 'YXZ')
       chart.root.scale.setScalar(1.3)
     }
     this.elapsed += dt
     if (this.elapsed >= 0.12) {
       instruments(panel, pilot, power)
-      if (chart.root.visible) {
-        chart.update(pilot)
-        if (systems.mesh.visible) engineering(systems, pilot, power, alert)
-      }
+      if (chart.root.visible) chart.update(pilot)
+      if (systems.mesh.visible) engineering(systems, pilot, power, alert, chart.hover)
       if (display.mesh.visible) drawNavigation(display, pilot.navigation, pilot.drive.active, pilot.systems.simulation && pilot.systems.space.density > 0)
       this.elapsed = 0
     }
