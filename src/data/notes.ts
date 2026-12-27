@@ -27,7 +27,7 @@ const DISRUPTED: Note = {
 export function noteFor(id: BodyId, world: World): Note {
   if (id === world.sandbox?.holeId && world.sandbox.tide?.pull) return world.get('sun').exists ? CLOSE_PASS : DISRUPTED
   const b = world.get(id).body
-  if (b.remnant === 'core') return { line: 'Tides stripped away part of this world. Its remaining core is still in flight.', facts: [] }
+  if (b.remnant === 'core') return { line: 'Part of this world broke away. Its remaining core is still in flight.', facts: [] }
   if (b.remnant === 'fragment') return { line: 'A piece of a disrupted world. Its mass includes the finer debris travelling with it.', facts: [] }
   if (world.sandbox?.disks.some((d) => d.host === id)) return {
     line: 'Debris has fed this black hole. Its accretion disk fades as the material drains inward.',

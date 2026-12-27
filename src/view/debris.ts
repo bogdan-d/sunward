@@ -17,14 +17,16 @@ function orbits(s: Stream) {
   const centre = new Vector3().fromArray(s.position), velocity = new Vector3().fromArray(s.velocity)
   const radial = centre.clone().normalize()
   const normal = radial.clone().cross(velocity)
-  if (normal.lengthSq() < 1e-12) normal.set(0, 1, 0)
+  if (normal.lengthSq() < 1e-12) normal.set(Math.abs(radial.x) < 0.9 ? 1 : 0, 0, 1).projectOnPlane(radial)
   normal.normalize()
   const tangent = normal.clone().cross(radial)
-  const centreOrbit = Orbit.fromState(centre, velocity, s.mu, 0)
+  const centreOrbit = s.plume ? null : Orbit.fromState(centre, velocity, s.mu, 0)
   const paths = Array.from({ length: SAMPLES }, (_, i) => {
     const x = (2 * i + 1) / SAMPLES - 1
     const y = Math.sin(i * 71.2) * Math.cos(i * 3.37), z = Math.cos(i * 23.45)
-    const offset = radial.clone().multiplyScalar(x * 3.8).addScaledVector(tangent, y * 0.57).addScaledVector(normal, z * 0.44)
+    const offset = s.plume
+      ? radial.clone().multiplyScalar((x + 1) * 0.5).addScaledVector(tangent, y).addScaledVector(normal, z)
+      : radial.clone().multiplyScalar(x * 3.8).addScaledVector(tangent, y * 0.57).addScaledVector(normal, z * 0.44)
     const p = centre.clone().addScaledVector(offset, s.radius)
     const v = velocity.clone().addScaledVector(offset, s.speed * s.direction)
     return Orbit.fromState(p, v, s.mu, 0)
@@ -88,7 +90,7 @@ export class Dust {
       let paths = this.paths.get(s)
       if (!paths) { paths = orbits(s); this.paths.set(s, paths) }
       const host = stage.get(s.host), local = s.host !== sim.centreId && !isHole(host.body)
-      const centre = paths.centreOrbit.position(dt)
+      const centre = paths.centreOrbit?.position(dt)
       const size = stage.scale.radius({ ...SUN, radius: s.radius })
       const spread = size * (1 - stage.scale.realism) / (s.radius + Math.abs(dt) * s.speed)
       for (const orbit of paths.paths) {
@@ -96,13 +98,15 @@ export class Dust {
         const r = p.length()
         if (!Number.isFinite(r) || r <= host.body.radius) continue
         // Resolve newly stripped dust at the same exaggerated size as the source in Model view.
-        const delta = this.delta.subVectors(p, centre)
-        const ratio = delta.length() / s.radius
-        const expand = spread / (1 + (ratio / 9) ** 2)
+        if (centre) {
+          this.delta.subVectors(p, centre)
+          this.delta.multiplyScalar(spread / (1 + this.delta.lengthSq() / (81 * s.radius ** 2)))
+        }
         if (local) stage.scale.apply(host.body, p).add(host.at)
         else stage.scale.apply(SUN, p.add(world.get(s.host).position))
-        p.addScaledVector(delta, expand).sub(this.origin)
-        const glow = fade * (s.hot ? 0.44 : 0.32)
+        if (centre) p.add(this.delta)
+        p.sub(this.origin)
+        const glow = fade * (s.plume ? 1.1 : s.hot ? 0.44 : 0.32)
         this.position.setXYZ(count, p.x, p.y, p.z)
         this.color.setXYZ(count++, glow, glow * (s.hot ? 0.45 : 0.83), glow * (s.hot ? 0.14 : 0.66))
       }

@@ -4,12 +4,14 @@ import { AU, SECONDS_PER_DAY, World } from './world.ts'
 import { EARLIEST, LATEST } from './clock.ts'
 import { horizon, isHole, type Change } from './experiment.ts'
 import { integrate, tidalLoad, type Progress } from './gravity.ts'
+import { impact } from './impact.ts'
 import { binding, diskMass, feed, particle, split, stream, STREAM_LIMIT, type Disk, type Mass, type Stream } from './debris.ts'
 import { Recording, intervention, type Event, type Frame, type Layout } from './history.ts'
 import type { Request, Result } from './gravity.worker.ts'
 
 export interface Collision {
   lost: BodyId
+  alsoLost?: BodyId
   into: BodyId
   message?: string
 }
@@ -388,7 +390,23 @@ export class Sandbox {
     }
     if (!hit) return
     let big = this.masses[hit[0]]!, small = this.masses[hit[1]]!
-    if (small.gm > big.gm || (small.gm === big.gm && (isHole(small) || (!isHole(big) && small.radius > big.radius)))) [big, small] = [small, big]
+    // On a tie keep the original world when it collides with its duplicate.
+    if (small.gm > big.gm || (small.gm === big.gm && (isHole(small) || (!isHole(big) && small.radius >= big.radius)))) [big, small] = [small, big]
+    const result = impact(big, small, this.masses, this.ut, direction)
+    if (result) {
+      const { parts, text, plume } = result
+      const first = parts[0]!, graze = parts[1]?.id === small.id
+      this.masses.splice(this.masses.indexOf(small), 1)
+      this.masses.splice(this.masses.indexOf(big), 1, ...parts)
+      if (!graze) this.bound.delete(small.id)
+      if (first.id !== big.id) this.bound.delete(big.id)
+      for (const b of parts) if (b.id !== big.id && b.id !== small.id) this.spin.set(b.id, this.ut)
+      if (plume) this.streams = [...this.streams, plume].slice(-STREAM_LIMIT)
+      this.collisions.push({ lost: small.id, alsoLost: first.id !== big.id ? big.id : undefined, into: graze ? small.id : first.id, message: text })
+      this.prepare()
+      this.sample([{ kind: 'impact', focus: first.id, text }], true)
+      return
+    }
     if (isHole(big) && small.id === 'sun') {
       this.holeId = big.id
       this.tide ??= new SolarTide(this.solarNorth)

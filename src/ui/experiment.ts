@@ -169,7 +169,7 @@ export function experiment(app: App) {
     if (hole) fields.push(help('The event horizon grows with mass. Orbits use Newtonian gravity.'))
     else fields.push(row('Density', density, 'g/cm³'), row('Rotation', spin, 'hours'), row('Axial tilt', tilt, '°'),
       help('Density changes mass at fixed radius. Use negative hours to reverse spin or zero to stop it.'),
-      h('details', {}, h('summary', {}, 'Composition and temperature'), row('Composition', material), row('Temperature', heat, 'K'), help('These values describe the object. Heating and material effects are not simulated yet.')))
+      h('details', {}, h('summary', {}, 'Composition and temperature'), row('Composition', material), row('Temperature', heat, 'K'), help('Ice, rock and iron affect how easily small bodies break apart. Impact glow is illustrative.')))
     show(title(b, adding ? catalogue : () => edit(b.id)), form(adding ? 'Choose how to launch' : 'Apply changes', save, ...fields))
   }
 

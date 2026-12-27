@@ -21,6 +21,8 @@ export interface Stream {
   radius: number
   speed: number
   hot: boolean
+  /** Fraction of the disruption threshold reached in an impact, capped at one. */
+  plume?: number
 }
 
 export const STREAM_LIMIT = 12

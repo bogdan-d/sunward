@@ -399,6 +399,25 @@ export class Stage {
           b.at.addScaledVector(V, share - 1)
         }
       }
+      // Unbound visitors have no parent to enlarge their distance from. Near contact,
+      // bring them to the surface of the enlarged world instead of drawing them inside it.
+      for (const d of this.drawn) {
+        const { id, kind, parent, remnant } = d.body
+        if (parent || remnant || (kind !== 'guest' && kind !== 'moon') || !this.planets.has(id) || !this.world.get(id).exists) continue
+        let host: Drawn | undefined, nearest = 2
+        for (const other of this.drawn) {
+          const b = other.body
+          if (other === d || b.parent === id || !this.planets.has(b.id) || !this.world.get(b.id).exists) continue
+          if (b.kind === kind && !b.remnant && b.id > id) continue
+          const gap = d.at.distanceTo(other.at) / (d.size + other.size)
+          if (gap < nearest) { host = other; nearest = gap }
+        }
+        if (!host) continue
+        const axis = V.subVectors(where(id), where(host.body.id))
+        const radii = axis.length() / (d.body.radius + host.body.radius)
+        const apart = (d.size + host.size) * (1 + Math.min(1, Math.max(0, radii - 1) * 0.6))
+        d.at.lerp(axis.setLength(apart).add(host.at), (1 - smoothstep(nearest, 1, 2)) * (1 - this.scale.realism))
+      }
     }
     // At contact gravity changes its origin from the Sun to the hole. Ease the picture across that last radius.
     const tide = this.world.sandbox?.tide
@@ -493,7 +512,11 @@ export class Stage {
       } else view.strain.set(0, 0, 0, 0)
       view.lighting.update(world)
       const birth = d.body.remnant === 'fragment' ? world.sandbox?.spinSince(id) : undefined
-      const embers = birth == null ? 0 : 0.48 * (1 - smoothstep(Math.abs(world.ut - birth), 0, 0.12))
+      let embers = birth == null ? 0 : 0.48 * (1 - smoothstep(Math.abs(world.ut - birth), 0, 0.12))
+      if (world.sandbox && d.pixels > 1) for (const s of world.sandbox.streams) {
+        if (s.plume && s.plume > 0.0001 && s.hot && s.host === id)
+          embers = Math.max(embers, 0.6 * Math.sqrt(s.plume) * (1 - smoothstep(Math.abs(world.ut - s.ut), 0, 0.12)))
+      }
       view.update(world.get(id), d.size, d.pixels, embers)
     }
     const earth = this.planets.get('earth')!

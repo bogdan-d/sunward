@@ -479,7 +479,7 @@ export class App {
       if (history && history.direction * (clock.ut - previous) < 0 && world.ut === history.start) clock.paused = true
       if (!clock.travelling) clock.ut = world.ut // gravity may need longer than one frame for a close encounter
       for (const event of world.sandbox.takeCollisions()) {
-        if (successor === event.lost && event.message) successor = event.into
+        if ((successor === event.lost || successor === event.alsoLost) && event.message) successor = event.into
         this.onCollision(event)
       }
     }

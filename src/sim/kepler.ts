@@ -47,16 +47,20 @@ export class Orbit {
     const energy = 2 - range * v.lengthSq() / gm
     const a = range / (energy > 0 ? Math.max(energy, 1e-7) : Math.min(energy, -1e-7))
     // something falling straight down has e = 1 whether it is bound or not, so let the energy decide
-    const e = a > 0 ? Math.min(ecc.length(), 1 - 1e-7) : Math.max(ecc.length(), 1 + 1e-7)
+    const radial = h.lengthSq() <= 1e-12 * range * gm
+    const e = radial ? 1 : a > 0 ? Math.min(ecc.length(), 1 - 1e-7) : Math.max(ecc.length(), 1 + 1e-7)
     const p = ecc.lengthSq() > 1e-18 ? ecc.normalize() : r.clone().normalize()
-    const q = h.lengthSq() > 1e-12 * range * gm ? h.cross(p).normalize() : new Vector3(p.y, -p.x, 0).cross(p).normalize()
-    const [x, y] = [r.dot(p) / a, r.dot(q) / (Math.abs(a) * Math.sqrt(Math.abs(1 - e * e)))]
+    const q = radial ? new Vector3() : h.cross(p).normalize()
+    // Radial ejecta have no transverse axis. Their radial velocity still fixes the
+    // phase, including whether the material is falling back or moving away.
+    const motion = r.dot(v) / Math.sqrt(gm * Math.abs(a))
     let ma: number
     if (a > 0) {
-      const E = Math.atan2(y, x + e)
+      const E = radial ? Math.atan2(motion, 1 - range / a)
+        : Math.atan2(r.dot(q) / (a * Math.sqrt(1 - e * e)), r.dot(p) / a + e)
       ma = E - e * Math.sin(E)
     } else {
-      const H = Math.asinh(y)
+      const H = Math.asinh(motion / e)
       ma = e * Math.sinh(H) - H
     }
     return new Orbit({ a, e, ma: ma / DEG, n: Math.sqrt(gm / Math.abs(a) ** 3) / DEG, epoch }, p, q)
@@ -125,7 +129,10 @@ function solveElliptic(M: number, e: number): number {
 }
 
 function solveHyperbolic(M: number, e: number): number {
-  let H = Math.asinh(M / e)
+  if (M === 0) return 0
+  // For e close to one, starting near zero can make the first Newton step overflow.
+  // sinh(H) >= H + H³/6 for H >= 0 gives a safe upper bound near periapsis.
+  let H = e < 1.5 && Math.abs(M) < 1 ? Math.cbrt(6 * M / e) : Math.asinh(M / e)
   for (let k = 0; k < 40; k++) {
     const d = (e * Math.sinh(H) - H - M) / (e * Math.cosh(H) - 1)
     H -= d

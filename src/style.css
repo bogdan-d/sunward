@@ -269,6 +269,8 @@ body:has(:popover-open)::before { visibility: visible; transition: none; }
 body:has(.experiment:popover-open) .timeline { visibility: hidden; }
 .timeline ol button span { overflow-wrap: anywhere; }
 @media (min-width: 861px) and (min-height: 521px) {
+  .banner { max-width: min(600px, 100vw - 704px); }
+  .banner .news { text-wrap: balance; overflow-wrap: anywhere; }
   body:has(.timeline:not([hidden])) .worlds .list { visibility: hidden; }
   body:has(.worlds .results:not([hidden])) .timeline { visibility: hidden; }
   .timeline:has(.transport button:last-child:not([hidden])) .transport button:last-child { width: 100%; text-align: center; color: var(--ember); }
@@ -439,6 +441,9 @@ body:not([data-ready]) :is(.worlds, .label, .foot, .menu, .names) { opacity: 0; 
 @media (min-width: 861px) and (max-width: 1100px) {
   .banner > p:first-child { display: none; }
   .lever { width: min(400px, 36vw); }
+}
+@media (min-width: 861px) and (max-width: 1100px) and (min-height: 521px) {
+  .banner { left: calc(50% - 60px); max-width: calc(100vw - 584px); }
 }
 /* room for a fingertip around small words, without moving them */
 @media (pointer: coarse) {
