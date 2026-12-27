@@ -88,6 +88,8 @@ export function panel(app: App) {
     const top = 14 + ROW + 12, half = (WIDTH - 2 * PAD) / 2, left = PAD, right = PAD + half
     const column = (x: number, w: number, items: (Omit<Button, 'x' | 'y' | 'w'> | null)[]) => items.forEach((b, i) => b && list.push({ ...b, x, w, y: top + i * ROW }))
     const ship = app.ship
+    const { recorder } = headset
+    const record = { text: recorder.label, on: recorder.active, press: () => recorder.toggle(headset.mixed) }
     if (ship) {
       const worlds = ship.destinations, audio = app.stage.vessel!.audio
       if (offset >= worlds.length) offset = 0
@@ -99,6 +101,7 @@ export function panel(app: App) {
           { text: 'Snap turns  ·  30°', on: ship.snapTurns, press: () => ship.snapTurns = !ship.snapTurns },
           { text: 'Motion vignette', on: ship.vignette, press: () => ship.vignette = !ship.vignette },
           { text: ship.paused ? 'Resume' : 'Pause', press: () => ship.paused = !ship.paused },
+          record,
           { text: 'Leave VR', press: () => headset.leave() },
         ])
         return list
@@ -137,7 +140,7 @@ export function panel(app: App) {
         { text: 'Faster turns', hint: ship.sensitivity * 100 + '%', press: () => ship.sensitivity = Math.min(2, ship.sensitivity + 0.25) },
         { text: 'Snap turns  ·  30°', on: ship.snapTurns, press: () => ship.snapTurns = !ship.snapTurns },
         { text: 'Motion vignette', on: ship.vignette, press: () => ship.vignette = !ship.vignette },
-        null,
+        record,
         { text: 'Bridge sound', on: audio.enabled, hint: audio.status, press: () => void audio.toggle() },
         { text: 'Computer voice', on: audio.computer, press: () => audio.computer = !audio.computer },
         { text: '−  Volume', press: () => audio.volume = Math.max(0, audio.volume - 0.1) },
@@ -389,7 +392,7 @@ export function panel(app: App) {
       column(left, half, [
         toggle('Orbits', 'orbits'), toggle('Names', 'names'), toggle('Asteroids', 'asteroids'), headset.mixed ? null : toggle('Constellations', 'constellations'), toggle('Earth’s clouds', 'clouds'), null,
         { text: 'Sizes as a model', on: scale.realism < 0.02, press: () => app.morphTo(0) },
-        { text: 'Real sizes', on: scale.realism > 0.98, press: () => app.morphTo(1) }, null,
+        { text: 'Real sizes', on: scale.realism > 0.98, press: () => app.morphTo(1) }, null, record,
         { text: headset.mixed ? 'Leave mixed reality' : 'Leave VR', press: () => headset.leave() },
       ])
       column(right, half, [
@@ -519,8 +522,10 @@ export function panel(app: App) {
         : app.ship.landed ? 'Landed on ' + app.ship.reference.body.name : app.ship.systems.offline ? 'Drives offline' : app.ship.drive.active ? 'Warp   ' + warpSpeed(app.ship.drive.speed)
         : 'Flight   ' + app.ship.rate + '×  ·  Brake ≈ ' + distance(app.ship.stoppingDistance) : `${dateText}, ${speed}${app.slow ? ' · ¼×' : ''}`
       const how = `${headset.rate} fps, ${Math.round(headset.share * 100)}%, ${Math.round(headset.work)} ms`
-      date.write(when + how, () => {
-        date.line(when, PAD + 22, ROW / 2, 36, SOFT, WIDTH - 380)
+      date.write(when + how + headset.recorder.active, () => {
+        const recording = headset.recorder.active
+        if (recording) date.line('● REC', PAD + 22, ROW / 2, 30, EMBER, 110)
+        date.line(when, PAD + (recording ? 146 : 22), ROW / 2, 36, SOFT, WIDTH - (recording ? 504 : 380))
         date.line(how, WIDTH - PAD - 270, ROW / 2, 30, SOFT, 270)
       })
     },

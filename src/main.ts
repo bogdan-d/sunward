@@ -54,7 +54,7 @@ const clockwork = time(app)
 const ruler = scale(app)
 const hurl = thrower(app)
 const bar = menu(app, quiet, hurl.sheet)
-const cockpit = flight(app, bar.vr)
+const cockpit = flight(app, bar.vr, bar.diagnostics)
 document.body.append(cockpit.element)
 const roam = roamControls(app)
 const curtain = h('div', { class: 'curtain' })
@@ -105,12 +105,13 @@ addEventListener('resize', () => {
   if (turned && app.wide && !app.ship && !app.roaming && !app.aiming && !app.clock.travelling) void app.overview(1)
 })
 resize()
-stage.headset.onChange = (worn) => {
+stage.headset.onChange = (worn, report) => {
   stage.wear(stage.headset.on)
   stopKeys()
   resize()
   bar.update()
   roam.update()
+  if (report) void bar.diagnostics(report)
   if (!worn || app.ship) return
   stage.rig.release(0, 0) // the last push of a mouse must not keep turning the world around them
   if (app.wide && !app.roaming) stage.rig.fly('sun', stage.wideShot()) // a headset has its own view of the whole
@@ -173,7 +174,10 @@ function frame(t: number, headset?: XRFrame) {
     board.tick(hurl.news, list.open)
     list.tick() // before anything is drawn, or a Quest would have to put down the picture to take in what is written
     app.step(dt, grip.show)
-    stage.headset.work += (performance.now() - began - stage.headset.work) * 0.05
+    const work = performance.now() - began
+    stage.headset.work += (work - stage.headset.work) * 0.05
+    const { recorder } = stage.headset
+    if (recorder.active) recorder.frame(app, t, work, headset.session.frameRate)
   } else {
     govern(dt)
     app.step(dt)

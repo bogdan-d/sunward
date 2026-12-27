@@ -7,7 +7,7 @@ import { telemetry } from './systems.ts'
 import { distance, FINGERS, h, mark } from './dom.ts'
 
 /** Screen controls. The headset has the same commands on the left panel. */
-export function flight(app: App, vr: HTMLButtonElement) {
+export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void) {
   const target = h('select', { attr: { 'aria-label': 'Navigation target' } })
   target.onchange = () => {
     const { ship } = app
@@ -56,7 +56,8 @@ export function flight(app: App, vr: HTMLButtonElement) {
     h('label', {}, 'Warp speed', cruise, limit),
     h('fieldset', {}, h('legend', {}, 'Flight assist'), rotation, ...modes.map(({ button }) => button)),
     h('fieldset', {}, h('legend', {}, 'Reference world'), frame, pin), h('fieldset', {}, h('legend', {}, 'Bridge'), instruments, chart, center), braking,
-    h('fieldset', {}, h('legend', {}, 'Audio'), sound, computer, h('label', {}, 'Volume', audioState, volume)))
+    h('fieldset', {}, h('legend', {}, 'Audio'), sound, computer, h('label', {}, 'Volume', audioState, volume)),
+    action('VR diagnostics', 'Record performance or review the last session', () => diagnostics()))
   const commands = COMMANDS.map((order) => ({ order, button: action(order, order, () => {
     app.ship?.command(order)
     if (order === 'Land') show(orders)

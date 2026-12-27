@@ -493,7 +493,7 @@ body:not([data-ready]) :is(.worlds, .label, .foot, .menu, .names) { opacity: 0; 
 }
 
 /* Asteria */
-body[data-pilot] > :not(canvas, .flight, .curtain, .loading), body[data-pilot]::after { display: none; }
+body[data-pilot] > :not(canvas, .flight, .curtain, .loading, .diagnostics), body[data-pilot]::after { display: none; }
 .flight { position: fixed; inset: 0; z-index: 4; pointer-events: none; user-select: none; text-shadow: var(--halo); }
 .flight-bar, .flight-bar > div, .flight-touch { display: flex; align-items: center; gap: clamp(12px, 1.65vw, 32px); }
 .flight-bar { padding: 18px var(--edge) 32px; justify-content: space-between; background: linear-gradient(#010610d9, transparent); font-size: 17px; }

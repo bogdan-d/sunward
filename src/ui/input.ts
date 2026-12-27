@@ -173,6 +173,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
   })
   document.addEventListener('keydown', (e) => {
     const el = e.target as HTMLElement
+    if (document.querySelector('.diagnostics:popover-open')) return
     if (app.editing || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || el.matches('input[type=search], input[type=datetime-local]')) return
     const key = e.key.toLowerCase()
     if (el.matches('input[type=range]') && /^(arrow|home|end|page)/.test(key)) return // sliders have their own use for these

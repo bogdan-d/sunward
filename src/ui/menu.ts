@@ -2,6 +2,7 @@ import type { App } from '../app.ts'
 import { CREDITS } from '../data/credits.ts'
 import { MOMENTS } from '../data/moments.ts'
 import { QUEST, type HeadsetMode } from '../view/headset.ts'
+import type { Recording } from '../view/recorder.ts'
 import { FINGERS, h } from './dom.ts'
 
 const year = (iso: string) => iso.slice(0, 4)
@@ -40,11 +41,16 @@ export function menu(app: App, quiet: () => void, throwSheet: HTMLElement) {
     h('ul', {}, ...CREDITS.map((c) => h('li', {}, h('span', {}, c.what), away(c.link, c.who), c.licence ? h('small', {}, c.terms ? away(c.terms, c.licence) : c.licence) : null))),
     h('p', {}, 'Maps were resized, recoloured and, where data was missing, filled in. Nobody named here endorses this. ', away(`${import.meta.env.BASE_URL}licences.txt`, 'Read the other licences')))
   const roam = h('span')
+  const diagnostics = async (report?: Recording) => {
+    const { showReport } = await import('./diagnostics.ts')
+    showReport(headset.recorder, report)
+  }
   const view = h('div', { class: 'sheet view', attr: { popover: 'auto', id: 'view', 'aria-label': 'View' } },
     h('button', { attr: { 'aria-keyshortcuts': 'J' }, on: { click: () => { view.hidePopover(); void app.pilot() } } }, h('span', {}, 'Pilot ship'), shortcut('J')),
     h('button', { attr: { 'aria-keyshortcuts': 'F' }, on: { click: () => { view.hidePopover(); void app.toggleRoam() } } }, roam, shortcut('F')),
     h('hr'), ...checks.map((c) => c.row), h('hr'),
     h('button', { on: { click: picture } }, h('span', {}, 'Save a picture'), shortcut('P')),
+    h('button', { on: { click: () => { view.hidePopover(); void diagnostics() } } }, 'VR diagnostics'),
     h('button', { on: { click: () => { view.hidePopover(); quiet() } } }, h('span', {}, 'Hide the controls'), shortcut('H')),
     h('button', { on: { click: () => { view.hidePopover(); credits.showPopover() } } }, 'Credits'))
   const opener = (name: string, target: string) => h('button', { attr: { popovertarget: target } }, name)
@@ -79,6 +85,7 @@ export function menu(app: App, quiet: () => void, throwSheet: HTMLElement) {
   return {
     element,
     vr: vr.button,
+    diagnostics,
     update() {
       for (const { box, get } of checks) box.checked = get() // the menu of a headset has the same switches
       vr.update()

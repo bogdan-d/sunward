@@ -1,6 +1,7 @@
 import { Matrix4, PerspectiveCamera, Vector2, Vector3, Quaternion, type WebGLRenderer } from 'three'
 import { calm } from './camera.ts'
 import { Pace } from './pace.ts'
+import { Recorder, type Recording } from './recorder.ts'
 import { Seat } from './seat.ts'
 
 /** Is this the browser of a Quest, a headset that is its own small computer? */
@@ -33,6 +34,7 @@ export class Headset {
   readonly eye = new Vector3()
   readonly seat = new Seat()
   readonly pace = new Pace()
+  readonly recorder = new Recorder()
   /** size of the finest picture an eye can get, pixels, and the share of its width and height that is drawn */
   readonly full = new Vector2(1, 1)
   share = 1
@@ -50,7 +52,7 @@ export class Headset {
   /** 1 just after a cut, when nothing can be seen yet, down to 0 */
   dark = 0
   /** called when it is put on, when it is taken off, and when it could not be put on, in which case it was never `worn` */
-  onChange: (worn: boolean) => void = () => {}
+  onChange: (worn: boolean, report?: Recording) => void = () => {}
   /** the head, in the headset's own space */
   private readonly head = new Matrix4()
   /** how finely the frame before this one was drawn */
@@ -109,6 +111,11 @@ export class Headset {
     xr.getReferenceSpace()!.addEventListener('reset', () => (this.lost = true))
     this.lost = true
     this.full.set(1, 1)
+    if (this.recorder.armed) {
+      this.recorder.armed = false
+      this.recorder.toggle(this.mixed)
+    }
+    session.addEventListener('visibilitychange', () => this.recorder.interrupt())
     calm.headset = this.seat.home.visible = true
     this.onChange(true)
   }
@@ -116,13 +123,13 @@ export class Headset {
   private end() {
     const worn = calm.headset
     calm.headset = this.seat.home.visible = false
-    this.onChange(worn)
+    this.onChange(worn, this.recorder.finish())
   }
 
   /** Begin a frame, `seconds` after the last. If the headset does not know where it is, there is none to draw. */
   begin(frame: XRFrame, seconds: number): boolean {
     const { session } = frame, { seat } = this, space = this.renderer.xr.getReferenceSpace()!, pose = frame.getViewerPose(space)
-    if (!pose) return false
+    if (!pose) { this.recorder.interrupt(); return false }
     this.head.fromArray(pose.transform.matrix)
     this.face.setFromMatrixPosition(seat.from(M.copy(this.head)))
     this.orientation.setFromRotationMatrix(M)

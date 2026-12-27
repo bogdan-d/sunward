@@ -1,0 +1,54 @@
+.sheet.diagnostics {
+  inset: 0;
+  margin: auto;
+  width: min(660px, calc(100vw - 28px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: clamp(16px, 3vw, 26px);
+  background: #0c1118;
+  border: 1px solid #293849;
+  font-variant-numeric: tabular-nums;
+  accent-color: var(--ember);
+}
+.diagnostics header, .diagnostics label, .diagnostics footer, .vr-graph div { display: flex; align-items: center; gap: 12px; }
+.diagnostics h2 { margin: 0 auto 0 0; font: 500 26px/1.1 'Ysabeau Variable', sans-serif; }
+.diagnostics label { margin-top: 12px; min-height: 36px; cursor: pointer; }
+.diagnostics input[type=checkbox] { margin: 0; width: 18px; height: 18px; }
+.diagnostics p { color: var(--soft); margin-top: 6px; }
+.diagnostics p:empty { display: none; }
+.diagnostics > div > p:first-child { margin-top: 16px; border-top: 1px solid #293849; padding-top: 12px; color: var(--ink); }
+.diagnostics dl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 14px 0; }
+.diagnostics dt, .diagnostics small, .vr-table th { font-weight: 500; font-size: 14px; color: var(--soft); }
+.diagnostics dd { font-size: 22px; color: #b6ecff; }
+.vr-graph { margin: 14px 0; }
+.vr-graph span { color: #83dffc; }
+.vr-graph span + span { color: var(--ember); }
+.vr-graph small { margin-left: auto; }
+.vr-graph canvas { display: block; width: 100%; margin-top: 4px; cursor: crosshair; }
+.vr-graph input { width: 100%; height: 22px; margin: 0; cursor: pointer; }
+.vr-graph output { display: block; min-height: 2.84em; }
+.vr-table { max-height: 200px; overflow: auto; margin-bottom: 12px; }
+.vr-table table { width: 100%; border-spacing: 0; white-space: nowrap; }
+.vr-table th { position: sticky; top: 0; background: #0c1118; }
+.vr-table :is(th, td) { text-align: right; border-bottom: 1px solid #293849; padding: 5px 0 5px 14px; }
+.vr-table :is(th, td):first-child { padding-left: 0; text-align: left; }
+.diagnostics footer { flex-wrap: wrap; margin-top: 14px; }
+.diagnostics button { min-height: 36px; color: var(--soft); }
+.diagnostics footer button:first-child { color: var(--ember); }
+.diagnostics footer button:last-child { margin-left: auto; }
+.diagnostics button:hover { color: white; text-decoration: underline; text-underline-offset: 4px; }
+.diagnostics textarea { width: 100%; height: 100px; }
+@media (min-width: 521px) and (max-height: 880px) {
+  .sheet.diagnostics { padding-block: 16px; }
+  .diagnostics dl, .vr-graph { margin-block: 8px; }
+  .diagnostics footer, .diagnostics label { margin-top: 6px; }
+  .vr-graph canvas { max-height: 90px; }
+}
+@media (max-width: 520px) {
+  .vr-table :is(th, td) { padding-left: 9px; font-size: 13px; }
+  .diagnostics dl { grid-template-columns: repeat(2, 1fr); }
+  .vr-graph div { gap: 6px; font-size: 14px; }
+  .vr-graph small { font-size: 12px; }
+  .vr-graph output { min-height: 4.26em; }
+}

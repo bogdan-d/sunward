@@ -263,6 +263,10 @@ During an experiment, open **Replay** to jump to events, step through samples, b
 
 The menu shows the frame rate, resolution and time spent preparing each frame. On a Quest 3, most views in VR ran at 72 frames a second in full resolution. Mixed reality still needs timing on the headset. [docs/vr.md](docs/vr.md) has the details.
 
+To record a flight, open **View → VR diagnostics** (or **Helm → VR diagnostics** on the ship) and check **Record next headset session**. In the headset, use **View → Record performance**, **Seat** on the bridge or the walking menu. The menu shows **● REC** while recording. You can pause and resume. Leave VR or mixed reality to see the report. Drag along the graph to find a slowdown, then **Copy summary** or **Export JSON**. Reopen or delete the latest report in **VR diagnostics**.
+
+The recorder groups frames by activity and world about once a second, up to 7,200 samples. Frame time is the interval between XR callbacks. A late frame takes over 1½ refresh intervals (assuming 72 Hz when the headset gives no rate). App time measures CPU work through drawing submission. Render scale compares the actual per-eye height to the largest seen in that session. Tracking interruptions, hidden sessions and recording pauses are excluded. Reports stay in the browser and contain no poses, controller inputs or images.
+
 To try your own changes, run `bun run vr` and open the https address it prints in the headset's browser. It will warn about the certificate, which was made on the spot; accept it. If the page does not open at all, let port 5173 through your computer's firewall.
 
 ## What is real
