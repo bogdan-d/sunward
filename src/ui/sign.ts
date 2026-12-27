@@ -9,16 +9,24 @@ const MARGIN = 40
 export function sign(app: App) {
   const { headset, renderer } = app.stage
   const board = new Board(renderer, 800, 900, 0.4)
-  board.mesh.position.setFromSphericalCoords(0.85, 1.72, Math.PI - 0.8)
+  board.mesh.position.setFromSphericalCoords(0.85, 1.72, Math.PI - 0.91)
   board.mesh.lookAt(0, 0, 0)
   headset.seat.home.add(board.mesh)
 
   return {
-    tick() {
+    tick(news: string) {
       const sticks = [...renderer.xr.getSession()!.inputSources].some((s) => !s.hand)
-      const { moment } = app, note = NOTES[app.focus]
-      const name = moment?.title ?? (app.wide ? 'The solar system' : body(app.focus).name)
-      const text = moment ? [moment.text] : app.wide ? [] : [note.line, ...note.facts.slice(0, 3)]
+      const { moment, aiming } = app, note = NOTES[app.focus]
+      const name = aiming ? body(aiming).name : moment?.title ?? (app.wide ? 'The solar system' : body(app.focus).name)
+      let text: string[] = []
+      if (aiming) text = [
+        sticks ? 'Hold the trigger where you want to start.' : 'Pinch where you want to start.',
+        'Move the tip of the ray to aim. The farther you move it, the faster the throw.',
+        'Let go to launch, or select Cancel throw with your other hand.',
+      ]
+      else if (moment) text = [moment.text]
+      else if (!app.wide) text = [note.line, ...note.facts.slice(0, 3)]
+      else if (news) text = [news]
       const hints = sticks
         ? ['Trigger: go to what you point at', 'Grip: turn everything around', 'Both grips: larger, smaller', 'Stick: next planet, or size', 'A or X: hide or show the menu', 'B or Y: the whole system']
         : ['Pinch: go to what you point at', 'Pinch and pull: turn everything around', 'Pull with both hands: larger, smaller']

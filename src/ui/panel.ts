@@ -7,6 +7,7 @@ import { MOMENTS } from '../data/moments.ts'
 import { GEARS, utToDate } from '../sim/clock.ts'
 import { Board, EMBER, INK, SOFT } from './board.ts'
 import { day } from './dom.ts'
+import { CHOICES } from './throw.ts'
 import { GROUPS } from './worlds.ts'
 
 interface Button {
@@ -16,21 +17,22 @@ interface Button {
   text: string
   /** something short in front of it */
   lead?: string
+  hint?: string
   on?: boolean
   press: () => void
 }
 
 /** Pixels, 29 to a degree. Whatever can be pressed is two and a half degrees high, which a hand can hit. */
-const WIDTH = 1000, ROW = 74, PAD = 34, FOOT = 2 * ROW + 24, HEIGHT = 14 * ROW + FOOT + 40
+const WIDTH = 1000, ROW = 74, PAD = 34, FOOT = 2 * ROW + 24, HEIGHT = 15 * ROW + FOOT + 40
 /** Metres. */
 const WIDE = 0.52
-const PAGES = ['Worlds', 'Moments', 'View'] as const
+const PAGES = ['Worlds', 'Moments', 'Throw', 'View'] as const
 
 /** The menu of a headset: the page's list of worlds, its moments, its switches and its clock, on a panel to the left. */
 export function panel(app: App) {
   const { headset, renderer } = app.stage, { clock } = app
   const board = new Board(renderer, WIDTH, HEIGHT, WIDE)
-  board.mesh.position.setFromSphericalCoords(0.85, 1.72, Math.PI + 0.88)
+  board.mesh.position.setFromSphericalCoords(0.85, 1.72, Math.PI + 0.98)
   board.mesh.lookAt(0, 0, 0)
   headset.seat.home.add(board.mesh)
   // the date changes all the time, so it has a small board of its own
@@ -47,7 +49,11 @@ export function panel(app: App) {
   const exists = (b: Body) => app.world.get(b.id).exists
 
   function lay(): Button[] {
-    const list: Button[] = PAGES.map((text, i) => ({ x: PAD + (i * (WIDTH - 2 * PAD)) / 3, y: 14, w: (WIDTH - 2 * PAD) / 3, text, on: text === page, press: () => (page = text) }))
+    const tab = (WIDTH - 2 * PAD) / PAGES.length
+    const list: Button[] = PAGES.map((text, i) => ({ x: PAD + i * tab, y: 14, w: tab, text, on: text === page, press: () => {
+      if (text !== 'Throw' && app.aiming) void app.aim(null)
+      page = text
+    } }))
     const top = 14 + ROW + 12, half = (WIDTH - 2 * PAD) / 2, left = PAD, right = PAD + half
     const column = (x: number, w: number, items: (Omit<Button, 'x' | 'y' | 'w'> | null)[]) => items.forEach((b, i) => b && list.push({ ...b, x, w, y: top + i * ROW }))
     if (page === 'Worlds') {
@@ -69,14 +75,17 @@ export function panel(app: App) {
     } else if (page === 'Moments') {
       // through a telescope there is nothing to see with two eyes
       column(left, 2 * half, MOMENTS.filter((m) => !m.from).map((m) => ({ lead: m.when.slice(0, 4), text: m.title, on: app.moment === m, press: () => void app.relive(m) })))
+    } else if (page === 'Throw') {
+      column(left, 2 * half, CHOICES.map(([id, text, hint]) => ({ text, hint, on: app.aiming === id, press: () => void app.aim(id) })))
+      if (app.world.sandbox && !app.aiming) list.push({ x: left, y: top + 10 * ROW, w: 2 * half, text: 'Put everything back', press: () => app.restore() })
     } else {
       const { show, scale, planets } = app.stage, { focus } = app, under = LOOKS[focus]?.surface
       const toggle = (text: string, key: keyof typeof show) => ({ text, on: show[key], press: () => (show[key] = !show[key]) })
       column(left, half, [
-        toggle('Orbits', 'orbits'), toggle('Asteroids', 'asteroids'), toggle('Constellations', 'constellations'), toggle('Earth’s clouds', 'clouds'), null,
+        toggle('Orbits', 'orbits'), toggle('Names', 'names'), toggle('Asteroids', 'asteroids'), headset.mixed ? null : toggle('Constellations', 'constellations'), toggle('Earth’s clouds', 'clouds'), null,
         { text: 'Sizes as a model', on: scale.realism < 0.02, press: () => app.morphTo(0) },
         { text: 'Real sizes', on: scale.realism > 0.98, press: () => app.morphTo(1) }, null,
-        { text: 'Leave VR', press: () => headset.leave() },
+        { text: headset.mixed ? 'Leave mixed reality' : 'Leave VR', press: () => headset.leave() },
       ])
       column(right, half, [
         { text: 'Tour', on: app.touring, press: () => app.tour(!app.touring) },
@@ -86,6 +95,10 @@ export function panel(app: App) {
       ])
     }
     const quarter = (WIDTH - 2 * PAD) / 4, y = HEIGHT - ROW - 14
+    if (app.aiming) {
+      list.push({ x: left, y, w: half, text: 'Throw for me', press: () => app.toss() }, { x: right, y, w: half, text: 'Cancel throw', press: () => void app.aim(null) })
+      return list
+    }
     const keys = [['Slower', () => app.shift(-1)], [clock.paused ? 'Play' : 'Pause', () => app.pause()], ['Faster', () => app.shift(1)], ['Now', () => app.backToNow()]] as const
     keys.forEach(([text, press], i) => list.push({ x: PAD + i * quarter, y, w: quarter, text, press }))
     return list
@@ -96,14 +109,23 @@ export function panel(app: App) {
     board.write(buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on}`).join('\n'), (ink) => {
       ink.fillStyle = 'rgb(245 242 238 / 0.16)'
       for (const y of [14 + ROW + 5, HEIGHT - FOOT]) ink.fillRect(PAD, y, WIDTH - 2 * PAD, 2)
-      for (const { x, y, w, text, lead, on } of buttons) {
+      for (const { x, y, w, text, lead, on, hint } of buttons) {
         const middle = y + ROW / 2, indent = lead ? 92 : 0
         if (on) {
           ink.fillStyle = EMBER
           ink.fillRect(x, y + 16, 6, ROW - 32)
         }
         if (lead) board.line(lead, x + 22, middle, 34, SOFT)
+        if (hint) board.line(hint, x + 296, middle, 34, SOFT, w - 308)
         board.line(text, x + 22 + indent, middle, 40, on ? EMBER : INK, w - 34 - indent)
+      }
+      if (page === 'Throw') {
+        const x = PAD + 22, y = 14 + 6 * ROW
+        board.line('Point at a spot among the orbits.', x, y, 39, INK)
+        board.line('Hold the trigger or pinch and move your hand.', x, y + ROW, 39, INK)
+        board.line('The dots trace the path. Let go to throw.', x, y + 2 * ROW, 39, INK)
+        if (app.aiming && (app.startingOver || app.world.get(app.aiming).exists))
+          board.line(app.startingOver ? 'This starts the system over.' : 'This replaces the last one.', x, y + 4 * ROW, 36, EMBER)
       }
       board.ground()
     })

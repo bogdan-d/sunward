@@ -61,6 +61,22 @@ describe('things thrown in', () => {
     expect(!sandbox.position('earth', p) || Math.abs(p.length() / AU - 1) > 0.3).toBe(true)
   })
 
+  test('a planet falling towards a black hole does not cut short this preview or the next one', () => {
+    const { world, sandbox } = begin()
+    const at = world.get('earth').position.clone().add(new Vector3(0, 0.08 * AU, 0))
+    const hole = sandbox.predict('blackhole', at, new Vector3(), 10)
+    sandbox.add('blackhole', at, new Vector3())
+    const from = new Vector3(AU, 0, 0), velocity = new Vector3(0, 0, -18)
+    const comet = sandbox.predict('straycomet', from, velocity, 10)
+    sandbox.add('straycomet', from, velocity)
+    run(sandbox, 10)
+    const end = new Vector3()
+    sandbox.position('blackhole', end)
+    expect(hole.at(-1)!.distanceTo(end) / AU).toBeLessThan(0.001)
+    sandbox.position('straycomet', end)
+    expect(comet.at(-1)!.distanceTo(end) / AU).toBeLessThan(0.001)
+  })
+
   test('a black hole that swallows the Sun takes its place', () => {
     const { world, sandbox } = begin()
     world.sandbox = sandbox

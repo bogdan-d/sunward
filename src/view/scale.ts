@@ -20,7 +20,14 @@ const SUN = body('sun')
  * exponent goes to 1, and the scene is exactly to scale.
  */
 export class Scale {
-  realism = 0
+  private level = 0
+  private sunOffset = this.surfaceOffset()
+
+  get realism() { return this.level }
+  set realism(value: number) {
+    this.level = value
+    this.sunOffset = this.surfaceOffset()
+  }
 
   radius(b: Body): number {
     if (b.parent) {
@@ -40,6 +47,10 @@ export class Scale {
 
   /** Added to every distance from the Sun so that its drawn surface is where its true surface is. */
   get offset() {
+    return this.sunOffset
+  }
+
+  private surfaceOffset() {
     return this.radius(SUN) - UNITS_PER_AU * (SUN.radius / AU) ** this.exponent
   }
 
@@ -60,6 +71,13 @@ export class Scale {
     if (from.id === 'sun') return AU * (Math.max(drawn - this.offset, 1e-9) / UNITS_PER_AU) ** (1 / this.exponent)
     const x = drawn / this.radius(from)
     return from.radius * (x < NEAR ? x : NEAR * (x / NEAR) ** (1 / this.spread))
+  }
+
+  /** Turn the spot picked among the orbits into km. Even a drop right on the Sun starts clear of it. */
+  launchPosition(point: Vector3): Vector3 {
+    const drawn = Math.max(point.length(), this.radius(SUN) * 1.3)
+    if (!point.lengthSq()) point.set(1, 0, 0)
+    return point.setLength(Math.min(this.km(SUN, drawn), 45 * AU))
   }
 
   /** Stretch a true offset from `from` (km) into a drawn offset, in place. */

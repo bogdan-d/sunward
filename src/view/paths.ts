@@ -128,8 +128,8 @@ export class Path {
     if (!this.mesh.visible) return
     const then = tt - world.get(this.body.id).lag
     if (this.span) this.lead(scale)
-    else this.rebuild(world, then, scale)
-    const phase = this.span ? this.along(tt) : this.open ? this.orbit!.anomaly(tt) / this.reach / 2 : MathUtils.euclideanModulo(this.orbit!.anomaly(then) / (2 * Math.PI), 1)
+    const orbit = this.span ? null : this.rebuild(world, then, scale)
+    const phase = !orbit ? this.along(tt) : this.open ? orbit.anomaly(tt) / this.reach / 2 : MathUtils.euclideanModulo(orbit.anomaly(then) / (2 * Math.PI), 1)
     this.place(at, phase)
     const u = this.mesh.material.uniforms
     u.uBody!.value.copy(rel)
@@ -158,14 +158,21 @@ export class Path {
   private rebuild(world: World, tt: number, scale: Scale) {
     // planets drift slowly off yesterday's ellipse; refresh it every half percent of a turn
     const lifetime = this.open || !this.orbit ? 400 : Math.min(this.orbit.period / 200, 4000)
-    const stale = !(Math.abs(tt - this.madeAt) < lifetime) || world.sandbox !== null || this.free
+    const free = world.sandbox !== null && !this.body.parent
+    const stale = !(Math.abs(tt - this.madeAt) < lifetime) || free || this.free
     const hub = hubOf(this.body.id, tt)
-    if (!stale && this.madeFor === scale.realism && !hub.lengthSq()) return
+    const unchanged = this.madeFor === scale.realism && !hub.lengthSq()
+    if (unchanged && !stale) return this.orbit!
+    const orbit = stale ? world.orbit(this.body.id)! : this.orbit!
+    // Gravity can change an orbit in one frame. Check against the last curve actually sent to the GPU.
+    if (unchanged && free && this.free && this.orbit!.samePath(orbit)) {
+      if (!this.open || Math.abs(orbit.anomaly(tt)) < 0.95 * this.reach) return orbit
+    }
     this.madeAt = tt
     this.madeFor = scale.realism
-    this.free = world.sandbox !== null
-    if (stale) this.orbit = world.orbit(this.body.id)
-    const orbit = this.orbit!, p = new Vector3()
+    this.free = free
+    this.orbit = orbit
+    const p = new Vector3()
     this.open = this.body.kind === 'comet' || !orbit.closed
     // a comet's line: from far out on one side of its orbit to far out on the other, and at least to where it is
     this.reach = this.open ? orbit.anomalyAt(Math.max(60 * AU, world.get(this.body.id).position.length() * 1.6)) : Math.PI
@@ -177,12 +184,17 @@ export class Path {
     }
     this.buffer.needsUpdate = true
     this.mesh.material.uniforms.uOpen!.value = this.mesh.material.uniforms.uEnds!.value = this.open ? 1 : 0
+    return orbit
   }
 
   private put(i: number, p: Vector3, along: number) {
-    this.line.set([p.x, p.y, p.z, along], i * 4)
-    const x = Math.fround(p.x), y = Math.fround(p.y), z = Math.fround(p.z)
-    this.points.set([x, y, z, along, p.x - x, p.y - y, p.z - z], i * STRIDE)
+    const j = i * STRIDE
+    p.toArray(this.line, i * 4)
+    p.toArray(this.points, j)
+    this.line[i * 4 + 3] = this.points[j + 3] = along
+    this.points[j + 4] = p.x - this.points[j]!
+    this.points[j + 5] = p.y - this.points[j + 1]!
+    this.points[j + 6] = p.z - this.points[j + 2]!
   }
 
   /** Let the line run right through the body, which is `at` this place, however close we look. */

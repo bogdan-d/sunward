@@ -16,7 +16,7 @@ import { hole } from './hole.ts'
 import { Lighting } from './lighting.ts'
 import { Markers } from './markers.ts'
 import { loadNoise } from './noise.ts'
-import { blend, exposure } from './paint.ts'
+import { blend, exposure, room } from './paint.ts'
 import { Path } from './paths.ts'
 import { PlanetView } from './planet.ts'
 import { Post } from './post.ts'
@@ -48,6 +48,7 @@ export interface Drawn {
 }
 
 export interface Show {
+  names: boolean
   orbits: boolean
   asteroids: boolean
   constellations: boolean
@@ -66,7 +67,7 @@ export class Stage {
   readonly headset: Headset
   readonly sky: Sky
   readonly drawn: readonly Drawn[] = BODIES.map((b) => ({ body: b, at: new Vector3(), rel: new Vector3(), size: 1, pixels: 0, x: 0, y: 0, visible: false, astray: false }))
-  readonly show: Show = { orbits: true, asteroids: true, constellations: false, clouds: true }
+  readonly show: Show = { names: true, orbits: true, asteroids: true, constellations: false, clouds: true }
   /** the body under the pointer */
   hovered: BodyId | null = null
   readonly planets = new Map<BodyId, PlanetView>()
@@ -152,10 +153,11 @@ export class Stage {
   /** A view of the whole system from the side where the most planets are in the picture today. */
   wideShot(): Shot {
     this.place()
-    const aspect = this.width / this.height, { on } = this.headset
+    // In a headset the gap between the two panels matters, not the shape of the browser window we came from.
+    const { on } = this.headset, aspect = on ? 0.86 : this.width / this.height
     // on a tall screen look down more steeply, so that the orbits fill it; with a headset on, step in among the planets
-    const reach = this.scale.distance(body('sun'), 28 * AU) * (on ? 0.55 : Math.max(1, 0.7 / aspect))
-    const pitch = aspect < 1 && !on ? 0.85 : 0.38
+    const reach = this.scale.distance(body('sun'), 28 * AU) * (on ? 0.8 : Math.max(1, 0.7 / aspect))
+    const pitch = on ? 0.43 : aspect < 1 ? 0.85 : 0.38
     const eye = new Vector3(), right = new Vector3(), up = new Vector3(), ahead = new Vector3()
     let best = { score: -Infinity, yaw: 0 }
     const half = Math.tan((this.camera.fov * Math.PI) / 360)
@@ -230,6 +232,9 @@ export class Stage {
   /** Get ready to draw for a headset, or for the screen again. */
   wear(on: boolean) {
     exposure.value = on ? 0 : -1
+    room.value = this.headset.mixed
+    this.sky.group.visible = !room.value
+    this.renderer.setClearAlpha(room.value ? 0 : 1)
     this.scene.traverse((o) => { if (o instanceof Mesh || o instanceof Points || o instanceof LineSegments) blend(o.material, on) })
     if (on) this.post.resize(1, 1) // it needs the memory
   }
@@ -270,8 +275,7 @@ export class Stage {
     const farthest = this.scale.distance(body('sun'), 45 * AU)
     const along = dir.y < -1e-3 ? Math.min(-from.y / dir.y, farthest * 3) : farthest * 3
     out.copy(from).addScaledVector(dir, along).setY(0)
-    const drawn = Math.min(out.length(), farthest)
-    return out.setLength(this.scale.km(body('sun'), Math.max(drawn, this.get('sun').size * 1.3)))
+    return this.scale.launchPosition(out)
   }
 
   /** Screen position of a true position, CSS pixels, or null behind the camera. */

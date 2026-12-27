@@ -38,13 +38,13 @@ bun dev        # then open http://localhost:5173
 
 ## In a headset
 
-Open <https://bogdan-d.github.io/sunward/> in the headset's browser and press **Enter VR**.
+Open <https://bogdan-d.github.io/sunward/> in the headset's browser. Choose **Enter VR** for a sky full of stars, or **Mixed reality** to see the solar system floating in your room. The second button appears on headsets that offer it.
 
 The world in focus floats before you, about an arm's length away. Walk around it, or use the controllers:
 
 | Control | Does |
 | --- | --- |
-| trigger | go to the world you point at, or press what you point at in the menu |
+| trigger | select a world, its name or a menu item |
 | grip | take hold of everything and turn it |
 | both grips | pull apart or push together to change the size |
 | stick left, right | previous, next planet |
@@ -54,7 +54,13 @@ The world in focus floats before you, about an arm's length away. Walk around it
 
 With bare hands, a pinch does what the trigger does, and a pinch that pulls does what the grip does.
 
-The menu to your left has the worlds, the moments, the clock and what to show. Its last lines also say how many frames a second are drawn, how finely, and how long the page works on each. The sign to your right tells about the world in view. On a Quest 3, most views run at 72 frames a second in full resolution. [docs/vr.md](docs/vr.md) has the background and what could come next.
+The menu is to your left. **View → Names** switches the planet names in the whole-system view on and off. The sign to your right tells you about the world in view.
+
+To **Throw** something in, choose a comet, planet, red dwarf or black hole. Point among the orbits until you see a coloured dot. Hold the trigger or pinch to set the starting point. Move your hand to aim, even above or below the orbits. The farther you move the dot, the faster the throw. The dotted line shows the predicted path. Let go to launch, or select **Cancel throw** with your other hand. You can also choose **Throw for me**.
+
+Find your new world under **Worlds → Thrown in**. Choose **Throw → Put everything back** to return to the real orbits.
+
+The menu shows the frame rate, resolution and time spent preparing each frame. On a Quest 3, most views in VR ran at 72 frames a second in full resolution. Mixed reality still needs timing on the headset. [docs/vr.md](docs/vr.md) has the details.
 
 To try your own changes, run `bun run vr` and open the https address it prints in the headset's browser. It will warn about the certificate, which was made on the spot; accept it. If the page does not open at all, let port 5173 through your computer's firewall.
 

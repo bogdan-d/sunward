@@ -6,6 +6,7 @@ import { Clock, dateToUt } from './sim/clock.ts'
 import { Sandbox, type Collision } from './sim/sandbox.ts'
 import { AU, World } from './sim/world.ts'
 import { calm } from './view/camera.ts'
+import type { HeadsetMode } from './view/headset.ts'
 import { Stage } from './view/stage.ts'
 
 /** What a person can do here: go places, travel through time, look closer and throw things in. */
@@ -241,7 +242,7 @@ export class App {
     this.clock.set(this.clock.ut) // if it was on its way to some date, this is far enough
     this.before.paused = this.clock.paused
     this.clock.paused = true
-    if (!this.wide || this.stage.rig.pitch < 0.6) {
+    if (!this.wide || this.stage.rig.pitch < (calm.headset ? 0.3 : 0.6)) {
       this.wide = true
       this.stage.rig.fly('sun', { ...this.stage.wideShot(), pitch: 0.72 }, 1.6)
     }
@@ -335,9 +336,9 @@ export class App {
   // --- with a headset ---
 
   /** Put it on, and stand in front of what we are looking at. To be called straight from a click, or the browser refuses. */
-  async wear() {
-    await this.stage.headset.enter()
-    // looking through a telescope and taking aim only work on a screen
+  async wear(mode: HeadsetMode = 'immersive-vr') {
+    await this.stage.headset.enter(mode)
+    // The telescope and any drag in progress belong to the flat page.
     if (this.telescope) void this.visit(this.focus)
     else if (this.aiming) void this.aim(null)
   }
@@ -368,7 +369,7 @@ export class App {
 
   // --- every frame ---
 
-  step(dt: number) {
+  step(dt: number, beforeRender?: () => void) {
     const { clock, world, stage } = this
     clock.tick(dt)
     world.update(clock.ut)
@@ -400,6 +401,7 @@ export class App {
       }
     }
     stage.update(dt)
+    beforeRender?.()
     stage.render()
   }
 }

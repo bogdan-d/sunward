@@ -1,6 +1,6 @@
 import { Vector3 } from 'three'
 import { BODIES, body, moonsOf, type BodyId } from '../data/bodies.ts'
-import { SECONDS_PER_DAY, type World } from './world.ts'
+import { AU, SECONDS_PER_DAY, type World } from './world.ts'
 
 /** km^3/s^2 to km^3/day^2 */
 const PER_DAY2 = SECONDS_PER_DAY ** 2
@@ -128,10 +128,14 @@ export class Sandbox {
   }
 
   /** Where a body thrown like this would go over the next `days`, relative to the centre (km). */
-  predict(id: BodyId, position: Vector3, velocity: Vector3, days: number): Vector3[] {
+  predict(id: BodyId, position: Vector3, velocity: Vector3, days = Math.min(9000, Math.max(80, 440 * (position.length() / AU) ** 1.5))): Vector3[] {
     const copy = (m: Mass): Mass => ({ ...m, p: m.p.clone(), v: m.v.clone(), a: m.a.clone() })
     const thrown = this.guest(id, position, velocity)
-    const heavy = this.heavy.filter((m) => m.id !== id).map(copy)
+    // A planet captured by a passing star can consume all the preview steps circling it, barely moving the star.
+    // Keep the centre and significant pulls here. The actual throw still includes every body.
+    let largestGuest = thrown.gm
+    for (const m of this.heavy) if (body(m.id).kind === 'guest' && m.id !== id) largestGuest = Math.max(largestGuest, m.gm)
+    const heavy = this.heavy.filter((m) => m.id !== id && (m === this.centre || m.gm >= largestGuest * 0.001)).map(copy)
     const centre = heavy.find((m) => m.id === this.centre.id)!
     const all = [...heavy, thrown]
     if (thrown.gm > 1e4 * PER_DAY2) heavy.push(thrown)

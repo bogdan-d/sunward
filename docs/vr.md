@@ -121,8 +121,18 @@ The resolution still gives way when frames come late, but not below half, and if
 
 - **A model that stays put.** The world in focus floats about half a metre wide and a metre or so away. You walk around it, grab it to turn it, and pull with both hands to scale it, much like [Universe Sandbox in VR](https://universesandbox.com/vr/).
 - **No flights.** Meta lists [scripted camera movement](https://developers.meta.com/vr/llmstxt/design/locomotion-comfort-usability.md) as a cause of motion sickness, so travel should be a short fade.
-- **Hands do the work.** In time, trigger or pinch picks a world, grip grabs, the stick changes the pace of time, and a comet is thrown with a real throw.
+- **Hands do the work.** Trigger or pinch picks a world or its name. Grip turns the model. The stick changes the size or goes to the next planet. In Throw, hold the trigger or pinch to place the object, move to aim and release to launch.
 - **One small panel**, [about a metre away](https://developers.meta.com/vr/llmstxt/design/display.md), with [large targets](https://developers.meta.com/vr/llmstxt/design/hands-ui-best-practices.md). It has to be drawn for VR. The two ways to show the page's own HTML there are not ready: Quest's browser [does not grant one](https://github.com/playcanvas/engine/pull/10388), and the other [freezes during a VR session](https://github.com/WICG/html-in-canvas/issues/158).
+
+### Names, throws and mixed reality
+
+The planet names share one texture and one draw call per eye. Each sits at the depth of its planet. The layout leaves room for the Sun, the planets and the other names. Pointing at a name works like pointing at the planet.
+
+A throw starts where the ray meets the plane of Earth's orbit. Its tip then moves at that distance from the hand, so a lift of the wrist can send a comet out of the plane. The dots show an estimate, updated at most once every 60 ms. A close encounter with a massive visitor can use up all the preview steps, so the estimate skips bodies with less than a thousandth of the largest visitor's mass, apart from the central body. The launch uses the full simulation.
+
+**Mixed reality** requests an `immersive-ar` session. The headset [composites the picture over the room](https://www.w3.org/TR/webxr-ar-module-1/#xr-compositor-behaviors). The sky and constellations disappear, and where the Sun's glow, comet tails and orbit lines fade out, the room shows through. The app reads no camera images or room geometry. A table or wall will not hide a planet.
+
+The emulator covers both eyes, the transparency of the picture, the controls and switching between modes. Showing the room [leaves less GPU time for drawing](https://developers.meta.com/vr/llmstxt/documentation/native/android/os-cpu-gpu-levels.md). To check this on the Quest, compare the menu's frame rate and resolution in VR and mixed reality in the whole-system view, close to the Sun and while aiming a throw.
 
 ## Getting it onto the headset
 
@@ -143,7 +153,6 @@ WebXR only works [over `https` or on `localhost`](https://www.w3.org/TR/webxr/).
 | **The PC draws, the headset shows** | The same VR mode at full quality | Very new and unproven, see below. The PC must be on. | Yes, as a second way to run step 1 |
 | **A 3D window** | The page stays a window in the headset with all its HTML, but the picture has [real depth that follows your head](https://github.com/immersive-web/webxr/issues/1455) | Experimental: needs `chrome://flags/#webxr-experiments` switched on in the headset, and the standard is still being written | Yes, as a small extra. It suits this app. |
 | **A flat window** | The app as it is today | No depth | Works now |
-| **Mixed reality** | The solar system floating in your living room | Showing the room [limits the headset's GPU](https://developers.meta.com/vr/llmstxt/documentation/native/android/os-cpu-gpu-levels.md) further | Later, once VR is fast enough |
 | **An installed app** (PWA) | An icon that [starts straight in VR](https://developers.meta.com/vr/llmstxt/documentation/web/pwa-webxr.md) | Same engine, same speed. Needs a web host, and developer mode to install it. | Not for one person |
 | **A native wrapper** ([`@iwer/native-metavr`](https://github.com/meta-quest/immersive-web-emulation-runtime/tree/main/packages/native-metavr)) | Meta's tool turns a three.js page into a native app | An early alpha. No HTML at all, trouble with AVIF maps like ours, and developer mode to install it. | Not yet |
 | **Meta's Immersive Web SDK**, A-Frame, Babylon.js, React Three Fiber | Ready-made hands, grabbing and panels | They want to own the renderer and the frame loop. Meta recommends its own for all WebXR work, but it is built on [an older fork of three.js](https://raw.githubusercontent.com/facebook/immersive-web-sdk/main/packages/core/package.json). | No, though single packages could help |

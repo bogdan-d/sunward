@@ -6,6 +6,7 @@ import { noiseUniforms } from './noise.ts'
  * has no time for that, so there everything that is drawn comes out as the colours of a screen.
  */
 export const exposure: IUniform<number> = { value: -1 }
+export const room: IUniform<boolean> = { value: false }
 
 /** Turns light into colours as film would, and those into the numbers a screen wants. */
 export const FILM = `
@@ -28,15 +29,17 @@ const VEIL = `
     if (behind >= 0.0) shown = both - through * bare;
     gl_FragColor.a = 1.0 - clamp(through, 0.0, 1.0);`
 
-/**
- * Have a fragment shader develop what it draws, when asked to. A `veil`, such as air, lets part of what is behind it through.
- */
-export const developed = (fragment: string, veil = false) => `
+// The headset composites premultiplied colour over the room. A glow with no light must leave the room entirely clear.
+const ALPHA = 'max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b))'
+
+/** Develop a fragment when asked to. A veil, such as air, lets part of what is behind it through. */
+const developed = (fragment: string, blending?: ShaderMaterialParameters['blending']) => `
   float behind = -1.0; // how bright whatever is behind it is, for a veil that knows
   #define main picture
   ${fragment}
   #undef main
   uniform float uExposure;
+  uniform bool uRoom;
   ${FILM}
   void main() {
     picture();
@@ -44,8 +47,10 @@ export const developed = (fragment: string, veil = false) => `
     // a breath of grain hides banding in the dark gradients
     float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
     vec3 light = gl_FragColor.rgb * uExposure, shown = encode(film(light));
-    ${veil ? VEIL : ''}
+    ${blending === CustomBlending ? VEIL : ''}
     gl_FragColor.rgb = shown + grain / 255.0;
+    ${blending === CustomBlending ? `if (uRoom) gl_FragColor.a = max(gl_FragColor.a, ${ALPHA});` : ''}
+    ${blending === AdditiveBlending ? `gl_FragColor.a = ${ALPHA};` : ''}
   }`
 
 /** The same for one of three's own materials. */
@@ -56,7 +61,7 @@ export const develops: Material['onBeforeCompile'] = (shader) => {
 
 /** A material for something in the scene. */
 export const paint = ({ uniforms, fragmentShader, ...rest }: ShaderMaterialParameters & { fragmentShader: string }) =>
-  new ShaderMaterial({ ...rest, uniforms: { ...uniforms, ...noiseUniforms, uExposure: exposure }, fragmentShader: developed(fragmentShader, rest.blending === CustomBlending) })
+  new ShaderMaterial({ ...rest, uniforms: { ...uniforms, ...noiseUniforms, uExposure: exposure, uRoom: room }, fragmentShader: developed(fragmentShader, rest.blending) })
 
 /** For things that only add light. */
 export const additive = { blending: AdditiveBlending, depthWrite: false, transparent: true } as const

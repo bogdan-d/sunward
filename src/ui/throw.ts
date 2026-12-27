@@ -4,17 +4,17 @@ import { called, type BodyId } from '../data/bodies.ts'
 import { colorOf } from '../data/looks.ts'
 import { utToDate } from '../sim/clock.ts'
 import type { Sandbox } from '../sim/sandbox.ts'
-import { AU } from '../sim/world.ts'
 import { day, FINGERS, h, number } from './dom.ts'
 
-const CHOICES: readonly [id: BodyId, name: string, hint: string][] = [
+export const CHOICES: readonly [id: BodyId, name: string, hint: string][] = [
   ['straycomet', 'A comet', 'The planets will push it around'],
   ['strayplanet', 'A planet', 'Heavier than Earth, still a lightweight'],
   ['reddwarf', 'A red dwarf', 'A small star. Orbits will bend'],
   ['blackhole', 'A black hole', 'Ten Suns in 60 km. Say goodbye'],
 ]
 /** km/s for each pixel of drag, and the most a drag can give */
-const PULL = 0.15, FASTEST = 75
+const PULL = 0.15
+export const FASTEST = 75
 
 /** Choose something, press to place it, drag to throw it, and see where gravity will take it before letting go. */
 export function thrower(app: App) {
@@ -47,8 +47,7 @@ export function thrower(app: App) {
     const kms = Math.min(FASTEST, Math.max(0, pixels - 6) * PULL)
     velocity = app.stage.onPlane(x, y, new Vector3()).sub(start.at)
     velocity = kms > 0 ? velocity.setLength(kms) : velocity.set(0, 0, 0)
-    const r = start.at.length() / AU
-    const future = trial.predict(app.aiming, start.at, velocity, Math.min(9000, Math.max(80, 440 * r ** 1.5)))
+    const future = trial.predict(app.aiming, start.at, velocity)
     path.setAttribute('points', future.map((p) => app.stage.toScreen(p)).filter((p) => p !== null).map(([a, b]) => `${a.toFixed(1)},${b.toFixed(1)}`).join(' '))
     for (const [k, v] of [['x1', start.x], ['y1', start.y], ['x2', x], ['y2', y]] as const) arrow.setAttribute(k, String(v))
     speed.textContent = kms ? `${number(kms)} km/s` : 'At rest'
@@ -93,6 +92,7 @@ export function thrower(app: App) {
 
   return {
     sheet,
+    get news() { return news.textContent },
     element: h('div', {}, aim, banner),
     update() {
       aim.hidden = !app.aiming

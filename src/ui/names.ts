@@ -37,7 +37,7 @@ export function names(app: App) {
     return { d, tag, girth, width: 0, on: false, box: [0, 0, 0, 0] as Box }
   })
   let skyTags: { tag: HTMLElement; dir: [number, number, number]; figure: boolean; width: number }[] = []
-  let shown = true, pointing = true
+  let pointing = true
   /** the world being pointed at, whose name shows even when names are off */
   const hovered = () => (pointing ? stage.hovered : null)
 
@@ -60,13 +60,11 @@ export function names(app: App) {
     at(x: number, y: number): BodyId | null {
       return element.hidden ? null : tags.find(({ on, box }) => on && x >= box[0] && x <= box[2] && y >= box[1] && y <= box[3])?.d.body.id ?? null
     },
-    /** Show names, or only that of a world being pointed at, or none at all. */
-    show(names: boolean, pointedAt: boolean) {
-      shown = names
-      pointing = pointedAt
+    show(on: boolean) {
+      pointing = on
     },
     tick() {
-      const at = hovered()
+      const at = hovered(), shown = stage.show.names && pointing
       element.hidden = !shown && !at
       if (element.hidden) return
       // keep clear of the panels
@@ -98,7 +96,7 @@ export function names(app: App) {
     },
     /** Names of constellations and bright stars: hidden behind worlds, as the stars themselves are, and clear of everything else. */
     sky(taken: Box[]) {
-      const on = shown && stage.show.constellations
+      const on = pointing && stage.show.names && stage.show.constellations
       if (on && !skyTags.length)
         skyTags = [...stage.sky.data.names.map((n) => [n, 'figure'] as const), ...stage.sky.data.stars.slice(0, 40).map((n) => [n, 'star'] as const)].map(([[name, x, y, z], kind]) => {
           const tag = h('span', { class: `sky ${kind}` }, name)

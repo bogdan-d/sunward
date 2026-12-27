@@ -64,6 +64,13 @@ export class Orbit {
     return this.el.a > 0
   }
 
+  /** Is the drawn curve still good to a fraction of a per cent? Phase along it may have changed. */
+  samePath(other: Orbit): boolean {
+    return Math.abs(other.el.a / this.el.a - 1) < 0.0002
+      && Math.abs(other.el.e - this.el.e) < Math.abs(1 - this.el.e) * 0.0002
+      && this.p.distanceToSquared(other.p) < 4e-8 && this.q.distanceToSquared(other.q) < 4e-8
+  }
+
   /** Days per revolution. */
   get period() {
     return this.closed ? 360 / this.el.n : Infinity

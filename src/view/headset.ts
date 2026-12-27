@@ -5,6 +5,7 @@ import { Seat } from './seat.ts'
 
 /** Is this the browser of a Quest, a headset that is its own small computer? */
 export const QUEST = navigator.userAgent.includes('OculusBrowser')
+export type HeadsetMode = 'immersive-vr' | 'immersive-ar'
 
 /** Frames a second to ask for. Quest would start at 90, which leaves less time for each. */
 const RATE = 72
@@ -68,15 +69,21 @@ export class Headset {
     return this.renderer.xr.isPresenting
   }
 
+  get mixed() {
+    const mode = this.renderer.xr.getEnvironmentBlendMode()
+    return mode === 'alpha-blend' || mode === 'additive'
+  }
+
   get eyes() {
     return this.renderer.xr.getCamera().cameras
   }
 
   /** Put it on. Browsers only allow this right after a click. */
-  async enter() {
+  async enter(mode: HeadsetMode) {
     // some browsers leave out bare hands unless asked for them
-    const session = await navigator.xr!.requestSession('immersive-vr', { optionalFeatures: ['layers', 'hand-tracking'] })
+    const session = await navigator.xr!.requestSession(mode, { optionalFeatures: ['layers', 'hand-tracking'] })
     try {
+      if (mode === 'immersive-ar' && session.environmentBlendMode === 'opaque') throw new Error('The headset did not provide a view of the room.')
       await this.renderer.xr.setSession(session)
     } catch (e) {
       void session.end()

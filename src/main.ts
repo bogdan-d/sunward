@@ -42,16 +42,15 @@ const { stage } = app
 const isQuiet = () => document.body.hasAttribute('data-quiet')
 const quiet = () => {
   document.body.toggleAttribute('data-quiet')
-  tags.show(showNames && !isQuiet(), !isQuiet())
+  tags.show(!isQuiet())
 }
-let showNames = true
 const tags = names(app)
 const index = worlds(app)
 const wall = label(app)
 const clockwork = time(app)
 const ruler = scale(app)
 const hurl = thrower(app)
-const bar = menu(app, { names: (on) => tags.show((showNames = on) && !isQuiet(), !isQuiet()), quiet }, hurl.sheet)
+const bar = menu(app, quiet, hurl.sheet)
 const curtain = h('div', { class: 'curtain' })
 document.body.append(tags.element, index.element, wall.element, wall.spoken, h('div', { class: 'foot' }, clockwork.element, ruler.element), hurl.element, bar.element, h('button', { class: 'reveal', on: { click: quiet } }, 'Show the controls'), curtain)
 
@@ -148,9 +147,9 @@ function frame(t: number, headset?: XRFrame) {
   if (headset) {
     if (!stage.headset.begin(headset, seconds)) return
     grip.tick(dt)
-    board.tick()
+    board.tick(hurl.news)
     list.tick() // before anything is drawn, or a Quest would have to put down the picture to take in what is written
-    app.step(dt)
+    app.step(dt, grip.show)
     stage.headset.work += (performance.now() - began - stage.headset.work) * 0.05
   } else {
     govern(dt)
