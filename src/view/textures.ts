@@ -1,38 +1,9 @@
-import { ClampToEdgeWrapping, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RedFormat, RepeatWrapping, RGBAFormat, SRGBColorSpace, Texture, type WebGLRenderer } from 'three'
+import { ClampToEdgeWrapping, DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RedFormat, RepeatWrapping, RGBAFormat, SRGBColorSpace, Texture, Vector2, WebGLCubeRenderTarget, type WebGLRenderer } from 'three'
 import { QUEST } from './headset.ts'
-import type { Delivery, Order } from './map.worker.ts'
+import { order } from './loader.ts'
 
 /** colour maps are decoded from sRGB by the GPU, data maps are left alone, grey maps take a quarter of the memory */
 export type Kind = 'color' | 'data' | 'grey'
-
-let worker: Worker | null = null
-/** what the worker has yet to deliver */
-const waiting = new Map<number, { resolve: (image: ImageBitmap) => void; reject: (e: Error) => void }>()
-let count = 0
-
-function hire(): Worker {
-  const w = new Worker(new URL('./map.worker.ts', import.meta.url), { type: 'module' })
-  w.onmessage = ({ data }: MessageEvent<Delivery>) => {
-    const { resolve, reject } = waiting.get(data.id)!
-    waiting.delete(data.id)
-    if ('image' in data) resolve(data.image)
-    else reject(new Error(data.error))
-  }
-  w.onerror = () => {
-    w.terminate()
-    worker = null // a new one can try again
-    waiting.forEach(({ reject }) => reject(new Error('The worker that loads maps broke down')))
-    waiting.clear()
-  }
-  return w
-}
-
-const order = (url: string, widest: number) =>
-  new Promise<ImageBitmap>((resolve, reject) => {
-    worker ??= hire()
-    worker.postMessage({ id: ++count, url: new URL(url, document.baseURI).href, widest } satisfies Order)
-    waiting.set(count, { resolve, reject })
-  })
 
 /** Phones and headsets run out of memory on 8k maps, and could not show the difference. A Quest's controllers count as a mouse. */
 const WIDEST = matchMedia('(pointer: coarse)').matches || QUEST ? 4096 : 8192
@@ -44,6 +15,11 @@ export class Textures {
   private last: Promise<unknown> = Promise.resolve()
   /** called for every small map that arrives */
   onArrival: () => void = () => {}
+  /** called when something is on its way to the graphics chip, which may hold up the frame */
+  onSend: () => void = () => {}
+  /** what waits for the next frame, once there are any */
+  private readonly queue: (() => void)[] = []
+  private running = false
 
   constructor(private readonly renderer: WebGLRenderer) {}
 
@@ -61,6 +37,12 @@ export class Textures {
     return this.small.size
   }
 
+  /** Make room for a little work in this frame. */
+  tick() {
+    this.running = true
+    this.queue.shift()?.()
+  }
+
   /** Unpacked, a full map takes 128 MB. So they come one at a time, and not at all once `off` says that nobody waits for them. */
   hi(name: string, kind: Kind, off?: AbortSignal): Promise<Texture> {
     const map = this.last.then(() => this.load(`textures/${name}.avif`, kind, off))
@@ -70,25 +52,52 @@ export class Textures {
 
   private async load(url: string, kind: Kind, off?: AbortSignal): Promise<Texture> {
     off?.throwIfAborted()
-    const image = await order(import.meta.env.BASE_URL + url, Math.min(WIDEST, this.renderer.capabilities.maxTextureSize))
-    if (off?.aborted) image.close()
-    off?.throwIfAborted()
-    const t = new Texture(image as unknown as HTMLImageElement)
+    const { width, height, strips } = await order({ kind: 'map', url, widest: Math.min(WIDEST, this.renderer.capabilities.maxTextureSize) })
+    const t = new DataTexture(null, width, height)
     t.colorSpace = kind === 'color' ? SRGBColorSpace : NoColorSpace
     t.format = kind === 'grey' ? RedFormat : RGBAFormat
     t.wrapS = RepeatWrapping
     t.wrapT = ClampToEdgeWrapping
     t.minFilter = LinearMipmapLinearFilter
     t.magFilter = LinearFilter
+    t.generateMipmaps = true
+    t.mipmapsAutoUpdate = false // until all of it is there
     t.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy())
-    this.send(t)
-    image.close()
+    t.source.dataReady = false // only make room for it
+    try {
+      for (const [i, strip] of strips.entries()) {
+        // one strip a frame, as all of a large map would hold up several
+        if (this.running) await new Promise<void>((next) => this.queue.push(next))
+        off?.throwIfAborted()
+        if (i === 0) this.send(t)
+        t.mipmapsAutoUpdate = i === strips.length - 1
+        this.renderer.copyTextureToTexture(new Texture(strip as unknown as HTMLImageElement), t, null, PLACE.set(0, i * strip.height))
+        this.onSend()
+      }
+    } catch (e) {
+      t.dispose()
+      throw e
+    } finally {
+      strips.forEach((s) => s.close())
+    }
     return t
+  }
+
+  /** Wrap a panorama around a cube, which is quicker to look things up in: it has no poles and no seam. */
+  cube(map: Texture): WebGLCubeRenderTarget {
+    const { minFilter, generateMipmaps } = map, { width } = map.image as { width: number }
+    const cube = new WebGLCubeRenderTarget(width / 4, { minFilter, generateMipmaps, depthBuffer: false }).fromEquirectangularTexture(this.renderer, map)
+    map.dispose()
+    this.onSend()
+    return cube
   }
 
   /** Hand a texture to the graphics card now, rather than in the middle of the picture that first needs it. */
   send(t: Texture) {
     t.needsUpdate = true
     this.renderer.initTexture(t)
+    this.onSend()
   }
 }
+
+const PLACE = new Vector2()

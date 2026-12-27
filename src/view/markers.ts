@@ -1,7 +1,7 @@
-import { BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Points, ShaderMaterial, type IUniform, type Vector3 } from 'three'
+import { BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Points, type ShaderMaterial, type IUniform, type Vector3 } from 'three'
 import { BODIES, type BodyId } from '../data/bodies.ts'
 import { colorOf } from '../data/looks.ts'
-import { additive } from './planet.ts'
+import { additive, paint } from './paint.ts'
 
 /** Worlds too small to resolve show as points of light, the way planets look from Earth. */
 export class Markers {
@@ -24,7 +24,7 @@ export class Markers {
     g.setAttribute('aColor', color)
     this.points = new Points(
       g,
-      new ShaderMaterial({
+      paint({
         uniforms: { uScale: pixelScale },
         vertexShader: `
           attribute float aStrength; attribute vec3 aColor; uniform float uScale; varying vec3 vColor;

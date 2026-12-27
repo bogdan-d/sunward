@@ -1,7 +1,7 @@
-import { BufferAttribute, BufferGeometry, Group, Mesh, PlaneGeometry, ShaderMaterial, Vector3, type IUniform } from 'three'
+import { BufferAttribute, BufferGeometry, Group, Mesh, PlaneGeometry, Vector3, type IUniform } from 'three'
 import { trackEye } from './eye.ts'
-import noiseGlsl from './glsl/noise.glsl?raw'
-import { additive } from './planet.ts'
+import { noiseGlsl } from './noise.ts'
+import { additive, paint } from './paint.ts'
 
 const RIBBON = `
   uniform vec3 uAway, uDrag, uEye; uniform float uLength, uCurve, uNarrow, uWide;
@@ -68,12 +68,12 @@ export class CometView {
     const shared = { uTime: time, uAway: { value: new Vector3(1, 0, 0) }, uDrag: { value: new Vector3() }, uEye: { value: new Vector3() }, uPower: { value: 0 }, uNucleus: { value: 0 } }
     this.uniforms = shared
     const ribbon = (fragment: string, length: number, curve: number, narrow: number, wide: number) => {
-      const m = new Mesh(RIBBON_GEOMETRY, new ShaderMaterial({ uniforms: { ...shared, uLength: { value: length }, uCurve: { value: curve }, uNarrow: { value: narrow }, uWide: { value: wide } }, vertexShader: RIBBON, fragmentShader: noiseGlsl + fragment, side: 2, ...additive }))
+      const m = new Mesh(RIBBON_GEOMETRY, paint({ uniforms: { ...shared, uLength: { value: length }, uCurve: { value: curve }, uNarrow: { value: narrow }, uWide: { value: wide } }, vertexShader: RIBBON, fragmentShader: noiseGlsl + fragment, side: 2, ...additive }))
       m.renderOrder = 6
       m.frustumCulled = false
       return m
     }
-    this.coma = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({ uniforms: shared, vertexShader: COMA_VERTEX, fragmentShader: COMA, ...additive }))
+    this.coma = new Mesh(new PlaneGeometry(2, 2), paint({ uniforms: shared, vertexShader: COMA_VERTEX, fragmentShader: COMA, ...additive }))
     this.coma.renderOrder = 7
     this.coma.frustumCulled = false
     this.group.add(ribbon(ION, 1, 0, 0.012, 0.055), ribbon(DUST, 0.72, 0.55, 0.014, 0.20), this.coma)

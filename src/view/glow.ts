@@ -1,6 +1,6 @@
-import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, ShaderMaterial, type IUniform } from 'three'
-import noiseGlsl from './glsl/noise.glsl?raw'
-import { additive } from './planet.ts'
+import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, type IUniform } from 'three'
+import { noiseGlsl } from './noise.ts'
+import { additive, paint } from './paint.ts'
 
 type Uniforms = Record<string, IUniform>
 
@@ -17,7 +17,7 @@ export function aurora(shared: Uniforms): Mesh {
       }
   g.setAttribute('position', new BufferAttribute(new Float32Array(position), 3))
   g.setIndex(index)
-  const m = new Mesh(g, new ShaderMaterial({
+  const m = new Mesh(g, paint({
     uniforms: shared,
     vertexShader: noiseGlsl + `
       uniform mat3 uSpin, uCutFrame; uniform float uTime, uCut; uniform vec3 uSunDir;
@@ -76,7 +76,7 @@ export function geysers(shared: Uniforms): Mesh {
   g.setAttribute('position', new BufferAttribute(new Float32Array(position), 3))
   g.setAttribute('aVent', new BufferAttribute(new Float32Array(jet), 2))
   g.setIndex(index)
-  const m = new Mesh(g, new ShaderMaterial({
+  const m = new Mesh(g, paint({
     uniforms: shared,
     vertexShader: `
       attribute vec2 aVent; uniform mat3 uSpin; uniform vec3 uEye; varying vec3 vAt;

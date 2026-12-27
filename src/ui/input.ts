@@ -1,13 +1,14 @@
 import type { App } from '../app.ts'
 import type { BodyId } from '../data/bodies.ts'
 import { DRAG } from '../view/camera.ts'
+import type { Drawn } from '../view/stage.ts'
 
 /** Mouse, touch and trackpad on the picture itself. */
 export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number, y: number) => BodyId | null) {
   const { stage } = app
   const { rig } = stage
   const down = new Map<number, { x: number; y: number }>()
-  const worldAt = (x: number, y: number, slack: number) => nameAt(x, y) ?? bodyAt(app, x, y, slack)
+  const under = (x: number, y: number, near: number) => nameAt(x, y) ?? worldAt(app, { near, large: 40, close: 5 }, (d) => ({ away: Math.hypot(d.x - x, d.y - y), radius: d.pixels }))
   let moved = 0, spread = 0
   let trail: { t: number; dx: number; dy: number }[] = []
   /** radians per pixel */
@@ -24,7 +25,7 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
   canvas.addEventListener('pointermove', (e) => {
     const p = down.get(e.pointerId)
     if (!p) {
-      if (e.pointerType === 'mouse') stage.hovered = worldAt(e.clientX, e.clientY, 10)
+      if (e.pointerType === 'mouse') stage.hovered = under(e.clientX, e.clientY, 10)
       canvas.style.cursor = stage.hovered ? 'pointer' : 'grab'
       return
     }
@@ -55,7 +56,7 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
     rig.release(span ? (sum('dx') / span) * grip() : 0, span ? (sum('dy') / span) * grip() : 0)
     canvas.style.cursor = ''
     if (moved <= 5 && e.type === 'pointerup') {
-      const id = worldAt(e.clientX, e.clientY, e.pointerType === 'mouse' ? 10 : 22)
+      const id = under(e.clientX, e.clientY, e.pointerType === 'mouse' ? 10 : 22)
       if (id && (id !== app.focus || app.wide)) void app.visit(id)
     }
   }
@@ -69,46 +70,23 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
   }, { passive: false })
 }
 
-/** The sticks and buttons of a headset's controllers, and bare hands, for which a pinch does what the trigger does. */
-export function hands(app: App) {
-  const { rig, renderer } = app.stage, { xr } = renderer
-  let pushed = false
-  xr.addEventListener('sessionstart', () => {
-    const session = xr.getSession()!
-    pushed = false
-    session.addEventListener('select', () => app.neighbour(1))
-    session.addEventListener('squeeze', () => void app.overview())
-  })
-  return {
-    tick(dt: number) {
-      let [x, y] = [0, 0]
-      // either hand; the first two axes are for touchpads, which these controllers do not have
-      for (const { gamepad } of xr.getSession()!.inputSources) [x, y] = [x + (gamepad?.axes[2] ?? 0), y + (gamepad?.axes[3] ?? 0)]
-      const sideways = Math.abs(x) > Math.abs(y)
-      if (Math.abs(x) < 0.3) pushed = false
-      else if (sideways && Math.abs(x) > 0.7 && !pushed) {
-        pushed = true
-        app.neighbour(x > 0 ? 1 : -1, true)
-      }
-      if (!sideways && Math.abs(y) > 0.15) rig.zoom(Math.exp(y * dt))
-    },
-  }
-}
-
-/** The world under a point on screen, with some allowance for small targets. */
-function bodyAt(app: App, x: number, y: number, slack: number): BodyId | null {
+/**
+ * The world being pointed at: `aim` says by how much one points past its middle, and its radius in the same measure. One may
+ * be `near` it, but only `close` if there is a `large` one behind it.
+ */
+export function worldAt(app: App, slack: { near: number; large: number; close: number }, aim: (d: Drawn) => { away: number; radius: number }): BodyId | null {
   const { stage } = app
-  let under: { id: BodyId; pixels: number } | null = null
-  let near: { id: BodyId; away: number } | null = null
-  for (const { body, visible, pixels, x: bx, y: by } of stage.drawn) {
-    if (!visible || (body.parent && !stage.isOpen(body.parent))) continue
-    const away = Math.hypot(bx - x, by - y)
-    if (away <= pixels) {
-      if (!under || pixels < under.pixels) under = { id: body.id, pixels }
-    } else if (away - pixels < slack && (!near || away - pixels < near.away)) near = { id: body.id, away: away - pixels }
+  let under: { id: BodyId; radius: number } | null = null
+  let near: { id: BodyId; past: number } | null = null
+  for (const d of stage.drawn) {
+    if (!d.visible || (d.body.parent && !stage.isOpen(d.body.parent))) continue
+    const { away, radius } = aim(d), past = away - radius
+    if (past <= 0) {
+      if (!under || radius < under.radius) under = { id: d.body.id, radius }
+    } else if (past < slack.near && (!near || past < near.past)) near = { id: d.body.id, past }
   }
   // a tiny moon in front of a large planet can still be picked, by pointing right at it
-  return near && (!under || (under.pixels > 40 && near.away < 5)) ? near.id : (under?.id ?? null)
+  return near && (!under || (under.radius > slack.large && near.past < slack.close)) ? near.id : (under?.id ?? null)
 }
 
 const NUMBERS: BodyId[] = ['sun', 'mercury', 'venus', 'earth', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune', 'pluto']

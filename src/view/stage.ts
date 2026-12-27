@@ -1,8 +1,9 @@
 import { MakeTime } from 'astronomy-engine'
-import { AmbientLight, Color, DirectionalLight, LinearSRGBColorSpace, MathUtils, Scene, Vector2, Vector3, WebGLRenderer } from 'three'
+import { AmbientLight, Color, DirectionalLight, LinearSRGBColorSpace, LineSegments, MathUtils, Mesh, Points, Scene, Vector2, Vector3, WebGLRenderer } from 'three'
 import { BODIES, body, systemOf, type Body, type BodyId } from '../data/bodies.ts'
 import { LOOKS } from '../data/looks.ts'
 import { AU, TRACKS, type World } from '../sim/world.ts'
+import { Sight } from './ball.ts'
 import { Belts } from './belts.ts'
 import { direction, Rig, type Shot } from './camera.ts'
 import { CometView } from './comet.ts'
@@ -11,8 +12,10 @@ import { CraftView } from './craft.ts'
 import { Cutaway } from './cutaway.ts'
 import { drawWaypoint, waypoint } from './flyby.ts'
 import { Headset } from './headset.ts'
+import { hole } from './hole.ts'
 import { Lighting } from './lighting.ts'
 import { Markers } from './markers.ts'
+import { blend, exposure } from './paint.ts'
 import { Path } from './paths.ts'
 import { PlanetView } from './planet.ts'
 import { Post } from './post.ts'
@@ -85,14 +88,19 @@ export class Stage {
   private readonly lamp = new DirectionalLight(0xfff4e8, LAMP)
   private readonly paths: Path[]
   private readonly belts: Belts
+  private readonly hole = hole()
   private readonly markers: Markers
   private readonly textures: Textures
+  private readonly sight = new Sight()
   private frame = 0
   private cover = 1
 
   constructor(canvas: HTMLCanvasElement, private readonly world: World) {
-    // the canvas has no use for its own depth buffer, but without one three r188 cannot start a headset
-    this.renderer = new WebGLRenderer({ canvas, reversedDepthBuffer: true, powerPreference: 'high-performance' })
+    // the canvas only shows finished pictures, but three r188 makes a headset's buffer after its example, and that one needs both
+    const context = canvas.getContext('webgl2', { depth: false, antialias: false, powerPreference: 'high-performance' })!, given = context.getContextAttributes()!
+    context.getContextAttributes = () => ({ ...given, depth: true, antialias: true })
+    this.renderer = new WebGLRenderer({ canvas, context, reversedDepthBuffer: true })
+    context.getContextAttributes = () => given
     this.renderer.outputColorSpace = LinearSRGBColorSpace // the post pipeline encodes for the screen itself
     this.renderer.setClearColor(0x000000, 1)
     this.renderer.info.autoReset = false
@@ -101,6 +109,7 @@ export class Stage {
     this.textures = new Textures(this.renderer)
     this.rig = new Rig(world, this.scale, (id) => this.get(id).at)
     this.headset = new Headset(this.renderer)
+    this.textures.onSend = () => this.headset.pace.excuse(2)
 
     this.sky = new Sky(this.textures, this.pixelScale)
     this.sun = new SunView(this.time, this.cutaway.uniforms)
@@ -108,7 +117,7 @@ export class Stage {
     this.belts = new Belts(this.pixelScale, this.scale, this.rig.target)
     this.markers = new Markers(this.pixelScale)
     this.paths = BODIES.filter((b) => b.id !== 'sun').map((b) => new Path(b.id, this.viewport, this.face))
-    this.scene.add(this.sky.group, this.sun.group, this.belts.points, this.markers.points, ...this.paths.map((p) => p.mesh))
+    this.scene.add(this.sky.group, this.sun.group, this.belts.points, this.markers.points, this.hole, ...this.paths.map((p) => p.mesh))
     this.scene.add(this.lamp, this.lamp.target, new AmbientLight(0x8fa6d0, 0.10), this.headset.seat.home)
     for (const b of BODIES) {
       if (b.kind === 'craft') {
@@ -203,28 +212,36 @@ export class Stage {
   resize(width: number, height: number, pixelRatio: number) {
     if (this.headset.on) return
     this.fit(width, height, pixelRatio)
+    this.post.resize(this.viewport.x, this.viewport.y)
     this.renderer.setPixelRatio(1)
     this.renderer.setSize(this.viewport.x, this.viewport.y, false)
     this.rig.camera.aspect = width / height
   }
 
-  private fit(width: number, height: number, pixelRatio: number, eyes = 1) {
+  private fit(width: number, height: number, pixelRatio: number) {
     this.width = width
     this.height = height
     this.pixelScale.value = pixelRatio
     this.viewport.set(width, height).multiplyScalar(pixelRatio).round()
-    this.post.resize(this.viewport.x, this.viewport.y, eyes)
+  }
+
+  /** Get ready to draw for a headset, or for the screen again. */
+  wear(on: boolean) {
+    exposure.value = on ? 0 : -1
+    this.scene.traverse((o) => { if (o instanceof Mesh || o instanceof Points || o instanceof LineSegments) blend(o.material, on) })
+    if (on) this.post.resize(1, 1) // it needs the memory
   }
 
   /** Work out where everything is drawn, move the camera, then update every view. */
   update(dt: number) {
     this.time.value += dt
+    this.textures.tick()
     this.place()
     const { rig, headset } = this, cut = rig.flying // with a headset on, flights are over in no time
     rig.update(dt)
     if (headset.on) {
       headset.follow(rig.eye, this.get(rig.focus).size, cut, dt)
-      this.fit(headset.full.x, headset.full.y, headset.pace.quality, headset.eyes.length)
+      this.fit(headset.full.x, headset.full.y, headset.share)
     }
     this.face.value = headset.on ? 0.2 * headset.seat.metre : 0
     this.project()
@@ -233,9 +250,13 @@ export class Stage {
 
   render() {
     this.renderer.info.reset()
-    const { headset, post } = this
-    post.exposure = headset.on ? (1 - headset.dark) ** 2 : 1
-    post.render(this.scene, this.camera, this.frame++, headset.on ? headset.eyes : undefined)
+    this.frame++
+    if (!this.headset.on) return this.post.render(this.scene, this.camera, this.frame)
+    // straight into the headset's own buffer, and only once: its chip saves work at the edges of the view and smooths edges for
+    // next to nothing, as long as nothing else is drawn in between
+    exposure.value = (1 - this.headset.dark) ** 2
+    this.renderer.clear()
+    this.renderer.render(this.scene, this.camera)
   }
 
   /** Where a point on screen (CSS pixels) meets the plane of Earth's orbit, as a true position in km. */
@@ -284,6 +305,7 @@ export class Stage {
   private project() {
     const { camera, eye } = this, { target } = this.rig
     const perRadian = this.height / (2 * Math.tan((camera.fov * Math.PI) / 360))
+    this.sight.look(this.headset.on ? this.headset.eyes : [camera])
     for (const d of this.drawn) {
       d.rel.subVectors(d.at, target)
       const range = V.subVectors(d.rel, eye).length()
@@ -336,22 +358,24 @@ export class Stage {
     const focusSystem = systemOf(rig.focus)
 
     const sun = this.get('sun')
-    this.sun.group.visible = this.exists(sun)
+    this.sun.group.visible = this.exists(sun) && this.sight.has(sun.rel, this.sun.reach(eye.distanceTo(sun.rel), sun.size))
     this.sun.group.position.copy(sun.rel)
     this.sun.exposed = damp(this.sun.exposed, this.sunExposure(this.sun.showing), 18, dt)
     this.sun.update(world.get('sun'), eye.distanceTo(sun.rel), sun.size, sun.pixels)
     const dwarf = this.get('reddwarf')
-    this.dwarf.group.visible = world.get('reddwarf').exists
+    this.dwarf.group.visible = world.get('reddwarf').exists && this.sight.has(dwarf.rel, this.dwarf.reach(eye.distanceTo(dwarf.rel), dwarf.size))
     this.dwarf.group.position.copy(dwarf.rel)
     if (this.dwarf.group.visible) this.dwarf.update(world.get('reddwarf'), eye.distanceTo(dwarf.rel), dwarf.size, dwarf.pixels)
     this.bendLight()
     this.cutaway.update(dt)
     this.sky.glow.value = smoothstep(this.camera.fov, 1, 22)
+    // a headset counts depth in whole numbers, too few of them for the real distances between tiny things and planets
+    this.sky.last = this.renderer.capabilities.reversedDepthBuffer && !(this.headset.on && this.scale.realism > 0.3)
 
     for (const [id, view] of this.planets) {
       const d = this.get(id)
       view.group.position.copy(d.rel)
-      view.group.visible = d.pixels > 0.3 && this.exists(d)
+      view.group.visible = d.pixels > 0.3 && this.exists(d) && this.sight.has(d.rel, d.size * view.reach)
       if (!view.group.visible) continue
       view.lighting.update(world)
       view.update(world.get(id), d.size, d.pixels)
@@ -368,13 +392,14 @@ export class Stage {
       if (!this.exists(d) || !world.get('sun').exists) { view.group.visible = false; continue }
       const velocity = world.velocity(id, V).normalize()
       view.update(W.copy(position).normalize().negate(), velocity, position.length() / AU, eye.distanceTo(d.rel), d.size)
+      view.group.visible &&= this.sight.has(d.rel, 1.2 * view.group.scale.x)
     }
 
     for (const [id, view] of this.crafts) {
       const d = this.get(id)
       const position = world.get(id).position
       view.group.position.copy(d.rel)
-      view.update(V.subVectors(world.get('earth').position, position).normalize(), d.size, this.exists(d) ? d.pixels : 0)
+      view.update(V.subVectors(world.get('earth').position, position).normalize(), d.size, this.exists(d) && this.sight.has(d.rel, d.size) ? d.pixels : 0)
       if (id !== rig.focus) continue
       this.lamp.position.copy(position).normalize().negate()
       this.lamp.intensity = LAMP * this.daylight(id)
@@ -421,8 +446,11 @@ export class Stage {
 
   /** A black hole gives off no light. What gives it away is the sky behind it, wrapped into a ring. */
   private bendLight() {
-    const { rel, pixels } = this.get('blackhole')
-    this.post.hole = this.world.get('blackhole').exists ? { at: rel, ring: Math.max(0.010, (pixels * 0.9) / this.height) } : null
+    const { rel, pixels, size } = this.get('blackhole'), { exists } = this.world.get('blackhole')
+    this.post.hole = exists ? { at: rel, ring: Math.max(0.010, (pixels * 0.9) / this.height) } : null
+    this.hole.visible = exists && this.headset.on
+    this.hole.position.copy(rel)
+    this.hole.scale.setScalar(Math.max(size * 0.45, this.eye.distanceTo(rel) * 0.008))
   }
 
   /** Keep full-size maps for the body in focus and anything large on screen. */

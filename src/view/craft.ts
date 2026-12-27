@@ -1,5 +1,6 @@
 import { Box3, CylinderGeometry, DoubleSide, Group, LatheGeometry, Mesh, MeshStandardMaterial, Vector2, Vector3, type BufferGeometry, type Object3D } from 'three'
 import type { BodyId } from '../data/bodies.ts'
+import { develops } from './paint.ts'
 
 /** NASA's own models, and which way their dish points. */
 const MODELS: Partial<Record<BodyId, { file: string; dish: readonly [number, number, number] }>> = {
@@ -41,6 +42,7 @@ export class CraftView {
         // without a surrounding scene to mirror, bare metal would render black
         o.material.metalness = Math.min(o.material.metalness, 0.25)
         o.material.roughness = Math.max(o.material.roughness, 0.45)
+        o.material.onBeforeCompile = develops
       }
     })
     const box = new Box3().setFromObject(object)

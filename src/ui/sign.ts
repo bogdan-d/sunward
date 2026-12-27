@@ -1,58 +1,33 @@
-import { CanvasTexture, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace } from 'three'
 import type { App } from '../app.ts'
 import { body } from '../data/bodies.ts'
-import { h } from './dom.ts'
+import { NOTES } from '../data/notes.ts'
+import { Board, EMBER, INK, SOFT } from './board.ts'
 
-const [WIDTH, HEIGHT, MARGIN] = [760, 630, 40]
-/** Width of the board, metres. */
-const WIDE = 0.18
+const MARGIN = 40
 
-/** What someone with a headset can read, as they cannot see the page: where they are, how it runs and what their hands do. */
+/** What someone with a headset can read beside the world in view, as in a museum: what it is, or, before the whole system, what their hands do. */
 export function sign(app: App) {
   const { headset, renderer } = app.stage
-  const canvas = h('canvas', { width: WIDTH, height: HEIGHT }), ink = canvas.getContext('2d')!
-  const map = new CanvasTexture(canvas)
-  map.colorSpace = SRGBColorSpace
-  const board = new Mesh(new PlaneGeometry(WIDE, (WIDE * HEIGHT) / WIDTH), new MeshBasicMaterial({ map, transparent: true, depthTest: false, depthWrite: false }))
-  // beside the world in focus, as in a museum, and always a little closer; whatever is in the way does not hide it
-  board.position.setFromSphericalCoords(0.55, 1.75, Math.PI - 0.55)
-  board.lookAt(0, 0, 0)
-  board.renderOrder = 100
-  headset.seat.home.add(board)
-
-  let shown = ''
-  const write = (name: string, pace: string[], hints: string[]) => {
-    const text = [name, ...pace, ...hints].join('\n')
-    if (text === shown) return
-    shown = text
-    ink.clearRect(0, 0, WIDTH, HEIGHT)
-    ink.fillStyle = 'rgb(0 0 0 / 0.72)'
-    ink.beginPath()
-    ink.roundRect(0, 0, WIDTH, HEIGHT, MARGIN)
-    ink.fill()
-    let y = 24
-    const line = (t: string, size: number, color: string) => {
-      ink.font = `${size}px 'Ysabeau Office Variable', sans-serif`
-      ink.fillStyle = color
-      ink.fillText(t, MARGIN, (y += size * 1.15), WIDTH - 2 * MARGIN)
-    }
-    line(name, 96, '#f5f2ee')
-    for (const t of pace) line(t, 60, '#ffb56b')
-    y += 20
-    for (const t of hints) line(t, 60, '#c9c4bd')
-    map.needsUpdate = true
-    renderer.initTexture(map)
-  }
+  const board = new Board(renderer, 800, 900, 0.4)
+  board.mesh.position.setFromSphericalCoords(0.85, 1.72, Math.PI - 0.8)
+  board.mesh.lookAt(0, 0, 0)
+  headset.seat.home.add(board.mesh)
 
   return {
     tick() {
-      const { last } = headset.pace
-      const sticks = [...renderer.xr.getSession()!.inputSources].some((s) => !s.profiles.some((p) => p.includes('hand')))
-      write(
-        app.wide ? 'The solar system' : body(app.focus).name,
-        last ? [`${Math.round(last.rate)} frames a second`, `at ${Math.round(last.quality * 100)}% resolution`] : ['', ''],
-        sticks ? ['Stick sideways: next planet', 'Stick up, down: size', 'Trigger: next moon or world', 'Grip: the whole system'] : ['Pinch: next moon or world'],
-      )
+      const sticks = [...renderer.xr.getSession()!.inputSources].some((s) => !s.hand)
+      const { moment } = app, note = NOTES[app.focus]
+      const name = moment?.title ?? (app.wide ? 'The solar system' : body(app.focus).name)
+      const text = moment ? [moment.text] : app.wide ? [] : [note.line, ...note.facts.slice(0, 3)]
+      const hints = sticks
+        ? ['Trigger: go to what you point at', 'Grip: turn everything around', 'Both grips: larger, smaller', 'Stick: next planet, or size', 'A or X: hide or show the menu', 'B or Y: the whole system']
+        : ['Pinch: go to what you point at', 'Pinch and pull: turn everything around', 'Pull with both hands: larger, smaller']
+      board.write([name, ...text, ...(text.length ? [] : hints)].join('\n'), () => {
+        let y = board.paragraph(name, MARGIN, 30, 68, INK) + 14
+        for (const [i, t] of text.entries()) y = board.paragraph(t, MARGIN, y, 38, i ? SOFT : INK) + 20
+        if (!text.length) for (const t of hints) y = board.paragraph(t, MARGIN, y, 40, t.startsWith('Trigger') || t.startsWith('Pinch: ') ? EMBER : SOFT) + 14
+        board.ground(board.width, y + MARGIN - 14)
+      })
     },
   }
 }

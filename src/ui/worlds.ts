@@ -4,7 +4,7 @@ import { colorOf } from '../data/looks.ts'
 import { MOMENTS } from '../data/moments.ts'
 import { h, mark } from './dom.ts'
 
-const GROUPS: { name: string; members: (b: Body) => boolean }[] = [
+export const GROUPS: { name: string; members: (b: Body) => boolean }[] = [
   { name: 'Dwarf planets', members: (b) => b.kind === 'dwarf' },
   { name: 'Comets and asteroids', members: (b) => b.kind === 'comet' || b.kind === 'asteroid' },
   { name: 'Spacecraft', members: (b) => b.kind === 'craft' },

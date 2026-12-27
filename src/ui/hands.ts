@@ -1,0 +1,215 @@
+import { AdditiveBlending, BufferAttribute, CylinderGeometry, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SphereGeometry, Vector3 } from 'three'
+import type { App } from '../app.ts'
+import { body, type BodyId } from '../data/bodies.ts'
+import type { Hand } from '../view/headset.ts'
+import { paint } from '../view/paint.ts'
+import { Board, INK } from './board.ts'
+import { worldAt } from './input.ts'
+import type { Button, Panel } from './panel.ts'
+
+/** How far a ray shows when it meets nothing, metres. */
+const REACH = 2.5
+/** Radians by which one may miss a world, as hands tremble. */
+const SLACK = { near: 0.03, large: 0.12, close: 0.015 }
+/** Radians to turn for every metre that the far end of a held ray moves: about what keeps the near side of a world under it. */
+const TURN = 2.6
+/** How far a pinched hand has to pull before that means turning, metres at the far end of its ray. */
+const PULL = 0.12
+
+type Target = { button: Button } | { world: BodyId } | null
+interface Held {
+  /** what it was pointing at when it was pressed */
+  target: Target
+  /** the far end of its ray then, and last */
+  from: Vector3
+  end: Vector3
+  turning: boolean
+}
+
+/**
+ * What the hands of someone with a headset do. The trigger, or a pinch, goes to what they point at or presses it. The grip, or
+ * a pinch that pulls, takes hold of the scene and turns it, and two of them change its size.
+ */
+export function hands(app: App, menu: Panel) {
+  const { stage } = app, { rig, headset, renderer } = stage, { xr } = renderer, { home } = headset.seat
+  const held = new Map<XRInputSource, Held>()
+  let pushed = false, down = new Set<string>(), lead = 0, apart = 0, across = 0
+
+  const rays = [0, 1].map(() => {
+    const beam = new Mesh(new CylinderGeometry(0.0009, 0.0009, 1, 6, 1, true).translate(0, 0.5, 0).rotateX(-Math.PI / 2), new MeshBasicMaterial({ vertexColors: true, blending: AdditiveBlending, transparent: true, depthWrite: false, depthTest: false }))
+    // it fades out towards its end
+    const { position } = beam.geometry.attributes
+    beam.geometry.setAttribute('color', new BufferAttribute(new Float32Array(Array.from({ length: position!.count }, (_, i) => [1, 1, 1].map((c) => c * (position!.getZ(i) < -0.5 ? 0.12 : 0.75))).flat()), 3))
+    const grip = new Mesh(new SphereGeometry(0.008, 24, 16), new MeshBasicMaterial({ color: '#d9d4cc' }))
+    const dot = new Mesh(new SphereGeometry(1, 12, 8), new MeshBasicMaterial({ depthTest: false, depthWrite: false, transparent: true }))
+    beam.renderOrder = 102
+    dot.renderOrder = 103
+    const group = new Group()
+    group.add(beam, grip)
+    home.add(group, dot)
+    return { group, beam, dot, on: null as Target }
+  })
+  // a ring around the world being pointed at, and its name
+  const ring = new Mesh(new PlaneGeometry(2, 2), paint({
+    vertexShader: 'varying vec2 vAt; void main() { vAt = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'varying vec2 vAt; void main() { float r = length(vAt), w = fwidth(r); gl_FragColor = vec4(vec3(1.0, 0.62, 0.30) * 0.9 * (1.0 - smoothstep(w, 2.0 * w, abs(r - 0.94))), 1.0); }',
+    blending: AdditiveBlending, transparent: true, depthTest: false, depthWrite: false,
+  }))
+  ring.renderOrder = 99
+  const tag = new Board(renderer, 560, 88, 1)
+  tag.mesh.geometry.translate(0.5, 0, 0)
+  home.add(ring, tag.mesh)
+
+  const pulse = ({ gamepad }: XRInputSource, strength: number, ms: number) => void gamepad?.hapticActuators?.[0]?.pulse?.(strength, ms)?.catch(() => {})
+  const end = ({ at, ahead }: Hand) => at.clone().addScaledVector(ahead, 1.2)
+
+  /** What a hand points at, and how far away that is. */
+  function aim({ at, ahead }: Hand): { target: Target; range: number } {
+    const hit = menu.hit(at, ahead)
+    if (hit) return { target: hit.button && { button: hit.button }, range: hit.range }
+    home.updateMatrixWorld()
+    const from = V.copy(at).applyMatrix4(home.matrixWorld), way = W.copy(ahead).transformDirection(home.matrixWorld)
+    const world = worldAt(app, SLACK, (d) => {
+      const range = T.subVectors(d.rel, from).length()
+      return { away: T.angleTo(way), radius: Math.asin(Math.min(1, d.size / range)) }
+    })
+    // the ring shows what is meant; the ray need not reach that far
+    return { target: world && (world !== app.focus || app.wide) ? { world } : null, range: REACH }
+  }
+
+  function press(target: Target) {
+    if (!target) return
+    if ('button' in target) menu.press(target.button)
+    else void app.visit(target.world)
+  }
+
+  xr.addEventListener('sessionstart', () => {
+    const session = xr.getSession()!, find = (e: XRInputSourceEvent) => headset.hands.find((h) => h.source === e.inputSource)
+    pushed = false
+    down = new Set()
+    held.clear()
+    menu.show(true)
+    const hold = (hand: Hand, target: Target, turning: boolean) => held.set(hand.source, { target, from: end(hand), end: end(hand), turning })
+    session.addEventListener('selectstart', (e) => {
+      const hand = find(e)
+      if (!hand) return
+      const { target } = aim(hand)
+      if (target) pulse(hand.source, 0.5, 20)
+      if (hand.source.hand) hold(hand, target, false)
+      else press(target) // at once, as the finger is sure of itself
+    })
+    // a pinch counts once it is over, as it may yet turn into a pull; if the hand is lost, only its end is announced
+    session.addEventListener('select', (e) => {
+      const h = e.inputSource.hand && held.get(e.inputSource)
+      if (h && !h.turning) press(h.target)
+    })
+    session.addEventListener('selectend', (e) => void (e.inputSource.hand && held.delete(e.inputSource)))
+    session.addEventListener('squeezestart', (e) => {
+      const hand = find(e)
+      if (hand) hold(hand, null, true)
+    })
+    session.addEventListener('squeezeend', (e) => void held.delete(e.inputSource))
+  })
+
+  /** Turn and scale the scene with whatever holds it. */
+  function pull() {
+    for (const source of held.keys()) if (!headset.hands.some((h) => h.source === source)) held.delete(source)
+    // two hands that hold it mean its size, even if one of them keeps still
+    if (held.size === 2) held.forEach((h) => (h.turning = true))
+    const pulling = headset.hands.flatMap((hand) => {
+      const h = held.get(hand.source)
+      if (!h) return []
+      const now = end(hand), moved = now.clone().sub(h.end)
+      h.end.copy(now)
+      if (!h.turning && now.distanceTo(h.from) > PULL) h.turning = true
+      return h.turning ? [{ hand, moved }] : []
+    })
+    if (pulling.length === 2) {
+      const between = pulling[1]!.hand.at.clone().sub(pulling[0]!.hand.at), distance = Math.max(0.03, between.length()), angle = Math.atan2(between.x, between.z)
+      if (apart) {
+        rig.zoom(apart / distance)
+        rig.turn(((angle - across + 3 * Math.PI) % (2 * Math.PI)) - Math.PI, 0)
+      }
+      apart = distance
+      across = angle
+      return
+    }
+    apart = 0
+    const one = pulling[0]
+    if (one) rig.turn(one.moved.x * TURN, -one.moved.y * TURN)
+  }
+
+  function sticks(dt: number) {
+    let [x, y] = [0, 0]
+    const now = new Set<string>(), { hands } = headset
+    if (hands.length && hands.every((h) => h.source.hand)) menu.show(true) // they have no button to bring it back with
+    // the first two axes are for touchpads, which these controllers do not have
+    for (const { gamepad, handedness, hand } of xr.getSession()!.inputSources) {
+      if (!gamepad || hand) continue
+      x += gamepad.axes[2] ?? 0
+      y += gamepad.axes[3] ?? 0
+      for (const i of [4, 5]) if (gamepad.buttons[i]?.pressed) now.add(`${handedness} ${i}`)
+    }
+    for (const key of now) if (!down.has(key)) key.endsWith('4') ? menu.show(!menu.open) : void app.overview()
+    down = now
+    const sideways = Math.abs(x) > Math.abs(y)
+    if (Math.abs(x) < 0.3) pushed = false
+    else if (sideways && Math.abs(x) > 0.7 && !pushed) {
+      pushed = true
+      app.neighbour(x > 0 ? 1 : -1, true)
+    }
+    if (!sideways && Math.abs(y) > 0.15) rig.zoom(Math.exp(y * dt))
+  }
+
+  /** Show the rays, and light up what they are on. */
+  function show() {
+    rays.forEach((ray, i) => {
+      const { group, beam, dot } = ray, hand = headset.hands[i]
+      group.visible = dot.visible = !!hand
+      if (!hand) return void (ray.on = null)
+      const busy = held.get(hand.source)?.turning, { target: on, range } = busy ? { target: null, range: REACH } : aim(hand)
+      group.position.copy(hand.at)
+      group.quaternion.setFromUnitVectors(AHEAD, hand.ahead)
+      beam.scale.set(1, 1, range)
+      dot.visible = range < REACH
+      dot.position.copy(hand.at).addScaledVector(hand.ahead, range)
+      dot.scale.setScalar(0.005 * dot.position.distanceTo(headset.face))
+      if (on && !same(on, ray.on)) {
+        lead = i
+        pulse(hand.source, 0.15, 8)
+      }
+      ray.on = on
+    })
+    // the hand that found something last goes first
+    const targets = [rays[lead]!.on, rays[1 - lead]!.on].flatMap((t) => t ?? [])
+    menu.mark(targets.flatMap((t) => ('button' in t ? [t.button] : []))[0] ?? null)
+    stage.hovered = targets.flatMap((t) => ('world' in t ? [t.world] : []))[0] ?? null
+    ring.visible = tag.mesh.visible = stage.hovered !== null
+    if (!stage.hovered) return
+    const d = stage.get(stage.hovered), { name } = body(d.body.id)
+    home.worldToLocal(ring.position.copy(d.rel))
+    const range = ring.position.distanceTo(headset.face), size = Math.max((d.size / headset.seat.metre) * 1.12, range * 0.018) / 0.94
+    ring.scale.setScalar(size)
+    ring.lookAt(home.localToWorld(V.copy(headset.face)))
+    tag.write(name, (ink) => {
+      tag.line(name, 24, 46, 50, INK, 512)
+      tag.ground(Math.min(tag.width, ink.measureText(name).width + 48), 88, 20)
+    })
+    const wide = range * 0.3 // whatever the distance, its letters are the same size to the eye
+    tag.mesh.quaternion.copy(ring.quaternion)
+    tag.mesh.scale.setScalar(wide)
+    tag.mesh.position.copy(ring.position).add(V.set(size * 0.75 + range * 0.01, size * 0.75 + range * 0.02, 0).applyQuaternion(ring.quaternion))
+  }
+
+  return {
+    tick(dt: number) {
+      sticks(dt)
+      pull()
+      show()
+    },
+  }
+}
+
+const same = (a: NonNullable<Target>, b: Target) => !!b && ('world' in a ? 'world' in b && a.world === b.world : 'button' in b && a.button.text === b.button.text && a.button.y === b.button.y)
+
+const AHEAD = new Vector3(0, 0, -1), V = new Vector3(), W = new Vector3(), T = new Vector3()

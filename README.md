@@ -44,12 +44,17 @@ The world in focus floats before you, about an arm's length away. Walk around it
 
 | Control | Does |
 | --- | --- |
+| trigger | go to the world you point at, or press what you point at in the menu |
+| grip | take hold of everything and turn it |
+| both grips | pull apart or push together to change the size |
 | stick left, right | previous, next planet |
 | stick up, down | larger, smaller |
-| trigger, or a pinch with bare hands | next moon or world |
-| grip | the whole system |
+| A or X | hide or show the menu |
+| B or Y | the whole system |
 
-A sign beside it says how many frames a second it draws, and how finely. This is a first version, tried on a Quest 3. [docs/vr.md](docs/vr.md) has the background and what could come next.
+With bare hands, a pinch does what the trigger does, and a pinch that pulls does what the grip does.
+
+The menu to your left has the worlds, the moments, the clock and what to show. Its last lines also say how many frames a second are drawn, how finely, and how long the page works on each. The sign to your right tells about the world in view. On a Quest 3, most views run at 72 frames a second in full resolution. [docs/vr.md](docs/vr.md) has the background and what could come next.
 
 To try your own changes, run `bun run vr` and open the https address it prints in the headset's browser. It will warn about the certificate, which was made on the spot; accept it. If the page does not open at all, let port 5173 through your computer's firewall.
 
@@ -68,7 +73,7 @@ Some things are tuned for looks. The light is equally bright everywhere, thin ri
 TypeScript, three.js and plain DOM.
 
 - `src/sim` knows where things are, in kilometres. It does not know it is being drawn.
-- `src/view` draws that. `scale.ts` turns true distances into drawn ones, `lighting.ts` works in true ones, `headset.ts` stands in for the camera in VR, and `stage.ts` ties it together.
+- `src/view` draws that. `scale.ts` turns true distances into drawn ones, `lighting.ts` works in true ones, `headset.ts` stands in for the camera in VR, `paint.ts` turns light into colours, and `stage.ts` ties it together.
 - `src/app.ts` decides where you go, what time does and what has been thrown in. `src/ui` is the interface on top.
 - `src/data` holds the catalogue: bodies, looks, notes, moments.
 - `tools` rebuilds the maps, orbits and catalogues. `tools/sources.tsv` lists the original files.

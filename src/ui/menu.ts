@@ -19,7 +19,7 @@ export function menu(app: App, hooks: MenuHooks, throwSheet: HTMLElement) {
   const check = (name: string, key: string, get: () => boolean, set: (on: boolean) => void) => {
     const box = h('input', { type: 'checkbox', checked: get(), attr: { 'aria-keyshortcuts': key } })
     box.onchange = () => set(box.checked)
-    return { row: h('label', {}, box, h('span', {}, name), shortcut(key)), box, key: key.toLowerCase() }
+    return { row: h('label', {}, box, h('span', {}, name), shortcut(key)), box, get, key: key.toLowerCase() }
   }
   let namesOn = true
   const checks = [
@@ -62,6 +62,7 @@ export function menu(app: App, hooks: MenuHooks, throwSheet: HTMLElement) {
   return {
     element,
     update() {
+      for (const { box, get } of checks) box.checked = get() // the menu of a headset has the same switches
       vr.textContent = headset.on ? 'Leave VR' : 'Enter VR'
       tour.replaceChildren(...(app.touring ? ['Stop', h('span', { class: 'rest' }, ' the tour')] : ['Tour']))
       tour.setAttribute('aria-pressed', String(app.touring))

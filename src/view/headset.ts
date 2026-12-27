@@ -13,6 +13,13 @@ const NEAR = 0.05
 /** Seconds it takes to grow light again after a cut. */
 const DAWN = 0.6
 
+/** A controller or a bare hand: where it is and which way it points, in metres from where the head was when the world in focus appeared. */
+export interface Hand {
+  source: XRInputSource
+  at: Vector3
+  ahead: Vector3
+}
+
 /** A headset, and the two eyes in it. While it is on, it decides where the scene is seen from. */
 export class Headset {
   /** stands in for the rig's camera */
@@ -21,8 +28,18 @@ export class Headset {
   readonly eye = new Vector3()
   readonly seat = new Seat()
   readonly pace = new Pace()
-  /** size of the picture each eye gets, pixels */
+  /** size of the finest picture an eye can get, pixels, and the share of its width and height that is drawn */
   readonly full = new Vector2(1, 1)
+  share = 1
+  /** whatever it knows the place of right now */
+  hands: Hand[] = []
+  /** where the head is, in the same measure */
+  readonly face = new Vector3()
+  /** frames drawn in the last whole second */
+  rate = 0
+  private counted = { frames: 0, seconds: 0 }
+  /** milliseconds the page takes to work out and hand over a frame, evened out */
+  work = 0
   /** 1 just after a cut, when nothing can be seen yet, down to 0 */
   dark = 0
   /** called when it is put on, when it is taken off, and when it could not be put on, in which case it was never `worn` */
@@ -36,7 +53,7 @@ export class Headset {
     const { xr } = renderer
     xr.enabled = true
     xr.setReferenceSpaceType('local')
-    xr.setFoveation(0) // it would only blur the edges of a finished picture
+    xr.setFoveation(0.5)
     xr.addEventListener('sessionstart', () => this.start())
     xr.addEventListener('sessionend', () => this.end())
     this.seat.home.visible = false
@@ -72,6 +89,7 @@ export class Headset {
     if (session.supportedFrameRates?.includes(RATE)) session.updateTargetFrameRate(RATE).catch(() => {})
     xr.getReferenceSpace()!.addEventListener('reset', () => (this.lost = true))
     this.lost = true
+    this.full.set(1, 1)
     calm.headset = this.seat.home.visible = true
     this.onChange(true)
   }
@@ -84,9 +102,23 @@ export class Headset {
 
   /** Begin a frame, `seconds` after the last. If the headset does not know where it is, there is none to draw. */
   begin(frame: XRFrame, seconds: number): boolean {
-    const { session } = frame, pose = frame.getViewerPose(this.renderer.xr.getReferenceSpace()!)
+    const { session } = frame, { seat } = this, space = this.renderer.xr.getReferenceSpace()!, pose = frame.getViewerPose(space)
     if (!pose) return false
     this.head.fromArray(pose.transform.matrix)
+    this.face.setFromMatrixPosition(seat.from(M.copy(this.head)))
+    this.hands = [...session.inputSources].flatMap((source) => {
+      const ray = source.targetRayMode === 'tracked-pointer' && frame.getPose(source.targetRaySpace, space)
+      if (!ray) return []
+      seat.from(M.fromArray(ray.transform.matrix))
+      return { source, at: new Vector3().setFromMatrixPosition(M), ahead: new Vector3(0, 0, -1).transformDirection(M) }
+    })
+    for (const view of pose.views) view.requestViewportScale?.(this.pace.quality) // from the next frame on
+    const { counted } = this
+    counted.frames++
+    if ((counted.seconds += seconds) >= 1) {
+      this.rate = Math.round(counted.frames / counted.seconds)
+      counted.frames = counted.seconds = 0
+    }
     // a long gap means that it was off for a while, or showing something else
     if (session.visibilityState === 'visible' && seconds < 1) this.pace.frame(seconds, session.frameRate ?? RATE)
     return true
@@ -94,7 +126,7 @@ export class Headset {
 
   /**
    * Take the eyes to their places for this frame. `from` is where the app would look from, `radius` how large it draws the
-   * world in focus. After a `cut` that is another world, which appears before them wherever they are facing by now.
+   * world in focus. After a `cut` that is another world. It appears where the last one was, or before them if they have turned away from there.
    */
   follow(from: Vector3, radius: number, cut: boolean, dt: number) {
     const { seat, pace, eyes } = this, { xr, capabilities } = this.renderer
@@ -102,7 +134,7 @@ export class Headset {
     this.dark = Math.max(0, this.dark - dt / DAWN)
     if (dawn) pace.restart() // in the dark, frames may have been late only because a new world was arriving
     if (cut || this.lost) {
-      seat.settle(this.head)
+      if (this.lost || seat.strayed(this.head)) seat.settle(this.head)
       pace.restart()
       this.lost = false
       this.dark = 1
@@ -115,7 +147,8 @@ export class Headset {
       // three has just read these from the headset
       seat.place(matrix)
       this.eye.addScaledVector(V.setFromMatrixPosition(matrix), 1 / eyes.length)
-      this.full.set(viewport.z, viewport.w)
+      this.full.set(Math.max(this.full.x, viewport.z), Math.max(this.full.y, viewport.w))
+      this.share = viewport.w / this.full.y
       // depth comes in metres, only so far, and never reversed, which three r188 overlooks; we need it in scene units,
       // without end, and the way round that our own buffer has it
       projectionMatrix.elements[10] = capabilities.reversedDepthBuffer ? 0 : -1
@@ -127,4 +160,4 @@ export class Headset {
   }
 }
 
-const V = new Vector3()
+const V = new Vector3(), M = new Matrix4()

@@ -1,11 +1,24 @@
-import { AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, Group, InterleavedBuffer, InterleavedBufferAttribute, LineSegments, Mesh, Points, ShaderMaterial, SphereGeometry, type IUniform, type Texture } from 'three'
+import { AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, Group, InterleavedBuffer, InterleavedBufferAttribute, LineSegments, Mesh, Points, type ShaderMaterial, SphereGeometry, type IUniform, type Texture, type WebGLCubeRenderTarget } from 'three'
+import { paint } from './paint.ts'
 import type { Textures } from './textures.ts'
 
-/** Added light behind everything. Not flagged transparent, because three would then draw it after the planets. */
-const backdrop = { blending: AdditiveBlending, depthTest: false, depthWrite: false } as const
+/** Added light behind everything. Not flagged transparent, because three would then draw it after the planets' air. */
+const backdrop = { blending: AdditiveBlending, depthWrite: false } as const
 
-/** Everything here is infinitely far away: it turns with the camera but never gets closer. */
-const FAR = 'vec4 far(vec3 d) { vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * d, 1.0); p.z = 0.0; return p; }'
+/**
+ * Everything here is infinitely far away: it turns with the camera but never gets closer. See `last` for when
+ * it is drawn.
+ */
+const FAR = `
+  vec4 far(vec3 d) {
+    vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * d, 1.0);
+    #ifdef USE_REVERSED_DEPTH_BUFFER
+      p.z = 0.0;
+    #else
+      p.z = p.w;
+    #endif
+    return p;
+  }`
 
 export interface SkyData {
   segments: number[][]
@@ -20,42 +33,50 @@ export class Sky {
   /** the Milky Way fades out through a telescope, where its picture runs out of detail */
   readonly glow = { value: 1 }
   private readonly map: IUniform<Texture | null> = { value: null }
+  private cube: WebGLCubeRenderTarget | null = null
   private readonly milkyWay: Mesh
+  private stars: Points | null = null
+
+  /**
+   * Draw it after the worlds, so that nothing is spent on the part behind them? That takes a depth buffer which can tell the
+   * furthest of them from infinity.
+   */
+  set last(on: boolean) {
+    this.parts.forEach((part, i) => (part.renderOrder = (on ? 1 : -9) + i))
+  }
+
+  private get parts() {
+    return [this.milkyWay, ...(this.stars ? [this.stars] : []), this.figures]
+  }
 
   constructor(private readonly textures: Textures, private readonly scale: IUniform<number>) {
     this.milkyWay = new Mesh(
       new SphereGeometry(1, 64, 32),
-      new ShaderMaterial({
+      paint({
         uniforms: { uMap: this.map, uGlow: this.glow },
         vertexShader: `varying vec3 vDir; ${FAR} void main() { vDir = position; gl_Position = far(position); }`,
         // the panorama is laid out in right ascension and declination; turn scene axes back to the equator
         fragmentShader: `
-          uniform sampler2D uMap; uniform float uGlow; varying vec3 vDir;
+          uniform samplerCube uMap; uniform float uGlow; varying vec3 vDir;
           float grain(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
           void main() {
             vec3 d = normalize(vDir);
             const float c = 0.917482, s = 0.397777;
-            vec3 q = vec3(d.x, -d.z * c - d.y * s, d.y * c - d.z * s);
-            float u = 0.5 - atan(q.y, q.x) / 6.2831853, v = 0.5 + asin(clamp(q.z, -1.0, 1.0)) / 3.14159265;
-            vec2 at = vec2(u, v), wrapped = vec2(fract(u + 0.5) - 0.5, v);
-            vec2 dx = abs(dFdx(u)) < abs(dFdx(wrapped.x)) ? dFdx(at) : dFdx(wrapped), dy = abs(dFdy(u)) < abs(dFdy(wrapped.x)) ? dFdy(at) : dFdy(wrapped);
-            vec3 light = pow(textureGrad(uMap, at, dx * 1.9, dy * 1.9).rgb, vec3(2.4));
+            vec3 light = pow(textureCube(uMap, vec3(d.x, d.y * c - d.z * s, d.z * c + d.y * s), 0.9).rgb, vec3(2.4)); // a little softened
             gl_FragColor = vec4(light * 0.52 * uGlow + (grain(gl_FragCoord.xy) - 0.5) * 0.0006, 1.0);
           }`,
-        side: BackSide, depthTest: false, depthWrite: false,
+        side: BackSide, depthWrite: false,
       }),
     )
-    this.milkyWay.renderOrder = -10
     this.figures = new LineSegments(
       new BufferGeometry(),
-      new ShaderMaterial({
+      paint({
         uniforms: { uOpacity: { value: 0 } },
         vertexShader: `${FAR} void main() { gl_Position = far(position); }`,
         fragmentShader: 'uniform float uOpacity; void main() { gl_FragColor = vec4(vec3(0.42, 0.58, 0.85) * uOpacity * 0.30, 1.0); }',
         ...backdrop,
       }),
     )
-    this.figures.renderOrder = -8
     this.figures.visible = false
     this.group.add(this.milkyWay, this.figures)
   }
@@ -67,16 +88,22 @@ export class Sky {
       fetch(`${base}data/sky.json`).then((r) => r.json() as Promise<SkyData>),
       this.textures.lo('milkyway', 'data'),
     ])
-    this.map.value = map
+    this.wrap(map)
     this.data = sky
-    this.group.add(this.makeStars(stars))
+    this.group.add((this.stars = this.makeStars(stars)))
     this.figures.geometry.setAttribute('position', new BufferAttribute(new Float32Array(sky.segments.flat()), 3))
     this.group.traverse((o) => (o.frustumCulled = false))
   }
 
   /** Swap in the full panorama once the page has settled. */
   async sharpen() {
-    this.map.value = await this.textures.hi('milkyway', 'data')
+    this.wrap(await this.textures.hi('milkyway', 'data'))
+  }
+
+  private wrap(map: Texture) {
+    this.cube?.dispose()
+    this.cube = this.textures.cube(map)
+    this.map.value = this.cube.texture
   }
 
   private makeStars(data: ArrayBuffer) {
@@ -86,7 +113,7 @@ export class Sky {
     g.setAttribute('aLook', new InterleavedBufferAttribute(new InterleavedBuffer(new Uint8Array(data), 8), 2, 6, false))
     const stars = new Points(
       g,
-      new ShaderMaterial({
+      paint({
         uniforms: { uScale: this.scale },
         vertexShader: `
           attribute vec2 aLook; uniform float uScale; varying vec3 vColor; ${FAR}
@@ -107,7 +134,6 @@ export class Sky {
         ...backdrop,
       }),
     )
-    stars.renderOrder = -9
     return stars
   }
 }

@@ -1,6 +1,6 @@
 # VR on a Meta Quest 3
 
-What it takes to run this app in VR. Researched in December 2026. The first of the steps below is built; how to use it is in the [README](../README.md#in-a-headset).
+What it takes to run this app in VR. Researched in December 2026. The first three of the steps below are built; how to use it is in the [README](../README.md#in-a-headset).
 
 ## In short
 
@@ -15,7 +15,7 @@ If the headset proves too slow, the PC could draw the same VR mode at full quali
 
 ## What I tried
 
-Before building anything, I used a throwaway copy of the app, Meta's headset emulator ([IWER](https://github.com/meta-quest/immersive-web-emulation-runtime) 2.10) and this PC's graphics chip, a Radeon 8060S. None of this ran on a real headset.
+This part is from before anything was built, and explains why it was built the way it is. I used a throwaway copy of the app, Meta's headset emulator ([IWER](https://github.com/meta-quest/immersive-web-emulation-runtime) 2.10) and this PC's graphics chip, a Radeon 8060S. None of this ran on a real headset.
 
 ### What breaks
 
@@ -55,9 +55,40 @@ Also worth knowing:
 ## What to build, in order
 
 1. **See it (built).** An "Enter VR" button, the corrections above, simple controls, and a sign that shows the frame rate and the resolution it manages. It asks for 72 frames per second, since the headset [starts at 90](https://github.com/google/xrblocks/pull/714), and lowers the resolution when frames run late. Trying it on the headset gives the one number nobody can look up: how fast it really runs.
-2. **Slim it.** Draw straight into the headset's buffer, because by default the Quest only [saves work at the edges of the view](https://developers.meta.com/vr/llmstxt/documentation/web/webxr-ffr.md) there. Apply the cuts measured above.
-3. **Use it.** Grab a world to turn it, point at one to go there, and a small panel for worlds, moments and time.
+2. **Slim it (built).** See below.
+3. **Use it (built).** Point at a world to go there, take hold of everything to turn it, and a menu for worlds, moments and time.
 4. **Extras.** Any of the alternatives below that appeal.
+
+### What made it lighter
+
+On a Quest 3, the first version fell to 35% resolution most of the time, even with the whole system in view from afar. Fewer pixels were hardly any help: at 35% the graphics chip draws an eighth of them, but still took 21 to 40% of the time.
+
+| What took the time | What it does now |
+| --- | --- |
+| Air: a shell of 65,000 triangles for every world that has some, even a few pixels wide | Worlds, air and the Sun get as many triangles as their size on screen asks for |
+| Worlds behind one's back | What neither eye can see is not drawn |
+| The Sun's corona: layers of noise worked out for every pixel, more than half of the view of the whole system | Noise is looked up in a small texture that is made once |
+| A picture in high dynamic range, then 14 passes for its glow | Everything is drawn once, straight into the headset's buffer, where the Quest [saves work at the edges of the view](https://developers.meta.com/vr/llmstxt/documentation/web/webxr-ffr.md). `paint.ts` has every shader turn its light into colours by itself. |
+| 240 kB of orbit lines sent to the chip for every frame | They are sent when they change, and moved there |
+| Full maps sent in one piece, and the shapes of small worlds worked out by the page | One strip of a map per frame, and shapes in the worker |
+
+Milliseconds of GPU time on this PC for both eyes at full resolution, under steady load:
+
+| View | First version | Now |
+| --- | --- | --- |
+| Whole system | 3.3 | 0.8 |
+| Earth | 2.6 | 0.8 |
+| Jupiter | 2.4 | 0.7 |
+| Saturn | 2.2 | 0.7 |
+| Sun | 7.2 | 1.0 |
+| Moon | 2.4 | 0.7 |
+
+A frame has about 130,000 triangles instead of 1.5 to 2 million, and with the processor slowed down four times, the page is done with it in about 1 ms instead of 3. In the first nine seconds after putting the headset on, two frames take longer than 25 ms instead of ten.
+
+The resolution still gives way when frames come late, but not below half, and if that brings no more frames it goes back to sharp. It does so with [`requestViewportScale`](https://www.w3.org/TR/webxr/#dom-xrview-requestviewportscale), which Chromium [honours for layers](https://chromium.googlesource.com/chromium/src/+/main/third_party/blink/renderer/modules/xr/xr_webgl_binding.cc). Should it be slow on a headset after all, look at these first:
+
+- Does the browser say `ignoreDepthValues: false` for its layer? Then three.js gives up the cheap way to smooth edges.
+- three.js's classic renderer cannot draw both eyes at once ([multiview](https://developers.meta.com/vr/llmstxt/documentation/web/web-multiview.md)). That would help if the page, not the graphics chip, is what takes long: more than about 8 ms in the menu's last line.
 
 ### How it should feel
 

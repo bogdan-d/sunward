@@ -2,13 +2,16 @@ import '@fontsource-variable/ysabeau'
 import '@fontsource-variable/ysabeau-office'
 import './style.css'
 import { App } from './app.ts'
+import { exposure } from './view/paint.ts'
 import type { Room } from './view/camera.ts'
 import { h } from './ui/dom.ts'
 import { body, isBodyId } from './data/bodies.ts'
-import { hands, keyboard, pointer } from './ui/input.ts'
+import { hands } from './ui/hands.ts'
+import { keyboard, pointer } from './ui/input.ts'
 import { label } from './ui/label.ts'
 import { menu } from './ui/menu.ts'
 import { names } from './ui/names.ts'
+import { panel } from './ui/panel.ts'
 import { scale } from './ui/scale.ts'
 import { sign } from './ui/sign.ts'
 import { thrower } from './ui/throw.ts'
@@ -69,7 +72,6 @@ app.curtain = (closed) => {
 }
 pointer(app, canvas, tags.at)
 keyboard(app, { find: () => index.field.focus(), quiet, menuKey: bar.key })
-const grip = hands(app)
 
 // --- the picture ---
 
@@ -87,6 +89,7 @@ addEventListener('resize', () => {
 })
 resize()
 stage.headset.onChange = (worn) => {
+  stage.wear(stage.headset.on)
   resize()
   bar.update()
   if (!worn) return
@@ -135,18 +138,20 @@ function room(): Room {
   return { right: 0, up: 0, back: 1, beside: 'left' }
 }
 
-const board = sign(app) // only now, so that nobody waits for it
+const board = sign(app), list = panel(app), grip = hands(app, list) // only now, so that nobody waits for them
 let last = performance.now(), ticks = 0, manual = false
 /** While a headset is on, it sets the pace, and every frame comes with word of where the head is. */
 function frame(t: number, headset?: XRFrame) {
-  const seconds = Math.max(t - last, 0) / 1000, dt = Math.min(seconds, 0.1)
+  const began = performance.now(), seconds = Math.max(t - last, 0) / 1000, dt = Math.min(seconds, 0.1)
   last = t
   if (manual) return
   if (headset) {
     if (!stage.headset.begin(headset, seconds)) return
     grip.tick(dt)
-    board.tick() // before anything is drawn, or a Quest would have to put down the picture to take in the sign
+    board.tick()
+    list.tick() // before anything is drawn, or a Quest would have to put down the picture to take in what is written
     app.step(dt)
+    stage.headset.work += (performance.now() - began - stage.headset.work) * 0.05
   } else {
     govern(dt)
     app.step(dt)
@@ -159,4 +164,4 @@ function frame(t: number, headset?: XRFrame) {
 }
 stage.renderer.setAnimationLoop(frame)
 
-if (import.meta.env.DEV) Object.assign(window, { app, ui: { tags, ruler, clockwork, wall }, manual: (on: boolean) => (manual = on) })
+if (import.meta.env.DEV) Object.assign(window, { exposed: exposure, app, ui: { tags, ruler, clockwork, wall, list }, manual: (on: boolean) => (manual = on) })

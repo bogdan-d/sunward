@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Color, Group, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Matrix3, Matrix4, Mesh, PlaneGeometry, ShaderMaterial, SphereGeometry, Vector3, Vector4, type IUniform } from 'three'
+import { BufferAttribute, BufferGeometry, Color, Group, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Matrix3, Matrix4, Mesh, PlaneGeometry, Vector3, Vector4, type IUniform } from 'three'
 import type { State } from '../sim/world.ts'
 import bodyVert from './glsl/body.vert?raw'
 import cutGlsl from './glsl/cut.glsl?raw'
@@ -7,12 +7,17 @@ import coronaVert from './glsl/corona.vert?raw'
 import glareFrag from './glsl/glare.frag?raw'
 import loopFrag from './glsl/loop.frag?raw'
 import loopVert from './glsl/loop.vert?raw'
-import noiseGlsl from './glsl/noise.glsl?raw'
 import sunFrag from './glsl/sun.frag?raw'
+import { ROUND } from './ball.ts'
 import { trackEye } from './eye.ts'
-import { additive } from './planet.ts'
+import { noiseGlsl } from './noise.ts'
+import { additive, paint } from './paint.ts'
 
 const REGIONS = 7
+/** How far the corona is drawn, in radii of the star. */
+const EXTENT = 7
+/** Radius of the glare around it, as a share of its distance from the eye. */
+const GLARE = 0.42
 
 /** Repeatable random numbers, so the Sun has the same face every time. */
 function randoms(seed: number) {
@@ -35,6 +40,7 @@ export class SunView {
   private readonly dim = { value: 0 }
   private readonly strength = { value: 1 }
   private readonly surface: Mesh
+  private readonly loops: Mesh
   private readonly glare: Mesh
 
   /** how far the star has been cut open, 0 to 1 */
@@ -50,17 +56,17 @@ export class SunView {
     })
     const shared = { ...cutaway, uCut: this.cut, uTime: time, uEye: { value: this.eye }, uSpin: { value: this.spin }, uDim: this.dim, uAxes: { value: new Vector3(1, 1, 1) }, uStar: { value: tint } }
 
-    this.surface = new Mesh(new SphereGeometry(1, 256, 128), new ShaderMaterial({ uniforms: { ...shared, uRegions: { value: regions } }, vertexShader: bodyVert, fragmentShader: noiseGlsl + cutGlsl + sunFrag }))
+    this.surface = new Mesh(ROUND.at(1), paint({ uniforms: { ...shared, uRegions: { value: regions } }, vertexShader: bodyVert, fragmentShader: noiseGlsl + cutGlsl + sunFrag }))
 
-    const corona = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({ uniforms: { ...shared, uExtent: { value: 7 } }, vertexShader: coronaVert, fragmentShader: noiseGlsl + coronaFrag, ...additive }))
+    const corona = new Mesh(new PlaneGeometry(2, 2), paint({ uniforms: { ...shared, uExtent: { value: EXTENT } }, vertexShader: coronaVert, fragmentShader: noiseGlsl + coronaFrag, ...additive }))
     corona.renderOrder = 4
 
-    const loops = new Mesh(archGeometry(regions, random), new ShaderMaterial({ uniforms: shared, vertexShader: loopVert, fragmentShader: noiseGlsl + loopFrag, ...additive, side: 2 }))
+    const loops = (this.loops = new Mesh(archGeometry(regions, random), paint({ uniforms: shared, vertexShader: loopVert, fragmentShader: noiseGlsl + loopFrag, ...additive, side: 2 })))
     loops.renderOrder = 5
 
     this.glare = new Mesh(
       new PlaneGeometry(2, 2),
-      new ShaderMaterial({
+      paint({
         uniforms: { uStrength: this.strength, uStar: { value: tint } },
         vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * (modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0) + vec4(position.xy * length(modelMatrix[0].xyz), 0.0, 0.0)); }',
         fragmentShader: glareFrag, ...additive, depthTest: false,
@@ -73,16 +79,24 @@ export class SunView {
     trackEye(this.group, this.eye)
   }
 
+  /** How far from its middle there is anything to see. */
+  reach(range: number, size: number) {
+    return Math.max(EXTENT * Math.SQRT2 * size, GLARE * range)
+  }
+
   /** `range` is how far away the camera is, `size` its drawn radius, `pixels` its radius on screen. */
   update(state: State, range: number, size: number, pixels: number) {
     this.group.scale.setScalar(size)
     this.spin.setFromMatrix4(M.makeRotationFromQuaternion(state.spin))
     this.surface.quaternion.copy(state.spin)
+    this.surface.geometry = ROUND.at(pixels)
     // the larger it appears, the darker the filter: a small disc is only a blinding point of light
     this.dim.value = 1 - MathUtils.smoothstep(Math.log(pixels), Math.log(14), Math.log(230))
+    this.loops.visible = this.dim.value < 1
     // up close the glare would drown the surface
     this.strength.value = this.exposed * this.dim.value
-    this.glare.scale.setScalar((range / size) * 0.42)
+    this.glare.visible = this.strength.value > 0
+    this.glare.scale.setScalar((range / size) * GLARE)
     this.glare.position.copy(this.showing)
   }
 }

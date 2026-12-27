@@ -30,6 +30,14 @@ describe('someone with a headset', () => {
     expect(moved.normalize().dot(new Vector3(0, 1, 0).cross(from).normalize())).toBeCloseTo(1, 6)
   })
 
+  test('can glance aside or lean without the next world moving, but not turn away or walk off', () => {
+    const at = new Vector3(0.7, 1.6, -0.4)
+    for (const turn of [1.1, -1.1]) expect(seat.strayed(pose(at, 2.1 + turn, 0.4))).toBeFalse()
+    expect(seat.strayed(pose(at.clone().add(new Vector3(0.3, -0.5, 0.2)), 2.1))).toBeFalse()
+    expect(seat.strayed(pose(at, 2.1 + Math.PI))).toBeTrue()
+    expect(seat.strayed(pose(at.clone().add(new Vector3(1, 0, 0)), 2.1))).toBeTrue()
+  })
+
   test('has eyes that do not grow with the scene', () => {
     const [x, y, z] = [new Vector3(), new Vector3(), new Vector3()]
     seat.place(head.clone()).extractBasis(x, y, z)
@@ -43,11 +51,14 @@ describe('someone with a headset', () => {
     }
   })
 
-  test('need not crane their neck when the app looks from straight above or below', () => {
+  test('need not crane their neck when the app looks from straight above or below: the model leans instead', () => {
     for (const y of [1, -1]) {
-      seat.stand(new Vector3(0.01, y * 20, 0.01), radius)
-      const { x, y: up, z } = seat.home.position
-      expect(Math.atan2(up, Math.hypot(x, z))).toBeWithin(0.09, 0.51)
+      const eye = new Vector3(0.01, y * 20, 0.01)
+      seat.stand(eye, radius)
+      expect(seat.home.position.distanceTo(eye)).toBeLessThan(1e-9)
+      const world = seat.home.worldToLocal(new Vector3())
+      expect(Math.atan2(-world.y, -world.z)).toBeWithin(0.09, 0.51)
+      expect(world.x).toBeCloseTo(0, 6)
     }
   })
 })
@@ -95,7 +106,7 @@ describe('the pace of a headset', () => {
   })
 
   for (const ahead of [false, true])
-    for (const full of [0.016, 0.025, 0.045, 0.1])
+    for (const full of [0.016, 0.025, 0.045])
       test(`one of ${full * 1000} ms is soon drawn as finely as time allows, and stays that way${ahead ? ', by a chip that works ahead' : ''}`, () => {
         const pace = new Pace(), best = Math.sqrt(1 / 72 / full)
         expect(play(pace, full, 6, { ahead }).late).toBeLessThan(35)
@@ -112,6 +123,39 @@ describe('the pace of a headset', () => {
       expect(play(pace, full, 10, { ahead: true }).coarsest).toBeGreaterThan(0.9)
       expect(play(pace, full, 60, { ahead: true }).late).toBeLessThan(100)
     }
+  })
+
+  test('a hopelessly heavy one is drawn coarsely, but never beyond recognition', () => {
+    const pace = new Pace()
+    expect(play(pace, 0.1, 60).coarsest).toBe(0.5)
+    expect(pace.quality).toBe(0.5)
+  })
+
+  test('if fewer pixels bring no more frames, it goes back to sharp ones and stays there', () => {
+    const pace = new Pace()
+    play(pace, 0.001, 8, { stall: () => 0.02 })
+    expect(pace.quality).toBe(1)
+    const minute = play(pace, 0.001, 60, { stall: () => 0.02 })
+    expect(minute.changes).toBeLessThan(9)
+    expect(pace.last?.rate).toBeCloseTo(36, 0)
+  })
+
+  test('a coarse picture that comes late once after a trip is not held against the next', () => {
+    const pace = new Pace()
+    play(pace, 0.1, 10)
+    pace.restart()
+    play(pace, 0.001, 0.2, { stall: () => 0.02 })
+    play(pace, 0.001, 18)
+    expect(pace.quality).toBe(1)
+  })
+
+  test('frames held up by a map that arrives do not count', () => {
+    const pace = new Pace()
+    for (let i = 0; i < 400; i++) {
+      if (i % 8 === 0) pace.excuse(2)
+      pace.frame((i % 8 < 2 ? 4 : 1) / 72, 72)
+    }
+    expect(pace.quality).toBe(1)
   })
 
   test('one late frame a second is let pass, as something else may be holding it up', () => {

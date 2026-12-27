@@ -1,18 +1,25 @@
-import { BufferAttribute, Color, DynamicDrawUsage, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, MathUtils, Mesh, ShaderMaterial, Vector3, type IUniform, type Vector2 } from 'three'
+import { BufferAttribute, Color, DynamicDrawUsage, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, MathUtils, Mesh, type ShaderMaterial, Vector3, Vector4, type IUniform, type Vector2 } from 'three'
 import { body, type Body, type BodyId } from '../data/bodies.ts'
 import { colorOf } from '../data/looks.ts'
 import type { Orbit } from '../sim/kepler.ts'
 import { AU, hubOf, SECONDS_PER_DAY, TRACKS, type World } from '../sim/world.ts'
-import { additive } from './planet.ts'
+import { additive, paint } from './paint.ts'
 import { drawWaypoint, passages, waypoint, type Waypoint } from './flyby.ts'
 import type { Scale } from './scale.ts'
 
 const VERTEX = `
-  attribute vec4 aFrom, aTo; // position relative to the body, then how far along the orbit it is
-  uniform vec3 uBody; uniform vec2 uViewport; uniform float uWidth;
+  // two points of the line: how far along the orbit, and their places relative to the parent in two parts, the second for what
+  // the first is too coarse for, or the line would miss the body when seen from close by
+  attribute vec4 aFrom, aTo; attribute vec3 aFromRest, aToRest;
+  uniform vec3 uBody, uPlace, uPlaceRest; uniform vec2 uViewport; uniform float uWidth, uPhase;
+  uniform int uOwn; uniform vec4 uLastFrom, uLastTo;
   varying float vAlong, vAcross; varying vec3 vAt;
   void main() {
-    vec4 a = projectionMatrix * viewMatrix * vec4(aFrom.xyz + uBody, 1.0), b = projectionMatrix * viewMatrix * vec4(aTo.xyz + uBody, 1.0);
+    // now relative to the body, whose own place is one more point: the piece it is on ends there, and an extra one goes on from it
+    vec4 from = vec4((aFrom.xyz - uPlace) + (aFromRest - uPlaceRest), aFrom.w), to = vec4((aTo.xyz - uPlace) + (aToRest - uPlaceRest), aTo.w);
+    if (gl_InstanceID == uOwn - 1) to = vec4(0.0, 0.0, 0.0, uPhase);
+    if (aTo.w > 9.0) { from = uLastFrom; to = uLastTo; }
+    vec4 a = projectionMatrix * viewMatrix * vec4(from.xyz + uBody, 1.0), b = projectionMatrix * viewMatrix * vec4(to.xyz + uBody, 1.0);
     float near = abs(projectionMatrix[3][2]) * 1.5 + 1e-9;
     if (a.w < near && b.w < near) { gl_Position = vec4(0.0, 0.0, -2.0, 1.0); return; }
     if (a.w < near) a = mix(a, b, (near - a.w) / (b.w - a.w));
@@ -21,9 +28,9 @@ const VERTEX = `
     along = length(along) > 1e-4 ? normalize(along) : vec2(1.0, 0.0);
     vec4 p = position.x < 0.5 ? a : b;
     p.xy += vec2(-along.y, along.x) * position.y * (uWidth + 1.0) / uViewport * p.w; // no overlap at the joints: light adds up
-    vAlong = position.x < 0.5 ? aFrom.w : aTo.w;
+    vAlong = position.x < 0.5 ? from.w : to.w;
     vAcross = position.y;
-    vAt = mix(aFrom.xyz, aTo.xyz, position.x);
+    vAt = mix(from.xyz, to.xyz, position.x);
     gl_Position = p;
   }`
 
@@ -52,7 +59,7 @@ export class Path {
   private readonly parent: Body
   /** the line around the parent, four numbers for each point: where it is, and how far along */
   private readonly line: Float64Array
-  /** the same as the GPU gets it */
+  /** the same as the GPU gets it: seven numbers for each, and one more point that marks the extra piece */
   private readonly points: Float32Array
   private readonly buffer: InstancedInterleavedBuffer
   private readonly count: number
@@ -84,13 +91,15 @@ export class Path {
     }
     this.count = this.span ? this.way.length - 1 : this.body.kind === 'moon' ? 200 : this.body.kind === 'comet' || this.body.kind === 'guest' ? 700 : 420
     this.line = new Float64Array((this.count + 1) * 4)
-    this.points = new Float32Array((this.count + 2) * 4) // and the body's own place
-    this.buffer = new InstancedInterleavedBuffer(this.points, 4, 1).setUsage(DynamicDrawUsage)
+    this.points = new Float32Array((this.count + 2) * STRIDE).fill(10, (this.count + 1) * STRIDE)
+    this.buffer = new InstancedInterleavedBuffer(this.points, STRIDE, 1).setUsage(DynamicDrawUsage)
     const g = new InstancedBufferGeometry()
     g.setAttribute('position', QUAD)
     g.setIndex(QUAD_INDEX)
     g.setAttribute('aFrom', new InterleavedBufferAttribute(this.buffer, 4, 0))
-    g.setAttribute('aTo', new InterleavedBufferAttribute(this.buffer, 4, 4))
+    g.setAttribute('aFromRest', new InterleavedBufferAttribute(this.buffer, 3, 4))
+    g.setAttribute('aTo', new InterleavedBufferAttribute(this.buffer, 4, STRIDE))
+    g.setAttribute('aToRest', new InterleavedBufferAttribute(this.buffer, 3, STRIDE + 4))
     g.instanceCount = this.count + 1
     const color = new Color(colorOf(id))
     // very dark or bright bodies would give uneven lines, so keep the hue and even out the brightness
@@ -98,10 +107,11 @@ export class Path {
     color.multiplyScalar(0.62 / Math.max(0.2, 0.3 * r + 0.6 * green + 0.1 * b))
     this.mesh = new Mesh(
       g,
-      new ShaderMaterial({
+      paint({
         uniforms: {
           uBody: { value: new Vector3() }, uViewport: { value: viewport }, uWidth: { value: 1.5 }, uColor: { value: color },
           uPhase: { value: 0 }, uOpacity: { value: 0 }, uClear: { value: 1 }, uOpen: { value: this.span ? 1 : 0 }, uEnds: { value: 0 }, uFace: face,
+          uPlace: { value: new Vector3() }, uPlaceRest: { value: new Vector3() }, uOwn: { value: 0 }, uLastFrom: { value: new Vector4() }, uLastTo: { value: new Vector4() },
         },
         vertexShader: VERTEX, fragmentShader: FRAGMENT, side: 2, ...additive,
       }),
@@ -120,7 +130,7 @@ export class Path {
     if (this.span) this.lead(scale)
     else this.rebuild(world, then, scale)
     const phase = this.span ? this.along(tt) : this.open ? this.orbit!.anomaly(tt) / this.reach / 2 : MathUtils.euclideanModulo(this.orbit!.anomaly(then) / (2 * Math.PI), 1)
-    this.send(at, phase)
+    this.place(at, phase)
     const u = this.mesh.material.uniforms
     u.uBody!.value.copy(rel)
     u.uClear!.value = size
@@ -141,6 +151,7 @@ export class Path {
     this.madeFor = scale.realism
     const p = new Vector3()
     this.way.forEach(({ tt, place }, i) => this.put(i, drawWaypoint(scale, place, p), this.along(tt)))
+    this.buffer.needsUpdate = true
   }
 
   /** The orbit of anything else. */
@@ -164,29 +175,29 @@ export class Path {
       const E = this.open ? Math.sign(u) * Math.abs(u) ** 2.2 * this.reach : f * 2 * Math.PI
       this.put(i, scale.apply(this.parent, orbit.pointAt(E, p).add(hub)), this.open ? E / this.reach / 2 : f)
     }
+    this.buffer.needsUpdate = true
     this.mesh.material.uniforms.uOpen!.value = this.mesh.material.uniforms.uEnds!.value = this.open ? 1 : 0
   }
 
   private put(i: number, p: Vector3, along: number) {
     this.line.set([p.x, p.y, p.z, along], i * 4)
+    const x = Math.fround(p.x), y = Math.fround(p.y), z = Math.fround(p.z)
+    this.points.set([x, y, z, along, p.x - x, p.y - y, p.z - z], i * STRIDE)
   }
 
-  /**
-   * Hand the line to the GPU as seen from the body, and with the body's own place as one of its points. So it runs
-   * right through the body however close we look, which numbers counted from the Sun are too coarse for.
-   */
-  private send(at: Vector3, phase: number) {
-    const { line, points, count } = this
+  /** Let the line run right through the body, which is `at` this place, however close we look. */
+  private place(at: Vector3, phase: number) {
+    const { line, count } = this, u = this.mesh.material.uniforms
     let own = 0
     while (own <= count && line[own * 4 + 3]! <= phase) own++
-    for (let i = 0; i <= count; i++) {
-      const from = i * 4, to = i < own ? from : from + 4
-      points[to] = line[from]! - at.x
-      points[to + 1] = line[from + 1]! - at.y
-      points[to + 2] = line[from + 2]! - at.z
-      points[to + 3] = line[from + 3]!
-    }
-    points.set([0, 0, 0, phase], own * 4)
-    this.buffer.needsUpdate = true
+    u.uOwn!.value = own
+    u.uPlace!.value.copy(at).toArray(ROUNDED)
+    u.uPlaceRest!.value.set(at.x - ROUNDED[0]!, at.y - ROUNDED[1]!, at.z - ROUNDED[2]!)
+    // on to the next point, or up to here from the last
+    const i = Math.min(own, count) * 4, [here, there] = own > count ? [u.uLastTo!, u.uLastFrom!] : [u.uLastFrom!, u.uLastTo!]
+    here.value.set(0, 0, 0, phase)
+    there.value.set(line[i]! - at.x, line[i + 1]! - at.y, line[i + 2]! - at.z, line[i + 3]!)
   }
 }
+
+const STRIDE = 7, ROUNDED = new Float32Array(3)

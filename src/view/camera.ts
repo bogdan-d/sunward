@@ -4,6 +4,7 @@ import { ease } from '../ease.ts'
 import { LOOKS } from '../data/looks.ts'
 import { AU, type World } from '../sim/world.ts'
 import { Scale } from './scale.ts'
+import { level } from './seat.ts'
 
 const { clamp, damp, lerp, smoothstep } = MathUtils
 const lessMotion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -223,6 +224,7 @@ export class Rig {
     this.refit() // the shot is meant for the window as it is now, so it must not be fitted to it again
     this.drift.yaw = this.drift.pitch = 0
     const end = { ...this.compose(id), ...shot }
+    if (calm.headset) end.pitch = level(end.pitch)
     // take the short way round
     end.yaw = this.now.yaw + (((((end.yaw - this.now.yaw) % TURN) + TURN * 1.5) % TURN) - Math.PI)
     const fromWidth = this.distance || this.now.reach
@@ -342,8 +344,9 @@ export class Rig {
         this.drift.yaw = damp(this.drift.yaw, 0, 2.6, dt)
         this.drift.pitch = damp(this.drift.pitch, 0, 3.4, dt)
       }
-      now.yaw = damp(now.yaw, goal.yaw, 14, dt)
-      now.pitch = damp(now.pitch, goal.pitch, 14, dt)
+      const quick = calm.headset ? 40 : 14 // what is held in a hand must not lag behind it
+      now.yaw = damp(now.yaw, goal.yaw, quick, dt)
+      now.pitch = damp(now.pitch, goal.pitch, quick, dt)
       now.reach = Math.exp(damp(Math.log(now.reach), Math.log(goal.reach), 7, dt))
       this.target.copy(this.at(this.focus))
       width = now.reach

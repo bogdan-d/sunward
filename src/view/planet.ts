@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, CustomBlending, DataTexture, FrontSide, DoubleSide, Group, LinearFilter, LinearMipmapLinearFilter, Matrix3, Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, RGBAFormat, ShaderMaterial, SphereGeometry, Texture, Vector2, Vector3, Vector4, type IUniform } from 'three'
+import { BufferAttribute, BufferGeometry, Color, CustomBlending, DataTexture, FrontSide, DoubleSide, Group, LinearFilter, LinearMipmapLinearFilter, Matrix3, Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, RGBAFormat, type ShaderMaterial, Texture, Vector2, Vector3, Vector4, type IUniform } from 'three'
 import { body, type Body, type BodyId } from '../data/bodies.ts'
 import { LOOKS, type Air, type Look, type RingBand, type Rings } from '../data/looks.ts'
 import type { State } from '../sim/world.ts'
@@ -8,19 +8,21 @@ import cutGlsl from './glsl/cut.glsl?raw'
 import earthFrag from './glsl/earth.frag?raw'
 import gasFrag from './glsl/gas.frag?raw'
 import lightGlsl from './glsl/light.glsl?raw'
-import noiseGlsl from './glsl/noise.glsl?raw'
 import ringFrag from './glsl/ring.frag?raw'
 import ringVert from './glsl/ring.vert?raw'
 import rockFrag from './glsl/rock.frag?raw'
 import shellFrag from './glsl/shell.frag?raw'
 import shellVert from './glsl/shell.vert?raw'
+import { Ball, ROUND } from './ball.ts'
 import { trackEye } from './eye.ts'
 import { aurora, geysers } from './glow.ts'
+import { QUEST } from './headset.ts'
 import type { Lighting } from './lighting.ts'
+import { order } from './loader.ts'
+import { noiseGlsl } from './noise.ts'
+import { paint } from './paint.ts'
 import type { Kind, Textures } from './textures.ts'
 
-const FINE = new SphereGeometry(1, 256, 128)
-const COARSE = new SphereGeometry(1, 48, 24)
 const BLACK = pixel(0, 0, 0)
 const WHITE = pixel(255, 255, 255)
 const FLAT = pixel(128, 128, 128)
@@ -43,11 +45,13 @@ export class PlanetView {
   private readonly surface: Mesh<BufferGeometry, ShaderMaterial>
   private readonly shell?: Mesh<BufferGeometry, ShaderMaterial>
   private readonly ringMesh?: Mesh<BufferGeometry, ShaderMaterial>
+  /** what glows above it */
+  private readonly wisps?: Mesh
   private readonly eye = new Vector3()
   private readonly spin = new Matrix3()
   private readonly uniforms: Uniforms
   private first: Promise<unknown> | null = null
-  private shaped = false
+  private ball = ROUND
   /** the maps asked for, the maps in use, and when to ask again if they failed to arrive */
   private wanted: Maps = 'small'
   private showing: Maps | null = null
@@ -58,6 +62,8 @@ export class PlanetView {
   private large: Texture[] = []
   /** how far the world has been cut open, 0 to 1 */
   readonly cut: IUniform<number> = { value: 0 }
+  /** how far from its middle there is anything to see, in radii */
+  readonly reach: number
   /** asked to show what lies under the clouds */
   unveiled = false
 
@@ -99,16 +105,16 @@ export class PlanetView {
     }
     const frag = look.shader === 'earth' ? earthFrag : look.shader === 'gas' ? gasFrag : rockFrag
     const needsAir = look.shader === 'earth' || 'AIR' in defines
-    this.surface = new Mesh(COARSE, new ShaderMaterial({ uniforms: this.uniforms, defines, vertexShader: bodyVert, fragmentShader: noiseGlsl + lightGlsl + cutGlsl + (needsAir ? airGlsl : '') + frag }))
+    this.surface = new Mesh(ROUND.at(1), paint({ uniforms: this.uniforms, defines, vertexShader: bodyVert, fragmentShader: noiseGlsl + lightGlsl + cutGlsl + (needsAir ? airGlsl : '') + frag }))
     this.surface.scale.copy(axes)
     this.group.add(this.surface)
 
     if (look.air) {
       this.shell = new Mesh(
-        FINE,
-        new ShaderMaterial({
+        ROUND.at(1),
+        paint({
           uniforms: { ...shared, ...air, uTop: { value: 1 + look.air.top }, uForward: { value: look.air.forward }, uBounce: { value: look.air.bounce } },
-          defines: { STEPS: id === 'earth' ? 22 : 16 },
+          defines: { STEPS: QUEST ? 8 : id === 'earth' ? 22 : 16 },
           vertexShader: shellVert,
           fragmentShader: lightGlsl + airGlsl + shellFrag,
           side: FrontSide, depthWrite: false, transparent: true,
@@ -123,8 +129,9 @@ export class PlanetView {
       this.ringMesh = this.makeRings(look.rings, shared)
       this.group.add(this.ringMesh)
     }
-    if (id === 'earth') this.group.add(aurora(shared))
-    if (id === 'enceladus') this.group.add(geysers(shared))
+    if (id === 'earth') this.group.add((this.wisps = aurora(shared)))
+    if (id === 'enceladus') this.group.add((this.wisps = geysers(shared)))
+    this.reach = Math.max(look.shape ? 2 : 1.1, look.air ? 1 + look.air.top : 0, look.rings ? look.rings.span[1] / this.body.radius : 0, id === 'enceladus' ? 2.3 : 0)
     this.group.traverse((o) => (o.frustumCulled = false))
     trackEye(this.group, this.eye)
   }
@@ -203,15 +210,19 @@ export class PlanetView {
     this.surface.quaternion.copy(state.spin)
     this.shell?.quaternion.copy(state.spin)
     this.ringMesh?.quaternion.copy(state.spin)
-    if (!this.shaped) this.surface.geometry = pixels > 70 ? FINE : COARSE
+    this.surface.geometry = this.ball.at(pixels)
     this.surface.visible = pixels > 0.4
-    if (this.shell) this.shell.visible = pixels > 3 && !this.bare
+    if (this.shell) {
+      this.shell.visible = pixels > 3 && !this.bare
+      this.shell.geometry = ROUND.at(pixels)
+    }
     if (this.look.surface) {
       // radar and infrared see through the clouds, to a map with its own colours that does not drift
       this.uniforms.uFlow!.value = this.bare ? 0 : (this.look.flow ?? 0)
       this.uniforms.uTint!.value.setRGB(...(this.bare ? [1, 1, 1] as const : this.look.tint!))
     }
     if (this.ringMesh) this.ringMesh.visible = pixels > 1.5
+    if (this.wisps) this.wisps.visible = pixels > 20
   }
 
   set cloudCover(v: number) { this.uniforms.uCloudCover!.value = v }
@@ -221,7 +232,7 @@ export class PlanetView {
     const [inner, outer] = [rings.span[0] / this.body.radius, rings.span[1] / this.body.radius]
     const mesh = new Mesh(
       annulus(inner, outer),
-      new ShaderMaterial({
+      paint({
         uniforms: {
           ...shared,
           uRingMap: { value: BLACK }, uRingSpan: { value: new Vector2(inner, outer) },
@@ -254,41 +265,15 @@ export class PlanetView {
     }
   }
 
-  /** Push the sphere's vertices out to the measured surface. */
+  /** Swap the sphere for the measured surface. */
   private async loadShape(name: string) {
-    if (this.shaped) return
-    const radii = new Uint16Array(await (await fetch(`${import.meta.env.BASE_URL}data/shapes/${name}.bin`)).arrayBuffer())
-    const g = new SphereGeometry(1, 256, 128)
-    const p = g.getAttribute('position') as BufferAttribute
-    const v = new Vector3()
-    for (let i = 0; i < p.count; i++) {
-      const [row, col] = [Math.floor(i / 257), i % 257]
-      v.fromBufferAttribute(p, i).multiplyScalar(radii[row * 256 + (col % 256)]! / 32768)
-      p.setXYZ(i, v.x, v.y, v.z)
-    }
-    g.computeVertexNormals()
-    settleNormals(g.getAttribute('normal') as BufferAttribute)
-    this.shaped = true
-    this.surface.geometry = g
-  }
-}
-
-/**
- * Mend the normals of a 256 by 128 sphere: the first and last column are the same place, and towards the poles
- * columns crowd together until the last digit of a radius tilts the surface, so average over ever more of them.
- */
-function settleNormals(n: BufferAttribute) {
-  const sum = new Vector3()
-  for (let row = 0; row <= 128; row++) {
-    const old = Array.from({ length: 256 }, (_, col) => new Vector3().fromBufferAttribute(n, row * 257 + col))
-    old[0]!.add(sum.fromBufferAttribute(n, row * 257 + 256)).normalize()
-    const reach = Math.min(128, Math.round(1 / Math.sin((row / 128) * Math.PI) - 1))
-    for (let col = 0; col <= 256; col++) {
-      sum.set(0, 0, 0)
-      for (let k = -reach; k <= reach; k++) sum.add(old[(col + k + 256) % 256]!)
-      sum.normalize()
-      n.setXYZ(row * 257 + col, sum.x, sum.y, sum.z)
-    }
+    if (this.ball !== ROUND) return
+    const { position, normal } = await order({ kind: 'shape', url: `data/shapes/${name}.bin` })
+    const g = new BufferGeometry()
+    g.setAttribute('position', new BufferAttribute(position, 3))
+    g.setAttribute('normal', new BufferAttribute(normal, 3))
+    g.setAttribute('uv', ROUND.at(1).getAttribute('uv'))
+    this.ball = new Ball(g, true)
   }
 }
 
@@ -329,5 +314,3 @@ function paintBands(bands: readonly RingBand[], [from, to]: readonly [number, nu
   }
   return out
 }
-
-export const additive = { blending: AdditiveBlending, depthWrite: false, transparent: true } as const

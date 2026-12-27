@@ -24,9 +24,10 @@ void main() {
   vec3 color = mix(vec3(1.0, 0.36, 0.07), vec3(1.0, 0.80, 0.58), smoothstep(0.0, 0.55, high)) * glow;
 
   // flames along the edge
-  float lick = fbm(q * 17.0 + vec3(0.0, 0.0, high * 9.0 - t * 5.0), 4) + 0.40 * noise(q * 5.0 + t);
-  float flame = smoothstep(0.05, 0.55, lick + 0.24 - high * 11.0) * step(1.0, r);
-  color += vec3(1.0, 0.22, 0.03) * flame * 0.85;
+  if (r > 1.0 && high < 0.15) {
+    float lick = fbm(q * 17.0 + vec3(0.0, 0.0, high * 9.0 - t * 5.0), 4) + 0.40 * noise(q * 5.0 + t);
+    color += vec3(1.0, 0.22, 0.03) * smoothstep(0.05, 0.55, lick + 0.24 - high * 11.0) * 0.85;
+  }
   color = mix(color, vec3(dot(color, vec3(0.42, 0.36, 0.22))) * vec3(1.15, 1.0, 0.80), 0.55 * uDim);
   gl_FragColor = vec4(color * mix(0.9, 1.5, uDim) * uStar, 1.0);
 }

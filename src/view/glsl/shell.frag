@@ -52,6 +52,7 @@ void main() {
   vec3 middle = uSpin * ((o + d * mix(t0, t1, ground ? 1.0 : 0.5)) * uAxes);
   vec3 color = (single * uRayleigh * rayleigh + singleMie * uMie * mie + many * uBounce * 0.0795775) * 4.24 * sunlight(middle);
   float veil = 1.0;
+  behind = ground ? 0.3 * max(dot(o + d * t1, sun), 0.0) : 0.0; // see paint.ts
   if (ground && uCut > 0.0) {
     vec3 at = uSpin * ((o + d * t1) * uAxes);
     if (dot(at, uCutFrame[1]) > 0.0 && atan(abs(dot(at, uCutFrame[0])), dot(at, uCutFrame[2])) < uCut * 0.82) veil = 0.0;

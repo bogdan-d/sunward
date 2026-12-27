@@ -1,5 +1,5 @@
-import { BufferGeometry, InterleavedBuffer, InterleavedBufferAttribute, Points, ShaderMaterial, type IUniform, type Vector3 } from 'three'
-import { additive } from './planet.ts'
+import { BufferGeometry, InterleavedBuffer, InterleavedBufferAttribute, Points, type ShaderMaterial, type IUniform, type Vector3 } from 'three'
+import { additive, paint } from './paint.ts'
 import { UNITS_PER_AU, type Scale } from './scale.ts'
 
 /** JPL epoch of the packed orbits, days since J2000. */
@@ -13,7 +13,7 @@ export class Belts {
 
   constructor(pixelScale: IUniform<number>, private readonly scale: Scale, origin: Vector3) {
     this.uniforms = { uDays: { value: 0 }, uExponent: { value: 0.42 }, uOffset: { value: 0 }, uOrigin: { value: origin }, uScale: pixelScale, uOpacity: this.opacity }
-    this.points.material = new ShaderMaterial({
+    this.points.material = paint({
       uniforms: this.uniforms,
       vertexShader: `
         attribute vec4 aOrbit; // log2(a), e, i, node
