@@ -10,6 +10,8 @@ import { day } from './dom.ts'
 import { collapsedSun, guest, horizon, isHole, massLabel, openLongitude, orbitAround, PRESETS, relativeVelocity } from '../sim/experiment.ts'
 import { AU } from '../sim/world.ts'
 import { GROUPS } from './worlds.ts'
+import { elapsed } from './timeline.ts'
+import { OVERLAYS } from '../view/observations.ts'
 
 interface Button {
   x: number
@@ -27,7 +29,7 @@ interface Button {
 const WIDTH = 1000, ROW = 74, PAD = 34, FOOT = 2 * ROW + 24, HEIGHT = 15 * ROW + FOOT + 40
 /** Metres. */
 const WIDE = 0.52
-const PAGES = ['Worlds', 'Moments', 'Experiment', 'View'] as const
+const PAGES = ['Worlds', 'Moments', 'Experiment', 'Replay', 'View'] as const
 
 /** The menu of a headset: the page's list of worlds, its moments, its switches and its clock, on a panel to the left. */
 export function panel(app: App) {
@@ -48,14 +50,17 @@ export function panel(app: App) {
 
   const go = (b: Body, x: number, y: number, w: number): Button => ({ x, y, w, text: b.name, on: !app.wide && b.id === app.focus, press: () => void app.visit(b.id) })
   let changing = false, confirming: BodyId | null = null, offset = 0
+  let branchAt = -1
   let host: BodyId = 'sun', radii = 8
   const active = () => app.world.states.filter((s) => s.exists).map((s) => s.body)
   const subject = () => app.world.get(app.wide && app.world.get('earth').exists ? 'earth' : app.focus).body
-  const clear = () => { changing = false; confirming = null; offset = 0 }
+  const clear = () => { changing = false; confirming = null; offset = 0; branchAt = -1 }
 
   function lay(): Button[] {
-    const tab = (WIDTH - 2 * PAD) / PAGES.length
-    const list: Button[] = PAGES.map((text, i) => ({ x: PAD + i * tab, y: 14, w: tab, text, on: text === page, press: () => {
+    const pages = PAGES.filter((p) => p !== 'Replay' || app.history)
+    if (page === 'Replay' && !app.history) page = 'Experiment'
+    const tab = (WIDTH - 2 * PAD) / pages.length
+    const list: Button[] = pages.map((text, i) => ({ x: PAD + i * tab, y: 14, w: tab, text, on: text === page, press: () => {
       if (text !== 'Experiment' && app.aiming) void app.aim(null)
       clear()
       page = text
@@ -155,6 +160,42 @@ export function panel(app: App) {
           } } : null,
         ])
       }
+    } else if (page === 'Replay') {
+      const history = app.history!, show = app.stage.observations.show
+      const move = (n: number) => { branchAt = -1; app.seek(history.cursor + n) }
+      const step = Math.max(1, Math.round(history.last / 10))
+      column(left, half, [
+        { text: 'Restart', press: () => app.seek(history.setup) },
+        { text: 'Latest', press: () => app.seek(history.last) },
+        { text: 'Back 10%', press: () => move(-step) },
+        { text: 'Ahead 10%', press: () => move(step) },
+        { text: 'Previous sample', press: () => move(-1) },
+        { text: 'Next sample', press: () => move(1) },
+        { text: 'Quarter speed', on: app.slow, press: () => app.slow = !app.slow },
+        !history.live && clock.paused ? { text: branchAt === history.cursor ? 'Replace future?' : 'Branch here', press: () => {
+          if (branchAt !== history.cursor) { branchAt = history.cursor; return }
+          app.branch()
+          branchAt = -1
+        } } : null,
+        ...Object.entries(OVERLAYS).map(([name, text]) => {
+          const key = name as keyof typeof OVERLAYS
+          return { text, on: show[key], press: () => show[key] = !show[key] }
+        }),
+      ])
+      const events = []
+      for (let i = history.last; i >= 0; i--) {
+        const f = history.frames[i]!
+        for (const e of f.events) events.push({ index: i, e, when: elapsed(f.ut - history.start) })
+      }
+      if (offset >= events.length) offset = 0
+      const visible = events.slice(offset, offset + 6)
+      visible.forEach(({ index, e, when }, k) => {
+        const press = () => app.seek(index, e.focus)
+        const on = history.cursor === index
+        list.push({ x: right, w: half, y: top + 2 * k * ROW, text: when, press, on })
+        list.push({ x: right, w: half, y: top + (2 * k + 1) * ROW, text: e.text, press, on })
+      })
+      if (events.length > 6) list.push({ x: right, w: half, y: top + 12 * ROW, text: 'More events…', press: () => { offset += 6 } })
     } else {
       const { show, scale, planets } = app.stage, { focus } = app, under = LOOKS[focus]?.surface
       const toggle = (text: string, key: keyof typeof show) => ({ text, on: show[key], press: () => (show[key] = !show[key]) })
@@ -255,7 +296,8 @@ export function panel(app: App) {
       draw()
       const { name } = GEARS[Math.abs(clock.gear)]!
       const speed = clock.travelling ? 'travelling' : clock.paused ? 'paused' : clock.gear < 0 ? `${name}, backwards` : name.toLowerCase()
-      const when = `${day(utToDate(clock.ut))}, ${speed}`, how = `${headset.rate} fps, ${Math.round(headset.share * 100)}%, ${Math.round(headset.work)} ms`
+      const dateText = page === 'Replay' && app.history ? elapsed(clock.ut - app.history.start) : day(utToDate(clock.ut))
+      const when = `${dateText}, ${speed}${app.slow ? ' · ¼×' : ''}`, how = `${headset.rate} fps, ${Math.round(headset.share * 100)}%, ${Math.round(headset.work)} ms`
       date.write(when + how, () => {
         date.line(when, PAD + 22, ROW / 2, 36, SOFT, WIDTH - 380)
         date.line(how, WIDTH - PAD - 270, ROW / 2, 30, SOFT, 270)

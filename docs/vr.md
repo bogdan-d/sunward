@@ -132,6 +132,10 @@ A throw starts where the ray meets the plane of Earth's orbit. Its tip then move
 
 The Experiment panel uses the same objects and operations as the page. Select a preset to throw it or set a host and distance for a circular orbit. Visit an existing world and select **Change** to adjust its mass and radius, move it, push it, stop its orbital motion, duplicate it or remove it. Pause first to make several edits at once. Exact numerical inputs are available on the page before entering the headset.
 
+After the first change, open **Replay**. Select an event to inspect it, then use **Previous sample** and **Next sample** to step across it. The 10% buttons move through the recording by sample count. **Restart** returns to the setup and **Latest** to the newest sample. Use the clock to play or pause and **Quarter speed** to slow the current setting. Choosing **Branch here** twice or changing a world in the past replaces the recorded future. Save a copy on the flat page under **Experiment → Saved** before branching.
+
+The path and vector switches are also in **Replay**. The overlays share one draw call per eye. Prediction uses a separate worker and stops at first contact or its time budget. Replay and the overlays have been checked in the emulator. Their frame rate on the headset still needs measuring.
+
 Fast forward runs one bounded gravity calculation at a time in a worker. The headset can draw the last available state while the next one is being calculated. A separate worker updates the asteroid belt at lower precision. The new experiment controls have been exercised in the emulator. The earlier headset timings do not cover the new solver.
 
 **Mixed reality** requests an `immersive-ar` session. The headset [composites the picture over the room](https://www.w3.org/TR/webxr-ar-module-1/#xr-compositor-behaviors). The sky and constellations disappear, and where the Sun's glow, comet tails and orbit lines fade out, the room shows through. The app reads no camera images or room geometry. A table or wall will not hide a planet.

@@ -17,6 +17,7 @@ import { Headset } from './headset.ts'
 import { hole } from './hole.ts'
 import { Lighting } from './lighting.ts'
 import { Markers } from './markers.ts'
+import { Observations } from './observations.ts'
 import { loadNoise } from './noise.ts'
 import { blend, exposure, room } from './paint.ts'
 import { Path } from './paths.ts'
@@ -85,6 +86,7 @@ export class Stage {
   /** lines closer than this would run through someone's face */
   private readonly face = { value: 0 }
   readonly cutaway = new Cutaway()
+  readonly observations = new Observations()
   private readonly sun: SunView
   private readonly stars = new Map<BodyId, SunView>()
   private readonly holes = new Map<BodyId, ReturnType<typeof hole>>()
@@ -124,7 +126,7 @@ export class Stage {
     this.belts = new Belts(this.pixelScale, this.scale, this.rig.target)
     this.markers = new Markers(this.pixelScale)
     this.paths = BODIES.filter((b) => b.id !== 'sun').map((b) => new Path(b.id, this.viewport, this.face))
-    this.scene.add(this.sky.group, this.sun.group, this.belts.points, this.markers.points, this.gas.group, ...this.paths.map((p) => p.mesh))
+    this.scene.add(this.sky.group, this.sun.group, this.belts.points, this.markers.points, this.gas.group, this.observations.lines, ...this.paths.map((p) => p.mesh))
     this.scene.add(this.lamp, this.lamp.target, new AmbientLight(0x8fa6d0, 0.10), this.headset.seat.home)
     for (const b of BODIES) if (b.kind !== 'guest' && b.id !== 'sun') this.build(b)
   }
@@ -164,6 +166,10 @@ export class Stage {
   private syncGuest(id: BodyId, object?: Body) {
     const old = this.guests.get(id)
     if (old === object) return
+    if (old && object && templateOf(old) === templateOf(object) && old.temperature === object.temperature) {
+      this.guests.set(id, object)
+      return
+    }
     if (old) {
       this.planets.get(id)?.dispose()
       this.comets.get(id)?.dispose()
@@ -506,6 +512,7 @@ export class Stage {
 
     this.belts.opacity.value = damp(this.belts.opacity.value, show.asteroids ? 0.10 + 0.90 * smoothstep(width, 10, 110) : 0, 5, dt)
     this.belts.update(tt, world.sandbox)
+    this.observations.update(this, world)
 
     for (const d of this.drawn) {
       const { id, kind, parent } = d.body

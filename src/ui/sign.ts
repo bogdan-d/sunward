@@ -1,6 +1,7 @@
 import type { App } from '../app.ts'
 import { massLabel, relativeVelocity } from '../sim/experiment.ts'
-import { number } from './dom.ts'
+import { distance, number } from './dom.ts'
+import { readings, acceleration } from '../sim/observe.ts'
 import { noteFor } from '../data/notes.ts'
 import { Board, EMBER, INK, SOFT } from './board.ts'
 
@@ -13,7 +14,7 @@ export function sign(app: App) {
   board.mesh.position.setFromSphericalCoords(0.85, 1.72, Math.PI - 0.91)
   board.mesh.lookAt(0, 0, 0)
   headset.seat.home.add(board.mesh)
-  let speed = '', measured = -Infinity, last = app.focus
+  let metrics: string[] = [], measured = -Infinity, last = app.focus
 
   return {
     tick(news: string) {
@@ -42,12 +43,21 @@ export function sign(app: App) {
         if (last !== app.focus || performance.now() - measured > 250) {
           last = app.focus
           measured = performance.now()
-          speed = number(relativeVelocity(app.world, current).length())
+          const orbit = readings(app.world, current)
+          metrics = [
+            `Speed · ${number(relativeVelocity(app.world, current).length())} km/s`,
+            `Acceleration · ${number(acceleration(app.world, current).length() * 1000)} m/s²`,
+          ]
+          if (orbit) {
+            metrics.push(`${orbit.bound ? 'Bound' : 'Unbound'} · e = ${+orbit.e.toPrecision(5)}`, `Closest · ${distance(orbit.near)}`,
+              `Farthest · ${Number.isFinite(orbit.far) ? distance(orbit.far) : 'Open path'}`, `Escape · ${number(orbit.escape)} km/s`)
+            if (orbit.limit) metrics.push(`Tidal limit · ${distance(Math.abs(orbit.margin))} ${orbit.margin < 0 ? 'inside' : 'outside'}`)
+          }
         }
         text = [
           massLabel(current.gm ?? 0), `Radius · ${number(current.radius)} km`,
           current.parent ? `Orbiting ${app.world.get(current.parent).body.name}` : 'Independent motion',
-          `Speed · ${speed} km/s`,
+          ...metrics,
         ]
       }
       else if (!app.wide) text = [note.line, ...note.facts.slice(0, 3)]

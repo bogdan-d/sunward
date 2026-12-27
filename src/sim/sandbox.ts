@@ -4,6 +4,7 @@ import { AU, SECONDS_PER_DAY, World } from './world.ts'
 import { EARLIEST, LATEST } from './clock.ts'
 import { horizon, isHole, type Change } from './experiment.ts'
 import { integrate, type Progress } from './gravity.ts'
+import { Recording, intervention, type Event, type Frame, type Layout } from './history.ts'
 import type { Request, Result } from './gravity.worker.ts'
 
 interface Mass extends Body {
@@ -72,8 +73,13 @@ export class Sandbox {
   tide: SolarTide | null = null
   holeId: BodyId | null = null
   private readonly solarNorth = new Vector3(0, 1, 0)
-  private contact: { ut: number; direction: number; sun: Mass; hole: Mass } | null = null
+  private contact: { ut: number; direction: number; sun?: Mass; hole?: Mass } | null = null
   private readonly spin = new Map<BodyId, number>()
+  private readonly bound = new Set<BodyId>()
+  recording: Recording | null = null
+  private layout?: Layout
+  /** Changes when the independent belt simulation needs to be reseeded. */
+  seekCount = 0
 
   private worker: Worker | null = null
   private pending: { to: number; offset: number; ready?: Result } | null = null
@@ -98,6 +104,67 @@ export class Sandbox {
     return this.masses.find((m) => m.id === id)
   }
 
+  record() {
+    return this.recording = new Recording([this.snapshot()])
+  }
+
+  snapshot(events: Event[] = []): Frame {
+    if (!this.layout) {
+      const disk = this.contact && this.tide ? {
+        ut: this.contact.ut, direction: this.contact.direction, radial: this.tide.radial.toArray(),
+        pole: this.tide.pole.toArray(), spin: this.tide.spin, pull: this.tide.pull,
+      } : undefined
+      this.layout = {
+        bodies: this.masses.map(({ p, v, ...b }) => b), centre: this.centreId, north: this.solarNorth.toArray(),
+        spin: this.masses.map((m) => this.spin.get(m.id) ?? null), disk,
+      }
+    }
+    const state = new Array<number>(6 * (this.masses.length + 1))
+    this.centre.p.toArray(state, 0)
+    this.centre.v.toArray(state, 3)
+    this.masses.forEach(({ p, v }, i) => { p.toArray(state, 6 * i + 6); v.toArray(state, 6 * i + 9) })
+    return { ut: this.ut, layout: this.layout, state, events }
+  }
+
+  restore(frame: Frame, seek = true) {
+    this.pending = null
+    this.bound.clear()
+    this.collisions.length = 0
+    if (seek) this.seekCount++
+    const { layout, state } = frame
+    this.ut = frame.ut
+    if (this.layout !== layout) {
+      this.revision++
+      this.layout = layout
+      this.solarNorth.fromArray(layout.north)
+      this.masses.length = 0
+      this.spin.clear()
+      layout.bodies.forEach((b, i) => {
+        this.masses.push({ ...b, gm: b.gm ?? 0, p: new Vector3(), v: new Vector3() })
+        if (layout.spin[i] != null) this.spin.set(b.id, layout.spin[i]!)
+      })
+      this.centre = this.find(layout.centre) ?? { ...body('sun'), gm: 0, p: new Vector3(), v: new Vector3() }
+      this.contact = layout.disk ?? null
+      this.tide = null
+      if (layout.disk) {
+        this.holeId = layout.centre
+        this.tide = new SolarTide(this.solarNorth)
+        this.tide.radial.fromArray(layout.disk.radial)
+        this.tide.pole.fromArray(layout.disk.pole)
+        this.tide.spin = layout.disk.spin
+        this.tide.pull = layout.disk.pull
+      }
+    }
+    this.centre.p.fromArray(state)
+    this.centre.v.fromArray(state, 3)
+    this.masses.forEach(({ p, v }, i) => { p.fromArray(state, 6 * i + 6); v.fromArray(state, 6 * i + 9) })
+    this.refresh()
+  }
+
+  private sample(events: Event[] = [], boundary = false) {
+    if (this.recording) this.recording.append(this.snapshot(events), boundary)
+  }
+
   /** Position and velocity for interventions are relative to the current reference. */
   private guest(b: Body, position: Vector3, velocity: Vector3): Mass {
     return { ...b, gm: b.gm ?? 0, p: position.clone().add(this.centre.p), v: velocity.clone().add(this.centre.v) }
@@ -108,6 +175,8 @@ export class Sandbox {
   }
 
   change(action: Change) {
+    const name = action.kind === 'add' ? action.object.name : this.find(action.id)!.name
+    if (this.recording && !this.recording.live) this.recording.branch(this.snapshot())
     this.pending = null
     if (action.kind === 'add') {
       if (this.has(action.object.id)) throw new Error('Already in this experiment')
@@ -132,6 +201,7 @@ export class Sandbox {
           if (action.velocity) m.v.addVectors(this.centre.v, action.velocity)
           break
         case 'remove':
+          this.bound.delete(m.id)
           this.masses.splice(this.masses.indexOf(m), 1)
           if (m === this.centre) {
             // With no central body keep coasting in its last inertial frame.
@@ -141,17 +211,20 @@ export class Sandbox {
       }
     }
     if (action.kind !== 'add' && action.id === this.holeId) this.contact = null
-    this.prepare()
+    const events = [intervention(action, name, this.centreId)]
+    this.prepare(events)
+    this.sample(events, true)
   }
 
-  private prepare() {
+  private prepare(events?: Event[]) {
+    this.layout = undefined
     this.revision++
-    this.refresh()
+    this.refresh(events)
   }
 
   /** A bound companion within its local sphere of influence is a useful
    * origin for the path and label. It has no influence on the integration itself. */
-  private refresh() {
+  private refresh(events?: Event[]) {
     const c = this.centre
     if (this.contact && this.tide) this.tide.hours = (this.ut - this.contact.ut) * this.contact.direction * 24
     else {
@@ -173,8 +246,9 @@ export class Sandbox {
       h, index, hill2: c.gm ? h.p.distanceToSquared(c.p) * (h.gm / (3 * c.gm)) ** (2 / 3) : (1000 * h.radius) ** 2,
     }])
     for (const [i, m] of this.masses.entries()) {
+      const previous = m.parent
       m.parent = undefined
-      if (m === c) continue
+      if (m === c) { this.bound.delete(m.id); continue }
       let best = 0
       for (const { h, index, hill2 } of hosts) {
         // For equal-mass binaries use the first member as the reference, never both.
@@ -187,6 +261,15 @@ export class Sandbox {
           m.parent = h.id
         }
       }
+      if (events && m.parent !== previous && m.kind !== 'craft') {
+        const host = this.find((m.parent ?? previous)!)
+        if (host) events.push({ kind: 'orbit', focus: m.id, text: m.parent ? `${m.name} captured by ${host.name}` : `${m.name} escaped ${host.name}` })
+      }
+      const bound = !m.parent && c.gm && m.v.distanceToSquared(c.v) * m.p.distanceTo(c.p) < 2 * (m.gm + c.gm)
+      if (events && c.gm && !m.parent && !bound && this.bound.has(m.id) && m.kind !== 'craft')
+        events.push({ kind: 'orbit', focus: m.id, text: `${m.name} is on an escape path from ${c.name}` })
+      if (bound) this.bound.add(m.id)
+      else this.bound.delete(m.id)
     }
   }
 
@@ -199,6 +282,10 @@ export class Sandbox {
    * invalidate it, so a late reply cannot overwrite a user's intervention. */
   tick(ut: number): number {
     const delta = ut - this.ut
+    if (delta && this.recording) {
+      const frame = this.recording.playback(ut)
+      if (frame) { this.restore(frame, false); return this.ut }
+    }
     if (this.failed || Math.abs(delta) < 0.01) return this.advance(ut, 2)
     let offset = delta
     const job = this.pending
@@ -213,7 +300,7 @@ export class Sandbox {
         v.copy(bodies[i]!.v)
       })
       this.accept(job.ready, job.to)
-      this.refresh()
+      if (!this.recording) this.refresh()
       offset += job.offset
     }
     const to = this.destination(MathUtils.clamp(this.ut + offset, EARLIEST, LATEST))
@@ -229,7 +316,7 @@ export class Sandbox {
       }
     }
     this.pending = { to, offset: 0 }
-    const bodies = this.masses.map(({ p, v, radius, gm }) => ({ p, v, radius, gm }))
+    const bodies = this.masses.map((m) => ({ p: m.p, v: m.v, radius: m.radius, gm: m.gm, hole: isHole(m) }))
     this.worker.postMessage({ bodies, seconds: (to - this.ut) * SECONDS_PER_DAY, sequence: ++this.sequence } satisfies Request)
     return this.ut
   }
@@ -241,27 +328,38 @@ export class Sandbox {
     const end = performance.now() + budget
     while (this.ut !== ut) {
       const to = this.destination(ut)
-      const result = integrate(this.masses, (to - this.ut) * SECONDS_PER_DAY, end - performance.now())
+      const result = integrate(this.masses, (to - this.ut) * SECONDS_PER_DAY, end - performance.now(), isHole)
       this.accept(result, to)
       if (performance.now() >= end || (!result.hit && !result.seconds)) break
     }
-    this.refresh()
+    if (!this.recording) this.refresh()
     return this.ut
   }
 
   private destination(ut: number) {
     const hit = this.contact
-    if (hit && (ut - hit.ut) * hit.direction < 0) {
+    if (hit && !this.recording && (ut - hit.ut) * hit.direction < 0) {
       if (this.ut !== hit.ut) return hit.ut
       this.separate(hit)
     }
     return ut
   }
 
-  private accept({ seconds, hit }: Progress, to: number) {
+  private accept({ seconds, hit, approach }: Progress, to: number) {
     const direction = Math.sign(to - this.ut)
     if (!this.has(this.centre.id)) this.centre.p.addScaledVector(this.centre.v, seconds)
     this.ut = seconds === (to - this.ut) * SECONDS_PER_DAY ? to : this.ut + seconds / SECONDS_PER_DAY
+    if (this.recording && seconds) {
+      const events: Event[] = []
+      if (approach) {
+        const m = this.masses[approach[0]]!, h = this.masses[approach[1]]!
+        const text = approach[2] ? `${m.name} passed ${h.name} at ${Math.round(m.p.distanceTo(h.p)).toLocaleString('en')} km`
+          : `${m.name} crossed the tidal limit of ${h.name}`
+        events.push({ kind: 'tide', focus: m.id, text })
+      }
+      this.refresh(events)
+      this.sample(events, !!hit)
+    }
     if (!hit) return
     let big = this.masses[hit[0]]!, small = this.masses[hit[1]]!
     if (small.gm > big.gm || (small.gm === big.gm && (isHole(small) || (!isHole(big) && small.radius > big.radius)))) [big, small] = [small, big]
@@ -280,12 +378,15 @@ export class Sandbox {
     if (isHole(big)) big.radius = horizon(sum)
     else if (small.gm) big.radius = Math.cbrt(big.radius ** 3 + small.radius ** 3)
     this.masses.splice(this.masses.indexOf(small), 1)
+    this.bound.delete(small.id)
     this.collisions.push({ lost: small.id, into: big.id })
     if (small === this.centre) this.centre = big
     this.prepare()
+    this.sample([{ kind: 'impact', focus: big.id, text: `${small.name} ${isHole(big) ? 'fell into' : 'hit'} ${big.name}` }], true)
   }
 
-  private separate({ hole, sun }: NonNullable<Sandbox['contact']>) {
+  private separate(hit: NonNullable<Sandbox['contact']>) {
+    const hole = hit.hole!, sun = hit.sun!
     Object.assign(this.centre, hole)
     // Round-off at contact must not immediately merge them again on the way out.
     sun.p.sub(hole.p).setLength((sun.radius + hole.radius) * (1 + 1e-8)).add(hole.p)

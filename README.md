@@ -42,7 +42,19 @@ Open **Experiment**. You can pause first to set up several changes at the same i
 - **Change a world** starts with the world in view. You can edit, move, push, stop, duplicate or remove it. Try selecting the Moon and pushing it **Along motion** by **1 km/s**. Run at a day per second and watch its speed and path as it leaves Earth.
 - **Make a black hole** replaces the Sun with the same mass at the same position and velocity. Sunlight vanishes while the planets keep their orbits. For a very different result, choose **Add an object → Throw** beside **Black hole**, then **Tear apart the Sun**. Try **10 minutes per second** and look along the edge of the disk.
 
-Up to 16 added objects can coexist. Find them under **Added objects** or by name. **Put everything back** restores the real system at the displayed date. Jumping to another date or choosing a Moment also ends the experiment. Running backwards reverses gravity, but ordinary mergers and edits are permanent within an experiment. The Sun's disruption has its own replay across contact.
+Up to 16 added objects can coexist. Find them under **Added objects** or by name. **Put everything back** restores the real system at the displayed date. Jumping to another date or choosing a Moment also ends the experiment.
+
+#### Timeline and replay
+
+The first change starts a recording. Open **Timeline** and select an event to pause there. Drag the slider or use the arrows to step through samples, even across a collision or several edits made while paused. **Restart** returns to the initial setup. Press **Play** to replay the recorded changes and continue simulating beyond the last sample. **Latest** skips to that sample. **¼×** slows time without moving the speed control. Running back through the recording stops at the setup.
+
+To try a different outcome, pause at an earlier sample and choose **Branch here**, or make an edit there. Both replace the later part of the recording. Keep the original first with **Experiment → Saved**. Named saves stay in this browser. **Export JSON** includes the retained history and current position. **Copy snapshot link** shares just the current moment, with a fresh timeline. Both open paused.
+
+Under **Paths and vectors**, compare the orange trail with the original orbit at the starting date. The cyan prediction runs the gravity simulation ahead without further edits, up to one orbit for a selected body or 120 days, whichever comes first. It stops early at a collision or when the calculation runs out of time. Select a world to isolate its path. Arrows show the directions of relative velocity and gravitational acceleration.
+
+Try replacing the Sun with a black hole and increasing its mass to 1,000 Suns. At one day per second, watch for Earth's tidal limit crossing and close pass in the event list. Select Earth to see its speed, acceleration and orbit estimates. **Closest** and **Farthest** describe its instantaneous orbit around the current host. Other bodies can change that orbit. The tidal limit estimates where a world's own gravity may lose to the difference in pull across it. Crossing it records a warning. Only the original Sun has a disruption effect.
+
+Recordings hold up to 1,600 samples. Long runs thin out quiet intervals first and can eventually drop older events. The slider follows sample order, so equal steps can cover different amounts of time. Playback interpolates between samples, which can miss fast motion. Pausing and editing use recorded states. The asteroid belt is reconstructed more approximately after a jump.
 
 | Key | Does | Key | Does |
 | --- | --- | --- | --- |
@@ -78,6 +90,8 @@ Choose **View → Free roam** to fly where you look. Use the left stick to move 
 In **Experiment**, choose an object and point among the orbits until you see a coloured dot. Hold the trigger or pinch to set the starting point. Move your hand to aim, even above or below the orbits. The farther you move the dot, the faster the throw. The dotted line estimates the path. Let go to launch, or select **Cancel throw** with your other hand. You can also choose **Throw for me** or pick a host and distance for a circular orbit.
 
 Find your new world under **Worlds → Added objects**. Visit a world and choose **Experiment → Change** to adjust mass or radius, move it by hand, change its motion, duplicate it or remove it. For exact numerical settings, set up the experiment on the page before entering VR. Choose **Experiment → Put everything back** to return to the real orbits.
+
+During an experiment, open **Replay** to jump to events, step through samples, branch or switch on paths and vectors. Save, open and share recordings on the flat page.
 
 The menu shows the frame rate, resolution and time spent preparing each frame. On a Quest 3, most views in VR ran at 72 frames a second in full resolution. Mixed reality still needs timing on the headset. [docs/vr.md](docs/vr.md) has the details.
 

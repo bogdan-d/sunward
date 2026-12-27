@@ -3,6 +3,7 @@ import type { App } from '../app.ts'
 import { called, type BodyId } from '../data/bodies.ts'
 import { isHole, templateOf } from '../sim/experiment.ts'
 import { experiment } from './experiment.ts'
+import { timeline } from './timeline.ts'
 import { colorOf } from '../data/looks.ts'
 import { utToDate } from '../sim/clock.ts'
 import type { Sandbox } from '../sim/sandbox.ts'
@@ -86,7 +87,8 @@ export function thrower(app: App) {
   // --- afterwards ---
   const news = h('p', { class: 'news', attr: { role: 'status' } })
   const since = h('span')
-  const banner = h('div', { class: 'banner', hidden: true }, h('p', {}, since), h('button', { on: { click: () => app.restore() } }, 'Put everything back'), news)
+  const replay = timeline(app)
+  const banner = h('div', { class: 'banner', hidden: true }, h('p', {}, since), replay.toggle, h('button', { on: { click: () => app.restore() } }, 'Put everything back'), news)
   let quiet = 0, torn = false
   const nameOf = (id: BodyId) => app.world.get(id).body.kind === 'guest' ? app.world.get(id).body.name : called(id)
   app.onCollision = ({ lost, into }) => {
@@ -100,9 +102,12 @@ export function thrower(app: App) {
 
   return {
     sheet,
+    tick: replay.tick,
     get news() { return news.textContent },
-    element: h('div', {}, aim, banner),
+    element: h('div', {}, aim, banner, replay.panel),
     update() {
+      replay.update()
+      if (app.history && !app.history.live) news.textContent = ''
       if (torn && app.world.get('sun').exists) news.textContent = ''
       aim.hidden = !app.aiming
       drop()

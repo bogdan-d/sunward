@@ -5,6 +5,7 @@ import { ease } from './ease.ts'
 import { Clock, dateToUt } from './sim/clock.ts'
 import { isHole, type Change } from './sim/experiment.ts'
 import { Sandbox, type Collision } from './sim/sandbox.ts'
+import type { Recording } from './sim/history.ts'
 import { AU, World } from './sim/world.ts'
 import { calm } from './view/camera.ts'
 import type { HeadsetMode } from './view/headset.ts'
@@ -25,6 +26,8 @@ export class App {
   draft: Body | null = null
   get aiming() { return this.draft?.id ?? null }
   editing = false
+  slow = false
+  get history() { return this.world.sandbox?.recording ?? null }
   /** when gravity took over from the real courses, days since J2000 */
   unrealSince: number | null = null
   /** called for every collision */
@@ -261,6 +264,7 @@ export class App {
   async aim(object: Body | null, tool: App['tool'] = 'add') {
     this.touring = false
     if (!(await this.stepBack(this.setOut())) || !object) return this.changed()
+    this.holdSample()
     this.draft = object
     this.tool = tool
     this.clock.set(this.clock.ut)
@@ -308,13 +312,63 @@ export class App {
   apply(change: Change) {
     this.touring = false
     this.setOut()
+    this.holdSample()
     const { world, clock } = this
     clock.set(world.ut)
     this.unrealSince ??= world.ut
-    world.sandbox ??= new Sandbox(world)
+    if (!world.sandbox) {
+      world.sandbox = new Sandbox(world)
+      world.sandbox.record()
+    }
     world.sandbox.change(change)
     world.update(world.ut)
     this.stage.place()
+    this.changed()
+  }
+
+  /** Interpolated playback is for viewing. Make edits and measurements on a real solver sample. */
+  holdSample() {
+    const r = this.history
+    if (!r || r.live || r.frames[r.cursor]!.ut === this.world.ut) return
+    const frame = r.frames[r.cursor]!
+    this.world.sandbox!.restore(frame)
+    this.clock.set(frame.ut)
+    this.world.update(frame.ut, true)
+    this.stage.place()
+  }
+
+  /** Inspect an exact sample. Only a new intervention or an explicit branch discards the future. */
+  seek(index: number, focus?: BodyId) {
+    const history = this.history, sim = this.world.sandbox
+    if (!sim || !history || this.aiming) return
+    this.touring = false
+    this.setOut()
+    const frame = history.select(index)
+    this.clock.set(frame.ut)
+    this.clock.paused = true
+    sim.restore(frame)
+    this.world.update(frame.ut, true)
+    this.stage.place()
+    this.changed()
+    if (focus && this.world.get(focus).exists) void this.visit(focus)
+  }
+
+  load(history: Recording, gear: number, focus?: BodyId) {
+    this.forget()
+    this.world.update(history.start, true)
+    this.world.sandbox = new Sandbox(this.world)
+    this.world.sandbox.recording = history
+    this.unrealSince = history.start
+    this.clock.gear = gear
+    this.seek(history.cursor, focus)
+    if (!focus && !this.wide) void this.overview()
+  }
+
+  branch() {
+    const sim = this.world.sandbox
+    if (!sim?.recording || sim.recording.live) return
+    this.holdSample()
+    sim.recording.branch(sim.snapshot())
     this.changed()
   }
 
@@ -325,6 +379,7 @@ export class App {
   }
 
   private forget() {
+    this.slow = false
     this.world.sandbox?.dispose()
     this.world.sandbox = null
     this.unrealSince = null
@@ -335,7 +390,9 @@ export class App {
 
   /** Stop time or let it run on. While aiming it stands still. */
   pause() {
-    if (!this.aiming) this.clock.paused = !this.clock.paused
+    if (this.aiming) return
+    this.clock.paused = !this.clock.paused
+    if (this.clock.paused) this.holdSample()
   }
 
   shift(step: 1 | -1) {
@@ -412,15 +469,18 @@ export class App {
 
   step(dt: number, beforeRender?: () => void) {
     const { clock, world, stage } = this
-    if (!this.editing) clock.tick(dt)
+    if (!this.editing) clock.tick(this.slow ? dt / 4 : dt)
+    const previous = world.ut, revision = world.sandbox?.revision
     world.update(clock.ut, false, true)
     if (world.sandbox) {
+      const history = this.history
+      if (history && history.direction * (clock.ut - previous) < 0 && world.ut === history.start) clock.paused = true
       if (!clock.travelling) clock.ut = world.ut // gravity may need longer than one frame for a close encounter
       world.sandbox.takeCollisions().forEach(this.onCollision)
     }
     // Rebuild labels and menus on a capture or escape as well as a disappearance.
     const present = world.states.reduce((sum, s, i) => s.exists ? (sum * 31 + i + 1 + (s.body.parent ? world.states.indexOf(world.get(s.body.parent)) * 100 : 0)) | 0 : sum, 0)
-    if (present !== this.present) {
+    if (present !== this.present || revision !== world.sandbox?.revision) {
       this.present = present
       this.changed()
     }
@@ -441,6 +501,7 @@ export class App {
         this.onChange()
       }
     }
+    stage.observations.focus = this.wide ? null : this.focus
     stage.update(dt)
     beforeRender?.()
     stage.render()

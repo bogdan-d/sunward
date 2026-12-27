@@ -1,0 +1,80 @@
+import { BODIES, body, isBodyId, type Body, type BodyId } from '../data/bodies.ts'
+import { EARLIEST, LATEST, TOP_GEAR } from './clock.ts'
+import { MAX_FRAMES, Recording, type Frame, type Layout } from './history.ts'
+import type { Sandbox } from './sandbox.ts'
+
+/** One shared table of physical properties per configuration, even in a JSON file. */
+export function archive(sim: Sandbox, gear: number, focus?: BodyId) {
+  const history = sim.recording!
+  const layouts: Layout[] = [], indices = new Map<Layout, number>()
+  const samples = history.frames.slice()
+  let cursor = history.cursor
+  const now = sim.snapshot()
+  if (samples[cursor]!.ut !== now.ut) samples.splice(++cursor, 0, now)
+  const frames = samples.map(({ layout, ...f }) => {
+    if (!indices.has(layout)) indices.set(layout, layouts.push(layout) - 1)
+    return { ...f, layout: indices.get(layout)! }
+  })
+  return { version: 1, gear, focus, cursor, layouts, frames }
+}
+
+type Archive = ReturnType<typeof archive>
+function check(ok: unknown): asserts ok {
+  if (!ok) throw new Error('Invalid experiment file.')
+}
+const bounded = (x: number, max: number) => Number.isFinite(x) && Math.abs(x) <= max
+const date = (x: number) => x >= EARLIEST && x <= LATEST && Number.isFinite(x)
+const vector = (a: number[]) => Array.isArray(a) && a.length === 3 && a.every((v) => bounded(v, 1.001))
+const known = (id: BodyId) => typeof id === 'string' && isBodyId(id)
+const short = (s: string) => typeof s === 'string' && s.length > 0 && s.length <= 160
+
+function readLayout(raw: Layout): Layout {
+  const { centre, bodies, spin, north, disk } = raw
+  check(Array.isArray(bodies) && bodies.length <= BODIES.length && known(centre) && vector(north))
+  check(Array.isArray(spin) && spin.length === bodies.length && spin.every((t) => t === null || date(t)))
+  const ids = new Set<BodyId>()
+  const clean = bodies.map((b): Body => {
+    const { id, name, template, gm, radius, day, material, temperature, tilt } = b
+    check(known(id) && !ids.has(id) && short(name))
+    ids.add(id)
+    const original = body(id)
+    if (original.kind === 'guest') check(template && known(template) && !template.startsWith('guest'))
+    else check(!template)
+    check(gm != null && bounded(gm, 1e17) && gm >= 0 && bounded(radius, 1e11) && radius > 0)
+    check(day == null || (bounded(day, 1e10) && (day === 0 || Math.abs(day) > 1e-20)))
+    check((tilt == null || bounded(tilt, 180)) && (temperature == null || bounded(temperature, 1e9)))
+    check(material == null || short(material))
+    return { ...original, name, template, gm, radius, day, material, temperature, tilt }
+  })
+  check(centre === 'sun' || (ids.has(centre) && !ids.has('sun')))
+  if (disk) {
+    check(clean.find((b) => b.id === centre)?.template === 'blackhole' && date(disk.ut))
+    check(Math.abs(disk.direction) === 1 && vector(disk.pole) && vector(disk.radial) && bounded(disk.spin, 1) && bounded(disk.pull, 1))
+  }
+  return { centre, bodies: clean, spin, north, disk }
+}
+
+/** Validate the entire file before replacing a running experiment. */
+export function unpack(value: unknown) {
+  const { version, gear, focus, cursor, frames, layouts } = value as Archive
+  check(version === 1 && Number.isInteger(gear) && Math.abs(gear) <= TOP_GEAR && (focus == null || known(focus)))
+  check(Array.isArray(frames) && frames.length && frames.length <= MAX_FRAMES + 1)
+  check(Array.isArray(layouts) && layouts.length <= frames.length && Number.isInteger(cursor) && cursor >= 0 && cursor < frames.length)
+  const scenes = layouts.map(readLayout)
+  const sign = Math.sign(frames.at(-1)!.ut - frames[0]!.ut)
+  const samples = frames.map(({ ut, layout, state, events }, i): Frame => {
+    const scene = scenes[layout]
+    check(Number.isInteger(layout) && scene && date(ut))
+    if (i) {
+      const dt = ut - frames[i - 1]!.ut
+      check(!dt || Math.sign(dt) === sign)
+    }
+    check(Array.isArray(state) && state.length === 6 * (scene.bodies.length + 1) && state.every((x) => bounded(x, 1e28)))
+    check(Array.isArray(events) && events.length <= 2 * BODIES.length + 1)
+    for (const e of events) check(['change', 'impact', 'orbit', 'tide'].includes(e.kind) && known(e.focus) && short(e.text))
+    return { ut, layout: scene, state, events }
+  })
+  const history = new Recording(samples)
+  history.select(cursor)
+  return { history, gear, focus }
+}

@@ -6,6 +6,7 @@ import { LOOKS, colorOf } from '../data/looks.ts'
 import { noteFor } from '../data/notes.ts'
 import { isHole, massLabel, relativeVelocity, templateOf } from '../sim/experiment.ts'
 import { AU } from '../sim/world.ts'
+import { acceleration, readings } from '../sim/observe.ts'
 import { day, distance, duration, FINGERS, h, integer, number } from './dom.ts'
 
 const LIGHT = 299792.458
@@ -58,13 +59,22 @@ export function label(app: App) {
       row('Mass', massLabel(gm))
       row(isHole(b) ? 'Horizon radius' : 'Radius', distance(b.radius))
       if (gm && !isHole(b)) row('Gravity', `${number(1000 * gm / b.radius ** 2)} m/s²`)
+      row('Acceleration', () => `${number(acceleration(app.world, b).length() * 1000)} m/s²`)
       if (b.id !== centre.body.id) {
         if (centre.exists) row(`From ${centre.body.name}`, () => distance(state.position.distanceTo(centre.position)))
         row('Relative speed', () => `${number(relativeVelocity(app.world, b).length())} km/s`)
+        let metrics = readings(app.world, b)
         row('Path', () => {
-          const orbit = app.world.orbit(b.id)
-          return !orbit ? 'Free flight' : orbit.closed ? `Bound to ${centre.body.name}` : `Unbound from ${centre.body.name}`
+          metrics = readings(app.world, b)
+          return !metrics ? 'Free flight' : `${metrics.bound ? 'Bound' : 'Unbound'} · ${metrics.inbound ? 'approaching' : 'receding'}`
         })
+        if (metrics) {
+          row('Escape speed', () => metrics ? `${number(metrics.escape)} km/s` : '—')
+          row('Eccentricity', () => metrics ? String(+metrics.e.toPrecision(5)) : '—')
+          row('Closest', () => metrics ? distance(metrics.near) : '—')
+          row('Farthest', () => metrics && Number.isFinite(metrics.far) ? distance(metrics.far) : 'Open path')
+          if (metrics.limit) row('Tidal limit', () => metrics ? `${distance(Math.abs(metrics.margin))} ${metrics.margin < 0 ? 'inside' : 'outside'}` : '—')
+        }
         row('One orbit', () => {
           const period = app.world.orbit(b.id)?.period
           return period && Number.isFinite(period) ? duration(period * 86400) : 'Open path'

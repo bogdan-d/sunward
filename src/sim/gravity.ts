@@ -4,6 +4,7 @@ export interface Particle {
   v: { x: number; y: number; z: number }
   gm: number
   radius: number
+  hole?: boolean
 }
 
 interface Pair {
@@ -15,14 +16,18 @@ interface Pair {
 export interface Progress {
   seconds: number
   hit?: [number, number]
+  /** Body, black hole, true at closest approach or false on entering the tidal radius. */
+  approach?: [number, number, boolean]
 }
+
+export const tidalRadius = (radius: number, gm: number, source: number) => gm > 0 ? radius * Math.cbrt(source / gm) : 0
 
 /**
  * Split the gravitational kicks by pair. Phobos and Mars can take hundreds of small steps
  * without recomputing Neptune's pull on Earth at every one. All bodies drift on the same
  * clock, and the two ends of a kick always receive equal and opposite momentum.
  */
-export function integrate(input: Particle[], seconds: number, budget = Infinity): Progress {
+export function integrate<T extends Particle>(input: T[], seconds: number, budget = Infinity, hole = (m: T) => !!m.hole): Progress {
   const all = input.map(({ p, v, gm, radius }) => ({ p, v, gm, radius }))
   const end = performance.now() + budget
   const pairs: Pair[] = [], bins: Pair[][] = []
@@ -31,6 +36,14 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity)
 
   let elapsed = 0
   const direction = Math.sign(seconds)
+  // A fast pass can enter and leave the tidal zone between two rendered frames.
+  const watches = input.flatMap((h, j) => !hole(h) ? [] : input.flatMap((m, i) => {
+    if (!m.gm || hole(m) || m.gm >= h.gm) return []
+    const limit = tidalRadius(m.radius, m.gm, h.gm)
+    const range = () => Math.hypot(m.p.x - h.p.x, m.p.y - h.p.y, m.p.z - h.p.z)
+    const closing = () => direction * ((m.p.x - h.p.x) * (m.v.x - h.v.x) + (m.p.y - h.p.y) * (m.v.y - h.v.y) + (m.p.z - h.p.z) * (m.v.z - h.v.z)) < 0
+    return [{ i, j, limit, range, closing, r: range(), inbound: closing() }]
+  }))
   do {
     // Reassess the hierarchy at least four times a day, sooner for a fast approach.
     let span = Math.min(21600, Math.abs(seconds - elapsed))
@@ -60,6 +73,9 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity)
       span = Math.min(span, pair.step * 512)
     }
     if (!span) break
+    for (const w of watches) {
+      if (w.inbound && w.r < 1.3 * w.limit) span = Math.min(span, 0.035 * Math.sqrt(w.r ** 3 / input[w.j]!.gm))
+    }
     let deepest = 0
     for (const bin of bins) if (bin) bin.length = 0
     for (const pair of pairs) {
@@ -85,6 +101,13 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity)
       }
     }
     elapsed = span === Math.abs(seconds - elapsed) ? seconds : elapsed + direction * span
+    for (const w of watches) {
+      const r = w.range(), inbound = w.closing()
+      if (r <= w.limit && (w.r > w.limit || (w.inbound && !inbound)))
+        return { seconds: elapsed, approach: [w.i, w.j, w.r <= w.limit] }
+      w.r = r
+      w.inbound = inbound
+    }
   } while (performance.now() < end)
   return { seconds: elapsed }
 }

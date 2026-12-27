@@ -15,6 +15,7 @@ import { panel } from './ui/panel.ts'
 import { roamControls } from './ui/roam.ts'
 import { scale } from './ui/scale.ts'
 import { sign } from './ui/sign.ts'
+import { openSnapshot } from './ui/saved.ts'
 import { thrower } from './ui/throw.ts'
 import { time } from './ui/time.ts'
 import { worlds } from './ui/worlds.ts'
@@ -64,7 +65,8 @@ app.onChange = () => {
   roam.update()
   document.body.toggleAttribute('data-wide', app.wide)
   document.body.toggleAttribute('data-aiming', !!app.aiming)
-  history.replaceState(null, '', app.wide ? location.pathname : `#${app.focus}`)
+  const nextHash = app.wide ? '' : `#${app.focus}`
+  if (location.hash !== nextHash) history.replaceState(null, '', location.pathname + nextHash)
   document.title = app.roaming ? 'Free roam | Sunward' : app.wide ? 'Sunward' : `${app.moment?.title ?? app.world.get(app.focus).body.name} | Sunward`
 }
 app.curtain = (closed) => {
@@ -127,6 +129,14 @@ await stage.load(start, (share) => loading.style.setProperty('--share', String(s
 void stage.loadRest()
 
 app.start(start)
+if (hash.startsWith('snapshot=')) {
+  try { await openSnapshot(app, hash.slice(9)) }
+  catch {
+    const issue = h('div', { class: 'sheet', attr: { popover: 'auto', role: 'alert' } }, 'Could not open this snapshot. Check that the link is complete.')
+    document.body.append(issue)
+    issue.showPopover()
+  }
+}
 document.body.toggleAttribute('data-ready', true)
 
 /** What the text leaves free. On a phone it covers the lower part of the picture, or the left when held sideways, as in style.css. */
@@ -157,6 +167,7 @@ function frame(t: number, headset?: XRFrame) {
     tags.tick()
     ruler.tick()
     clockwork.tick()
+    hurl.tick()
     if (ticks++ % 12 === 0) wall.tick()
     stage.rig.room = room()
   }

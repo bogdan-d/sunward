@@ -1,0 +1,209 @@
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, LineSegments, Vector3 } from 'three'
+import { body, type BodyId } from '../data/bodies.ts'
+import { relativeVelocity } from '../sim/experiment.ts'
+import { acceleration } from '../sim/observe.ts'
+import type { Forecast, Projection } from '../sim/forecast.worker.ts'
+import type { Layout, Recording } from '../sim/history.ts'
+import { World } from '../sim/world.ts'
+import { additive, paint } from './paint.ts'
+import type { Drawn, Stage } from './stage.ts'
+
+export const OVERLAYS = {
+  trails: 'Trails', original: 'Original orbits', forecast: 'Prediction', velocity: 'Velocity', gravity: 'Acceleration',
+}
+const SUN = body('sun')
+const hues = {
+  trails: [1, 0.48, 0.16], original: [0.20, 0.27, 0.4], forecast: [0.23, 0.83, 1],
+  velocity: [0.28, 1, 0.54], gravity: [1, 0.23, 0.31],
+} as const
+const capacity = 32000
+
+/** All five experiment overlays share a single draw call per eye. */
+export class Observations {
+  readonly show = { trails: true, original: false, forecast: false, velocity: false, gravity: false }
+  focus: BodyId | null = null
+  forecastSeconds = 0
+  private readonly points = new BufferAttribute(new Float32Array(3 * capacity), 3).setUsage(DynamicDrawUsage)
+  private readonly colors = new BufferAttribute(new Float32Array(3 * capacity), 3).setUsage(DynamicDrawUsage)
+  private count = 0
+  private readonly centre = new Vector3()
+  readonly lines = new LineSegments(new BufferGeometry(), paint({
+    uniforms: { uOffset: { value: this.centre } },
+    vertexShader: `attribute vec3 aTint; varying vec3 vTint; uniform vec3 uOffset;
+      void main(){ vTint = aTint; gl_Position = projectionMatrix * viewMatrix * vec4(position + uOffset, 1.0); }`,
+    fragmentShader: 'varying vec3 vTint; void main(){ gl_FragColor = vec4(vTint, 1.0); }',
+    ...additive,
+  }))
+  private history?: Recording
+  private baseline?: World
+  private readonly indices = new WeakMap<Layout, Map<BodyId, number>>()
+  private worker?: Worker
+  private paths: number[][] = []
+  private request = ''
+  private next = 0
+  private lastUT = NaN
+  private readonly origin = new Vector3()
+  private key = ''
+
+  constructor() {
+    this.lines.geometry.setAttribute('position', this.points)
+    this.lines.geometry.setAttribute('aTint', this.colors)
+    this.lines.visible = this.lines.frustumCulled = false
+    this.lines.renderOrder = 2
+  }
+
+  private line(a: Vector3, b: Vector3, type: keyof typeof hues, brightness = 1) {
+    if (this.count + 2 > capacity) return
+    const [r, g, blue] = hues[type]
+    for (const p of [a, b]) {
+      this.points.setXYZ(this.count, p.x - this.origin.x, p.y - this.origin.y, p.z - this.origin.z)
+      this.colors.setXYZ(this.count++, r * brightness, g * brightness, blue * brightness)
+    }
+  }
+
+  private arrow(at: Vector3, dir: Vector3, length: number, type: 'velocity' | 'gravity') {
+    if (!dir.lengthSq()) return
+    const tip = dir.setLength(length).add(at)
+    this.line(at, tip, type)
+    const base = tip.clone().lerp(at, 0.19)
+    for (const v of [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)]) {
+      const wing = v.cross(tip.clone().sub(at)).multiplyScalar(0.078)
+      this.line(tip, base.clone().add(wing), type)
+      this.line(tip, base.clone().sub(wing), type)
+    }
+  }
+
+  private offset(layout: Layout, id: BodyId) {
+    let offsets = this.indices.get(layout)
+    if (!offsets) {
+      offsets = new Map(layout.bodies.map((b, i) => [b.id, 6 * (i + 1)]))
+      this.indices.set(layout, offsets)
+    }
+    return offsets.get(id)
+  }
+
+  private trail(stage: Stage, d: Drawn, history: Recording) {
+    const { frames, cursor } = history, { id, parent } = d.body
+    const host = parent && stage.get(parent)
+    const previous = d.at.clone(), p = new Vector3(), ref = new Vector3()
+    const first = Math.max(0, cursor - 240)
+    for (let i = cursor; i >= first; i--) {
+      const { state, layout, ut } = frames[i]!
+      const k = this.offset(layout, id), c = parent ? this.offset(layout, parent) : 0
+      if (k == null || c == null) break
+      p.fromArray(state, k).sub(ref.fromArray(state, c))
+      stage.scale.apply(host?.body ?? SUN, p)
+      if (host) p.add(host.at)
+      if (i === cursor || frames[i + 1]!.ut !== ut)
+        this.line(previous, p, 'trails', 0.1 + 1.25 * (i - first) / Math.max(1, cursor - first))
+      previous.copy(p)
+    }
+  }
+
+  private original(stage: Stage, id: BodyId) {
+    const w = this.baseline!
+    if (!w.get(id).exists) return
+    const orbit = w.orbit(id)
+    if (!orbit?.closed) return
+    const ref = w.get(id).body.parent
+    const host = ref ? body(ref) : SUN
+    const offset = ref ? stage.scale.apply(SUN, w.get(ref).position.clone()) : new Vector3()
+    const p = new Vector3(), last = new Vector3()
+    for (let i = 0; i <= 192; i++) {
+      stage.scale.apply(host, orbit.pointAt(i * Math.PI / 96, p)).add(offset)
+      if (i % 2) this.line(last, p, 'original')
+      last.copy(p)
+    }
+  }
+
+  private stop() {
+    this.worker?.terminate()
+    this.worker = undefined
+    this.paths = []
+    this.forecastSeconds = 0
+    this.lastUT = NaN
+  }
+
+  private predict(world: World, items: Drawn[], now: number) {
+    const sim = world.sandbox!
+    const request = [sim.revision, sim.seekCount, ...items.map(({ body: b }) => b.id + b.parent)].join(' ')
+    if (this.request !== request) { this.stop(); this.request = request; this.next = now + 90 }
+    if (this.worker || this.lastUT === world.ut || now < this.next || !items.length) return
+    const { layout, state } = sim.snapshot()
+    const bodies = layout.bodies.map((b, i) => ({
+      p: new Vector3().fromArray(state, 6 * i + 6), v: new Vector3().fromArray(state, 6 * i + 9), radius: b.radius, gm: b.gm ?? 0,
+    }))
+    let centre = layout.bodies.findIndex((b) => b.id === layout.centre)
+    if (centre < 0) centre = bodies.push({ p: new Vector3().fromArray(state), v: new Vector3().fromArray(state, 3), gm: 0, radius: 0 }) - 1
+    const tracks = items.map(({ body: b }): [number, number] => [
+      layout.bodies.findIndex((m) => m.id === b.id), b.parent ? layout.bodies.findIndex((m) => m.id === b.parent) : centre,
+    ])
+    const days = this.focus ? world.orbit(this.focus)?.period ?? 120 : 120
+    const seconds = Math.min(days, 120) * 86400
+    this.next = now + 800
+    this.lastUT = world.ut
+    const worker = this.worker = new Worker(new URL('../sim/forecast.worker.ts', import.meta.url), { type: 'module' })
+    worker.onmessage = ({ data }: MessageEvent<Projection>) => {
+      if (worker !== this.worker) return
+      this.paths = data.paths
+      this.forecastSeconds = data.seconds
+      this.key = ''
+      worker.terminate()
+      this.worker = undefined
+    }
+    worker.postMessage({ bodies, tracks, seconds } satisfies Forecast)
+  }
+
+  update(stage: Stage, world: World) {
+    const sim = world.sandbox, history = sim?.recording ?? undefined
+    if (history !== this.history) {
+      this.history = history ?? undefined
+      this.baseline = undefined
+      this.stop()
+      this.key = ''
+    }
+    if (!history || !sim || !Object.values(this.show).some(Boolean)) {
+      if (this.worker || this.paths.length) this.stop()
+      this.lines.visible = false
+      this.key = ''
+      return
+    }
+    const now = performance.now()
+    const items = stage.drawn.filter(({ body: b }) => b.id !== sim.centreId && world.get(b.id).exists &&
+      (this.focus ? this.focus === b.id : !b.parent && (b.kind === 'planet' || b.kind === 'guest')))
+    if (this.show.forecast) this.predict(world, items, now)
+    else if (this.worker || this.paths.length) this.stop()
+    this.centre.subVectors(this.origin, stage.rig.target)
+    const key = [this.focus, ...Object.values(this.show), sim.revision, sim.seekCount, stage.scale.realism, Math.floor(now / 70)].join('|')
+    if (this.key === key) return
+    this.key = key
+    this.origin.copy(stage.rig.target)
+    this.centre.setScalar(0)
+    this.count = 0
+    if (this.show.original && !this.baseline) {
+      this.baseline = new World()
+      this.baseline.update(history.start, true)
+    }
+    items.forEach((d, index) => {
+      const { body: b, at } = d
+      if (this.show.trails) this.trail(stage, d, history)
+      if (this.show.original) this.original(stage, b.id)
+      if (this.show.velocity || this.show.gravity) {
+        const length = Math.max(1.7 * d.size, stage.rig.distance * 0.055)
+        if (this.show.velocity) this.arrow(at, relativeVelocity(world, b), length, 'velocity')
+        if (this.show.gravity) this.arrow(at, acceleration(world, b), length, 'gravity')
+      }
+      const path = this.paths[index]
+      if (!path) return
+      const host = b.parent && stage.get(b.parent)
+      const point = (k: number) => {
+        const p = stage.scale.apply(host?.body ?? SUN, new Vector3().fromArray(path, k))
+        return host ? p.add(host.at) : p
+      }
+      for (let k = 3; k < path.length; k += 6) this.line(point(k - 3), point(k), 'forecast')
+    })
+    this.points.needsUpdate = this.colors.needsUpdate = true
+    this.lines.geometry.setDrawRange(0, this.count)
+    this.lines.visible = this.count > 0
+  }
+}

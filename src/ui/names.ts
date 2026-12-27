@@ -15,7 +15,7 @@ const panels = (() => {
   return () => {
     if (performance.now() > due) {
       due = performance.now() + 250
-      boxes = [...document.querySelectorAll('.list, .home, .worlds input, .label > *, .time, .scale, .menu > button, .aim .note, .banner, .roam > *')].filter((el) => el.checkVisibility({ visibilityProperty: true })).map((el) => {
+      boxes = [...document.querySelectorAll('.list, .home, .worlds input, .label > *, .time, .scale, .menu > button, .aim .note, .banner, .timeline, .roam > *')].filter((el) => el.checkVisibility({ visibilityProperty: true })).map((el) => {
         const r = el.getBoundingClientRect()
         return [r.left - 6, r.top, r.right + 6, r.bottom] as Box
       }).filter((b) => b[2] - b[0] > 12)

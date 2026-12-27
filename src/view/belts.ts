@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, InterleavedBuffer, InterleavedBufferAttribute, Points, type ShaderMaterial, type IUniform, Vector3 } from 'three'
 import { AU, SECONDS_PER_DAY } from '../sim/world.ts'
 import type { Sandbox } from '../sim/sandbox.ts'
-import type { Sample } from '../sim/belt.worker.ts'
+import type { Field, Sample } from '../sim/belt.worker.ts'
 import { BODIES } from '../data/bodies.ts'
 import { additive, paint } from './paint.ts'
 import { UNITS_PER_AU, type Scale } from './scale.ts'
@@ -20,6 +20,8 @@ export class Belts {
   private busy = false
   private sampled = 0
   private revision = 0
+  private seekCount = 0
+  private resume = 0
 
   constructor(pixelScale: IUniform<number>, private readonly scale: Scale, origin: Vector3) {
     this.uniforms = { uFree: { value: false }, uCentre: { value: new Vector3() }, uDays: { value: 0 }, uExponent: { value: 0.42 }, uOffset: { value: 0 }, uOrigin: { value: origin }, uScale: pixelScale, uOpacity: this.opacity }
@@ -78,15 +80,17 @@ export class Belts {
   }
 
   update(tt: number, sandbox: Sandbox | null) {
-    if (this.experiment !== sandbox) {
+    if (this.experiment !== sandbox || (sandbox && this.seekCount !== sandbox.seekCount)) {
       this.experiment = sandbox
+      this.seekCount = sandbox?.seekCount ?? 0
+      this.resume = this.seekCount ? performance.now() + 180 : 0
       this.worker?.terminate()
       this.worker = null
       this.uniforms.uFree.value = this.busy = false
     }
     if (sandbox && this.orbits) {
       this.uniforms.uCentre.value.copy(sandbox.origin).divideScalar(AU)
-      if (!this.busy && (!this.worker || this.revision !== sandbox.revision || Math.abs(tt - this.sampled) > 0.1)) this.sample(tt, sandbox)
+      if (!this.busy && performance.now() >= this.resume && (!this.worker || this.revision !== sandbox.revision || Math.abs(tt - this.sampled) > 0.1)) this.sample(tt, sandbox)
     }
     this.uniforms.uDays.value = tt - EPOCH
     this.uniforms.uExponent.value = this.scale.exponent
@@ -116,6 +120,20 @@ export class Belts {
       const { x, y, z } = m.p
       return [{ x: x / AU, y: y / AU, z: z / AU, gm: m.gm * SECONDS_PER_DAY ** 2 / AU ** 3, radius: m.radius / AU }]
     })
-    this.worker.postMessage({ days: tt - EPOCH, sources, orbits } satisfies Sample)
+    // Rebuild passive tracers from a sparse history of the major masses after a seek.
+    // Storing every tracer in every snapshot would dwarf the rest of the recording.
+    const past: Field[] = [], r = sandbox.recording
+    if (orbits && r && r.cursor > r.setup) {
+      const count = Math.min(96, r.cursor - r.setup, Math.ceil(Math.abs(tt - 0.0008 - r.start) * 5))
+      for (let i = 0; i < count; i++) {
+        const f = r.frames[r.setup + Math.floor((r.cursor - r.setup) * i / count)]!
+        past.push({ days: f.ut + 0.0008 - EPOCH, sources: f.layout.bodies.flatMap((b, j) => {
+          if (!b.gm || b.gm < 1e4) return []
+          const k = 6 * (j + 1)
+          return [{ x: f.state[k]! / AU, y: f.state[k + 1]! / AU, z: f.state[k + 2]! / AU, gm: b.gm * SECONDS_PER_DAY ** 2 / AU ** 3, radius: b.radius / AU }]
+        }) })
+      }
+    }
+    this.worker.postMessage({ days: tt - EPOCH, sources, orbits, past } satisfies Sample)
   }
 }

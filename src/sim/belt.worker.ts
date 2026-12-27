@@ -1,10 +1,13 @@
 import { Orbit } from './kepler.ts'
 
 type Source = { x: number; y: number; z: number; gm: number; radius: number }
-export interface Sample {
+export interface Field {
   days: number
   sources: Source[]
+}
+export interface Sample extends Field {
   orbits?: Uint16Array
+  past?: Field[]
 }
 
 // Passive particles, in AU and days. The belt feels the planets but never slows down the main solver.
@@ -39,19 +42,25 @@ function kick(sources: Source[], h: number) {
   }
 }
 
-addEventListener('message', ({ data }: MessageEvent<Sample>) => {
-  if (data.orbits) start(data.orbits, data.days)
-  else {
-    const h = data.days - last.days
-    kick(last.sources, h / 2)
-    for (let i = 0; i < state.length; i += 6) {
-      state[i]! += h * state[i + 3]!
-      state[i + 1]! += h * state[i + 4]!
-      state[i + 2]! += h * state[i + 5]!
-    }
-    kick(data.sources, h / 2)
+function step(data: Field) {
+  const h = data.days - last.days
+  kick(last.sources, h / 2)
+  for (let i = 0; i < state.length; i += 6) {
+    state[i]! += h * state[i + 3]!
+    state[i + 1]! += h * state[i + 4]!
+    state[i + 2]! += h * state[i + 5]!
   }
+  kick(data.sources, h / 2)
   last = data
+}
+
+addEventListener('message', ({ data }: MessageEvent<Sample>) => {
+  if (data.orbits) {
+    last = data.past?.[0] ?? data
+    start(data.orbits, last.days)
+    if (data.past) for (let i = 1; i < data.past.length; i++) step(data.past[i]!)
+  }
+  if (last !== data) step(data)
   const positions = new Float32Array(state.length / 2)
   for (let i = 0, k = 0; i < state.length; i += 6, k += 3) {
     positions[k] = state[i]!

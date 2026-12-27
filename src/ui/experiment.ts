@@ -4,6 +4,7 @@ import { LOOKS, colorOf } from '../data/looks.ts'
 import { DENSITY, EARTH_GM, SOLAR_GM, PRESETS, axialTilt, collapsedSun, direction, guest, horizon, isHole, massLabel, openLongitude, orbitAround, relativeVelocity, templateOf, type Change } from '../sim/experiment.ts'
 import { AU } from '../sim/world.ts'
 import { h, number } from './dom.ts'
+import { saved } from './saved.ts'
 
 const button = (text: string, click: () => void, cls = '') => h('button', { type: 'button', class: cls, on: { click } }, text)
 const decimal = (value: number, precision = 10) => Number.isFinite(value) ? String(+value.toPrecision(precision)) : ''
@@ -35,15 +36,18 @@ export function experiment(app: App) {
   const worlds = (except?: BodyId) => world.states.filter((s) => s.exists && s.body.id !== except).map(({ body: b }) => [b.id, b.name] as const)
   let target: BodyId
 
-  function tabs(change: boolean) {
+  function tabs(change: boolean | 'saved') {
     const add = button('Add an object', catalogue)
     const alter = button('Change a world', () => edit(target))
-    ;(change ? alter : add).setAttribute('aria-current', 'true')
+    const library = button('Saved', () => show(tabs('saved'), saved(app, close)))
+    ;(change === 'saved' ? library : change ? alter : add).setAttribute('aria-current', 'true')
     alter.disabled = worlds().length === 0
-    return h('div', { class: 'modes' }, add, alter, button('×', close, 'close'))
+    return h('div', { class: 'modes' }, add, alter, library, button('×', close, 'close'))
   }
 
   function show(...items: HTMLElement[]) {
+    if (app.history && !app.history.live && !items.some((item) => item.classList.contains('saved')))
+      items.push(help('Changing this moment starts a branch and replaces the later history. Save first to keep both runs.'))
     sheet.replaceChildren(...items)
     sheet.scrollTop = 0
     sheet.querySelector('.close')?.setAttribute('aria-label', 'Close experiment')
@@ -259,6 +263,7 @@ export function experiment(app: App) {
   sheet.addEventListener('beforetoggle', (e) => {
     app.editing = e.newState === 'open'
     if (!app.editing) return
+    app.holdSample()
     if (!world.sandbox) world.update(world.ut, true)
     target = (!app.wide && world.get(app.focus).exists ? app.focus : world.get('earth').exists ? 'earth' : worlds()[0]?.[0]) ?? 'sun'
     catalogue()
