@@ -49,6 +49,8 @@ export class PlanetView {
   private readonly ringMesh?: Mesh<BufferGeometry, ShaderMaterial>
   /** what glows above it */
   private readonly wisps?: Mesh
+  private readonly atmosphere?: ReturnType<Textures['bake']>
+  private disposed = false
   private readonly eye = new Vector3()
   private readonly spin = new Matrix3()
   private readonly uniforms: Uniforms
@@ -75,7 +77,10 @@ export class PlanetView {
     const polar = look.shape ? 1 : 1 - (this.body.flattening ?? 0)
     const axes = new Vector3(1, polar, 1)
     const air = look.air && airUniforms(look.air)
-    if (air) air.uSunlit!.value = textures.bake(airGlsl + depthGlsl, air, 128, 32)
+    if (air) {
+      this.atmosphere = textures.bake(airGlsl + depthGlsl, air, 128, 32)
+      air.uSunlit!.value = this.atmosphere.texture
+    }
     const shared: Uniforms = { ...lighting.uniforms, ...cutaway, uCut: this.cut, uEye: { value: this.eye }, uSpin: { value: this.spin }, uAxes: { value: axes }, uTime: time }
     this.uniforms = {
       ...shared,
@@ -140,6 +145,19 @@ export class PlanetView {
     this.reach = Math.max(look.shape ? 2 : 1.1, look.air ? 1 + look.air.top : 0, look.rings ? look.rings.span[1] / this.body.radius : 0, id === 'enceladus' ? 2.3 : 0)
     this.group.traverse((o) => (o.frustumCulled = false))
     trackEye(this.group, this.eye)
+  }
+
+  /** The low-resolution maps and round sphere are shared with other worlds. */
+  dispose() {
+    this.disposed = true
+    this.call.abort()
+    this.large.forEach((t) => t.dispose())
+    this.ringMesh?.geometry.dispose()
+    const ringMap = this.ringMesh?.material.uniforms.uRingMap?.value
+    if (ringMap && ringMap !== BLACK) ringMap.dispose()
+    this.atmosphere?.dispose()
+    this.wisps?.geometry.dispose()
+    if (this.ball !== ROUND) this.ball.dispose()
   }
 
   /** Load what is needed for a first look, once. */
@@ -260,6 +278,7 @@ export class PlanetView {
     const data = typeof rings.source === 'string'
       ? new Uint8Array(await (await fetch(`${import.meta.env.BASE_URL}data/${rings.source}.bin`)).arrayBuffer())
       : paintBands(rings.source, rings.span, rings.color ?? [1, 1, 1])
+    if (this.disposed) return
     const map = new DataTexture(data, data.length / 4, 1, RGBAFormat)
     map.minFilter = LinearMipmapLinearFilter
     map.magFilter = LinearFilter
@@ -277,6 +296,7 @@ export class PlanetView {
   private async loadShape(name: string) {
     if (this.ball !== ROUND) return
     const { position, normal } = await order({ kind: 'shape', url: `data/shapes/${name}.bin` })
+    if (this.disposed) return
     const g = new BufferGeometry()
     g.setAttribute('position', new BufferAttribute(position, 3))
     g.setAttribute('normal', new BufferAttribute(normal, 3))

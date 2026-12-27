@@ -43,7 +43,9 @@ export class Orbit {
     const range = r.length()
     const h = r.clone().cross(v)
     const ecc = v.clone().cross(h).divideScalar(gm).addScaledVector(r, -1 / range)
-    const a = 1 / (2 / range - v.lengthSq() / gm)
+    // At escape speed the semimajor axis is infinite. Draw the limiting open curve.
+    const energy = 2 - range * v.lengthSq() / gm
+    const a = range / (energy > 0 ? Math.max(energy, 1e-7) : Math.min(energy, -1e-7))
     // something falling straight down has e = 1 whether it is bound or not, so let the energy decide
     const e = a > 0 ? Math.min(ecc.length(), 1 - 1e-7) : Math.max(ecc.length(), 1 + 1e-7)
     const p = ecc.lengthSq() > 1e-18 ? ecc.normalize() : r.clone().normalize()

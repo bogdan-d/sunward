@@ -4,6 +4,7 @@ import FACTS from '../data/facts.json'
 import { INSIDES } from '../data/insides.ts'
 import { LOOKS, colorOf } from '../data/looks.ts'
 import { noteFor } from '../data/notes.ts'
+import { isHole, massLabel, relativeVelocity, templateOf } from '../sim/experiment.ts'
 import { AU } from '../sim/world.ts'
 import { day, distance, duration, FINGERS, h, integer, number } from './dom.ts'
 
@@ -51,9 +52,33 @@ export function label(app: App) {
       if (typeof value !== 'string') live.push({ row: dd, value })
       list.append(h('dt', {}, name), dd)
     }
+    if (app.world.sandbox) {
+      const centre = app.world.get(b.parent ?? app.world.sandbox.centreId)
+      const gm = b.gm ?? 0
+      row('Mass', massLabel(gm))
+      row(isHole(b) ? 'Horizon radius' : 'Radius', distance(b.radius))
+      if (gm && !isHole(b)) row('Gravity', `${number(1000 * gm / b.radius ** 2)} m/s²`)
+      if (b.id !== centre.body.id) {
+        if (centre.exists) row(`From ${centre.body.name}`, () => distance(state.position.distanceTo(centre.position)))
+        row('Relative speed', () => `${number(relativeVelocity(app.world, b).length())} km/s`)
+        row('Path', () => {
+          const orbit = app.world.orbit(b.id)
+          return !orbit ? 'Free flight' : orbit.closed ? `Bound to ${centre.body.name}` : `Unbound from ${centre.body.name}`
+        })
+        row('One orbit', () => {
+          const period = app.world.orbit(b.id)?.period
+          return period && Number.isFinite(period) ? duration(period * 86400) : 'Open path'
+        })
+      }
+      if (b.day != null && !isHole(b)) row('Rotation', b.day === 0 ? 'Stopped' : duration(Math.abs(b.day) * 86400) + (b.day < 0 ? ' retrograde' : ''))
+      if (b.tilt != null && !isHole(b)) row('Axial tilt', `${number(b.tilt)}°`)
+      if (b.material) row('Composition', b.material)
+      if (b.temperature != null && b.temperature > 0) row('Initial temperature', `${number(b.temperature)} K`)
+      return list
+    }
     const [sun, earth] = [app.world.get('sun'), app.world.get('earth')]
     const fromSun = () => state.position.length(), fromEarth = () => state.position.distanceTo(earth.position)
-    if (b.parent) row(`From ${body(b.parent).name}`, () => distance(state.position.distanceTo(app.world.get(b.parent!).position)))
+    if (b.parent) row(`From ${app.world.get(b.parent).body.name}`, () => distance(state.position.distanceTo(app.world.get(b.parent!).position)))
     else if (b.kind === 'craft') {
       if (earth.exists) {
         row('From Earth', () => distance(fromEarth()))
@@ -68,10 +93,8 @@ export function label(app: App) {
       if (b.id !== 'earth' && earth.exists) row('From Earth', () => distance(fromEarth()))
     }
     // speeds are relative to whatever is at the centre
-    if (b.id !== 'sun' && !b.parent && b.id !== app.world.sandbox?.centreId) row('Speed', () => `${number(app.world.velocity(b.id).length())} km/s`)
-    if (b.id === 'blackhole' && app.world.sandbox?.centreId === b.id) {
-      row('Combined mass', `${number(app.world.sandbox.centreGm / body('sun').gm!)} Suns`)
-    } else if (b.kind !== 'craft') {
+    if (b.id !== 'sun' && !b.parent) row('Speed', () => `${number(app.world.velocity(b.id).length())} km/s`)
+    if (b.kind !== 'craft') {
       const across = 2 * b.radius, earths = b.radius / body('earth').radius
       row('Across', `${distance(across)}${b.id !== 'earth' && earths > 0.095 ? `, ${ofEarth(earths)}` : ''}`)
     }
@@ -104,13 +127,13 @@ export function label(app: App) {
   function shadow(b: Body): string {
     if (!b.parent) return ''
     const u = app.stage.planets.get(b.id)?.lighting.shade ?? 0
-    return u > 0.98 ? `In ${body(b.parent).name}’s shadow right now` : u > 0.02 ? 'Partly in shadow right now' : ''
+    return u > 0.98 ? `In ${app.world.get(b.parent).body.name}’s shadow right now` : u > 0.02 ? 'Partly in shadow right now' : ''
   }
 
   function render() {
-    const b = body(app.focus)
+    const b = app.world.get(app.focus).body
     note = noteFor(b.id, app.world)
-    element.style.setProperty('--tone', colorOf(b.id))
+    element.style.setProperty('--tone', colorOf(templateOf(b)))
     element.hidden = false
     status = null
     live = []
@@ -166,12 +189,12 @@ export function label(app: App) {
     },
     /** refresh the numbers that change with time */
     tick() {
-      if (app.focus === 'blackhole' && note !== noteFor(app.focus, app.world)) this.update()
+      if (app.focus === app.world.sandbox?.holeId && note.line !== noteFor(app.focus, app.world).line) this.update()
       for (const { row, value } of live) {
         const text = value()
         if (row.textContent !== text) row.textContent = text
       }
-      if (status) status.textContent = shadow(body(app.focus))
+      if (status) status.textContent = shadow(app.world.get(app.focus).body)
     },
   }
 }

@@ -1,5 +1,6 @@
 import type { App } from '../app.ts'
-import { body } from '../data/bodies.ts'
+import { massLabel, relativeVelocity } from '../sim/experiment.ts'
+import { number } from './dom.ts'
 import { noteFor } from '../data/notes.ts'
 import { Board, EMBER, INK, SOFT } from './board.ts'
 
@@ -12,12 +13,14 @@ export function sign(app: App) {
   board.mesh.position.setFromSphericalCoords(0.85, 1.72, Math.PI - 0.91)
   board.mesh.lookAt(0, 0, 0)
   headset.seat.home.add(board.mesh)
+  let speed = '', measured = -Infinity, last = app.focus
 
   return {
     tick(news: string) {
+      const current = app.world.get(app.focus).body
       const sticks = [...renderer.xr.getSession()!.inputSources].some((s) => !s.hand)
       const { moment, aiming } = app, note = noteFor(app.focus, app.world)
-      const name = app.roaming ? 'Free roam' : aiming ? body(aiming).name : moment?.title ?? (app.wide ? 'The solar system' : body(app.focus).name)
+      const name = app.roaming ? 'Free roam' : aiming ? app.draft!.name : moment?.title ?? (app.wide ? 'The solar system' : current.name)
       let text: string[] = []
       if (app.roaming) text = [
         ...(sticks
@@ -26,12 +29,27 @@ export function sign(app: App) {
         'You slow down near a world. Change flight speed in View.',
         'Pick a world to follow it again.',
       ]
+      else if (aiming && app.tool === 'move') text = ['Point to the destination and press the trigger or pinch to move there. Velocity stays the same.']
+      else if (aiming && app.tool === 'push') text = ['Hold the trigger or pinch, then move your hand to add velocity in that direction. Release to apply.']
       else if (aiming) text = [
         sticks ? 'Hold the trigger where you want to start.' : 'Pinch where you want to start.',
         'Move the tip of the ray to aim. The farther you move it, the faster the throw.',
         'Let go to launch, or select Cancel throw with your other hand.',
       ]
       else if (moment) text = [moment.text]
+      else if (app.world.sandbox && !app.wide && current.id !== app.world.sandbox.holeId) {
+        // Avoid uploading a whole sign every frame as the velocity changes.
+        if (last !== app.focus || performance.now() - measured > 250) {
+          last = app.focus
+          measured = performance.now()
+          speed = number(relativeVelocity(app.world, current).length())
+        }
+        text = [
+          massLabel(current.gm ?? 0), `Radius · ${number(current.radius)} km`,
+          current.parent ? `Orbiting ${app.world.get(current.parent).body.name}` : 'Independent motion',
+          `Speed · ${speed} km/s`,
+        ]
+      }
       else if (!app.wide) text = [note.line, ...note.facts.slice(0, 3)]
       else if (news) text = [news]
       const hints = sticks

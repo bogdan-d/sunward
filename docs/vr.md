@@ -121,14 +121,18 @@ The resolution still gives way when frames come late, but not below half, and if
 
 - **A model that stays put.** The world in focus floats about half a metre wide and a metre or so away. You walk around it, grab it to turn it, and pull with both hands to scale it, much like [Universe Sandbox in VR](https://universesandbox.com/vr/).
 - **No flights.** Meta lists [scripted camera movement](https://developers.meta.com/vr/llmstxt/design/locomotion-comfort-usability.md) as a cause of motion sickness, so travel should be a short fade.
-- **Hands do the work.** Trigger or pinch picks a world or its name. Grip turns the model. The stick changes the size or goes to the next planet. In Throw, hold the trigger or pinch to place the object, move to aim and release to launch.
+- **Hands do the work.** Trigger or pinch picks a world or its name. Grip turns the model. The stick changes the size or goes to the next planet. In Experiment, hold the trigger or pinch to place the object, move to aim and release to launch.
 - **One small panel**, [about a metre away](https://developers.meta.com/vr/llmstxt/design/display.md), with [large targets](https://developers.meta.com/vr/llmstxt/design/hands-ui-best-practices.md). It has to be drawn for VR. The two ways to show the page's own HTML there are not ready: Quest's browser [does not grant one](https://github.com/playcanvas/engine/pull/10388), and the other [freezes during a VR session](https://github.com/WICG/html-in-canvas/issues/158).
 
-### Names, throws and mixed reality
+### Names, experiments and mixed reality
 
 The planet names share one texture and one draw call per eye. Each sits at the depth of its planet. The layout leaves room for the Sun, the planets and the other names. Pointing at a name works like pointing at the planet.
 
-A throw starts where the ray meets the plane of Earth's orbit. Its tip then moves at that distance from the hand, so a lift of the wrist can send a comet out of the plane. The dots show an estimate, updated at most once every 60 ms. A close encounter with a massive visitor can use up all the preview steps, so the estimate skips bodies with less than a thousandth of the largest visitor's mass, apart from the central body. The launch uses the full simulation.
+A throw starts where the ray meets the plane of Earth's orbit. Its tip then moves at that distance from the hand, so a lift of the wrist can send a comet out of the plane. The dots show an estimate, updated at most once every 60 ms. A close encounter with a massive visitor can use up all the preview steps, so the estimate includes only the central body and major perturbers. The launch uses the full simulation.
+
+The Experiment panel uses the same objects and operations as the page. Select a preset to throw it or set a host and distance for a circular orbit. Visit an existing world and select **Change** to adjust its mass and radius, move it, push it, stop its orbital motion, duplicate it or remove it. Pause first to make several edits at once. Exact numerical inputs are available on the page before entering the headset.
+
+Fast forward runs one bounded gravity calculation at a time in a worker. The headset can draw the last available state while the next one is being calculated. A separate worker updates the asteroid belt at lower precision. The new experiment controls have been exercised in the emulator. The earlier headset timings do not cover the new solver.
 
 **Mixed reality** requests an `immersive-ar` session. The headset [composites the picture over the room](https://www.w3.org/TR/webxr-ar-module-1/#xr-compositor-behaviors). The sky and constellations disappear, and where the Sun's glow, comet tails and orbit lines fade out, the room shows through. The app reads no camera images or room geometry. A table or wall will not hide a planet.
 

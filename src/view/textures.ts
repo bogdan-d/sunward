@@ -101,7 +101,7 @@ export class Textures {
   }
 
   /** Have the graphics card work something out for every point of a small table. */
-  bake(fragmentShader: string, uniforms: Record<string, IUniform>, width: number, height: number): Texture {
+  bake(fragmentShader: string, uniforms: Record<string, IUniform>, width: number, height: number) {
     const table = new WebGLRenderTarget(width, height, { type: HalfFloatType, depthBuffer: false })
     const material = new ShaderMaterial({ uniforms, fragmentShader, vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', depthTest: false, depthWrite: false })
     const sheet = new Mesh(new PlaneGeometry(2, 2), material)
@@ -112,7 +112,7 @@ export class Textures {
     // keep the last one, or its program would have to be compiled again for the next
     this.baker?.dispose()
     this.baker = material
-    return table.texture
+    return table
   }
 
   /** Hand a texture to the graphics card now, rather than in the middle of the picture that first needs it. */

@@ -17,6 +17,8 @@ export class Ball {
     })
   }
 
+  dispose() { this.levels.forEach((g) => g.dispose()) }
+
   /**
    * What to draw at a radius of so many pixels. Its `userData.gap` says by how much its faces fall short of a sphere at most,
    * as 1 minus the square of their distance from the middle.

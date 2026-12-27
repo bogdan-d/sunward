@@ -163,11 +163,48 @@ body:has(:popover-open)::before { visibility: visible; transition: none; }
 
 /* --- throwing --- */
 
-.throw { width: 300px; }
-.throw button { display: flex; gap: 12px; align-items: baseline; width: 100%; padding: 6px 0; font-size: 17px; color: var(--soft); }
-.throw button:hover { color: var(--ink); }
-.throw i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--tone); }
-.throw small { display: block; font-size: 14px; color: var(--faint); }
+.experiment { width: 372px; max-height: calc(100dvh - 76px); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 16px 22px 18px; font-size: 16px; }
+.experiment button { color: var(--soft); min-height: 36px; }
+.experiment button:hover:not(:disabled), .experiment button[aria-current] { color: var(--ember); }
+.experiment button:disabled { opacity: 0.45; cursor: default; }
+.experiment .modes, .experiment .subject { display: flex; align-items: center; gap: 18px; }
+.modes button, .subject strong { font: 480 20px/1.1 'Ysabeau Variable', sans-serif; }
+.modes .close { margin-left: auto; font-size: 25px; padding: 0 3px; }
+.subject strong { overflow-wrap: anywhere; }
+.subject button { white-space: nowrap; margin-right: auto; }
+.experiment .explain { color: var(--faint); font-size: 15px; line-height: 1.34; margin: 8px 0 12px; }
+.catalogue li { display: flex; align-items: center; }
+.catalogue button { padding: 4px 0; min-height: 42px; }
+.catalogue .object { flex: 1; display: flex; align-items: center; gap: 15px; font-size: 18px; color: var(--ink); }
+.catalogue li > button:last-child { color: var(--ember); font-size: 15px; text-align: right; padding-left: 14px; }
+.catalogue li > button:last-child:hover, .experiment .hand:hover { text-decoration: underline; text-underline-offset: 4px; }
+.experiment i { display: block; flex: none; width: 24px; height: 24px; border-radius: 50%; background: radial-gradient(circle at 20% 30%, transparent 14%, #0003 44%, #000e 92%), var(--surface, none) center / cover, var(--tone); box-shadow: inset 1px 1px 2px #ffffff50; }
+.experiment i.sun { background: radial-gradient(circle at 40% 40%, #fff8cc, var(--tone) 80%); box-shadow: 0 0 12px color-mix(in srgb, var(--tone), transparent 40%); }
+.experiment i.hole { background: #000; border: 2px solid #ffc287; box-shadow: 0 0 8px #fc7a; }
+.experiment .measure { display: grid; grid-template-columns: minmax(104px, 42%) 1fr auto; align-items: center; column-gap: 6px; min-height: 46px; }
+.measure > span { color: var(--soft); }
+.measure small { min-width: 46px; font-size: 14px; color: var(--faint); }
+.experiment :is(input, select) { color: var(--ink); background: #1d1d21; border: 1px solid #ffffff15; border-radius: 5px; font: inherit; font-variant-numeric: tabular-nums; min-height: 35px; min-width: 0; width: 100%; padding: 4px 6px; }
+.experiment :is(input, select):last-child:nth-child(2) { grid-column: span 2; }
+.experiment .measure > select:nth-child(3) { min-width: 74px; }
+.experiment input[type=number] { appearance: textfield; }
+.experiment input::-webkit-inner-spin-button { appearance: none; }
+.experiment input:read-only { color: var(--faint); }
+.experiment fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.experiment form { margin-top: 12px; }
+.experiment summary { cursor: pointer; color: var(--soft); padding: 6px 0; }
+.experiment .commit { margin-top: 14px; width: 100%; min-height: 40px; color: #14100e; background: var(--ember); text-align: center; border-radius: 5px; font-weight: 650; }
+.experiment .commit:hover:not(:disabled) { color: #000; background: #ffd1a4; }
+.experiment .hand { color: var(--ember); padding-top: 6px; }
+.experiment .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; }
+.experiment .tools button { color: var(--ink); min-height: 42px; }
+.experiment .tools button:last-child { color: #ffa58c; }
+@media (max-width: 420px) {
+  .experiment { padding: 12px 14px; }
+  .experiment .modes { gap: 10px; }
+  .modes button { font-size: 17px; }
+  .experiment .measure { grid-template-columns: 37% 1fr auto; }
+}
 .aim { position: fixed; inset: 0; z-index: 5; user-select: none; }
 .field { position: absolute; inset: 0; cursor: crosshair; touch-action: none; }
 .field svg { width: 100%; height: 100%; opacity: 0; }
@@ -302,12 +339,16 @@ body:not([data-ready]) :is(.worlds, .label, .foot, .menu, .names) { opacity: 0; 
   .throttle { width: 100%; }
   .guide p { font-size: 14px; }
 }
-@media (max-width: 560px) {
+@media (max-width: 598px) {
   .worlds input { display: none; }
 }
-@media (max-width: 370px) {
+@media (max-width: 398px) {
   .home { font-size: 17px; }
   .menu { gap: 12px; font-size: 14px; }
+}
+@media (max-width: 349px) {
+  .menu { gap: 9px; font-size: 13px; }
+  .home { font-size: 15px; }
 }
 /* a phone on its side: text to the left, time to the right */
 @media (max-height: 520px) {
@@ -350,6 +391,6 @@ body:not([data-ready]) :is(.worlds, .label, .foot, .menu, .names) { opacity: 0; 
 /* colours that mean something, and what lies over the picture, keep their own */
 @media (forced-colors: active) {
   .view input:checked { background: CanvasText; }
-  :is(.layers li, .throw i, .scale input, .lever input, :focus-visible) { forced-color-adjust: none; }
+  :is(.layers li, .experiment i, .scale input, .lever input, :focus-visible) { forced-color-adjust: none; }
   [aria-current] { text-decoration: underline 2px; }
 }

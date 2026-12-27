@@ -5,7 +5,7 @@ import { App } from './app.ts'
 import { exposure } from './view/paint.ts'
 import type { Room } from './view/camera.ts'
 import { h } from './ui/dom.ts'
-import { body, isBodyId } from './data/bodies.ts'
+import { isBodyId } from './data/bodies.ts'
 import { hands } from './ui/hands.ts'
 import { keyboard, pointer } from './ui/input.ts'
 import { label } from './ui/label.ts'
@@ -65,7 +65,7 @@ app.onChange = () => {
   document.body.toggleAttribute('data-wide', app.wide)
   document.body.toggleAttribute('data-aiming', !!app.aiming)
   history.replaceState(null, '', app.wide ? location.pathname : `#${app.focus}`)
-  document.title = app.roaming ? 'Free roam | Sunward' : app.wide ? 'Sunward' : `${app.moment?.title ?? body(app.focus).name} | Sunward`
+  document.title = app.roaming ? 'Free roam | Sunward' : app.wide ? 'Sunward' : `${app.moment?.title ?? app.world.get(app.focus).body.name} | Sunward`
 }
 app.curtain = (closed) => {
   curtain.toggleAttribute('data-closed', closed)

@@ -85,20 +85,28 @@ const catalogue = [
   { id: 'pioneer11', name: 'Pioneer 11', kind: 'craft', radius: 0.0015 },
 
   // not really there: they appear only when someone throws them in
-  { id: 'straycomet', name: 'Your comet', kind: 'guest', radius: 8, day: 0.9 },
+  { id: 'straycomet', name: 'Your comet', kind: 'guest', radius: 8, gm: 0.00007, day: 0.9 },
   { id: 'strayplanet', name: 'Your planet', kind: 'guest', radius: 9600, gm: 2.2e6, day: 0.8 },
   { id: 'reddwarf', name: 'Red dwarf', kind: 'guest', radius: 139000, gm: 2.0e10, day: 20 },
   { id: 'blackhole', name: 'Black hole', kind: 'guest', radius: 30, gm: 1.32712e12, day: 1 },
 ] as const satisfies readonly Spec[]
 
-export type BodyId = (typeof catalogue)[number]['id']
+export type Template = (typeof catalogue)[number]['id']
+export type BodyId = Template | `guest${number}`
 
 export interface Body extends Spec {
   id: BodyId
   parent?: BodyId
+  /** Original surface to use for a new instance. */
+  template?: Template
+  tilt?: number
+  temperature?: number
+  material?: string
 }
 
-export const BODIES: readonly Body[] = catalogue
+// The marker and headset label buffers have a fixed size. Only active guests need a mesh or physics.
+const slots = Array.from({ length: 12 }, (_, i): Body => ({ id: `guest${i}`, kind: 'guest', name: 'New object', radius: 1 }))
+export const BODIES: readonly Body[] = [...catalogue, ...slots]
 
 const byId = new Map<BodyId, Body>(BODIES.map((b) => [b.id, b]))
 

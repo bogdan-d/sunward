@@ -138,7 +138,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
   })
   document.addEventListener('keydown', (e) => {
     const el = e.target as HTMLElement
-    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || el.matches('input[type=search], input[type=datetime-local]')) return
+    if (app.editing || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || el.matches('input[type=search], input[type=datetime-local]')) return
     const key = e.key.toLowerCase()
     if (el.matches('input[type=range]') && /^(arrow|home|end|page)/.test(key)) return // sliders have their own use for these
     if (key === 'f' && !app.aiming) {
@@ -163,7 +163,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
     else if (key === 't') app.tour(!app.touring)
     else if (key === 'escape' && document.body.hasAttribute('data-quiet')) hooks.quiet()
     else if (key === 'escape' && app.aiming) void app.aim(null)
-    else if (key === 'enter' && app.aiming && !el.matches('button')) app.toss()
+    else if (key === 'enter' && app.aiming && app.tool === 'add' && !el.matches('button')) app.toss()
     else if (key === 'home' || (key === 'escape' && !document.querySelector(':popover-open'))) void (app.telescope ? app.visit(app.focus) : app.overview())
     else if (key === '+' || key === '=' || key === '-') {
       if (rig.roam) hooks.throttle(key !== '-')

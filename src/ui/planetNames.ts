@@ -21,7 +21,7 @@ export function planetNames(app: App) {
   home.add(mesh)
 
   function write() {
-    sheet.write(headset.mixed ? 'room' : 'space', (ink) => {
+    sheet.write(String(headset.mixed) + labels.map(({ d }) => d.body.name).join('\n'), (ink) => {
       ink.shadowColor = '#000'
       ink.shadowBlur = 8
       ink.lineJoin = 'round'

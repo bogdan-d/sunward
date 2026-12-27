@@ -41,7 +41,7 @@ export function time(app: App) {
       // at more than a day per second the hours are a blur
       const fast = Math.abs(clock.gear) > 4 && !clock.paused
       clockText.textContent = fast ? '' : t
-      const state = `${clock.gear}|${clock.paused}|${clock.live}|${clock.travelling}|${clock.ended}`
+      const state = `${app.editing}|${clock.gear}|${clock.paused}|${clock.live}|${clock.travelling}|${clock.ended}`
       if (state === shown) return
       shown = state
       if (travelling && !clock.travelling) arrival.textContent = text
@@ -51,7 +51,7 @@ export function time(app: App) {
       play.innerHTML = clock.paused ? PLAY : PAUSE
       play.setAttribute('aria-label', clock.paused ? 'Play' : 'Pause')
       const { name } = GEARS[Math.abs(clock.gear)]!
-      speed.textContent = clock.travelling ? 'Travelling' : clock.ended ? 'The calendar ends here' : clock.paused ? 'Paused' : clock.gear < 0 ? `${name}, backwards` : name
+      speed.textContent = app.editing && !clock.paused ? 'Time held while editing' : clock.travelling ? 'Travelling' : clock.ended ? 'The calendar ends here' : clock.paused ? 'Paused' : clock.gear < 0 ? `${name}, backwards` : name
       lever.setAttribute('aria-valuetext', speed.textContent)
       back.hidden = clock.live
     },

@@ -53,8 +53,8 @@ export class Board {
   }
 
   /** Write as many lines as it takes, from this height down. Returns where it ends. */
-  paragraph(text: string, x: number, y: number, size: number, color: string): number {
-    const { ink } = this, room = this.width - 2 * x
+  paragraph(text: string, x: number, y: number, size: number, color: string, room = this.width - 2 * x): number {
+    const { ink } = this
     let row = ''
     const put = () => this.line(row, x, (y += size * 1.24) - size * 0.62, size, color)
     ink.font = `500 ${size}px 'Ysabeau Office Variable', sans-serif`

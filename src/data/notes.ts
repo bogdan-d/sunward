@@ -1,4 +1,4 @@
-import type { BodyId } from './bodies.ts'
+import type { BodyId, Template } from './bodies.ts'
 import type { World } from '../sim/world.ts'
 
 /** What the label beside each world says: one line to introduce it, then things worth repeating to a friend. */
@@ -25,11 +25,13 @@ const DISRUPTED: Note = {
 }
 
 export function noteFor(id: BodyId, world: World): Note {
-  if (id === 'blackhole' && world.sandbox?.tide?.pull) return world.get('sun').exists ? CLOSE_PASS : DISRUPTED
-  return NOTES[id]
+  if (id === world.sandbox?.holeId && world.sandbox.tide?.pull) return world.get('sun').exists ? CLOSE_PASS : DISRUPTED
+  const b = world.get(id).body
+  if (world.sandbox) return { line: b.kind === 'guest' ? 'Added to this experiment.' : 'Moving under the gravity of the experiment.', facts: [] }
+  return NOTES[id as Template]
 }
 
-export const NOTES: Record<BodyId, Note> = {
+export const NOTES: Record<Template, Note> = {
   sun: {
     line: 'The star at the centre. It holds 99.8% of all the mass in the solar system.',
     facts: [

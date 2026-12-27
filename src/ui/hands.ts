@@ -1,7 +1,8 @@
 import { AdditiveBlending, BufferAttribute, CylinderGeometry, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SphereGeometry, Vector3 } from 'three'
 import type { App } from '../app.ts'
-import { body, type BodyId } from '../data/bodies.ts'
+import type { BodyId } from '../data/bodies.ts'
 import { colorOf } from '../data/looks.ts'
+import { templateOf } from '../sim/experiment.ts'
 import type { Hand } from '../view/headset.ts'
 import { paint } from '../view/paint.ts'
 import { Board, INK } from './board.ts'
@@ -221,7 +222,7 @@ export function hands(app: App, menu: Panel) {
       group.quaternion.setFromUnitVectors(AHEAD, hand.ahead)
       beam.scale.set(1, 1, range)
       dot.visible = !!spot || range < REACH
-      dot.material.color.set(spot && app.aiming ? colorOf(app.aiming) : INK)
+      dot.material.color.set(spot && app.draft ? colorOf(templateOf(app.draft)) : INK)
       dot.position.copy(hand.at).addScaledVector(hand.ahead, range)
       dot.scale.setScalar((spot ? 0.009 : 0.005) * dot.position.distanceTo(headset.face))
       if (on && !same(on, ray.on)) {
@@ -236,7 +237,7 @@ export function hands(app: App, menu: Panel) {
     stage.hovered = targets.flatMap((t) => ('world' in t ? [t.world] : []))[0] ?? null
     ring.visible = tag.mesh.visible = stage.hovered !== null
     if (!stage.hovered) return
-    const d = stage.get(stage.hovered), { name } = body(d.body.id)
+    const d = stage.get(stage.hovered), { name } = d.body
     home.worldToLocal(ring.position.copy(d.rel))
     const range = ring.position.distanceTo(headset.face), size = Math.max((d.size / headset.seat.metre) * 1.12, range * 0.018) / 0.94
     ring.scale.setScalar(size)

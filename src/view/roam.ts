@@ -84,7 +84,7 @@ export class Roam {
     for (const { body, at, size } of this.landmarks) {
       if (!this.world.get(body.id).exists) continue
       let distance = this.position.distanceTo(at)
-      const look = LOOKS[body.id]
+      const look = LOOKS[body.template ?? body.id]
       const clear = size * (look?.shape ? 2 : 1.07 + (look?.air?.top ?? 0))
       if (distance < clear) {
         const outward = this.step.subVectors(this.position, at)

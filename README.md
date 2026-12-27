@@ -19,7 +19,7 @@ bun dev        # then open http://localhost:5173
 
 ## What you can do
 
-Sunward opens with the whole solar system in view, running in real time. Choosing a world keeps your speed. The clock pauses while you aim a throw and returns to its previous setting when you launch or cancel.
+Sunward opens with the whole solar system in view, running in real time. Choosing a world keeps your speed. The clock holds while you edit on the page or aim a throw. Launching, applying changes or cancelling preserves your speed, direction and pause setting.
 
 - **Visit a world.** Choose from 53 places including the Sun, 8 planets, 28 moons, 5 dwarf planets, comets, asteroids and spacecraft. Click one, pick it from the list, or press `/` and type.
 - **Free roam.** Press `F` or choose **View → Free roam** to take over where you are, even halfway through a flight. Drag to look around. Use `W A S D` to fly and strafe, `Q` to descend, `E` to rise and `Shift` to boost. On a touchscreen use the pad and the up and down arrows. Scrolling or pinching moves you along your line of sight.
@@ -27,13 +27,22 @@ Sunward opens with the whole solar system in view, running in real time. Choosin
 - **Slide from Model to Real.** The model enlarges worlds so you can see them. Real shows how empty space is.
 - **Relive moments** such as the 2027 eclipse over Egypt, Venus crossing the Sun, or the Pale Blue Dot.
 - **Look inside** the Sun, the planets and the larger moons.
-- **Throw something in.** Press to place a comet, planet, red dwarf or black hole, drag to aim, and let go. Gravity takes over from there.
+- **Experiment.** Throw a comet, give the Moon a push, put a second Earth in orbit around Saturn or see what happens if the Sun disappears.
 - **See it from Earth**, as through a telescope.
 - **Step inside** with a VR headset.
 
 In free roam you slow down near a world and speed up in open space. Use `−` and `+` to adjust **Flight speed** from ¼× to 4× independently of the clock. **Face Sun** turns you in place. Press `F` again to return, pick a world to follow it or press `Esc` for the whole system. While flying, use **View** for asteroids and clouds because `A` and `E` steer.
 
-To watch the Sun come apart, choose **Throw → A black hole → Tear apart the Sun**. At **10 minutes per second**, the black hole reaches the Sun in about 14 seconds. Drag to look along the edge of the disk, reverse time to replay the encounter, or choose **Put everything back** to reset. The same throw is available in a headset.
+### Experiments
+
+Open **Experiment**. You can pause first to set up several changes at the same instant. The first change starts a gravity simulation from the date on the clock.
+
+- **Add an object** offers comets, asteroids, moons, planets, stars, black holes and a custom object. Choose **Throw** to press, drag and release among the orbits. The line estimates the path using the biggest sources of gravity.
+- **Choose the object's name** to set its properties. Mass, radius and density are linked. Then throw it by hand or choose a host, distance and direction. Circular orbits, starting at rest and explicit velocities all use the host's moving frame. Angles refer to the ecliptic. Distances are measured between centres.
+- **Change a world** starts with the world in view. You can edit, move, push, stop, duplicate or remove it. Try selecting the Moon and pushing it **Along motion** by **1 km/s**. Run at a day per second and watch its speed and path as it leaves Earth.
+- **Make a black hole** replaces the Sun with the same mass at the same position and velocity. Sunlight vanishes while the planets keep their orbits. For a very different result, choose **Add an object → Throw** beside **Black hole**, then **Tear apart the Sun**. Try **10 minutes per second** and look along the edge of the disk.
+
+Up to 16 added objects can coexist. Find them under **Added objects** or by name. **Put everything back** restores the real system at the displayed date. Jumping to another date or choosing a Moment also ends the experiment. Running backwards reverses gravity, but ordinary mergers and edits are permanent within an experiment. The Sun's disruption has its own replay across contact.
 
 | Key | Does | Key | Does |
 | --- | --- | --- | --- |
@@ -66,9 +75,9 @@ The menu is to your left. **View → Names** switches the planet names in the wh
 
 Choose **View → Free roam** to fly where you look. Use the left stick to move forward, back or sideways and the right stick to rise or descend. With both grips held or both hands pinching, spread your hands to go forward or bring them together to back away. Change flight speed in **View**, select a world to orbit it or press B or Y to return to the whole system.
 
-To **Throw** something in, choose a comet, planet, red dwarf or black hole. Point among the orbits until you see a coloured dot. Hold the trigger or pinch to set the starting point. Move your hand to aim, even above or below the orbits. The farther you move the dot, the faster the throw. The dotted line shows the predicted path. Let go to launch, or select **Cancel throw** with your other hand. You can also choose **Throw for me**.
+In **Experiment**, choose an object and point among the orbits until you see a coloured dot. Hold the trigger or pinch to set the starting point. Move your hand to aim, even above or below the orbits. The farther you move the dot, the faster the throw. The dotted line estimates the path. Let go to launch, or select **Cancel throw** with your other hand. You can also choose **Throw for me** or pick a host and distance for a circular orbit.
 
-Find your new world under **Worlds → Thrown in**. Choose **Throw → Put everything back** to return to the real orbits.
+Find your new world under **Worlds → Added objects**. Visit a world and choose **Experiment → Change** to adjust mass or radius, move it by hand, change its motion, duplicate it or remove it. For exact numerical settings, set up the experiment on the page before entering VR. Choose **Experiment → Put everything back** to return to the real orbits.
 
 The menu shows the frame rate, resolution and time spent preparing each frame. On a Quest 3, most views in VR ran at 72 frames a second in full resolution. Mixed reality still needs timing on the headset. [docs/vr.md](docs/vr.md) has the details.
 
@@ -79,6 +88,9 @@ To try your own changes, run `bun run vr` and open the https address it prints i
 - **Positions.** Planets, Pluto and the Moon come from [astronomy-engine](https://github.com/cosinekitty/astronomy). On the dates `bun test` tries, they agree with JPL Horizons to about 0.001°. The other moons, dwarf planets, comets and spacecraft follow orbits fitted to Horizons. From 1950 to 2100 most moons stay within 5° of it, though Phoebe, Triton, Hyperion and Nereid stray by 10° to 26° at worst. Centuries away, trust a moon's orbit but not its place on it.
 - **Eclipses and shadows.** Every pixel works out how much of the Sun it can see, in true proportions even when the model is enlarged. The Moon's shadow passes within about 40 km of where eclipses are predicted, most of which is the 1.3 seconds its light takes to get here.
 - **The asteroid belt.** Each of the 39,144 dots is a real object on its own orbit. The gaps Jupiter has cleared are visible from above.
+- **Experiment gravity.** The Sun, planets, moons and other named bodies move independently under Newtonian gravity. Bodies without a known mass follow gravity without pulling on anything else. Short orbits and close passes get smaller steps. Fast forward runs in a worker and can fall behind the chosen speed during close encounters. The belt uses coarser steps in a separate worker, responds to major masses and exerts no force.
+- **Paths and impacts.** Each curve estimates the orbit from the current position and velocity. A nearby, more massive companion can become the reference for that curve when the pair is bound. Other bodies can change it again. On contact, bodies merge conserving mass and linear momentum. There is no fragmentation, relativistic gravity or long-term ephemeris correction. Expect drift, especially for fast moons.
+- **Materials and heat.** Composition and initial temperature are descriptive. Added stars glow, but only the original Sun and its disruption disk illuminate the planets. There is no heating or cooling yet.
 - **Surfaces.** Maps and elevations come from the missions listed under View, then Credits (and in [credits.ts](src/data/credits.ts)). Where nobody has looked, such as the north of Uranus's moons, the gap is filled in; worlds never seen up close are invented and say so.
 - **Saturn's rings** use the density Cassini measured by watching a star flicker through them.
 - **Tidal disruption.** The distance and masses determine how strongly the Sun stretches. The direction and angular momentum of the throw shape the stream and disk. Gravity counts the pair as one mass at contact. The gas and its fading light are an illustration inspired by [simulations of stars meeting stellar-mass black holes](https://arxiv.org/abs/2201.12368).
@@ -91,7 +103,7 @@ TypeScript, three.js and plain DOM.
 
 - `src/sim` knows where things are, in kilometres. It does not know it is being drawn.
 - `src/view` draws that. `scale.ts` turns true distances into drawn ones, `lighting.ts` works in true ones, `headset.ts` stands in for the camera in VR, `paint.ts` turns light into colours, and `stage.ts` ties it together.
-- `src/app.ts` decides where you go, what time does and what has been thrown in. `src/ui` is the interface on top.
+- `src/app.ts` decides where you go, what time does and how to start or leave an experiment. `src/ui` is the interface on top.
 - `src/data` holds the catalogue: bodies, looks, notes, moments.
 - `tools` rebuilds the maps, orbits and catalogues. `tools/sources.tsv` lists the original files.
 

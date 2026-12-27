@@ -1,6 +1,6 @@
 import { MathUtils } from 'three'
 import type { App } from '../app.ts'
-import { systemOf, type BodyId } from '../data/bodies.ts'
+import type { BodyId } from '../data/bodies.ts'
 import { colorOf, LOOKS } from '../data/looks.ts'
 import type { Drawn } from '../view/stage.ts'
 import { h } from './dom.ts'
@@ -49,7 +49,7 @@ export function names(app: App) {
     // Keep the name off a close-up and out of the glow of a comet or disk.
     if (d.body.id === focus && !app.wide) {
       if (d.pixels > 34 || (app.world.glows(focus) && stage.rig.distance < 60)) return false
-      if (focus === 'blackhole' && app.world.sandbox?.tide?.visible) return false
+      if (focus === app.world.sandbox?.holeId && app.world.sandbox?.tide?.visible) return false
     }
     if (d.body.id === hovered()) return true
     if (d.body.kind === 'star') return d.pixels < 8
@@ -74,12 +74,17 @@ export function names(app: App) {
       // keep clear of the panels
       const taken: Box[] = panels()
       const focus = stage.rig.roam?.nearest ?? app.focus
+      const systemOf = (id: BodyId) => app.world.get(id).body.parent ?? id
       const order = tags
         .map((t) => ({ ...t, t, rank: (t.d.body.id === at ? 100 : 0) + RANK[t.d.body.kind] + Math.min(t.d.pixels, 40) / 40 + (systemOf(t.d.body.id) === systemOf(focus) ? 1 : 0) + (t.on ? 0.4 : 0) }))
         .sort((a, b) => b.rank - a.rank)
       for (const { t, d, tag } of order) {
         let on = (shown || d.body.id === at) && wanted(d, focus)
         if (on) {
+          if (tag.textContent !== d.body.name) {
+            tag.textContent = d.body.name
+            t.width = 0
+          }
           t.width ||= tag.offsetWidth
           const r = MathUtils.clamp(d.pixels, Math.min(d.pixels * t.girth, 50), 400), x = d.x + r * 0.74 + 9, y = d.y - r * 0.68 - 10
           const box: Box = [x - 4, y - 1, x + t.width + 4, y + 19]

@@ -1,7 +1,8 @@
 import { MakeTime } from 'astronomy-engine'
-import { AmbientLight, Color, DirectionalLight, LinearSRGBColorSpace, LineSegments, MathUtils, Mesh, Points, Scene, Vector2, Vector3, WebGLRenderer } from 'three'
-import { BODIES, body, systemOf, type Body, type BodyId } from '../data/bodies.ts'
+import { AmbientLight, Color, DirectionalLight, LinearSRGBColorSpace, LineSegments, MathUtils, Mesh, Points, Scene, type Object3D, Vector2, Vector3, WebGLRenderer } from 'three'
+import { BODIES, body, type Body, type BodyId } from '../data/bodies.ts'
 import { LOOKS } from '../data/looks.ts'
+import { isHole, templateOf } from '../sim/experiment.ts'
 import { AU, TRACKS, type World } from '../sim/world.ts'
 import { Accretion } from './accretion.ts'
 import { Sight } from './ball.ts'
@@ -63,7 +64,7 @@ const VIGOUR: Partial<Record<BodyId, number>> = { halley: 1, encke: 0.42, halebo
 /** Owns the picture: places every body, lights it, and renders the frame. */
 export class Stage {
   readonly renderer: WebGLRenderer
-  readonly scale = new Scale()
+  readonly scale: Scale
   readonly rig: Rig
   readonly headset: Headset
   readonly sky: Sky
@@ -85,14 +86,15 @@ export class Stage {
   private readonly face = { value: 0 }
   readonly cutaway = new Cutaway()
   private readonly sun: SunView
-  private readonly dwarf: SunView
+  private readonly stars = new Map<BodyId, SunView>()
+  private readonly holes = new Map<BodyId, ReturnType<typeof hole>>()
+  private readonly guests = new Map<BodyId, Body>()
   private readonly comets = new Map<BodyId, CometView>()
   private readonly crafts = new Map<BodyId, CraftView>()
   /** only the spacecraft use three's own lights; every world works out its sunlight itself */
   private readonly lamp = new DirectionalLight(0xfff4e8, LAMP)
   private readonly paths: Path[]
   private readonly belts: Belts
-  private readonly hole = hole()
   private readonly gas = new Accretion()
   private readonly markers: Markers
   private readonly textures: Textures
@@ -112,34 +114,79 @@ export class Stage {
     this.renderer.autoClear = false // the glow is built up in layers
     this.post = new Post(this.renderer)
     this.textures = new Textures(this.renderer)
+    this.scale = new Scale(world)
     this.rig = new Rig(world, this.scale, (id) => this.get(id).at)
     this.headset = new Headset(this.renderer)
     this.textures.onSend = () => this.headset.pace.excuse(2)
 
     this.sky = new Sky(this.textures, this.pixelScale)
     this.sun = new SunView(this.solarTime, this.cutaway.uniforms)
-    this.dwarf = new SunView(this.time, this.cutaway.uniforms, new Color(1.0, 0.34, 0.16))
     this.belts = new Belts(this.pixelScale, this.scale, this.rig.target)
     this.markers = new Markers(this.pixelScale)
     this.paths = BODIES.filter((b) => b.id !== 'sun').map((b) => new Path(b.id, this.viewport, this.face))
-    this.scene.add(this.sky.group, this.sun.group, this.belts.points, this.markers.points, this.hole, this.gas.group, ...this.paths.map((p) => p.mesh))
+    this.scene.add(this.sky.group, this.sun.group, this.belts.points, this.markers.points, this.gas.group, ...this.paths.map((p) => p.mesh))
     this.scene.add(this.lamp, this.lamp.target, new AmbientLight(0x8fa6d0, 0.10), this.headset.seat.home)
-    for (const b of BODIES) {
-      if (b.kind === 'craft') {
-        const craft = new CraftView(b.id)
-        this.crafts.set(b.id, craft)
-        this.scene.add(craft.group)
+    for (const b of BODIES) if (b.kind !== 'guest' && b.id !== 'sun') this.build(b)
+  }
+
+  private build(b: Body) {
+    const id = b.id, template = templateOf(b)
+    const add = (o: Object3D) => {
+      if (this.headset.on) o.traverse((child) => { if (child instanceof Mesh) blend(child.material, true) })
+      this.scene.add(o)
+    }
+    if (body(template).kind === 'craft') {
+      const craft = new CraftView(template)
+      this.crafts.set(id, craft)
+      add(craft.group)
+    } else if (isHole(b)) {
+      const lens = hole()
+      this.holes.set(id, lens)
+      add(lens)
+    } else if (LOOKS[template]?.shader === 'sun') {
+      const tint = template === 'reddwarf' ? new Color(1.0, 0.34, 0.16) : b.temperature && b.temperature > 10000 ? new Color(0.52, 0.78, 1) : new Color(1, 1, 1)
+      const star = new SunView(this.time, this.cutaway.uniforms, tint)
+      this.stars.set(id, star)
+      add(star.group)
+    } else {
+      const view = new PlanetView(template, this.textures, new Lighting(b), this.time, this.cutaway.uniforms)
+      this.planets.set(id, view)
+      add(view.group)
+      if (b.kind === 'guest') void view.load().catch(() => {})
+      if (VIGOUR[template]) {
+        const comet = new CometView(this.time, VIGOUR[template]!)
+        this.comets.set(id, comet)
+        add(comet.group)
       }
-      if (b.id === 'reddwarf') this.scene.add(this.dwarf.group)
-      if (!LOOKS[b.id] || ['sun', 'hole'].includes(LOOKS[b.id]!.shader)) continue
-      const view = new PlanetView(b.id, this.textures, new Lighting(b), this.time, this.cutaway.uniforms)
-      this.planets.set(b.id, view)
-      this.scene.add(view.group)
-      if (VIGOUR[b.id]) {
-        const comet = new CometView(this.time, VIGOUR[b.id]!)
-        this.comets.set(b.id, comet)
-        this.scene.add(comet.group)
+    }
+  }
+
+  private syncGuest(id: BodyId, object?: Body) {
+    const old = this.guests.get(id)
+    if (old === object) return
+    if (old) {
+      this.planets.get(id)?.dispose()
+      this.comets.get(id)?.dispose()
+      for (const map of [this.planets, this.comets, this.crafts, this.stars, this.holes]) {
+        const view = map.get(id)
+        if (!view) continue
+        const group = view instanceof Mesh ? view : view.group
+        group.traverse((o) => {
+          if (!(o instanceof Mesh)) return
+          for (const material of Array.isArray(o.material) ? o.material : [o.material]) {
+            if (map === this.crafts) material.map?.dispose()
+            material.dispose()
+          }
+          if (map === this.holes || map === this.crafts || (map === this.stars && o !== group.children[0])) o.geometry.dispose()
+        })
+        this.scene.remove(group)
+        map.delete(id)
       }
+      this.guests.delete(id)
+    }
+    if (object) {
+      this.build(object)
+      this.guests.set(id, object)
     }
   }
 
@@ -301,25 +348,36 @@ export class Stage {
   place() {
     const { tt } = MakeTime(this.world.ut)
     const where = (id: BodyId) => this.world.get(id).position
-    for (const d of this.drawn) {
-      const { parent, id } = d.body
-      const { position } = this.world.get(id)
+    // A captured object can precede its new host in the catalogue.
+    const place = (d: Drawn) => {
+      if (d.size) return
+      const { id, parent } = d.body
+      const { position, exists } = this.world.get(id)
       d.size = this.scale.radius(d.body)
       d.astray = false
-      if (parent) {
-        d.at.subVectors(position, this.world.get(parent).position)
-        this.scale.apply(body(parent), d.at).add(this.get(parent).at)
-        continue
+      if (parent && exists) {
+        const host = this.get(parent)
+        place(host)
+        d.at.subVectors(position, where(parent))
+        this.scale.apply(host.body, d.at).add(host.at)
+        return
       }
       this.scale.apply(body('sun'), d.at.copy(position))
-      if (!TRACKS[id] || this.world.sandbox) continue
+      if (!TRACKS[id] || this.world.sandbox) return
       V.copy(d.at)
       d.astray = drawWaypoint(this.scale, waypoint(id, tt, where), d.at).distanceTo(V) > this.get('earth').size / 5
     }
+    for (const d of this.drawn) {
+      const state = this.world.get(d.body.id)
+      d.body = state.body
+      d.size = 0
+      if (d.body.kind === 'guest') this.syncGuest(d.body.id, state.exists ? d.body : undefined)
+    }
+    for (const d of this.drawn) place(d)
     // At contact gravity changes its origin from the Sun to the hole. Ease the picture across that last radius.
     const tide = this.world.sandbox?.tide
     if (tide && !this.world.get('sun').exists && tide.hours < 0.75)
-      this.get('blackhole').at.copy(tide.radial).multiplyScalar(-this.get('sun').size * (1 - smoothstep(tide.hours, 0, 0.75)))
+      this.get(this.world.sandbox!.holeId!).at.copy(tide.radial).multiplyScalar(-this.get('sun').size * (1 - smoothstep(tide.hours, 0, 0.75)))
   }
 
   private project() {
@@ -341,7 +399,8 @@ export class Stage {
 
   /** Are we close enough to a planet for its moons to be worth naming and clicking? */
   isOpen(planet: BodyId): boolean {
-    return systemOf(this.rig.roam?.nearest ?? this.rig.focus) === planet || this.get(planet).pixels > 40
+    const near = this.rig.roam?.nearest ?? this.rig.focus
+    return (this.get(near).body.parent ?? near) === planet || this.get(planet).pixels > 40
   }
 
   /** There to be seen: not destroyed, not launched later, and not the ground the telescope stands on. */
@@ -375,14 +434,16 @@ export class Stage {
   private updateViews(dt: number) {
     const { world, rig, show, eye } = this
     const tt = world.ut + 0.0008 // terrestrial time runs about 69 s ahead; close enough for the drift of a line
-    const nearby = rig.roam?.nearest ?? rig.focus, focusSystem = systemOf(nearby)
+    const nearby = rig.roam?.nearest ?? rig.focus, focusSystem = this.get(nearby).body.parent ?? nearby
 
     const sun = this.get('sun')
     this.updateSun(dt)
-    const dwarf = this.get('reddwarf')
-    this.dwarf.group.visible = world.get('reddwarf').exists && this.sight.has(dwarf.rel, this.dwarf.reach(eye.distanceTo(dwarf.rel), dwarf.size))
-    this.dwarf.group.position.copy(dwarf.rel)
-    if (this.dwarf.group.visible) this.dwarf.update(world.get('reddwarf'), eye.distanceTo(dwarf.rel), dwarf.size, dwarf.pixels)
+    for (const [id, star] of this.stars) {
+      const d = this.get(id)
+      star.group.visible = this.exists(d) && this.sight.has(d.rel, star.reach(eye.distanceTo(d.rel), d.size))
+      star.group.position.copy(d.rel)
+      if (star.group.visible) star.update(world.get(id), eye.distanceTo(d.rel), d.size, d.pixels)
+    }
     this.bendLight()
     this.cutaway.update(dt)
     this.sky.glow.value = smoothstep(this.camera.fov, 1, 22)
@@ -426,11 +487,11 @@ export class Stage {
     const near = 1 - smoothstep(width / this.get(nearby).size, 12, 60)
     for (const p of this.paths) {
       const d = this.get(p.body.id)
-      const { kind, parent, id } = p.body
+      const { kind, parent, id } = d.body
       const span = Math.hypot(d.at.x - (parent ? this.get(parent).at.x : 0), d.at.z - (parent ? this.get(parent).at.z : 0)) / width
       let want = 0
       if (show.orbits) {
-        if (kind === 'planet') want = 0.62 * (1 - 0.72 * near)
+        if (kind === 'planet' || (kind === 'moon' && !parent)) want = 0.62 * (1 - 0.72 * near)
         else if (kind === 'moon') want = parent === focusSystem || (parent && this.get(parent).pixels > 30) ? 0.42 * smoothstep(span, 0.05, 0.2) * (1 - 0.35 * near) : 0
         else want = (kind === 'craft' ? 0.16 : 0.20) * (1 - 0.8 * near)
         if (id === this.hovered || (!rig.roam && id === rig.focus)) want = Math.max(want * 1.6, kind === 'moon' ? 0.5 : 0.45 * (1 - 0.55 * near))
@@ -439,12 +500,12 @@ export class Stage {
         if (!world.get(id).exists || rig.telescope || (kind === 'craft' ? world.sandbox : d.astray)) want = 0
       }
       p.opacity = damp(p.opacity, want, 6, dt)
-      const centre = parent ? this.get(parent).rel : sun.rel
+      const centre = parent ? this.get(parent).rel : this.get(world.sandbox?.centreId ?? sun.body.id).rel
       p.update(world, tt, this.scale, V.subVectors(d.rel, centre), d.rel, d.size, (id === this.hovered ? 2.4 : 1.5) * this.pixelScale.value)
     }
 
     this.belts.opacity.value = damp(this.belts.opacity.value, show.asteroids ? 0.10 + 0.90 * smoothstep(width, 10, 110) : 0, 5, dt)
-    this.belts.update(tt)
+    this.belts.update(tt, world.sandbox)
 
     for (const d of this.drawn) {
       const { id, kind, parent } = d.body
@@ -463,7 +524,7 @@ export class Stage {
 
   /** While gravity treats the pair as one mass, the last of the star is still coming apart. */
   private updateSun(dt: number) {
-    const sun = this.get('sun'), hole = this.get('blackhole'), tide = this.world.sandbox?.tide
+    const sun = this.get('sun'), hole = this.get(this.world.sandbox?.holeId ?? 'blackhole'), tide = this.world.sandbox?.tide
     // Once gas peels off, its pattern follows the tide so pausing also freezes the ragged edge.
     if (!tide || tide.pull < 0.19) this.solarTime.value += dt
     const present = this.world.get('sun').exists
@@ -481,11 +542,16 @@ export class Stage {
 
   /** A black hole gives off no light. What gives it away is the sky behind it, wrapped into a ring. */
   private bendLight() {
-    const { rel, pixels, size } = this.get('blackhole'), { exists } = this.world.get('blackhole')
-    this.post.hole = exists ? { at: rel, ring: Math.max(0.010, (pixels * 0.9) / this.height) } : null
-    this.hole.visible = exists && this.headset.on
-    this.hole.position.copy(rel)
-    this.hole.scale.setScalar(Math.max(size * 0.45, this.eye.distanceTo(rel) * 0.008))
+    this.post.hole = null
+    // The full-screen lens pass serves the largest hole. Other holes use the headset ring.
+    const primary = this.headset.on ? null : [...this.holes.keys()].map((id) => this.get(id)).filter((d) => d.visible).sort((a, b) => b.pixels - a.pixels)[0]
+    for (const [id, lens] of this.holes) {
+      const d = this.get(id)
+      if (d === primary) this.post.hole = { at: d.rel, ring: Math.max(0.010, (d.pixels * 0.9) / this.height) }
+      lens.visible = d !== primary && this.exists(d)
+      lens.position.copy(d.rel)
+      lens.scale.setScalar(Math.max(d.size * 0.45, this.eye.distanceTo(d.rel) * 0.008))
+    }
   }
 
   /** Keep full-size maps for the body in focus and anything large on screen. */

@@ -1,8 +1,9 @@
 import { MathUtils, Vector3 } from 'three'
-import { BODIES, body, type BodyId } from './data/bodies.ts'
+import { BODIES, body, type Body, type BodyId } from './data/bodies.ts'
 import type { Moment } from './data/moments.ts'
 import { ease } from './ease.ts'
 import { Clock, dateToUt } from './sim/clock.ts'
+import { isHole, type Change } from './sim/experiment.ts'
 import { Sandbox, type Collision } from './sim/sandbox.ts'
 import { AU, World } from './sim/world.ts'
 import { calm } from './view/camera.ts'
@@ -20,7 +21,10 @@ export class App {
   moment: Moment | null = null
   touring = false
   /** the body about to be thrown in */
-  aiming: BodyId | null = null
+  tool: 'add' | 'move' | 'push' = 'add'
+  draft: Body | null = null
+  get aiming() { return this.draft?.id ?? null }
+  editing = false
   /** when gravity took over from the real courses, days since J2000 */
   unrealSince: number | null = null
   /** called for every collision */
@@ -37,7 +41,7 @@ export class App {
   private morph: { from: number; to: number; t: number } | null = null
   private tourWait = 0
   /** What to restore on leaving the telescope or finishing a throw. */
-  private before: { realism: number; paused: boolean; undo: (() => void) | null } = { realism: 0, paused: false, undo: null }
+  private before = { realism: 0, paused: false }
   /** changes whenever something comes into being or goes */
   private present = 0
 
@@ -62,12 +66,8 @@ export class App {
 
   /** Put away what was going on and overtake any trip still on its way. Returns the number of the new one. */
   private setOut(): number {
-    if (this.aiming) {
-      this.clock.paused = this.before.paused
-      this.before.undo?.()
-      this.before.undo = null
-    }
-    this.aiming = this.moment = null
+    if (this.aiming) this.clock.paused = this.before.paused
+    this.draft = this.moment = null
     this.stage.lookInside(false)
     return ++this.trip
   }
@@ -97,7 +97,7 @@ export class App {
     const here = this.wide || this.world.get(this.focus).exists
     if (here && this.telescope && !this.world.get(this.telescope.from).exists) void this.visit(this.focus)
     else if (here) this.onChange()
-    else if (this.focus === 'sun' && this.world.sandbox?.tide) void this.visit('blackhole')
+    else if (this.focus === 'sun' && this.world.sandbox?.holeId) void this.visit(this.world.sandbox.holeId)
     else void this.overview()
   }
 
@@ -125,7 +125,6 @@ export class App {
 
   private async go(id: BodyId) {
     if (!this.world.get(id).exists || !(await this.stepBack(this.setOut()))) return
-    // calling off a throw may have brought back an experiment in which it is gone
     if (!this.world.get(id).exists) return this.changed()
     this.wide = false
     if (this.touring && !this.world.sandbox) this.clock.gear = this.world.glows(id) ? 5 : pace(id)
@@ -258,22 +257,13 @@ export class App {
 
   // --- throwing things in ---
 
-  /** Get ready to throw: look down on the planets and hold time still. Null calls it off. */
-  async aim(id: BodyId | null) {
+  /** Set a starting point or direction on the picture. Hold the clock only while aiming. */
+  async aim(object: Body | null, tool: App['tool'] = 'add') {
     this.touring = false
-    if (!(await this.stepBack(this.setOut())) || !id) return this.changed()
-    // it has swallowed the Sun, so throwing it again means starting over, unless they think better of it
-    const { sandbox } = this.world, since = this.unrealSince
-    if (sandbox?.centreId === id) {
-      this.forget()
-      this.before.undo = () => {
-        this.world.sandbox = sandbox
-        this.unrealSince = since
-        this.world.update(this.clock.ut)
-      }
-    }
-    this.aiming = id
-    this.clock.set(this.clock.ut) // if it was on its way to some date, this is far enough
+    if (!(await this.stepBack(this.setOut())) || !object) return this.changed()
+    this.draft = object
+    this.tool = tool
+    this.clock.set(this.clock.ut)
     this.before.paused = this.clock.paused
     this.clock.paused = true
     if (this.roaming || !this.wide || this.stage.rig.pitch < (calm.headset ? 0.3 : 0.6)) {
@@ -281,11 +271,6 @@ export class App {
       this.stage.rig.fly('sun', { ...this.stage.wideShot('planets'), pitch: 0.72 }, 1.6)
     }
     this.onChange()
-  }
-
-  /** Has aiming put everything back in its place? Calling it off undoes that. */
-  get startingOver() {
-    return this.before.undo !== null
   }
 
   /** Throw it for someone who would rather not aim: from beyond Mars, so that it dives in among the planets. */
@@ -296,9 +281,10 @@ export class App {
 
   /** A glancing throw close enough to tear the Sun apart, with enough angular momentum for a disk. */
   disruptSun() {
-    if (this.aiming !== 'blackhole' || !this.world.get('sun').exists) return
-    this.launch('blackhole', new Vector3(4.5e6, 0, 0), new Vector3(0, 0, -74))
-    void this.visit('blackhole')
+    if (!this.draft || !isHole(this.draft) || !this.world.get('sun').exists) return
+    const { id } = this.draft
+    this.launch(id, new Vector3(4.5e6, 0, 0), new Vector3(0, 0, -74))
+    void this.visit(id)
   }
 
   /** Something to try a throw on before letting go. */
@@ -308,14 +294,28 @@ export class App {
 
   /** Let go. From now on every body moves by gravity alone. */
   launch(id: BodyId, position: Vector3, velocity: Vector3) {
+    const { clock } = this
+    if (!this.draft || id !== this.draft.id) return
+    const object = this.draft
+    this.draft = null
+    clock.paused = this.before.paused
+    if (this.tool === 'move') this.apply({ kind: 'move', id, at: position })
+    else if (this.tool === 'push') this.apply({ kind: 'push', id, delta: velocity })
+    else this.apply({ kind: 'add', object, at: position, velocity })
+  }
+
+  /** All controls, including headset shortcuts, use the same physical operations. */
+  apply(change: Change) {
+    this.touring = false
+    this.setOut()
     const { world, clock } = this
+    clock.set(world.ut)
     this.unrealSince ??= world.ut
     world.sandbox ??= new Sandbox(world)
-    world.sandbox.add(id, position, velocity)
+    world.sandbox.change(change)
     world.update(world.ut)
-    this.aiming = this.before.undo = null
-    clock.paused = this.before.paused
-    this.onChange()
+    this.stage.place()
+    this.changed()
   }
 
   /** Back to the real courses. */
@@ -325,6 +325,7 @@ export class App {
   }
 
   private forget() {
+    this.world.sandbox?.dispose()
     this.world.sandbox = null
     this.unrealSince = null
     this.world.update(this.clock.ut)
@@ -411,14 +412,14 @@ export class App {
 
   step(dt: number, beforeRender?: () => void) {
     const { clock, world, stage } = this
-    clock.tick(dt)
-    world.update(clock.ut)
+    if (!this.editing) clock.tick(dt)
+    world.update(clock.ut, false, true)
     if (world.sandbox) {
       if (!clock.travelling) clock.ut = world.ut // gravity may need longer than one frame for a close encounter
       world.sandbox.takeCollisions().forEach(this.onCollision)
     }
-    // Count from one so the disappearance of the first body (the Sun) changes the result too.
-    const present = world.states.reduce((sum, s, i) => (s.exists ? (sum * 31 + i + 1) | 0 : sum), 0)
+    // Rebuild labels and menus on a capture or escape as well as a disappearance.
+    const present = world.states.reduce((sum, s, i) => s.exists ? (sum * 31 + i + 1 + (s.body.parent ? world.states.indexOf(world.get(s.body.parent)) * 100 : 0)) | 0 : sum, 0)
     if (present !== this.present) {
       this.present = present
       this.changed()
@@ -430,7 +431,7 @@ export class App {
       stage.rescale(x)
       if (m.t === 1) this.morph = null
     }
-    if (this.touring) this.stepTour(dt)
+    if (this.touring && !this.editing) this.stepTour(dt)
     // the overview and a visit to the Sun are the same place, from further away or closer by
     if (this.focus === 'sun' && !this.roaming && !this.aiming && !this.telescope && !stage.rig.flying && world.get('sun').exists) {
       const wide = stage.rig.distance > stage.get('sun').size * (this.wide ? 6 : 14)

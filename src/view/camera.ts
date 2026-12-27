@@ -2,6 +2,7 @@ import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
 import { body, type Body, type BodyId } from '../data/bodies.ts'
 import { ease } from '../ease.ts'
 import { LOOKS } from '../data/looks.ts'
+import { isHole, templateOf } from '../sim/experiment.ts'
 import { AU, type World } from '../sim/world.ts'
 import { LENS_RADIUS, Scale } from './scale.ts'
 import { level } from './seat.ts'
@@ -186,7 +187,7 @@ export class Rig {
    */
   private fromModel(reach: number): number {
     const { scale, world } = this
-    const focus = body(this.focus), hub = body(focus.parent ?? focus.id), place = world.get(hub.id).position
+    const focus = world.get(this.focus).body, hub = world.get(focus.parent ?? focus.id).body, place = world.get(hub.id).position
     /** what `reach` takes in around something, when the focus is `km` away from its middle */
     const around = (centre: Body, km: number) => {
       const drawn = (s: Scale) => (km ? s.distance(centre, km) : 0)
@@ -194,7 +195,7 @@ export class Rig {
     }
     // Keep the star and the gas in frame as the scale changes. The hole itself is much smaller.
     const size = (s: Scale) => {
-      if (focus.id !== 'blackhole' || !world.sandbox?.tide?.visible) return s.radius(focus)
+      if (focus.id !== world.sandbox?.holeId || !world.sandbox?.tide?.visible) return s.radius(focus)
       const gap = place.length()
       return Math.max(s.radius(SUN), gap ? s.distance(SUN, gap) / 2.5 : 0)
     }
@@ -235,9 +236,9 @@ export class Rig {
     this.roam = null
     this.flight = null
     this.focus = id
-    const { rings } = LOOKS[id] ?? {}
-    let across = 2 * (rings?.ice === 1 ? rings.span[1] : body(id).radius)
-    if (id === 'blackhole') {
+    const { rings } = LOOKS[templateOf(this.world.get(id).body)] ?? {}
+    let across = 2 * (rings?.ice === 1 ? rings.span[1] : this.world.get(id).body.radius)
+    if (isHole(this.world.get(id).body)) {
       // Frame what can be seen through the telescope, including the star and the returning gas.
       across = this.world.sandbox?.tide?.visible ? Math.max(3 * SUN.radius, this.world.get(id).position.length()) : 2 * LENS_RADIUS
     }
@@ -255,10 +256,10 @@ export class Rig {
   }
 
   private nearest(id: BodyId) {
-    const b = body(id)
-    if (id === 'blackhole') return (this.scale.radius(b) * 3) / Math.min(1, this.camera.aspect) // any closer and all is dark
-    const air = LOOKS[id]?.air?.top ?? 0
-    return this.scale.radius(b) * (LOOKS[id]?.shape ? 2.0 : 1.14 + air * 1.4)
+    const b = this.world.get(id).body
+    if (isHole(b)) return (this.scale.radius(b) * 3) / Math.min(1, this.camera.aspect) // any closer and all is dark
+    const air = LOOKS[templateOf(b)]?.air?.top ?? 0
+    return this.scale.radius(b) * (LOOKS[templateOf(b)]?.shape ? 2.0 : 1.14 + air * 1.4)
   }
 
   // --- flights ---
@@ -293,12 +294,12 @@ export class Rig {
    * `radii` for a certain distance.
    */
   compose(id: BodyId, { beside, radii }: { beside?: BodyId; radii?: number } = {}): Shot {
-    const b = body(id)
+    const b = this.world.get(id).body
     const s = this.world.get(id)
     const size = this.scale.radius(b)
     if (id === 'sun') return { yaw: this.now.yaw, pitch: 0.16, reach: size * 4.4 }
     const tide = this.world.sandbox?.tide
-    if (id === 'blackhole' && tide?.visible) {
+    if (id === this.world.sandbox?.holeId && tide?.visible) {
       // Look across the line of approach and a little down onto the orbital plane.
       const eye = new Vector3().crossVectors(tide.pole, tide.radial).addScaledVector(tide.pole, 0.58).addScaledVector(tide.radial, -0.28).normalize()
       const radius = this.scale.radius(SUN), gap = s.position.length() ? this.scale.distance(SUN, s.position.length()) : 0
@@ -307,12 +308,12 @@ export class Rig {
       return { yaw: Math.atan2(eye.x, eye.z), pitch: Math.asin(eye.y), reach }
     }
     const sun = s.position.clone().negate().normalize()
-    const look = LOOKS[id]
-    const ringed = hasBroadRings(id)
+    const look = LOOKS[templateOf(b)]
+    const ringed = hasBroadRings(templateOf(b))
     const north = new Vector3(0, 1, 0).applyQuaternion(s.spin)
     const host = beside ?? b.parent ?? s.passing?.planet
     const planet = host ? this.at(host).clone().sub(this.at(id)) : null
-    const planetSize = planet ? this.scale.radius(body(host!)) / planet.length() : 0
+    const planetSize = planet ? this.scale.radius(this.world.get(host!).body) / planet.length() : 0
     planet?.normalize()
     let best = { score: -Infinity, yaw: 0, pitch: 0 }
     const dir = new Vector3(), right = new Vector3(), up = new Vector3()
@@ -349,7 +350,7 @@ export class Rig {
   /** How much further back to stand so that a world, with its rings, fits on a narrow screen. */
   private roomFor(id: BodyId) {
     if (calm.headset) return 1 // there is room all around
-    return Math.max(this.room.back, (hasBroadRings(id) ? 1.5 : 0.95) / this.camera.aspect)
+    return Math.max(this.room.back, (hasBroadRings(templateOf(this.world.get(id).body)) ? 1.5 : 0.95) / this.camera.aspect)
   }
 
   /** When the window changes shape, as when a phone is turned, keep the world as large as it was in the room there is. */
@@ -363,7 +364,7 @@ export class Rig {
   /** Stand between the Sun and a body, a little to one side, where shadows falling on it can be seen. */
   sunward(id: BodyId, radii = 4.1): Shot {
     const sun = this.world.get(id).position.clone().negate().normalize()
-    return { yaw: Math.atan2(sun.x, sun.z) + 0.16, pitch: clamp(Math.asin(sun.y) + 0.12, -MAX_PITCH, MAX_PITCH), reach: this.scale.radius(body(id)) * radii * this.roomFor(id) }
+    return { yaw: Math.atan2(sun.x, sun.z) + 0.16, pitch: clamp(Math.asin(sun.y) + 0.12, -MAX_PITCH, MAX_PITCH), reach: this.scale.radius(this.world.get(id).body) * radii * this.roomFor(id) }
   }
 
   // --- every frame ---
@@ -372,7 +373,7 @@ export class Rig {
   private aimPoint(reach: number) {
     const at = this.at(this.focus)
     const tide = this.world.sandbox?.tide
-    if (this.focus !== 'blackhole' || !tide?.pull) return at
+    if (this.focus !== this.world.sandbox?.holeId || !tide?.pull) return at
     const share = 0.39 * smoothstep(tide.pull, 0, 0.007) * smoothstep(reach / this.scale.radius(SUN), 2, 5)
     return this.pair.copy(at).lerp(this.at('sun'), share)
   }

@@ -80,6 +80,10 @@ export class CometView {
     trackEye(this.group, shared.uEye.value)
   }
 
+  dispose() {
+    this.coma.geometry.dispose() // ribbons share their geometry across all comets
+  }
+
   /** `sun` and `velocity` point from the comet to the Sun and along its motion; `au` is its distance from the Sun, `range` from the camera. */
   update(sun: Vector3, velocity: Vector3, au: number, range: number, nucleus: number) {
     const active = this.vigour * Math.min(1.7, (1.15 / au) ** 1.6) * Math.min(1, Math.max(0, (4.5 - au) / 2))

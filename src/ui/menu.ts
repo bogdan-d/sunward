@@ -72,7 +72,7 @@ export function menu(app: App, quiet: () => void, throwSheet: HTMLElement) {
     return { button, update }
   }
   const vr = entry('immersive-vr'), mixed = entry('immersive-ar')
-  const element = h('div', { class: 'menu' }, opener('Moments', 'moments'), opener('Throw', 'throw'), tour, opener('View', 'view'), vr.button, mixed.button, moments, throwSheet, view, credits, trouble)
+  const element = h('div', { class: 'menu' }, opener('Moments', 'moments'), opener('Experiment', 'experiment'), tour, opener('View', 'view'), vr.button, mixed.button, moments, throwSheet, view, credits, trouble)
 
   return {
     element,

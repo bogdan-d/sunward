@@ -68,22 +68,27 @@ export class World {
   }
 
   /** Pass `exact` to put every moon in its true place at once, instead of letting fast ones catch up. */
-  update(ut: number, exact = false) {
-    if (this.sandbox) ut = this.sandbox.advance(ut)
+  update(ut: number, exact = false, frame = false) {
+    if (this.sandbox) ut = frame ? this.sandbox.tick(ut) : this.sandbox.advance(ut)
     const step = exact ? Infinity : ut - this.ut
     this.ut = ut
     const now = MakeTime(ut)
     const before = (lag: number) => (lag === 0 ? now : MakeTime(ut - lag))
     for (const s of this.states) {
-      const { id, parent, kind, day } = s.body
-      if (parent) {
+      const { id } = s.body
+      if (this.sandbox) {
+        s.lag = 0
+        s.passing = null
+        s.exists = this.sandbox.position(id, s.position)
+        if (!s.exists) continue
+        s.body = this.sandbox.find(id)!
+      } else s.body = body(id)
+      const { parent, kind, day } = s.body
+      if (parent && !this.sandbox) {
         s.lag = holdBack(s.lag, step, id === 'moon' ? day! : fixedOrbits.get(id)!.period)
         moonPosition(id, before(s.lag), s.position).add(this.get(parent).position)
         s.exists = this.get(parent).exists
-      } else if (this.sandbox) {
-        s.exists = this.sandbox.position(id, s.position)
-        s.passing = null
-      } else {
+      } else if (!this.sandbox) {
         s.exists = kind !== 'guest' && (kind !== 'craft' || now.tt >= TRACKS[id]!.path[0]![0])
         s.passing = TRACKS[id] ? flyby(id, now.tt) : null
         if (kind !== 'guest') truePosition(id, now, s.position)
@@ -95,7 +100,11 @@ export class World {
 
   private orient(s: State, time: AstroTime) {
     const { id, parent, pole, day } = s.body
-    if (id === 'earth') {
+    const since = this.sandbox?.spinSince(id)
+    if (since !== undefined) {
+      const tilt = (s.body.tilt ?? 0) * DEG
+      spinAbout(Y.set(Math.sin(tilt), Math.cos(tilt), 0), day ? (360 / day) * (time.ut - since) : 0, s.spin)
+    } else if (id === 'earth') {
       const [angle, today] = [SiderealTime(time) * 15 * DEG, Rotation_EQD_EQJ(time)]
       const greenwich = fromEngine(RotateVector(today, new Vector(Math.cos(angle), Math.sin(angle), 0, time)), 1, X)
       setBasis(fromEngine(RotateVector(today, new Vector(0, 0, 1, time)), 1, Y), greenwich, s.spin)
@@ -103,7 +112,7 @@ export class World {
       const axis = RotationAxis(ENGINE[id], time)
       spinFromPole(axis.ra * 15, axis.dec, axis.spin, s.spin)
     } else if (pole) spinFromPole(pole[0], pole[1], pole[2] + (360 / day!) * time.tt, s.spin)
-    else if (parent && !day) facePlanet(s, this.get(parent).position)
+    else if (parent && !day && fixedOrbits.has(id)) facePlanet(s, this.get(parent).position)
     // no published pole: turn about the orbit's axis, or for loners about any tilted one
     else if (day) spinAbout(fixedOrbits.get(id)?.normal ?? TILTED, (360 / day) * time.tt, s.spin)
   }
@@ -113,17 +122,23 @@ export class World {
     const time = MakeTime(this.ut)
     // whatever everything else goes round has no orbit itself
     if (!this.get(id).exists || id === (this.sandbox?.centreId ?? 'sun')) return null
+    if (this.sandbox) {
+      const here = this.get(id), host = this.get(here.body.parent ?? this.sandbox.centreId)
+      if (!host.exists || !host.body.gm) return null
+      const r = here.position.clone().sub(host.position)
+      if (!r.lengthSq()) return null
+      const v = this.velocity(id).sub(this.velocity(host.body.id))
+      return Orbit.fromState(r, v.multiplyScalar(SECONDS_PER_DAY), (host.body.gm + (here.body.gm ?? 0)) * SECONDS_PER_DAY ** 2, time.tt)
+    }
     if (id === 'moon') return osculating(GeoMoonState(time), body('earth').gm! + body('moon').gm!, time.tt)
     if (body(id).parent) return fixedOrbits.get(id)!
-    if (!this.sandbox) {
-      if (ENGINE[id]) return osculating(HelioState(ENGINE[id], time), body('sun').gm! + (body(id).gm ?? 0), time.tt)
-      if (fixedOrbits.has(id)) return fixedOrbits.get(id)!
-      if (cometOrbits.has(id)) {
-        const { from, to, share } = handover(id, time.tt)
-        if (share === 0 || share === 1) return share ? to : from
-      }
+    if (ENGINE[id]) return osculating(HelioState(ENGINE[id], time), body('sun').gm! + (body(id).gm ?? 0), time.tt)
+    if (fixedOrbits.has(id)) return fixedOrbits.get(id)!
+    if (cometOrbits.has(id)) {
+      const { from, to, share } = handover(id, time.tt)
+      if (share === 0 || share === 1) return share ? to : from
     }
-    const gm = (this.sandbox?.centreGm ?? body('sun').gm!) + (body(id).gm ?? 0)
+    const gm = body('sun').gm! + (body(id).gm ?? 0)
     return Orbit.fromState(this.get(id).position, this.velocity(id).multiplyScalar(SECONDS_PER_DAY), gm * SECONDS_PER_DAY ** 2, time.tt)
   }
 
@@ -134,14 +149,28 @@ export class World {
 
   /** Is this a comet, near enough to the Sun to have a head and tails? */
   glows(id: BodyId): boolean {
-    return (body(id).kind === 'comet' || id === 'straycomet') && this.get('sun').exists && this.get(id).position.length() < 3.5 * AU
+    return (body(id).kind === 'comet' || (this.get(id).body.template ?? id) === 'straycomet') && this.get('sun').exists && this.get(id).position.length() < 3.5 * AU
   }
 
   /** Velocity relative to the Sun, km/s. */
   velocity(id: BodyId, out = new Vector3()): Vector3 {
     if (!this.get(id).exists) return out.set(0, 0, 0)
     if (this.sandbox?.has(id)) return this.sandbox.velocity(id, out)
+    if (ENGINE[id]) {
+      const v = HelioState(ENGINE[id], MakeTime(this.ut))
+      return equatorToScene(v.vx, v.vy, v.vz, out).multiplyScalar(AU / SECONDS_PER_DAY)
+    }
     const h = 0.0005
+    const parent = body(id).parent
+    if (parent && id !== 'nix' && id !== 'hydra') {
+      // The fitted elements average radius and period separately. Match the period
+      // when converting them to a physical state, or fast moons drift by degrees a day.
+      const orbit = fixedOrbits.get(id)!, gm = body(parent).gm! + (body(id).gm ?? 0)
+      const a = Math.cbrt(gm * (orbit.period * SECONDS_PER_DAY / (2 * Math.PI)) ** 2)
+      const tt = MakeTime(this.ut).tt, r = orbit.position(tt).length()
+      orbit.position(tt + h, out).sub(orbit.position(tt - h)).setLength(Math.sqrt(gm * (2 / r - 1 / a)))
+      return out.add(this.velocity(parent))
+    }
     const at = (t: AstroTime, p: Vector3) => {
       const { parent } = body(id)
       return parent ? moonPosition(id, t, p).add(truePosition(parent, t, new Vector3())) : truePosition(id, t, p)
@@ -267,7 +296,7 @@ function spinFromPole(ra: number, dec: number, w: number, out: Quaternion) {
 
 function spinAbout(axis: Vector3, degrees: number, out: Quaternion) {
   Y.copy(axis)
-  spinFrom(Y, NODE.set(1, 0, 0).addScaledVector(Y, -Y.x).normalize(), degrees, out)
+  spinFrom(Y, Math.abs(Y.x) > 0.99999 ? NODE.set(0, 0, 1) : NODE.set(1, 0, 0).addScaledVector(Y, -Y.x).normalize(), degrees, out)
 }
 
 function spinFrom(north: Vector3, node: Vector3, degrees: number, out: Quaternion) {

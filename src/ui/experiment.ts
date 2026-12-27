@@ -1,0 +1,267 @@
+import type { App } from '../app.ts'
+import type { Body, BodyId } from '../data/bodies.ts'
+import { LOOKS, colorOf } from '../data/looks.ts'
+import { DENSITY, EARTH_GM, SOLAR_GM, PRESETS, axialTilt, collapsedSun, direction, guest, horizon, isHole, massLabel, openLongitude, orbitAround, relativeVelocity, templateOf, type Change } from '../sim/experiment.ts'
+import { AU } from '../sim/world.ts'
+import { h, number } from './dom.ts'
+
+const button = (text: string, click: () => void, cls = '') => h('button', { type: 'button', class: cls, on: { click } }, text)
+const decimal = (value: number, precision = 10) => Number.isFinite(value) ? String(+value.toPrecision(precision)) : ''
+function field(value: number, min: number, max: number) {
+  return h('input', { type: 'number', step: 'any', required: true, min: String(min), max: String(max), value: decimal(value) })
+}
+function choice<T extends string>(labels: readonly (readonly [T, string])[], value?: T) {
+  return h('select', {}, ...labels.map(([key, text]) => h('option', { value: key, selected: key === value }, text)))
+}
+const row = (title: string, input: HTMLInputElement | HTMLSelectElement, unit?: string | HTMLSelectElement) => {
+  input.setAttribute('aria-label', title)
+  return h('div', { class: 'measure' }, h('span', {}, title), input, typeof unit === 'string' ? h('small', {}, unit) : unit ?? null)
+}
+const help = (text: string) => h('p', { class: 'explain' }, text)
+
+function disc(id: BodyId) {
+  const map = LOOKS[id]?.map
+  const style = `--tone:${colorOf(id)}` + (map ? `;--surface:url("${import.meta.env.BASE_URL}textures/lo/${map}.avif")` : '')
+  return h('i', { class: LOOKS[id]?.shader ?? '', style })
+}
+
+/** The catalogue stays a single press away from a throw. Only precise work needs a form. */
+export function experiment(app: App) {
+  const { world } = app
+  const sheet = h('div', { class: 'sheet experiment', attr: { popover: 'auto', id: 'experiment', 'aria-label': 'Experiment' } })
+  const close = () => sheet.hidePopover()
+  const run = (change: Change) => { close(); app.apply(change) }
+  const aim = (object: Body, tool: App['tool'] = 'add') => { close(); void app.aim(object, tool) }
+  const worlds = (except?: BodyId) => world.states.filter((s) => s.exists && s.body.id !== except).map(({ body: b }) => [b.id, b.name] as const)
+  let target: BodyId
+
+  function tabs(change: boolean) {
+    const add = button('Add an object', catalogue)
+    const alter = button('Change a world', () => edit(target))
+    ;(change ? alter : add).setAttribute('aria-current', 'true')
+    alter.disabled = worlds().length === 0
+    return h('div', { class: 'modes' }, add, alter, button('×', close, 'close'))
+  }
+
+  function show(...items: HTMLElement[]) {
+    sheet.replaceChildren(...items)
+    sheet.scrollTop = 0
+    sheet.querySelector('.close')?.setAttribute('aria-label', 'Close experiment')
+  }
+
+  function catalogue() {
+    const list = h('ul', { class: 'catalogue' })
+    let full = false
+    for (const preset of PRESETS) {
+      const object = guest(world, preset)
+      if (!object) { full = true; continue }
+      const setup = button('', () => properties(object, true), 'object')
+      setup.append(disc(preset.template), h('span', {}, preset.name))
+      setup.title = 'Set up ' + preset.name.toLowerCase()
+      const quick = preset.name === 'Custom object' ? button('Set up', () => properties(object, true)) : button('Throw', () => aim(object))
+      quick.setAttribute('aria-label', `${quick.textContent} ${preset.name.toLowerCase()}`)
+      list.append(h('li', {}, setup, quick))
+    }
+    show(tabs(false), help(full ? 'Remove an added object to make room for more.' : 'Pick a name to set its properties and orbit, or throw it by hand.'), list)
+  }
+
+  function edit(id: BodyId) {
+    target = id
+    const here = world.get(id).body, selected = choice(worlds(), id)
+    selected.onchange = () => edit(selected.value as BodyId)
+    const copy = guest(world, here)
+    const hole = id === 'sun' && collapsedSun(world)
+    const motion = relativeVelocity(world, here)
+    const stop = button('Stop orbital motion', () => run({ kind: 'push', id, delta: motion.negate() }))
+    stop.disabled = !motion.lengthSq()
+    const actions = h('div', { class: 'tools' },
+      button('Edit properties', () => properties(here, false)),
+      button('Move', () => position(here, false)),
+      button('Push', () => push(here)), stop,
+      copy && button('Duplicate', () => properties(copy, true)),
+      hole && button('Make a black hole', () => show(tabs(true), title(here, () => edit(id)), help('Replace the Sun with a black hole of the same mass, position and velocity. Sunlight will disappear.'),
+        button('Replace the Sun', () => run({ kind: 'collapse', id: 'sun', object: hole }), 'commit'))),
+      button('Remove', () => show(tabs(true), title(here, () => edit(id)), help('Remove this body and let everything else keep moving under gravity?'),
+        button(`Remove ${here.name}`, () => run({ kind: 'remove', id }), 'commit'))),
+    )
+    show(tabs(true), row('World', selected), help(`${massLabel(here.gm ?? 0)}  ·  ${number(motion.length())} km/s relative to ${origin(here)}`), actions)
+  }
+
+  function origin(b: Body) {
+    const centre = world.get(b.parent ?? world.sandbox?.centreId ?? 'sun')
+    return centre.exists ? centre.body.name : 'the original frame'
+  }
+
+  function title(b: Body, back: () => void) {
+    return h('div', { class: 'subject' }, button('‹ Back', back), disc(templateOf(b)), h('strong', {}, b.name))
+  }
+
+  function form(text: string, apply: () => void, ...fields: HTMLElement[]) {
+    const element = h('form', {}, ...fields, h('button', { class: 'commit', type: 'submit' }, text))
+    element.onsubmit = (e) => { e.preventDefault(); apply() }
+    return element
+  }
+
+  function properties(b: Body, adding: boolean) {
+    const name = h('input', { type: 'text', value: b.name, maxLength: 24, required: true, pattern: '.*\\S.*' })
+    const checkName = () => {
+      const taken = worlds().some(([, other]) => other.toLowerCase() === name.value.trim().toLowerCase())
+      name.setCustomValidity(taken ? 'Choose a name that is not already in use.' : '')
+    }
+    if (adding) { name.oninput = checkName; checkName() }
+    const units = choice([['earth', 'Earths'], ['sun', 'Suns'], ['kg', 'kg']], (b.gm ?? 0) > SOLAR_GM / 100 ? 'sun' : (b.gm ?? 0) < 1 ? 'kg' : 'earth')
+    units.setAttribute('aria-label', 'Mass unit')
+    const unit = () => units.value === 'earth' ? EARTH_GM : units.value === 'sun' ? SOLAR_GM : 6.6743e-20
+    let multiplier = unit()
+    const mass = field((b.gm ?? 0) / multiplier, 0, SOLAR_GM * 1000 / multiplier)
+    const radius = field(b.radius, 0.001, 1e9)
+    const density = field(+(DENSITY * (b.gm ?? 0) / b.radius ** 3).toPrecision(5), 0, 1e36)
+    // Keep the original value through unit changes and edits to unrelated fields.
+    let massChanged = false
+    const gm = () => massChanged ? mass.valueAsNumber * multiplier : b.gm ?? 0
+    const hole = isHole(b)
+    const recalculate = () => {
+      if (hole) radius.value = decimal(horizon(gm()))
+      density.value = decimal(DENSITY * gm() / radius.valueAsNumber ** 3, 5)
+    }
+    mass.oninput = () => { massChanged = true; recalculate() }
+    radius.oninput = recalculate
+    density.oninput = () => {
+      massChanged = true
+      mass.value = decimal(density.valueAsNumber * radius.valueAsNumber ** 3 / DENSITY / multiplier)
+    }
+    units.onchange = () => {
+      const value = gm()
+      multiplier = unit()
+      mass.max = String(SOLAR_GM * 1000 / multiplier)
+      if (hole) mass.min = String(0.001 / horizon(multiplier))
+      mass.value = decimal(value / multiplier)
+    }
+    if (hole) {
+      mass.min = String(0.001 / horizon(multiplier))
+      radius.readOnly = true
+      recalculate()
+    }
+    const period = world.orbit(b.id)?.period
+    const spin = field((b.day ?? (period && Number.isFinite(period) ? period : 1)) * 24, -1e8, 1e8)
+    const tilt = field(axialTilt(world, b), 0, 180)
+    const heat = field(b.temperature ?? 0, 0, 1e9)
+    if (b.temperature == null) { heat.value = ''; heat.placeholder = 'Unchanged'; heat.required = false }
+    const material = h('input', { type: 'text', value: b.material ?? '', placeholder: 'Unchanged', maxLength: 32 })
+    const save = () => {
+      const changedSpin = spin.value !== spin.defaultValue || tilt.value !== tilt.defaultValue
+      const values = {
+        radius: hole ? horizon(gm()) : radius.valueAsNumber, gm: gm(),
+        day: changedSpin ? spin.valueAsNumber / 24 : b.day, tilt: changedSpin ? tilt.valueAsNumber : b.tilt,
+        material: material.value.trim() || b.material, temperature: heat.value ? heat.valueAsNumber : b.temperature,
+      }
+      if (adding) position({ ...b, ...values, name: name.value.trim() }, true)
+      else run({ kind: 'edit', id: b.id, values })
+    }
+    spin.defaultValue = spin.value
+    tilt.defaultValue = tilt.value
+    const fields: HTMLElement[] = [row('Mass', mass, units), row('Radius', radius, 'km')]
+    if (adding) fields.unshift(row('Name', name))
+    if (hole) fields.push(help('The event horizon grows with mass. Orbits use Newtonian gravity.'))
+    else fields.push(row('Density', density, 'g/cm³'), row('Rotation', spin, 'hours'), row('Axial tilt', tilt, '°'),
+      help('Density changes mass at fixed radius. Use negative hours to reverse spin or zero to stop it.'),
+      h('details', {}, h('summary', {}, 'Composition and temperature'), row('Composition', material), row('Temperature', heat, 'K'), help('These values describe the object. Heating and material effects are not simulated yet.')))
+    show(title(b, adding ? catalogue : () => edit(b.id)), form(adding ? 'Choose how to launch' : 'Apply changes', save, ...fields))
+  }
+
+  function position(b: Body, adding: boolean) {
+    const other = worlds(b.id)
+    const centre = world.sandbox?.centreId ?? 'sun'
+    const ref = !app.wide && app.focus !== b.id ? app.focus : b.parent ?? centre
+    const host = choice(other, ref)
+    const modes = [['orbit', 'Circular orbit'], ['rest', 'At rest'], ['velocity', 'Set velocity']] as const
+    const mode = choice(adding ? modes : [['keep', 'Keep velocity'], ...modes], adding ? 'orbit' : 'keep')
+    const units = choice([['au', 'AU'], ['km', 'km']])
+    units.setAttribute('aria-label', 'Distance unit')
+    const range = field(1, 0, 1e12), angle = field(0, -360, 360), tilt = field(0, -180, 180)
+    const latitude = field(0, -90, 90), speed = field(0, 0, 300000), heading = field(90, -360, 360), pitch = field(0, -90, 90)
+    const hostId = () => host.value as BodyId
+    const km = () => range.valueAsNumber * (units.value === 'au' ? AU : 1)
+    const orbit = row('Inclination', tilt, '°'), lat = row('Latitude', latitude, '°')
+    const vector = h('fieldset', {}, row('Speed', speed, 'km/s'), row('Heading', heading, '°'), row('Elevation', pitch, '°'))
+    const summary = help('')
+    function preview() {
+      const circular = mode.value === 'orbit'
+      orbit.hidden = tilt.disabled = !circular
+      lat.hidden = latitude.disabled = circular
+      vector.hidden = vector.disabled = mode.value !== 'velocity'
+      const around = world.get(hostId()).body
+      const clear = km() > b.radius + around.radius
+      const massive = !circular || !!around.gm
+      const at = direction(angle.valueAsNumber, circular ? 0 : latitude.valueAsNumber).multiplyScalar(km()).add(world.get(hostId()).position)
+      const overlap = world.states.find((s) => s.exists && s.body.id !== b.id && s.position.distanceTo(at) <= s.body.radius + b.radius)
+      range.setCustomValidity(!clear ? 'Choose a distance beyond both surfaces.' : !massive ? 'Choose a host with mass.' : '')
+      summary.textContent = !clear ? 'The surfaces overlap. Increase the centre-to-centre distance.' : !massive ? 'Choose a host with mass.'
+        : overlap ? `Immediate collision with ${overlap.body.name}. Change the longitude to avoid it.` : circular
+        ? `${number(Math.sqrt(((around.gm ?? 0) + (b.gm ?? 0)) / km()))} km/s relative to ${around.name}. Other bodies can perturb this orbit.`
+        : mode.value === 'keep' ? 'Only this body moves. Its current velocity stays the same.' : `Velocity relative to ${around.name}. Angles use the ecliptic plane.`
+    }
+    function chooseHost() {
+      const around = world.get(hostId()).body
+      units.value = around.id === 'sun' ? 'au' : 'km'
+      range.value = units.value === 'au' ? '1.5' : decimal(Math.max(8 * around.radius, 3 * (b.radius + around.radius)))
+      angle.value = String(openLongitude(world, around.id, b, km()))
+      preview()
+    }
+    units.onchange = () => {
+      range.value = decimal(range.valueAsNumber * (units.value === 'au' ? 1 / AU : AU))
+      preview()
+    }
+    const go = () => {
+      const id = hostId()
+      let at = direction(angle.valueAsNumber, latitude.valueAsNumber).multiplyScalar(km()).add(world.get(id).position)
+      let velocity = world.velocity(id)
+      if (mode.value === 'orbit') ({ at, velocity } = orbitAround(world, id, b, km(), angle.valueAsNumber, tilt.valueAsNumber))
+      if (mode.value === 'velocity') velocity.addScaledVector(direction(heading.valueAsNumber, pitch.valueAsNumber), speed.valueAsNumber)
+      if (adding) run({ kind: 'add', object: b, at, velocity })
+      else run({ kind: 'move', id: b.id, at, velocity: mode.value === 'keep' ? undefined : velocity })
+    }
+    const hand = button(adding ? 'Throw by hand' : 'Move by hand', () => aim(b, adding ? 'add' : 'move'), 'hand')
+    const headingRow = title(b, adding ? () => properties(b, true) : () => edit(b.id))
+    if (!other.length) return show(headingRow, hand)
+    const panel = form(adding ? 'Add to experiment' : 'Move world', go, row('Relative to', host), row('Motion', mode), row('Distance', range, units), row('Longitude', angle, '°'), lat, orbit, vector, summary)
+    panel.oninput = preview
+    host.onchange = chooseHost
+    chooseHost()
+    show(headingRow, hand, panel)
+  }
+
+  function push(b: Body) {
+    const axis = choice([['along', 'Along motion'], ['against', 'Against motion'], ['out', 'Radially out'], ['in', 'Radially in'], ['custom', 'Set direction']])
+    const speed = field(1, 0.0000001, 300000), heading = field(0, -360, 360), pitch = field(0, -90, 90)
+    const vector = h('fieldset', {}, row('Heading', heading, '°'), row('Elevation', pitch, '°'))
+    const summary = help('')
+    const delta = () => {
+      const way = relativeVelocity(world, b)
+      if (axis.value === 'out' || axis.value === 'in') way.subVectors(world.get(b.id).position, world.get(b.parent ?? world.sandbox?.centreId ?? 'sun').position)
+      if (axis.value === 'custom') way.copy(direction(heading.valueAsNumber, pitch.valueAsNumber))
+      return way.setLength(speed.valueAsNumber * (axis.value === 'against' || axis.value === 'in' ? -1 : 1))
+    }
+    if (!relativeVelocity(world, b).lengthSq()) axis.value = 'custom'
+    const panel = form('Apply push', () => run({ kind: 'push', id: b.id, delta: delta() }), row('Direction', axis), row('Change in speed', speed, 'km/s'), vector, summary)
+    function preview() {
+      vector.disabled = vector.hidden = axis.value !== 'custom'
+      const change = delta()
+      axis.setCustomValidity(change.lengthSq() ? '' : 'Choose a direction.')
+      const v = relativeVelocity(world, b)
+      summary.textContent = b.id === (world.sandbox?.centreId ?? 'sun') ? 'This moves the reference body. Other worlds keep their momentum.' : `Speed relative to ${origin(b)} changes from ${number(v.length())} to ${number(v.add(change).length())} km/s.`
+    }
+    panel.oninput = preview
+    preview()
+    show(title(b, () => edit(b.id)), button('Push by hand', () => aim(b, 'push'), 'hand'), panel)
+  }
+
+  sheet.addEventListener('beforetoggle', (e) => {
+    app.editing = e.newState === 'open'
+    if (!app.editing) return
+    if (!world.sandbox) world.update(world.ut, true)
+    target = (!app.wide && world.get(app.focus).exists ? app.focus : world.get('earth').exists ? 'earth' : worlds()[0]?.[0]) ?? 'sun'
+    catalogue()
+  })
+  return sheet
+}

@@ -64,7 +64,7 @@ export function roamControls(app: App) {
     slower.disabled = speed <= 0.25
     faster.disabled = speed >= 4
     value.value = `${speed}×`
-    face.textContent = app.world.get('sun').exists ? 'Face Sun' : 'Face black hole'
+    face.textContent = app.world.get('sun').exists ? 'Face Sun' : app.world.sandbox?.centreGm ? 'Face centre' : 'Face origin'
   }
   return { element, update, throttle }
 }

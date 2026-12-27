@@ -2,6 +2,7 @@ import { BufferAttribute, BufferGeometry, CylinderGeometry, DynamicDrawUsage, Gr
 import type { App } from '../app.ts'
 import { body, type BodyId } from '../data/bodies.ts'
 import { colorOf } from '../data/looks.ts'
+import { templateOf } from '../sim/experiment.ts'
 import type { Sandbox } from '../sim/sandbox.ts'
 import { AU } from '../sim/world.ts'
 import type { Hand } from '../view/headset.ts'
@@ -47,10 +48,12 @@ export function throwInVR(app: App) {
 
   /** Draw evenly spaced dots even where gravity takes much shorter steps. */
   function trace({ trial, id, km, velocity }: Throw) {
-    const points = trial.predict(id, km, velocity)
+    const at = app.tool === 'push' ? app.world.get(id).position : km
+    const initial = app.tool === 'push' ? app.world.velocity(id).add(velocity) : app.tool === 'move' ? app.world.velocity(id) : velocity
+    const points = id === trial.centreId ? [] : trial.predict(id, at, initial, undefined, app.draft!)
     inverse.copy(home.matrixWorld).invert()
     let n = 0, left = SPACING
-    const previous = from.copy(origin.position)
+    const previous = app.tool === 'push' ? from.copy(app.stage.get(id).at).sub(rig.target).applyMatrix4(inverse) : from.copy(origin.position)
     for (const p of points) {
       scale.apply(SUN, p).sub(rig.target).applyMatrix4(inverse)
       const length = previous.distanceTo(p)
@@ -84,7 +87,7 @@ export function throwInVR(app: App) {
       const start = at.clone().addScaledVector(ahead, range)
       const km = scale.launchPosition(home.localToWorld(start.clone()).add(rig.target))
       shot = { id: app.aiming, source, trial: app.rehearsal(), range, start, km, velocity: new Vector3() }
-      origin.material.color.set(colorOf(shot.id))
+      origin.material.color.set(colorOf(templateOf(app.draft!)))
       home.worldToLocal(scale.apply(SUN, origin.position.copy(km)).sub(rig.target))
       line.position.copy(origin.position)
       next = 0
@@ -119,7 +122,7 @@ export function throwInVR(app: App) {
         trace(shot)
         last.copy(velocity)
         next = now + 60
-        const text = kms ? `${number(kms)} km/s` : 'At rest'
+        const text = app.tool === 'move' ? 'Keep velocity' : kms ? `${number(kms)} km/s` : 'At rest'
         speed.write(text, (ink) => {
           ink.textAlign = 'center'
           speed.line(text, 136, 36, 44, INK, 250)

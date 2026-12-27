@@ -1,21 +1,16 @@
 import { MathUtils, Vector3 } from 'three'
-import { BODIES, body, moonsOf, type BodyId } from '../data/bodies.ts'
-import { AU, SECONDS_PER_DAY, type World } from './world.ts'
+import { BODIES, body, type Body, type BodyId } from '../data/bodies.ts'
+import { AU, SECONDS_PER_DAY, World } from './world.ts'
+import { EARLIEST, LATEST } from './clock.ts'
+import { horizon, isHole, type Change } from './experiment.ts'
+import { integrate, type Progress } from './gravity.ts'
+import type { Request, Result } from './gravity.worker.ts'
 
-/** km^3/s^2 to km^3/day^2 */
-const PER_DAY2 = SECONDS_PER_DAY ** 2
-/** Steps allowed per frame. Past this the calendar slows down instead of the picture. */
-const MOST_STEPS = 500
-
-interface Mass {
-  id: BodyId
-  /** km^3/day^2 */
+interface Mass extends Body {
   gm: number
-  radius: number
-  /** km and km/day, in a frame that does not move with the Sun */
+  /** Inertial position and velocity in km and km/s. */
   p: Vector3
   v: Vector3
-  a: Vector3
 }
 
 export interface Collision {
@@ -53,11 +48,12 @@ export class SolarTide {
   approach(sun: Mass, hole: Mass) {
     const r = this.radial.subVectors(sun.p, hole.p).length()
     // Tidal acceleration across the star relative to its own surface gravity.
-    const tide = (hole.gm / sun.gm) * (sun.radius / r) ** 3
+    const tide = (hole.gm / Math.max(1e-10, sun.gm)) * (sun.radius / Math.max(1e-6, r)) ** 3
     this.pull = Math.max(0, Math.min(1, (tide - 0.03) * 1.1 / (tide + 0.94)))
     this.pole.crossVectors(this.radial, D.subVectors(sun.v, hole.v))
     this.spin = Math.min(1, this.pole.length() / Math.sqrt(hole.gm * sun.radius))
-    this.radial.normalize()
+    if (r) this.radial.normalize()
+    else this.radial.set(1, 0, 0)
     // A radial drop has no orbital plane. Use the star's rotation for the little swirl that remains.
     if (this.spin < 0.002) {
       this.pole.copy(this.north).projectOnPlane(this.radial)
@@ -67,171 +63,286 @@ export class SolarTide {
   }
 }
 
-/**
- * The solar system under gravity alone. Everything that circles the Sun starts from its true position and
- * velocity, and whatever is thrown in pulls on all of it. Moons ride along with their planets.
- */
+/** The centre is a drawing reference only. The Sun participates in every kick and drift. */
 export class Sandbox {
   private readonly masses: Mass[] = []
-  /** those heavy enough to pull on the others */
-  private heavy: Mass[] = []
-  /** what everything is measured from: the Sun, or whatever has swallowed it */
+  revision = 0
   private centre: Mass
   private readonly collisions: Collision[] = []
   tide: SolarTide | null = null
+  holeId: BodyId | null = null
   private readonly solarNorth = new Vector3(0, 1, 0)
-  /** Keep this one pair at contact so the time lever can replay the disruption. */
-  private contact: { ut: number; direction: number; sun: Mass } | null = null
-  /** the shortest time in which any body could fall onto a heavy one, days */
-  private haste = 1
+  private contact: { ut: number; direction: number; sun: Mass; hole: Mass } | null = null
+  private readonly spin = new Map<BodyId, number>()
+
+  private worker: Worker | null = null
+  private pending: { to: number; offset: number; ready?: Result } | null = null
+  private sequence = 0
+  private failed = false
 
   constructor(world: World, private ut = world.ut) {
     this.solarNorth.applyQuaternion(world.get('sun').spin)
+    // The picture can lag at high speed. Start every body at the same physical instant.
+    const exact = world.states.some((s) => s.lag) ? new World() : world
+    if (exact !== world) exact.update(this.ut, true)
     for (const b of BODIES) {
-      if (b.parent || !world.get(b.id).exists) continue
-      const v = b.id === 'sun' ? new Vector3() : sharedVelocity(world, b.id).multiplyScalar(SECONDS_PER_DAY)
-      this.masses.push({ id: b.id, gm: (b.gm ?? 0) * PER_DAY2, radius: b.radius, p: world.get(b.id).position.clone(), v, a: new Vector3() })
+      const state = exact.get(b.id)
+      if (!state.exists) continue
+      this.masses.push({ ...b, gm: b.gm ?? 0, p: state.position.clone(), v: exact.velocity(b.id) })
     }
     this.centre = this.find('sun')!
+    this.refresh()
+  }
+
+  find(id: BodyId) {
+    return this.masses.find((m) => m.id === id)
+  }
+
+  /** Position and velocity for interventions are relative to the current reference. */
+  private guest(b: Body, position: Vector3, velocity: Vector3): Mass {
+    return { ...b, gm: b.gm ?? 0, p: position.clone().add(this.centre.p), v: velocity.clone().add(this.centre.v) }
+  }
+
+  add(id: BodyId, at: Vector3, velocity: Vector3) {
+    this.change({ kind: 'add', object: body(id), at, velocity })
+  }
+
+  change(action: Change) {
+    this.pending = null
+    if (action.kind === 'add') {
+      if (this.has(action.object.id)) throw new Error('Already in this experiment')
+      const m = this.guest(action.object, action.at, action.velocity)
+      this.masses.push(m)
+      this.spin.set(m.id, this.ut)
+    } else {
+      const m = this.find(action.id)
+      if (!m) throw new Error('That object is gone')
+      switch (action.kind) {
+        case 'collapse':
+          this.centre = { ...action.object, gm: m.gm, p: m.p, v: m.v }
+          this.masses[this.masses.indexOf(m)] = this.centre
+          break
+        case 'edit':
+          if (('tilt' in action.values && action.values.tilt !== m.tilt) || ('day' in action.values && action.values.day !== m.day)) this.spin.set(m.id, this.ut)
+          Object.assign(m, action.values, { gm: action.values.gm ?? 0 })
+          break
+        case 'push': m.v.add(action.delta); break
+        case 'move':
+          m.p.addVectors(this.centre.p, action.at)
+          if (action.velocity) m.v.addVectors(this.centre.v, action.velocity)
+          break
+        case 'remove':
+          this.masses.splice(this.masses.indexOf(m), 1)
+          if (m === this.centre) {
+            // With no central body keep coasting in its last inertial frame.
+            this.centre = { ...body('sun'), gm: 0, p: m.p.clone(), v: m.v.clone() }
+          }
+          break
+      }
+    }
+    if (action.kind !== 'add' && action.id === this.holeId) this.contact = null
     this.prepare()
   }
 
   private prepare() {
-    this.heavy = this.masses.filter((m) => m.gm > 1e4 * PER_DAY2)
-    this.haste = accelerate(this.masses, this.heavy)
+    this.revision++
+    this.refresh()
   }
 
-  private find(id: BodyId) {
-    return this.masses.find((m) => m.id === id)
-  }
-
-  /** Put a body in, at a position (km) and velocity (km/s) relative to the centre. Throwing it again moves it. */
-  add(id: BodyId, position: Vector3, velocity: Vector3) {
-    const i = this.masses.findIndex((m) => m.id === id)
-    if (i >= 0) this.masses.splice(i, 1)
-    const guest = this.guest(id, position, velocity)
-    this.masses.push(guest)
-    if (id === 'blackhole' && this.centre.id === 'sun') {
-      this.tide = new SolarTide(this.solarNorth)
-      this.tide.approach(this.centre, guest)
-    }
-    this.prepare()
-  }
-
-  private guest(id: BodyId, position: Vector3, velocity: Vector3): Mass {
-    const b = body(id)
-    return { id, gm: (b.gm ?? 0) * PER_DAY2, radius: b.radius, p: position.clone().add(this.centre.p), v: velocity.clone().multiplyScalar(SECONDS_PER_DAY).add(this.centre.v), a: new Vector3() }
-  }
-
-  /** Run to a time, forwards or backwards, and return how far it got. */
-  advance(ut: number): number {
-    for (let i = 0; i < MOST_STEPS && this.ut !== ut; i++) {
-      let to = ut
-      const hit = this.contact
-      if (hit && (ut - hit.ut) * hit.direction < 0) {
-        if (this.ut === hit.ut) this.separate(hit.sun)
-        else to = hit.ut
+  /** A bound companion within its local sphere of influence is a useful
+   * origin for the path and label. It has no influence on the integration itself. */
+  private refresh() {
+    const c = this.centre
+    if (this.contact && this.tide) this.tide.hours = (this.ut - this.contact.ut) * this.contact.direction * 24
+    else {
+      // Only one disruption can be drawn. Follow the strongest tide as visitors pass.
+      let hole: Mass | undefined, strongest = 0
+      if (this.has('sun')) for (const m of this.masses) {
+        if (!isHole(m)) continue
+        const tide = m.gm / m.p.distanceTo(c.p) ** 3
+        if (tide > strongest) { strongest = tide; hole = m }
       }
-      const left = to - this.ut
-      const h = Math.min(Math.abs(left), step(this.haste)) * Math.sign(left)
-      this.haste = leap(this.masses, this.heavy, h)
-      this.ut = h === left ? to : this.ut + h
-      this.collide(h)
+      this.holeId = hole?.id ?? null
+      if (hole) {
+        this.tide ??= new SolarTide(this.solarNorth)
+        this.tide.hours = 0
+        this.tide.approach(c, hole)
+      } else this.tide = null
     }
-    if (this.tide) {
-      if (this.contact) this.tide.hours = (this.ut - this.contact.ut) * this.contact.direction * 24
-      else this.tide.approach(this.centre, this.find('blackhole')!)
+    const hosts = this.masses.flatMap((h, index) => h === c || !h.gm ? [] : [{
+      h, index, hill2: c.gm ? h.p.distanceToSquared(c.p) * (h.gm / (3 * c.gm)) ** (2 / 3) : (1000 * h.radius) ** 2,
+    }])
+    for (const [i, m] of this.masses.entries()) {
+      m.parent = undefined
+      if (m === c) continue
+      let best = 0
+      for (const { h, index, hill2 } of hosts) {
+        // For equal-mass binaries use the first member as the reference, never both.
+        if (h.gm < m.gm || (h.gm === m.gm && index >= i)) continue
+        const r2 = h.p.distanceToSquared(m.p)
+        if (r2 >= hill2) continue
+        const pull = h.gm / r2
+        if (pull > best && m.v.distanceToSquared(h.v) * Math.sqrt(r2) < 2 * (h.gm + m.gm)) {
+          best = pull
+          m.parent = h.id
+        }
+      }
     }
+  }
+
+  dispose() {
+    this.worker?.terminate()
+    this.worker = this.pending = null
+  }
+
+  /** At fast forward, keep one bounded job in flight. Edits, pauses and reversals
+   * invalidate it, so a late reply cannot overwrite a user's intervention. */
+  tick(ut: number): number {
+    const delta = ut - this.ut
+    if (this.failed || Math.abs(delta) < 0.01) return this.advance(ut, 2)
+    let offset = delta
+    const job = this.pending
+    if (job && (job.to - this.ut) * delta > 0) {
+      if (!job.ready) {
+        job.offset = Math.sign(delta) * Math.min(Math.abs(job.offset + delta), 3 * Math.abs(delta))
+        return this.ut
+      }
+      const { bodies } = job.ready
+      this.masses.forEach(({ p, v }, i) => {
+        p.copy(bodies[i]!.p)
+        v.copy(bodies[i]!.v)
+      })
+      this.accept(job.ready, job.to)
+      this.refresh()
+      offset += job.offset
+    }
+    const to = this.destination(MathUtils.clamp(this.ut + offset, EARLIEST, LATEST))
+    if (to === this.ut) { this.pending = null; return this.ut }
+    if (!this.worker) {
+      this.worker = new Worker(new URL('./gravity.worker.ts', import.meta.url), { type: 'module' })
+      this.worker.onmessage = ({ data }: MessageEvent<Result>) => {
+        if (this.pending && data.sequence === this.sequence) this.pending.ready = data
+      }
+      this.worker.onerror = () => {
+        this.dispose()
+        this.failed = true
+      }
+    }
+    this.pending = { to, offset: 0 }
+    const bodies = this.masses.map(({ p, v, radius, gm }) => ({ p, v, radius, gm }))
+    this.worker.postMessage({ bodies, seconds: (to - this.ut) * SECONDS_PER_DAY, sequence: ++this.sequence } satisfies Request)
     return this.ut
   }
 
-  /** Anything that touches something heavier is swallowed, and its momentum with it. */
-  private collide(h: number) {
-    for (const big of this.heavy)
-      for (const small of this.masses) {
-        if (small === big || small.gm > big.gm || big.p.distanceToSquared(small.p) > (big.radius + small.radius) ** 2) continue
-        if (big.id === 'blackhole' && small.id === 'sun') {
-          // A shorter step on the way back can leave the two just touching as they separate.
-          const towards = D.subVectors(big.p, small.p)
-          if ((towards.dot(small.v) - towards.dot(big.v)) * h < 0) continue
-          this.tide!.approach(small, big)
-          // Retain the star's position and velocity relative to the hole, so the pair can be separated again.
-          this.contact = { ut: this.ut, direction: Math.sign(h), sun: small }
-          small.p.sub(big.p)
-        }
-        big.gm += small.gm
-        big.v.addScaledVector(small.v.sub(big.v), small.gm / big.gm)
-        this.masses.splice(this.masses.indexOf(small), 1)
-        this.collisions.push({ lost: small.id, into: big.id })
-        if (small === this.centre) this.centre = big
-        return this.prepare()
-      }
+  /** Run to a date or until a close encounter consumes the available time slice. */
+  advance(ut: number, budget = Infinity): number {
+    this.pending = null
+    if (ut === this.ut) return ut
+    const end = performance.now() + budget
+    while (this.ut !== ut) {
+      const to = this.destination(ut)
+      const result = integrate(this.masses, (to - this.ut) * SECONDS_PER_DAY, end - performance.now())
+      this.accept(result, to)
+      if (performance.now() >= end || (!result.hit && !result.seconds)) break
+    }
+    this.refresh()
+    return this.ut
   }
 
-  private separate(sun: Mass) {
-    const hole = this.centre
-    hole.v.addScaledVector(sun.v, -sun.gm / hole.gm)
-    hole.gm -= sun.gm
-    sun.p.add(hole.p)
-    sun.v.add(hole.v)
-    this.masses.unshift(sun)
-    this.centre = sun
-    this.contact = null
-    this.tide!.hours = 0
+  private destination(ut: number) {
+    const hit = this.contact
+    if (hit && (ut - hit.ut) * hit.direction < 0) {
+      if (this.ut !== hit.ut) return hit.ut
+      this.separate(hit)
+    }
+    return ut
+  }
+
+  private accept({ seconds, hit }: Progress, to: number) {
+    const direction = Math.sign(to - this.ut)
+    if (!this.has(this.centre.id)) this.centre.p.addScaledVector(this.centre.v, seconds)
+    this.ut = seconds === (to - this.ut) * SECONDS_PER_DAY ? to : this.ut + seconds / SECONDS_PER_DAY
+    if (!hit) return
+    let big = this.masses[hit[0]]!, small = this.masses[hit[1]]!
+    if (small.gm > big.gm || (small.gm === big.gm && (isHole(small) || (!isHole(big) && small.radius > big.radius)))) [big, small] = [small, big]
+    if (isHole(big) && small.id === 'sun') {
+      this.holeId = big.id
+      this.tide ??= new SolarTide(this.solarNorth)
+      this.tide.approach(small, big)
+      this.contact = { ut: this.ut, direction, sun: small, hole: { ...big, p: big.p.clone(), v: big.v.clone() } }
+    } else if (small.id === this.holeId) this.contact = null
+    const sum = big.gm + small.gm
+    if (sum) {
+      big.p.lerp(small.p, small.gm / sum)
+      big.v.lerp(small.v, small.gm / sum)
+    }
+    big.gm = sum
+    if (isHole(big)) big.radius = horizon(sum)
+    else if (small.gm) big.radius = Math.cbrt(big.radius ** 3 + small.radius ** 3)
+    this.masses.splice(this.masses.indexOf(small), 1)
+    this.collisions.push({ lost: small.id, into: big.id })
+    if (small === this.centre) this.centre = big
     this.prepare()
   }
 
-  /** Collisions since the last call. */
+  private separate({ hole, sun }: NonNullable<Sandbox['contact']>) {
+    Object.assign(this.centre, hole)
+    // Round-off at contact must not immediately merge them again on the way out.
+    sun.p.sub(hole.p).setLength((sun.radius + hole.radius) * (1 + 1e-8)).add(hole.p)
+    this.masses.unshift(sun)
+    this.centre = sun
+    this.contact = null
+    this.prepare()
+  }
+
   takeCollisions(): Collision[] {
     return this.collisions.splice(0)
   }
 
-  has(id: BodyId): boolean {
-    return this.find(id) !== undefined
-  }
+  has(id: BodyId) { return this.find(id) !== undefined }
+  get origin() { return this.centre.p }
+  get centreId(): BodyId { return this.centre.id }
+  get centreGm() { return this.centre.gm }
+  spinSince(id: BodyId) { return this.spin.get(id) }
 
-  get centreId(): BodyId {
-    return this.centre.id
-  }
-
-  /** Gravity of the body at the centre, km^3/s^2. */
-  get centreGm() {
-    return this.centre.gm / PER_DAY2
-  }
-
-  /** Relative to the centre, km. */
   position(id: BodyId, out: Vector3): boolean {
     const m = this.find(id)
     if (m) out.subVectors(m.p, this.centre.p)
-    return m !== undefined
+    else out.setScalar(0)
+    return !!m
   }
 
-  /** Relative to the centre, km/s. */
   velocity(id: BodyId, out: Vector3): Vector3 {
     const m = this.find(id)
-    return m ? out.subVectors(m.v, this.centre.v).divideScalar(SECONDS_PER_DAY) : out.set(0, 0, 0)
+    return m ? out.subVectors(m.v, this.centre.v) : out.setScalar(0)
   }
 
-  /** Where a body thrown like this would go over the next `days`, relative to the centre (km). */
-  predict(id: BodyId, position: Vector3, velocity: Vector3, days = Math.min(9000, Math.max(80, 440 * (position.length() / AU) ** 1.5))): Vector3[] {
-    const copy = (m: Mass): Mass => ({ ...m, p: m.p.clone(), v: m.v.clone(), a: m.a.clone() })
-    const thrown = this.guest(id, position, velocity)
-    // A planet captured by a passing star can consume all the preview steps circling it, barely moving the star.
-    // Keep the centre and significant pulls here. The actual throw still includes every body.
-    let largestGuest = thrown.gm
-    for (const m of this.heavy) if (body(m.id).kind === 'guest' && m.id !== id) largestGuest = Math.max(largestGuest, m.gm)
-    const heavy = this.heavy.filter((m) => m.id !== id && (m === this.centre || m.gm >= largestGuest * 0.001)).map(copy)
-    const centre = heavy.find((m) => m.id === this.centre.id)!
-    const all = [...heavy, thrown]
-    if (thrown.gm > 1e4 * PER_DAY2) heavy.push(thrown)
-    let haste = accelerate(all, heavy)
+  /** A quick preview uses only major perturbers, so a moon's short orbit never consumes the whole preview. */
+  predict(id: BodyId, position: Vector3, velocity: Vector3, days = Math.min(9000, Math.max(80, 440 * (position.length() / AU) ** 1.5)), object = body(id)): Vector3[] {
+    const copy = (m: Mass): Mass => ({ ...m, p: m.p.clone(), v: m.v.clone() })
+    const thrown = this.guest(object, position, velocity)
+    const centre = copy(this.centre)
+    const largest = Math.max(thrown.gm, ...this.masses.filter((m) => m.kind === 'guest' && m.id !== id).map((m) => m.gm))
+    const all = this.masses.filter((m) => m !== this.centre && m.id !== id && !m.parent && m.gm >= Math.max(1e4, largest * 0.001)).map(copy)
+    const anchored = this.has(centre.id)
+    if (anchored) all.unshift(centre)
+    all.push(thrown)
     const path = [position.clone()]
-    for (let t = 0, i = 0; t < days && i < 1400; i++) {
-      const h = Math.min(step(haste), days - t)
-      haste = leap(all, heavy, h)
+    const forces = all.map(() => new Vector3())
+    let step = accelerate(all, forces)
+    for (let t = 0, i = 0; t < days * SECONDS_PER_DAY && i < 1400; i++) {
+      const h = Math.min(step, days * SECONDS_PER_DAY - t)
+      if (!anchored) centre.p.addScaledVector(centre.v, h)
+      for (let k = 0; k < all.length; k++) {
+        const m = all[k]!
+        m.v.addScaledVector(forces[k]!, h / 2)
+        m.p.addScaledVector(m.v, h)
+      }
+      step = accelerate(all, forces)
+      for (let k = 0; k < all.length; k++) all[k]!.v.addScaledVector(forces[k]!, h / 2)
       t += h
       path.push(thrown.p.clone().sub(centre.p))
-      if (thrown.p.distanceTo(centre.p) < centre.radius) break
+      if (all.some((m) => m !== thrown && m.p.distanceTo(thrown.p) <= m.radius + thrown.radius)) break
     }
     return path
   }
@@ -239,39 +350,16 @@ export class Sandbox {
 
 const D = new Vector3()
 
-/** A planet with its moons moves as their common centre does. Earth alone also carries the Moon's monthly tug. */
-function sharedVelocity(world: World, id: BodyId): Vector3 {
-  const v = world.velocity(id), own = v.clone()
-  for (const moon of moonsOf(id)) if (moon.gm) v.addScaledVector(world.velocity(moon.id).sub(own), moon.gm / (body(id).gm! + moon.gm))
-  return v
-}
-
-/** Work out every pull, and return the shortest free-fall time among all pairs. */
-function accelerate(masses: readonly Mass[], heavy: readonly Mass[]): number {
+function accelerate(all: Mass[], forces: Vector3[]) {
   let quickest = Infinity
-  for (const m of masses) {
-    m.a.set(0, 0, 0)
-    for (const h of heavy) {
-      if (h === m) continue
-      D.subVectors(h.p, m.p)
-      const r2 = D.lengthSq(), r3 = r2 * Math.sqrt(r2)
-      m.a.addScaledVector(D, h.gm / r3)
-      quickest = Math.min(quickest, r3 / (h.gm + m.gm))
-    }
+  for (const f of forces) f.setScalar(0)
+  for (let i = 0; i < all.length; i++) for (let j = 0; j < i; j++) {
+    const a = all[i]!, b = all[j]!
+    D.subVectors(b.p, a.p)
+    const r2 = Math.max(D.lengthSq(), 1), r3 = r2 * Math.sqrt(r2)
+    forces[i]!.addScaledVector(D, b.gm / r3)
+    forces[j]!.addScaledVector(D, -a.gm / r3)
+    quickest = Math.min(quickest, r3 / (a.gm + b.gm), 64 * r2 / a.v.distanceToSquared(b.v))
   }
-  return Math.sqrt(quickest)
+  return Math.max(0.01, 0.02 * Math.sqrt(quickest))
 }
-
-/** One kick-drift-kick step. It runs equally well backwards and keeps energy steady for thousands of orbits. */
-function leap(masses: readonly Mass[], heavy: readonly Mass[], h: number): number {
-  for (const m of masses) {
-    m.v.addScaledVector(m.a, h / 2)
-    m.p.addScaledVector(m.v, h)
-  }
-  const haste = accelerate(masses, heavy)
-  for (const m of masses) m.v.addScaledVector(m.a, h / 2)
-  return haste
-}
-
-/** Fifty steps in the time the closest pair would take to fall together, days. */
-const step = (haste: number) => Math.max(0.02 * haste, 2e-5)

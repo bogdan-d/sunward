@@ -1,5 +1,5 @@
 import type { App } from '../app.ts'
-import { BODIES, body, moonsOf, systemOf, type Body, type BodyId } from '../data/bodies.ts'
+import { BODIES, moonsOf, type Body, type BodyId } from '../data/bodies.ts'
 import { colorOf } from '../data/looks.ts'
 import { MOMENTS } from '../data/moments.ts'
 import { h, mark } from './dom.ts'
@@ -8,7 +8,7 @@ export const GROUPS: { name: string; members: (b: Body) => boolean }[] = [
   { name: 'Dwarf planets', members: (b) => b.kind === 'dwarf' },
   { name: 'Comets and asteroids', members: (b) => b.kind === 'comet' || b.kind === 'asteroid' },
   { name: 'Spacecraft', members: (b) => b.kind === 'craft' },
-  { name: 'Thrown in', members: (b) => b.kind === 'guest' },
+  { name: 'Added objects', members: (b) => b.kind === 'guest' },
 ]
 
 /** Every name is set at a size that follows the world's real radius, so the list doubles as a size chart. */
@@ -41,14 +41,21 @@ export function worlds(app: App) {
     const inner = li.querySelector<HTMLElement>('.fold')
     if (inner) inner.inert = !on
   }
-  const list = h('ul', { class: 'list' }, ...systems, ...groups)
-  for (const li of [...systems, ...groups]) open(li, false)
+  const moonToggle = h('button', { class: 'group', attr: { 'aria-expanded': 'false' } }, 'Other moons')
+  const displaced = h('li', { hidden: true, attr: { 'data-group': 'Other moons' } }, moonToggle, fold([]))
+  moonToggle.onclick = () => open(displaced, !displaced.classList.contains('open'))
+  const moonEntries = BODIES.filter((b) => b.parent).map((b) => {
+    const item = buttons.get(b.id)!.parentElement!
+    return { b, item, original: item.parentElement! }
+  })
+  const list = h('ul', { class: 'list' }, ...systems, displaced, ...groups)
+  for (const li of [...systems, displaced, ...groups]) open(li, false)
 
   // --- finding by name ---
   const results = h('ul', { class: 'results', hidden: true })
   const field = h('input', { type: 'search', placeholder: 'Find', autocomplete: 'off', spellcheck: false, attr: { 'aria-label': 'Find a world or a moment' } })
-  const everything = [
-    ...BODIES.map((b) => ({ name: b.name, hint: b.parent ? `moon of ${body(b.parent).name}` : '', body: b, go: () => void app.visit(b.id) })),
+  const everything = () => [
+    ...app.world.states.map(({ body: b }) => ({ name: b.name, hint: b.parent ? `orbiting ${app.world.get(b.parent).body.name}` : '', body: b, go: () => void app.visit(b.id) })),
     ...MOMENTS.map((m) => ({ name: m.title, hint: m.when.slice(0, 4), body: null, go: () => void app.relive(m) })),
   ]
   /** Why something with a name cannot be visited, if so. */
@@ -62,7 +69,7 @@ export function worlds(app: App) {
   }
   const find = () => {
     const q = plain(field.value)
-    const found = q.trim() ? everything.filter((e) => plain(e.name).includes(q)).filter((e) => e.body?.kind !== 'guest' || !missing(e.body)).slice(0, 9) : []
+    const found = q.trim() ? everything().filter((e) => plain(e.name).includes(q)).filter((e) => e.body?.kind !== 'guest' || !missing(e.body)).slice(0, 9) : []
     results.hidden = !q.trim()
     list.hidden = !!q.trim()
     results.replaceChildren(
@@ -102,8 +109,20 @@ export function worlds(app: App) {
     update() {
       const here = app.wide ? null : app.focus
       mark(home, app.wide && !app.roaming)
-      for (const [id, button] of buttons) mark(button, id === here)
-      const system = here && systemOf(here)
+      for (const [id, button] of buttons) {
+        const b = app.world.get(id).body
+        if (button.textContent !== b.name) button.textContent = b.name
+        mark(button, id === here)
+      }
+      const other = displaced.querySelector('ul')!
+      for (const { b, item, original } of moonEntries) {
+        const { body, exists } = app.world.get(b.id)
+        const parent = exists && body.parent !== b.parent ? other : original
+        if (parent !== item.parentElement) parent.append(item)
+      }
+      displaced.hidden = !other.childElementCount
+      if (other.querySelector('[aria-current]')) open(displaced, true)
+      const system = here && (app.world.get(here).body.parent ?? here)
       for (const li of systems) open(li, li.dataset.system === system)
       const moved = here !== shown
       if (moved) for (const li of groups) open(li, !!li.querySelector('[aria-current]'))

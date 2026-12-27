@@ -56,7 +56,7 @@ export class Path {
   readonly mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>
   readonly body: Body
   opacity = 0
-  private readonly parent: Body
+  private parent: Body
   /** the line around the parent, four numbers for each point: where it is, and how far along */
   private readonly line: Float64Array
   /** the same as the GPU gets it: seven numbers for each, and one more point that marks the extra piece */
@@ -123,12 +123,19 @@ export class Path {
   /** `at` is the body's drawn position relative to its parent, `rel` the same relative to the camera target. */
   update(world: World, tt: number, scale: Scale, at: Vector3, rel: Vector3, size: number, width: number) {
     // something thrown in leaves no orbit behind when it goes
-    if (!world.get(this.body.id).exists || world.sandbox?.centreId === this.body.id) this.opacity = 0
+    const state = world.get(this.body.id)
+    if (!state.exists || world.sandbox?.centreId === this.body.id || (this.span && world.sandbox)) this.opacity = 0
     this.mesh.visible = this.opacity > 0.004
     if (!this.mesh.visible) return
-    const then = tt - world.get(this.body.id).lag
+    const host = state.body.parent ? world.get(state.body.parent).body : body('sun')
+    if (this.parent !== host) {
+      this.madeFor = NaN
+      this.parent = host
+    }
+    const then = tt - state.lag
     if (this.span) this.lead(scale)
     const orbit = this.span ? null : this.rebuild(world, then, scale)
+    if (!this.span && !orbit) { this.mesh.visible = false; return }
     const phase = !orbit ? this.along(tt) : this.open ? orbit.anomaly(tt) / this.reach / 2 : MathUtils.euclideanModulo(orbit.anomaly(then) / (2 * Math.PI), 1)
     this.place(at, phase)
     const u = this.mesh.material.uniforms
@@ -158,12 +165,13 @@ export class Path {
   private rebuild(world: World, tt: number, scale: Scale) {
     // planets drift slowly off yesterday's ellipse; refresh it every half percent of a turn
     const lifetime = this.open || !this.orbit ? 400 : Math.min(this.orbit.period / 200, 4000)
-    const free = world.sandbox !== null && !this.body.parent
+    const free = world.sandbox !== null
     const stale = !(Math.abs(tt - this.madeAt) < lifetime) || free || this.free
-    const hub = hubOf(this.body.id, tt)
+    const hub = free ? new Vector3() : hubOf(this.body.id, tt)
     const unchanged = this.madeFor === scale.realism && !hub.lengthSq()
     if (unchanged && !stale) return this.orbit!
-    const orbit = stale ? world.orbit(this.body.id)! : this.orbit!
+    const orbit = stale ? world.orbit(this.body.id) : this.orbit
+    if (!orbit) return null
     // Gravity can change an orbit in one frame. Check against the last curve actually sent to the GPU.
     if (unchanged && free && this.free && this.orbit!.samePath(orbit)) {
       if (!this.open || Math.abs(orbit.anomaly(tt)) < 0.95 * this.reach) return orbit

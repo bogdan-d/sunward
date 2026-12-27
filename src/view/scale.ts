@@ -1,6 +1,7 @@
 import type { Vector3 } from 'three'
 import { body, type Body } from '../data/bodies.ts'
-import { AU } from '../sim/world.ts'
+import { isHole } from '../sim/experiment.ts'
+import { AU, type World } from '../sim/world.ts'
 
 /** Scene units per astronomical unit. The same at every scale, so Earth's orbit never changes size. */
 export const UNITS_PER_AU = 100
@@ -22,6 +23,7 @@ const SUN = body('sun')
  * exponent goes to 1, and the scene is exactly to scale.
  */
 export class Scale {
+  constructor(private readonly world?: World) {}
   private level = 0
   private sunOffset = this.surfaceOffset()
 
@@ -32,11 +34,11 @@ export class Scale {
   }
 
   radius(b: Body): number {
-    if (b.parent) {
-      const planet = body(b.parent)
+    if (b.parent && !isHole(b)) {
+      const planet = this.world?.get(b.parent).body ?? body(b.parent)
       return this.radius(planet) * (b.radius / planet.radius) ** mix(0.75, 1, this.realism)
     }
-    const x = (b.id === 'blackhole' ? LENS_RADIUS : b.radius) / EARTH_KM
+    const x = (isHole(b) ? LENS_RADIUS * (b.radius / 30) : b.radius) / EARTH_KM
     const real = (EARTH_KM / AU) * UNITS_PER_AU
     return EARTH_MODEL ** (1 - this.realism) * real ** this.realism * x ** mix(0.5, 1, this.realism)
   }

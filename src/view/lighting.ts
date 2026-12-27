@@ -4,7 +4,6 @@ import { LOOKS, colorOf } from '../data/looks.ts'
 import type { World } from '../sim/world.ts'
 
 const MAX_OCCLUDERS = 4
-const SUN = body('sun')
 
 /** Bodies whose shadow can ever fall on this one: its planet, its moons and its fellow moons. */
 const family = (b: Body): Body[] => (b.parent ? [body(b.parent), ...moonsOf(b.parent).filter((m) => m !== b)] : moonsOf(b.id))
@@ -39,36 +38,38 @@ export class Lighting {
 
   update(world: World) {
     const u = this.uniforms
-    const { position } = world.get(this.body.id)
+    const { position, body: here } = world.get(this.body.id)
     const sun = u.uSunDir.value.copy(position).negate()
     const range = sun.length()
     sun.divideScalar(range || 1)
-    u.uSunSize.value = SUN.radius / range
+    u.uSunSize.value = world.get('sun').body.radius / (range || 1)
     u.uSunlight.value = world.sunlight
 
     let n = 0
     this.shade = 0
-    for (const other of FAMILIES.get(this.body.id)!) {
+    for (const candidate of world.sandbox ? BODIES : FAMILIES.get(this.body.id)!) {
+      const { exists, body: other } = world.get(candidate.id)
+      if (!exists || other.id === here.id || other.id === 'sun') continue
       if (n === MAX_OCCLUDERS) break
       to.subVectors(world.get(other.id).position, position)
       const along = to.dot(sun)
-      if (along <= 0) continue
+      if (along <= 0 || along >= range) continue
       const aside = Math.sqrt(Math.max(0, to.lengthSq() - along * along))
-      if (aside > other.radius + this.reach * this.body.radius + along * u.uSunSize.value * 1.1) continue
+      if (aside > other.radius + this.reach * here.radius + along * u.uSunSize.value * 1.1) continue
       const blur = along * u.uSunSize.value
-      if (other.id === this.body.parent) this.shade = 1 - MathUtils.smoothstep(aside, other.radius - blur, other.radius + blur)
-      u.uOccluders.value[n++]!.set(to.x, to.y, to.z, other.radius).divideScalar(this.body.radius)
+      if (other.id === here.parent) this.shade = 1 - MathUtils.smoothstep(aside, other.radius - blur, other.radius + blur)
+      u.uOccluders.value[n++]!.set(to.x, to.y, to.z, other.radius).divideScalar(here.radius)
     }
     u.uOccluderCount.value = n
 
-    if (this.body.parent) this.planetshine(world, position)
+    if (here.parent) this.planetshine(world, position, world.get(here.parent).body)
+    else u.uShine.value.setScalar(0)
   }
 
-  private planetshine(world: World, position: Vector3) {
+  private planetshine(world: World, position: Vector3, parent: Body) {
     const u = this.uniforms
-    const parent = body(this.body.parent!)
     const dir = u.uShineDir.value.subVectors(world.get(parent.id).position, position)
-    const size = parent.radius / dir.length()
+    const size = parent.radius / Math.max(dir.length(), parent.radius)
     dir.normalize()
     // how much of the planet's day side faces this moon
     const phase = 0.5 - 0.5 * dir.dot(u.uSunDir.value)

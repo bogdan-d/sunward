@@ -1,13 +1,14 @@
 import { Mesh, MeshBasicMaterial, PlaneGeometry, Vector3 } from 'three'
 import type { App } from '../app.ts'
-import { BODIES, moonsOf, systemOf, type Body, type BodyId } from '../data/bodies.ts'
+import { type Body, type BodyId } from '../data/bodies.ts'
 import { INSIDES } from '../data/insides.ts'
 import { LOOKS } from '../data/looks.ts'
 import { MOMENTS } from '../data/moments.ts'
 import { GEARS, utToDate } from '../sim/clock.ts'
 import { Board, EMBER, INK, SOFT } from './board.ts'
 import { day } from './dom.ts'
-import { CHOICES } from './throw.ts'
+import { collapsedSun, guest, horizon, isHole, massLabel, openLongitude, orbitAround, PRESETS, relativeVelocity } from '../sim/experiment.ts'
+import { AU } from '../sim/world.ts'
 import { GROUPS } from './worlds.ts'
 
 interface Button {
@@ -26,7 +27,7 @@ interface Button {
 const WIDTH = 1000, ROW = 74, PAD = 34, FOOT = 2 * ROW + 24, HEIGHT = 15 * ROW + FOOT + 40
 /** Metres. */
 const WIDE = 0.52
-const PAGES = ['Worlds', 'Moments', 'Throw', 'View'] as const
+const PAGES = ['Worlds', 'Moments', 'Experiment', 'View'] as const
 
 /** The menu of a headset: the page's list of worlds, its moments, its switches and its clock, on a panel to the left. */
 export function panel(app: App) {
@@ -46,40 +47,114 @@ export function panel(app: App) {
   let page: (typeof PAGES)[number] = 'Worlds', open = '', here: BodyId | null | undefined, buttons: Button[] = [], ticks = 0
 
   const go = (b: Body, x: number, y: number, w: number): Button => ({ x, y, w, text: b.name, on: !app.wide && b.id === app.focus, press: () => void app.visit(b.id) })
-  const exists = (b: Body) => app.world.get(b.id).exists
+  let changing = false, confirming: BodyId | null = null, offset = 0
+  let host: BodyId = 'sun', radii = 8
+  const active = () => app.world.states.filter((s) => s.exists).map((s) => s.body)
+  const subject = () => app.world.get(app.wide && app.world.get('earth').exists ? 'earth' : app.focus).body
+  const clear = () => { changing = false; confirming = null; offset = 0 }
 
   function lay(): Button[] {
     const tab = (WIDTH - 2 * PAD) / PAGES.length
     const list: Button[] = PAGES.map((text, i) => ({ x: PAD + i * tab, y: 14, w: tab, text, on: text === page, press: () => {
-      if (text !== 'Throw' && app.aiming) void app.aim(null)
+      if (text !== 'Experiment' && app.aiming) void app.aim(null)
+      clear()
       page = text
     } }))
     const top = 14 + ROW + 12, half = (WIDTH - 2 * PAD) / 2, left = PAD, right = PAD + half
     const column = (x: number, w: number, items: (Omit<Button, 'x' | 'y' | 'w'> | null)[]) => items.forEach((b, i) => b && list.push({ ...b, x, w, y: top + i * ROW }))
     if (page === 'Worlds') {
-      const groups = GROUPS.map(({ name, members }) => ({ name, list: BODIES.filter(members).flatMap((b) => [b, ...moonsOf(b.id)]).filter(exists) })).filter((g) => g.list.length)
+      const worlds = active()
+      const groups = GROUPS.map(({ name, members }) => ({ name, list: worlds.filter(members) })).filter((g) => g.list.length)
+      const other = worlds.filter((b) => b.kind === 'moon' && (!b.parent || app.world.get(b.parent).body.kind !== 'planet'))
+      if (other.length) groups.push({ name: 'Other moons', list: other })
       // show what belongs to the world in view, until something else is asked for
       const now = app.wide ? null : app.focus
       if (now !== here) {
+        confirming = null
         here = now
-        open = (now && (groups.find((g) => g.list.some((b) => b.id === now))?.name ?? systemOf(now))) || groups[0]!.name
+        open = (now && (groups.find((g) => g.list.some((b) => b.id === now))?.name ?? app.world.get(now).body.parent ?? now)) || groups[0]?.name || ''
+        offset = 0
       }
-      const systems = BODIES.filter((b) => (b.kind === 'star' || b.kind === 'planet') && exists(b))
+      const systems = worlds.filter((b) => b.kind === 'star' || b.kind === 'planet')
       column(left, half, [
         { text: 'Solar System', on: app.wide && !app.roaming, press: () => void app.overview() },
         ...systems.map((b) => go(b, 0, 0, 0)),
-        ...groups.map(({ name }) => ({ text: name, on: open === name, press: () => (open = name) })),
+        ...groups.slice(0, 14 - 1 - systems.length).map(({ name }) => ({ text: name, on: open === name, press: () => { open = name; offset = 0 } })),
       ])
-      const inside = groups.find((g) => g.name === open)?.list ?? BODIES.filter((b) => b.parent === open && exists(b))
-      column(right, half, inside.map((b) => go(b, 0, 0, 0)))
+      const inside = groups.find((g) => g.name === open)?.list ?? worlds.filter((b) => b.kind === 'moon' && b.parent === open)
+      if (offset >= inside.length) offset = 0
+      column(right, half, [
+        ...inside.slice(offset, offset + 12).map((b) => go(b, 0, 0, 0)),
+        inside.length > 12 ? { text: 'More…', press: () => { offset = offset + 12 >= inside.length ? 0 : offset + 12 } } : null,
+        groups.length + systems.length > 13 ? { text: 'Other moons', press: () => { open = 'Other moons'; offset = 0 } } : null,
+      ])
     } else if (page === 'Moments') {
       // through a telescope there is nothing to see with two eyes
       column(left, 2 * half, MOMENTS.filter((m) => !m.from).map((m) => ({ lead: m.when.slice(0, 4), text: m.title, on: app.moment === m, press: () => void app.relive(m) })))
-    } else if (page === 'Throw') {
-      column(left, 2 * half, CHOICES.map(([id, text, hint]) => ({ text, hint, on: app.aiming === id, press: () => void app.aim(id) })))
-      if (app.aiming === 'blackhole' && app.world.get('sun').exists)
-        list.push({ x: left, y: top + 10 * ROW, w: 2 * half, text: 'Tear apart the Sun', press: () => app.disruptSun() })
-      if (app.world.sandbox && !app.aiming) list.push({ x: left, y: top + 10 * ROW, w: 2 * half, text: 'Put everything back', press: () => app.restore() })
+    } else if (page === 'Experiment') {
+      const focus = subject(), draft = app.draft
+      const select = (b: Body) => {
+        host = app.wide ? 'sun' : app.focus
+        radii = 8
+        clear()
+        void app.aim(b)
+      }
+      const edit = changing && !draft && app.world.get(focus.id).exists
+      const b = edit ? focus : draft
+      column(left, half, [
+        ...PRESETS.map((preset) => {
+          const object = guest(app.world, preset)
+          return object && { text: preset.name, on: draft?.name === object.name, press: () => select(object) }
+        }),
+        app.world.get(focus.id).exists ? { text: `Change ${focus.name}`, on: !!edit, press: () => {
+          if (app.aiming) void app.aim(null)
+          changing = !edit
+          confirming = null
+          host = focus.parent ?? 'sun'
+        } } : null,
+        app.world.sandbox && !draft ? { text: 'Put everything back', press: () => { clear(); app.restore() } } : null,
+      ])
+      if (b && (edit || app.tool === 'add')) {
+        const adjust = (property: 'gm' | 'radius', factor: number) => {
+          const value = (b[property] ?? 1) * factor
+          const values = { gm: b.gm, radius: b.radius, [property]: value }
+          if (isHole(b)) values.radius = horizon(values.gm ?? 0)
+          if (values.radius < 0.001 || values.radius > 1e9 || (values.gm ?? 0) > 1.327e14) return
+          if (edit) app.apply({ kind: 'edit', id: b.id, values })
+          else Object.assign(b, values)
+        }
+        const hosts = active().filter((o) => o.id !== b.id && o.gm && o.kind !== 'moon' && o.kind !== 'asteroid')
+        const around = hosts.find((o) => o.id === host) ?? hosts[0]
+        const copy = edit && guest(app.world, b)
+        const hole = edit && b.id === 'sun' && collapsedSun(app.world)
+        column(right, half, [
+          null,
+          { text: 'Double mass', press: () => adjust('gm', 2) },
+          { text: 'Halve mass', press: () => adjust('gm', 0.5) },
+          !isHole(b) ? { text: 'Double radius', press: () => adjust('radius', 2) } : null,
+          !isHole(b) ? { text: 'Halve radius', press: () => adjust('radius', 0.5) } : null,
+          around ? { text: `Host · ${around.name}  ›`, press: () => { host = hosts[(hosts.indexOf(around) + 1) % hosts.length]!.id } } : null,
+          around ? { text: `Distance · ${around.id === 'sun' ? radii / 8 + ' AU' : radii + ' radii'}  ›`, press: () => { radii = radii >= 128 ? 4 : radii * 2 } } : null,
+          around ? { text: 'Place in circular orbit', press: () => {
+            const distance = Math.max(around.id === 'sun' ? radii / 8 * AU : radii * around.radius, 2 * (around.radius + b.radius))
+            const longitude = openLongitude(app.world, around.id, b, distance)
+            const { at, velocity } = orbitAround(app.world, around.id, b, distance, longitude, 0)
+            if (edit) app.apply({ kind: 'move', id: b.id, at, velocity })
+            else app.launch(b.id, at, velocity)
+          } } : null,
+          edit ? { text: 'Move by hand', press: () => void app.aim(b, 'move') } : null,
+          edit ? { text: 'Push by hand', press: () => void app.aim(b, 'push') } : null,
+          edit ? (b.id === (app.world.sandbox?.centreId ?? 'sun') ? null : { text: 'Stop orbital motion', press: () => app.apply({ kind: 'push', id: b.id, delta: relativeVelocity(app.world, b).negate() }) })
+            : isHole(b) && app.world.get('sun').exists ? { text: 'Tear apart the Sun', press: () => app.disruptSun() } : null,
+          copy ? { text: 'Duplicate', press: () => select(copy) } : null,
+          ...(hole ? [{ text: 'Replace with black hole', press: () => { clear(); app.apply({ kind: 'collapse', id: 'sun', object: hole }) } }] : []),
+          edit ? { text: confirming === b.id ? `Remove ${b.name}?` : 'Remove', press: () => {
+            if (confirming !== b.id) { confirming = b.id; return }
+            clear()
+            app.apply({ kind: 'remove', id: b.id })
+          } } : null,
+        ])
+      }
     } else {
       const { show, scale, planets } = app.stage, { focus } = app, under = LOOKS[focus]?.surface
       const toggle = (text: string, key: keyof typeof show) => ({ text, on: show[key], press: () => (show[key] = !show[key]) })
@@ -104,7 +179,8 @@ export function panel(app: App) {
     }
     const quarter = (WIDTH - 2 * PAD) / 4, y = HEIGHT - ROW - 14
     if (app.aiming) {
-      list.push({ x: left, y, w: half, text: 'Throw for me', press: () => app.toss() }, { x: right, y, w: half, text: 'Cancel throw', press: () => void app.aim(null) })
+      if (app.tool === 'add') list.push({ x: left, y, w: half, text: 'Throw for me', press: () => app.toss() })
+      list.push({ x: right, y, w: half, text: app.tool === 'add' ? 'Cancel throw' : 'Cancel', press: () => void app.aim(null) })
       return list
     }
     const keys = [['Slower', () => app.shift(-1)], [clock.paused ? 'Play' : 'Pause', () => app.pause()], ['Faster', () => app.shift(1)], ['Now', () => app.backToNow()]] as const
@@ -114,7 +190,9 @@ export function panel(app: App) {
 
   function draw() {
     buttons = lay()
-    board.write(buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on}`).join('\n'), (ink) => {
+    const object = page === 'Experiment' ? (app.draft ?? (changing ? subject() : null)) : null
+    const mass = object && massLabel(object.gm ?? 0)
+    board.write(mass + '\n' + buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on}`).join('\n'), (ink) => {
       ink.fillStyle = 'rgb(245 242 238 / 0.16)'
       for (const y of [14 + ROW + 5, HEIGHT - FOOT]) ink.fillRect(PAD, y, WIDTH - 2 * PAD, 2)
       for (const { x, y, w, text, lead, on, hint } of buttons) {
@@ -127,13 +205,10 @@ export function panel(app: App) {
         if (hint) board.line(hint, x + 296, middle, 34, SOFT, w - 308)
         board.line(text, x + 22 + indent, middle, 40, on ? EMBER : INK, w - 34 - indent)
       }
-      if (page === 'Throw') {
-        const x = PAD + 22, y = 14 + 6 * ROW
-        board.line('Point at a spot among the orbits.', x, y, 39, INK)
-        board.line('Hold the trigger or pinch and move your hand.', x, y + ROW, 39, INK)
-        board.line('The dots trace the path. Let go to throw.', x, y + 2 * ROW, 39, INK)
-        if (app.aiming && (app.startingOver || app.world.get(app.aiming).exists))
-          board.line(app.startingOver ? 'This starts the system over.' : 'This replaces the last one.', x, y + 4 * ROW, 36, EMBER)
+      if (mass) board.line(mass, WIDTH / 2 + 22, 100 + ROW / 2, 38, SOFT, WIDTH / 2 - 2 * PAD)
+      else if (page === 'Experiment') {
+        const x = WIDTH / 2 + 22
+        board.paragraph('Choose an object to throw or put in orbit. To change an existing world, visit it first.', x, 114, 38, SOFT, WIDTH / 2 - 2 * PAD)
       }
       board.ground()
     })
