@@ -21,6 +21,17 @@ export function flight(app: App, vr: HTMLButtonElement) {
   const pause = action('Pause', 'Pause flight · P', () => { if (app.ship) app.ship.paused = !app.ship.paused })
   const leave = action('Exit ship', 'Leave ship · Esc', () => void app.pilot())
   const wear = action('Enter VR', 'Enter VR', () => vr.click())
+  const sound = action('Bridge sound', 'Toggle bridge sound', () => void app.stage.vessel?.audio.toggle())
+  const computer = action('Computer voice', 'Toggle spoken announcements', () => {
+    const audio = app.stage.vessel?.audio
+    if (audio) audio.computer = !audio.computer
+  })
+  const volume = h('input', { type: 'range', min: '0', max: '100', attr: { 'aria-label': 'Bridge volume' } })
+  volume.oninput = () => {
+    const audio = app.stage.vessel?.audio
+    if (audio) audio.volume = volume.valueAsNumber / 100
+  }
+  const audioState = h('output')
   const thrust = h('input', { type: 'range', min: '0', max: '100', attr: { 'aria-label': 'Engine power' } })
   thrust.oninput = () => { if (app.ship) app.ship.power = thrust.valueAsNumber }
   const setting = h('output')
@@ -42,7 +53,8 @@ export function flight(app: App, vr: HTMLButtonElement) {
     h('label', {}, 'Engine power', setting, thrust),
     h('label', {}, 'Warp speed', cruise, limit),
     h('fieldset', {}, h('legend', {}, 'Flight assist'), rotation, ...modes.map(({ button }) => button)),
-    h('fieldset', {}, h('legend', {}, 'Reference world'), frame, pin), h('fieldset', {}, h('legend', {}, 'Bridge'), instruments, chart, center), braking)
+    h('fieldset', {}, h('legend', {}, 'Reference world'), frame, pin), h('fieldset', {}, h('legend', {}, 'Bridge'), instruments, chart, center), braking,
+    h('fieldset', {}, h('legend', {}, 'Audio'), sound, computer, h('label', {}, 'Volume', audioState, volume)))
   const commands = COMMANDS.map((order) => ({ order, button: action(order, order, () => app.ship?.command(order)) }))
   const cancel = action('Take control', 'Disengage autopilot', () => app.ship?.takeControl())
   const progress = h('output')
@@ -126,6 +138,11 @@ export function flight(app: App, vr: HTMLButtonElement) {
       mark(rotation, ship.rotationAssist)
       mark(instruments, ship.instruments)
       mark(chart, ship.chart)
+      const audio = app.stage.vessel!.audio
+      mark(sound, audio.enabled)
+      mark(computer, audio.computer)
+      if (audioState.value !== audio.status) audioState.value = audio.status
+      if (volume.valueAsNumber !== Math.round(audio.volume * 100)) volume.valueAsNumber = Math.round(audio.volume * 100)
       for (const { mode, button } of modes) mark(button, ship.assist === mode)
       mark(frame, !ship.pinned)
       mark(pin, ship.pinned === ship.target)

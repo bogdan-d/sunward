@@ -62,6 +62,8 @@ On screen and in VR, open **Helm** to adjust engine power and flight assistance.
 
 **Instruments** show your attitude relative to the reference world. A pink crossed ring marks retrograde, opposite the cyan direction of travel. The plot predicts coasting under that world's gravity alone, starting at the white dot. Periapsis and apoapsis are heights above the surface. During warp the plot shows the path you'd take at impulse. ETA assumes constant closing speed toward your target. Impact predictions also check nearby bodies over the next two minutes using relative motion. Further thrust, drag and other bodies' gravity can change the outcome.
 
+Turn on **Bridge sound** in **Helm** (in VR, **Seat**) to hear the engines behind you, thrusters, ventilation, warp transitions and proximity alarms. Adjust volume or switch **Computer voice** off separately. The sounds follow your head, pause with the flight and stop when you leave. Audio stays off until you enable it.
+
 **Warp** flies along the bow. Steer as usual, change your speed with the left stick in VR or the slider under **Helm**, and toggle warp again to slow to impulse. The ship limits warp near bodies and drops out on a close approach. Braking cuts warp immediately. Warp advances the world at 1× and preserves ordinary momentum. Speed settings span 10 km/s to 1,000 times the speed of light, marked `c`.
 
 **Star chart** projects the planets on the right, with Asteria in cyan and the target in amber. The rings mark the planets' current distances on a compressed scale. The gauges below show engine output and status. Bridge lighting follows the brightest star or disk and turns red for imminent collisions.

@@ -119,6 +119,7 @@ export class App {
     world.update(this.clock.ut, true)
     stage.scale.realism = this.dock.realism
     this.dock = null
+    stage.vessel?.audio.close()
     rig.ship = null
     stage.place()
     rig.update(0)

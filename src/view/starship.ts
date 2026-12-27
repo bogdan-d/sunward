@@ -6,6 +6,7 @@ import { Board } from '../ui/board.ts'
 import { distance } from '../ui/dom.ts'
 import { countdown, drawNavigation } from './instruments.ts'
 import { AU } from '../sim/world.ts'
+import { BridgeAudio } from './audio.ts'
 import { Armrests, blinders } from './armrests.ts'
 import { Chart, engineering } from './chart.ts'
 import { lightsAt, starColor } from './lighting.ts'
@@ -126,6 +127,7 @@ function corridor() {
 export class Starship {
   readonly root = new Group()
   readonly chart = new Chart()
+  readonly audio = new BridgeAudio()
   readonly arms: Armrests
   private readonly shade = blinders()
   private readonly last = new Quaternion()
@@ -191,8 +193,7 @@ export class Starship {
       this.jets.material.uniforms.time!.value = this.time
       this.jets.material.uniforms.power!.value = power
     }
-    const danger = pilot.navigation.danger
-    const alert = !!pilot.impact || !!(danger && danger.seconds < 60 && pilot.assist === 'coast' && !pilot.autopilot)
+    const alert = !!pilot.alert
     const uniforms = (ship.visible ? ship : helm).material.uniforms
     uniforms.time!.value = this.time
     uniforms.power!.value = power
@@ -206,7 +207,10 @@ export class Starship {
       light.normalize().applyQuaternion(inverse.copy(pilot.attitude).invert())
     } else uniforms.tintSun!.value.setScalar(0)
 
-    panel.mesh.position.set(0, -0.529, -0.989)
+    // Tremble the hardware under extreme thrust, never the pilot's head.
+    const vibration = pilot.output / IMPULSE * 0.0013 * Math.sin(this.time * 98)
+    helm.position.y = vibration
+    panel.mesh.position.set(0, -0.529 + vibration, -0.989)
     const compact = !vr && aspect < 1.52
     const map = panel.mesh.material.map!
     map.offset.x = compact ? 0.21 : 0

@@ -108,6 +108,13 @@ export class Ship {
     }
     return this.sample
   }
+  get alert() {
+    if (this.impact) return 'impact' as const
+    const { danger } = this.navigation
+    if (danger && danger.seconds < 60 && this.assist === 'coast' && !this.autopilot) return 'collision' as const
+    return null
+  }
+
   /** Seconds into a fictional jump, or zero in normal flight. */
   jumpTime = 0
 

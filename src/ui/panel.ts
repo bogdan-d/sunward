@@ -87,7 +87,7 @@ export function panel(app: App) {
     const column = (x: number, w: number, items: (Omit<Button, 'x' | 'y' | 'w'> | null)[]) => items.forEach((b, i) => b && list.push({ ...b, x, w, y: top + i * ROW }))
     const ship = app.ship
     if (ship) {
-      const worlds = ship.destinations
+      const worlds = ship.destinations, audio = app.stage.vessel!.audio
       if (offset >= worlds.length) offset = 0
       list.length = 0
       const w = (WIDTH - 2 * PAD) / tabs.length
@@ -101,6 +101,11 @@ export function panel(app: App) {
         { text: 'Faster turns', hint: ship.sensitivity * 100 + '%', press: () => ship.sensitivity = Math.min(2, ship.sensitivity + 0.25) },
         { text: 'Snap turns  ·  30°', on: ship.snapTurns, press: () => ship.snapTurns = !ship.snapTurns },
         { text: 'Motion vignette', on: ship.vignette, press: () => ship.vignette = !ship.vignette },
+        null,
+        { text: 'Bridge sound', on: audio.enabled, hint: audio.status, press: () => void audio.toggle() },
+        { text: 'Computer voice', on: audio.computer, press: () => audio.computer = !audio.computer },
+        { text: '−  Volume', press: () => audio.volume = Math.max(0, audio.volume - 0.1) },
+        { text: '+  Volume', hint: Math.round(audio.volume * 100) + '%', press: () => audio.volume = Math.min(1, audio.volume + 0.1) },
       ])
       else if (shipPage === 'Autopilot') column(left, half, [
         ...COMMANDS.map((order) => ship.available(order) ? {

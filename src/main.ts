@@ -186,6 +186,9 @@ function frame(t: number, headset?: XRFrame) {
     stage.rig.room = room()
   }
 }
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && !stage.headset.on) stage.vessel?.audio.silence(true)
+})
 stage.renderer.setAnimationLoop(frame)
 
 if (import.meta.env.DEV) Object.assign(window, { exposed: exposure, app, ui: { tags, ruler, clockwork, wall, list }, manual: (on: boolean) => (manual = on) })

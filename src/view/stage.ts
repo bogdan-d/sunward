@@ -322,7 +322,10 @@ export class Stage {
     rig.update(dt, this.camera.quaternion)
     if (this.vessel) {
       this.vessel.root.visible = !!ship
-      if (ship) this.vessel.update(ship, rig.eye, headset.on, rig.camera.aspect, dt)
+      if (ship) {
+        this.vessel.update(ship, rig.eye, headset.on, rig.camera.aspect, dt)
+        this.vessel.audio.update(ship, headset)
+      } else if (this.vessel.audio.enabled) this.vessel.audio.close()
     }
     if (headset.on) {
       headset.follow(rig.eye, rig.roam ? 0 : this.get(rig.focus).size, cut, dt, ship?.external ? ship.view : ship?.attitude)

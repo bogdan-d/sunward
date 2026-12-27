@@ -1,5 +1,9 @@
 Licences of the work this project includes. The full list of sources is in the app, under View, then Credits.
 
+=== Asteria's bridge ===
+
+Original ship computer voice and cabin sound effects generated with OpenAI Sound, then trimmed, filtered and mixed for flight.
+
 === Maps by Solar System Scope, resized and recoloured ===
 
 https://www.solarsystemscope.com/textures/

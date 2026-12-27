@@ -1,4 +1,4 @@
-import { Matrix4, PerspectiveCamera, Vector2, Vector3, type Quaternion, type WebGLRenderer } from 'three'
+import { Matrix4, PerspectiveCamera, Vector2, Vector3, Quaternion, type WebGLRenderer } from 'three'
 import { calm } from './camera.ts'
 import { Pace } from './pace.ts'
 import { Seat } from './seat.ts'
@@ -40,6 +40,8 @@ export class Headset {
   hands: Hand[] = []
   /** where the head is, in the same measure */
   readonly face = new Vector3()
+  readonly orientation = new Quaternion()
+  get visible() { return this.renderer.xr.getSession()?.visibilityState === 'visible' }
   /** frames drawn in the last whole second */
   rate = 0
   private counted = { frames: 0, seconds: 0 }
@@ -123,6 +125,7 @@ export class Headset {
     if (!pose) return false
     this.head.fromArray(pose.transform.matrix)
     this.face.setFromMatrixPosition(seat.from(M.copy(this.head)))
+    this.orientation.setFromRotationMatrix(M)
     this.hands = [...session.inputSources].flatMap((source) => {
       const ray = source.targetRayMode === 'tracked-pointer' && frame.getPose(source.targetRaySpace, space)
       if (!ray) return []

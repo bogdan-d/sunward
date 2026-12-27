@@ -1,0 +1,195 @@
+import { Quaternion, Vector3 } from 'three'
+import { IMPULSE } from '../sim/propulsion.ts'
+import type { Ship } from '../sim/ship.ts'
+import type { Headset } from './headset.ts'
+
+// Individual dry announcements, each in a 2.5-second slot of computer.mp3.
+const lines = ['online', 'warp', 'drop', 'auto', 'manual', 'approach', 'orbit', 'match', 'collision', 'impact', 'heat',
+  'radiation', 'shields', 'hull', 'power', 'atmosphere', 'gear', 'touchdown', 'launch', 'gravity', 'jump'] as const
+export type Announcement = typeof lines[number]
+
+const direction = new Quaternion(), position = new Vector3()
+const smooth = (param: AudioParam, value: number, t: number) => param.setTargetAtTime(value, t, 0.07)
+
+function speaker(ctx: AudioContext, bus: AudioNode, x: number, y: number, z: number) {
+  const node = new PannerNode(ctx, { panningModel: 'HRTF', rolloffFactor: 0.32, refDistance: 1 })
+  node.connect(bus)
+  return { node, at: new Vector3(x, y, z) }
+}
+
+function bed(ctx: AudioContext, buffer: AudioBuffer, out: AudioNode, offset: number, seconds: number) {
+  const source = ctx.createBufferSource(), gain = ctx.createGain()
+  gain.gain.value = 0
+  source.buffer = buffer
+  source.loop = true
+  source.loopStart = offset
+  source.loopEnd = offset + seconds
+  source.connect(gain).connect(out)
+  source.start(0, offset)
+  return (t: number, level: number, speed: number) => {
+    smooth(gain.gain, level, t)
+    smooth(source.playbackRate, speed, t)
+  }
+}
+
+/** Fixed sources inside the cabin. Move them into the listener's frame to keep the mix independent of orbital speed. */
+function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
+  const main = ctx.createGain(), background = ctx.createGain()
+  main.gain.value = 0
+  main.connect(ctx.destination)
+  background.connect(main)
+  const aft = speaker(ctx, background, 0, -0.5, 2.5), vent = speaker(ctx, background, -1.2, 0.65, 0.2)
+  const jets = speaker(ctx, background, 0.9, -0.8, 1.6), console = speaker(ctx, main, 0.45, -0.28, -1.15)
+  const speakers = [aft, vent, jets, console]
+  const engine = bed(ctx, effects, aft.node, 0.1, 5)
+  const fan = bed(ctx, effects, vent.node, 5.3, 5)
+  const impulse = bed(ctx, effects, jets.node, 10.5, 7)
+  const tremor = bed(ctx, effects, aft.node, 10.5, 7)
+  const electrical = bed(ctx, effects, console.node, 0.1, 5)
+  let speaking: AudioBufferSourceNode | null = null, pending: Announcement | null = 'online'
+  let alarm = 0, next = 0
+  let warp = false, jumping = false, guiding = '', inOrbit = false, phase = '', alert: Announcement | null = null
+
+  function play(buffer: AudioBuffer, out: AudioNode, offset: number, seconds: number, level: number) {
+    const source = ctx.createBufferSource(), gain = ctx.createGain()
+    source.buffer = buffer
+    gain.gain.value = level
+    source.connect(gain).connect(out)
+    source.onended = () => {
+      source.disconnect()
+      gain.disconnect()
+      source.onended = null
+      if (speaking === source) speaking = null
+    }
+    source.start(0, offset, seconds)
+    return source
+  }
+
+  return (ship: Ship, headset: Headset, volume: number, computer: boolean) => {
+    const t = ctx.currentTime
+    if (t < next) return
+    next = t + 0.03
+    if (headset.on) direction.copy(headset.orientation).invert()
+    else direction.copy(ship.view).invert().multiply(ship.attitude)
+    for (const { node, at } of speakers) {
+      position.copy(at)
+      if (headset.on) position.sub(headset.face)
+      position.applyQuaternion(direction)
+      if (node.positionX) {
+        node.positionX.value = position.x
+        node.positionY.value = position.y
+        node.positionZ.value = position.z
+      } else node.setPosition(position.x, position.y, position.z)
+    }
+    const driving = ship.drive.active, jump = !!ship.jumpTime, order = ship.autopilot?.command ?? ''
+    const stage = ship.autopilot?.phase ?? '', warning = ship.alert
+    const stable = ship.assist === 'orbit' && (inOrbit || (ship.navigation.course?.e ?? 1) < 0.01)
+    if ((driving && !warp) || (jump && !jumping)) play(effects, aft.node, 17.7, 2.7, 0.66)
+    if ((!driving && warp) || (!jump && jumping)) play(effects, aft.node, 20.6, 1.5, 0.62)
+    if (warning && warning !== alert) {
+      pending = warning
+      speaking?.stop()
+      speaking = null
+      alarm = 0
+    } else if (!warning) {
+      if (jumping && !jump) pending = 'jump'
+      else if (stable && !inOrbit) pending = 'orbit'
+      else if (warp && !driving && order) pending = 'approach'
+      else if (driving !== warp) pending = driving ? 'warp' : 'drop'
+      else if (stage === 'Follow' && phase !== 'Follow') pending = 'match'
+      else if (!order && guiding && ship.assist === 'coast') {
+        const matched = (guiding === 'Match velocity' || guiding === 'Intercept') && ship.reference === ship.target &&
+          ship.world.motion(ship.target.body.id, position).distanceTo(ship.velocity) < 0.06
+        pending = matched ? 'match' : 'manual'
+      } else if (order && order !== guiding) pending = 'auto'
+    }
+    if (warning && warning !== 'impact' && t >= alarm) {
+      play(effects, console.node, 22.3, 0.96, 0.42)
+      alarm = t + 4
+    }
+    if (!computer) {
+      pending = null
+      speaking?.stop()
+      speaking = null
+    }
+    if (pending && !speaking) {
+      speaking = play(voice, console.node, lines.indexOf(pending) * 2.5, 2.5, 1)
+      pending = null
+    }
+    warp = driving
+    jumping = jump
+    guiding = order
+    inOrbit = stable
+    phase = stage
+    alert = warning
+
+    const thrust = Math.sqrt(ship.output / IMPULSE)
+    const power = jump ? 1 : driving ? Math.min(1, Math.log1p(ship.drive.speed) / 19) : 0.52 * thrust
+    smooth(main.gain, volume * (ship.external ? 0.52 : 1), t)
+    smooth(background.gain, speaking ? 0.38 : 1, t)
+    fan(t, 0.055, 0.96)
+    engine(t, 0.25 + power * 0.26, 1.15 + power * 1.55)
+    impulse(t, 0.43 * thrust, 0.62 + 0.6 * thrust)
+    tremor(t, 0.34 * Math.max(thrust ** 3, power * 0.62), 0.32 + power * 0.11)
+    electrical(t, 0.023 + power * 0.01, 5.4)
+  }
+}
+
+/** Nothing is fetched or connected until the pilot explicitly switches on sound. */
+export class BridgeAudio {
+  private context?: AudioContext
+  private mix?: ReturnType<typeof cabin>
+  private quiet = false
+  computer = true
+  volume = 0.55
+  failure = false
+
+  get enabled() { return !!this.context }
+  get status() {
+    if (this.failure) return 'Audio unavailable'
+    if (!this.context) return 'Sound off'
+    if (!this.mix) return 'Loading audio'
+    return this.context.state === 'running' || this.quiet ? 'Sound on' : 'Audio blocked'
+  }
+
+  async toggle() {
+    if (this.enabled) return this.close()
+    this.failure = false
+    this.quiet = false
+    let current: AudioContext | undefined
+    try {
+      const ctx = current = this.context = new AudioContext()
+      void ctx.resume().catch(() => {})
+      const load = async (name: string) => {
+        const response = await fetch(import.meta.env.BASE_URL + 'audio/' + name + '.mp3')
+        if (!response.ok) throw new Error('Missing cabin audio')
+        return ctx.decodeAudioData(await response.arrayBuffer())
+      }
+      const [effects, voice] = await Promise.all([load('bridge'), load('computer')])
+      if (ctx === this.context) this.mix = cabin(ctx, effects, voice)
+    } catch {
+      if (current !== this.context) return
+      this.close()
+      this.failure = true
+    }
+  }
+
+  silence(silent: boolean) {
+    const ctx = this.context
+    if (ctx && this.quiet !== silent) {
+      this.quiet = silent
+      void (silent ? ctx.suspend() : ctx.resume()).catch(() => {})
+    }
+  }
+
+  update(ship: Ship, headset: Headset) {
+    if (!this.context) return
+    this.silence(ship.paused || (headset.on ? !headset.visible : document.hidden))
+    if (!this.quiet) this.mix?.(ship, headset, this.volume, this.computer)
+  }
+
+  close() {
+    void this.context?.close().catch(() => {})
+    this.context = this.mix = undefined
+  }
+}

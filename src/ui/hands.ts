@@ -159,6 +159,7 @@ export function hands(app: App, menu: Panel) {
       if (session.visibilityState === 'visible') return
       rig.roam?.stop()
       app.ship?.stop()
+      stage.vessel?.audio.silence(true)
       deck.reset()
       held.clear()
       if (throwing.source) throwing.end(throwing.source, false)
