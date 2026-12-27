@@ -1,17 +1,21 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# solar-system
+# Sunward
 
 An interactive solar system in the browser. Everything is where it really is on the date shown, and drawn from what spacecraft have actually seen.
 
+**[Open it in your browser](https://bogdan-d.github.io/sunward/)**, on a computer, a phone or a VR headset. There is nothing to install.
+
 ![The whole system, Saturn, comet 3I/ATLAS passing Mars, and the Moon's shadow crossing Egypt](assets/screenshots.jpg)
+
+To run it yourself, with [Bun](https://bun.sh):
 
 ```sh
 bun install
 bun dev        # then open http://localhost:5173
 ```
 
-`bun run build` writes a static site to `dist/` that works from any folder on any host. `bun run check` type-checks and tests.
+`bun run build` writes a static site to `dist/` that works from any folder on any host. `bun run check` type-checks and tests. Every push to `main` is checked, built and published by [this workflow](.github/workflows/pages.yml).
 
 ## What you can do
 
@@ -34,11 +38,7 @@ bun dev        # then open http://localhost:5173
 
 ## In a headset
 
-```sh
-bun run vr     # then open the https address it prints in the headset's browser
-```
-
-The browser will warn about the certificate, which was made on the spot; accept it, then press **Enter VR**. If the page does not open at all, let port 5173 through your computer's firewall.
+Open <https://bogdan-d.github.io/sunward/> in the headset's browser and press **Enter VR**.
 
 The world in focus floats before you, about an arm's length away. Walk around it, or use the controllers:
 
@@ -49,7 +49,9 @@ The world in focus floats before you, about an arm's length away. Walk around it
 | trigger, or a pinch with bare hands | next moon or world |
 | grip | the whole system |
 
-A sign beside it says how many frames a second it draws, and how finely. This is a first version. [docs/vr.md](docs/vr.md) has the background and what could come next.
+A sign beside it says how many frames a second it draws, and how finely. This is a first version, tried on a Quest 3. [docs/vr.md](docs/vr.md) has the background and what could come next.
+
+To try your own changes, run `bun run vr` and open the https address it prints in the headset's browser. It will warn about the certificate, which was made on the spot; accept it. If the page does not open at all, let port 5173 through your computer's firewall.
 
 ## What is real
 
@@ -70,3 +72,7 @@ TypeScript, three.js and plain DOM.
 - `src/app.ts` decides where you go, what time does and what has been thrown in. `src/ui` is the interface on top.
 - `src/data` holds the catalogue: bodies, looks, notes, moments.
 - `tools` rebuilds the maps, orbits and catalogues. `tools/sources.tsv` lists the original files.
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). The maps, models and catalogues in `public` and `src/data`, and the typeface, were made by others and keep their own terms. Most come from NASA and its partners. The app names them all under View, then Credits. Some may not be used commercially without asking their owners, among them the Milky Way and several of Saturn's moons. [licences.txt](public/licences.txt) has the terms, [credits.ts](src/data/credits.ts) the credits, and [sources.tsv](tools/sources.tsv) the original files.

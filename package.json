@@ -1,6 +1,7 @@
 {
-  "name": "solar-system",
+  "name": "sunward",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",

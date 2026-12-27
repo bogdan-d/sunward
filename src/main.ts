@@ -60,7 +60,7 @@ app.onChange = () => {
   document.body.toggleAttribute('data-wide', app.wide)
   document.body.toggleAttribute('data-aiming', !!app.aiming)
   history.replaceState(null, '', app.wide ? location.pathname : `#${app.focus}`)
-  document.title = app.wide ? 'Solar System' : `${app.moment?.title ?? body(app.focus).name} | Solar System`
+  document.title = app.wide ? 'Sunward' : `${app.moment?.title ?? body(app.focus).name} | Sunward`
 }
 app.curtain = (closed) => {
   curtain.toggleAttribute('data-closed', closed)

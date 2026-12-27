@@ -34,7 +34,7 @@ export function menu(app: App, hooks: MenuHooks, throwSheet: HTMLElement) {
     app.stage.render()
     app.stage.renderer.domElement.toBlob((blob) => {
       if (!blob) return
-      const a = h('a', { href: URL.createObjectURL(blob), download: `solar-system-${app.wide ? 'overview' : app.focus}.png` })
+      const a = h('a', { href: URL.createObjectURL(blob), download: `sunward-${app.wide ? 'overview' : app.focus}.png` })
       a.click()
       setTimeout(() => URL.revokeObjectURL(a.href), 5000)
     })

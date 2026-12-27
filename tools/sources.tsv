@@ -31,6 +31,8 @@ mercury-sss/8k_mercury.jpg	https://www.solarsystemscope.com/textures/download/8k
 milkyway-2020-8k/milkyway_2020_8k.exr	https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004800/a004851/milkyway_2020_8k.exr
 mimas-pia17214/PIA17214.tif	https://assets.science.nasa.gov/content/dam/science/psd/photojournal/pia/pia17/pia17214/PIA17214.tif
 mimas-shape/mimas_ver64q.tab.obj	https://sbn.psi.edu/pds/shape-models/files/mimas/mimas_ver64q.tab.obj
+model-new-horizons/New_Horizons.glb	https://assets.science.nasa.gov/content/dam/science/psd/solar/2023/09/n/New_Horizons.glb	`gltf-transform optimize --texture-compress webp --texture-size 1024 --compress quantize --simplify false`
+model-voyager/Voyager.glb	https://assets.science.nasa.gov/content/dam/science/psd/solar/2023/09/v/Voyager.glb	`gltf-transform optimize --texture-compress webp --texture-size 1024 --compress quantize --simplify false`
 moon-color-2025/lroc_color_16bit_srgb_8k.tif	https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004700/a004720/lroc_color_16bit_srgb_8k.tif
 moon-elevation-64/ldem_64_uint.tif	https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004700/a004720/ldem_64_uint.tif
 nasa3d-ariel/Uranus - Ariel.tif	https://raw.githubusercontent.com/nasa/NASA-3D-Resources/master/Images%20and%20Textures/Uranus%20-%20Ariel/Uranus%20-%20Ariel.tif

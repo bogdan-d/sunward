@@ -35,7 +35,7 @@ def ask(name, url, query):
     CACHE.mkdir(parents=True, exist_ok=True)
     file = CACHE / name
     if not file.exists():
-        request = urllib.request.Request(f"{url}?{urllib.parse.urlencode(query)}", headers={"User-Agent": "Mozilla/5.0"})
+        request = urllib.request.Request(f"{url}?{urllib.parse.urlencode(query)}", headers={"User-Agent": "sunward/1.0"})
         for wait in (3, 6, 12, 0):
             try:
                 file.write_bytes(urllib.request.urlopen(request, timeout=90).read())

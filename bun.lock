@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "solar-system",
+      "name": "sunward",
       "dependencies": {
         "astronomy-engine": "^2.1.19",
         "three": "^0.188.0",

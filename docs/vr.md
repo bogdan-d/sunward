@@ -72,8 +72,8 @@ WebXR only works [over `https` or on `localhost`](https://www.w3.org/TR/webxr/).
 
 | Way | What it takes | Good for |
 | --- | --- | --- |
-| **Over your Wi-Fi** | `bun run vr` builds the app and serves it over `https` with a self-made certificate ([`@vitejs/plugin-basic-ssl`](https://github.com/vitejs/vite-plugin-basic-ssl)). Open port 5173 in this PC's firewall (`ufw` is on), and accept the warning in the headset, [as Meta's own guide does](https://developers.meta.com/vr/llmstxt/documentation/iwsdk/guides/02-testing-experience.md) | Trying it. No account, and nothing leaves the house. |
-| **From a web host** | Cloudflare, Netlify or Vercel. Each can put the page behind a login. GitHub Pages [needs a paid plan](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages) for a private repository, and the page itself would be public. | Using it anywhere, without the PC |
+| **Over your Wi-Fi** | `bun run vr` builds the app and serves it over `https` with a self-made certificate ([`@vitejs/plugin-basic-ssl`](https://github.com/vitejs/vite-plugin-basic-ssl)). Open port 5173 in the PC's firewall, and accept the warning in the headset, [as Meta's own guide does](https://developers.meta.com/vr/llmstxt/documentation/iwsdk/guides/02-testing-experience.md) | Trying changes before they are published |
+| **From a web host** | Nothing: every push to `main` is published at <https://bogdan-d.github.io/sunward/> | Using it anywhere, without the PC |
 | **Over USB** | Developer mode, then [`adb reverse`](https://developers.meta.com/vr/llmstxt/documentation/web/browser-remote-debugging.md) | Measuring and debugging on the headset |
 
 **Developer mode needs your personal details.** Meta wants [a verified developer account](https://developers.meta.com/vr/llmstxt/documentation/native/android/mobile-device-setup.md) and membership of a developer organisation. Its pages disagree on how to verify: phone number or payment card, or [also an authenticator app](https://developers.meta.com/vr/llmstxt/policy/developer-verification.md). Using VR mode does not need any of this. Exact GPU timings do, because the headset's browser [does not let a page measure them](https://github.com/VisIVOLab/VisIVOVisualAnalytics/issues/295). The sign in step 1 should be enough to do without.
@@ -98,7 +98,7 @@ This became possible on Linux only this autumn, when Chromium 157 [gained VR sup
 
 A second program carries the picture to the headset. Both have their app in the Meta store and need no developer mode:
 
-- **SteamVR with Steam Link** is better proven. [Valve has tested WebXR through it](https://github.com/flathub/org.chromium.Chromium/pull/637), and Steam is already on this PC. It has open bugs on [AMD graphics](https://github.com/ValveSoftware/SteamVR-for-Linux/issues/1083) and with [Quest 3](https://github.com/ValveSoftware/SteamVR-for-Linux/issues/1085).
+- **SteamVR with Steam Link** is better proven. [Valve has tested WebXR through it](https://github.com/flathub/org.chromium.Chromium/pull/637). It has open bugs on [AMD graphics](https://github.com/ValveSoftware/SteamVR-for-Linux/issues/1083) and with [Quest 3](https://github.com/ValveSoftware/SteamVR-for-Linux/issues/1085).
 - **[WiVRn](https://github.com/WiVRn/WiVRn)** is free, lighter and made for Linux (`wivrn-dashboard` in the AUR). Chromium [added support for it](https://github.com/utzcoz/chromium-webxr-linux) in version 159 of 17 December 2026, but I found nobody who reports using the two together.
 
 Both eyes of the full picture took 3 to 9 ms here, and 90 frames per second allow 11. Streaming adds work for the same chip, so it should fit, but not by much.
