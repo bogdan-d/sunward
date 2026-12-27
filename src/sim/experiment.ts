@@ -69,7 +69,7 @@ export type Change =
   | { kind: 'evolve'; id: BodyId; age?: number; rate?: number }
   | { kind: 'add'; object: Body; at: Vector3; velocity: Vector3 }
   | { kind: 'edit'; id: BodyId; values: Pick<Body, 'gm' | 'radius' | 'day' | 'tilt' | 'temperature' | 'material'> }
-  | { kind: 'move'; id: BodyId; at: Vector3; velocity?: Vector3 }
+  | { kind: 'move'; id: BodyId; at: Vector3; velocity?: Vector3; withMoons?: boolean }
   | { kind: 'push'; id: BodyId; delta: Vector3 }
   | { kind: 'remove'; id: BodyId }
   | { kind: 'collapse'; id: 'sun'; object: Body }

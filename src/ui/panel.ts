@@ -9,6 +9,7 @@ import { Board, EMBER, INK, SOFT } from './board.ts'
 import { day } from './dom.ts'
 import { collapsedSun, guest, horizon, isHole, massLabel, openLongitude, orbitAround, PRESETS, relativeVelocity } from '../sim/experiment.ts'
 import { AU } from '../sim/world.ts'
+import { defaults, SCENARIOS, YEAR, type Scenario } from '../sim/scenarios.ts'
 import { initialTemperature, starTemperature } from '../sim/thermal.ts'
 import { GROUPS } from './worlds.ts'
 import { elapsed } from './timeline.ts'
@@ -54,11 +55,17 @@ export function panel(app: App) {
   const go = (b: Body, x: number, y: number, w: number): Button => ({ x, y, w, text: b.name, on: !app.wide && b.id === app.focus, press: () => void app.visit(b.id) })
   let changing = false, confirming: BodyId | null = null, offset = 0
   let evolving: BodyId | null = null
+  let scenario: Scenario | null = null, values: number[] = [], replacing = false
+  const choose = (preset: Scenario) => {
+    scenario = preset
+    values = app.scenario?.preset === preset ? app.scenario.values.slice() : defaults(preset)
+    replacing = false
+  }
   let branchAt = -1
   let host: BodyId = 'sun', radii = 8
   const active = () => app.world.states.filter((s) => s.exists).map((s) => s.body)
   const subject = () => app.world.get(app.wide && app.world.get('earth').exists ? 'earth' : app.focus).body
-  const clear = () => { changing = false; evolving = null; confirming = null; offset = 0; branchAt = -1 }
+  const clear = () => { changing = false; evolving = null; confirming = null; offset = 0; branchAt = -1; scenario = null }
 
   function lay(): Button[] {
     const pages = PAGES.filter((p) => p !== 'Replay' || app.history)
@@ -100,6 +107,28 @@ export function panel(app: App) {
     } else if (page === 'Moments') {
       // through a telescope there is nothing to see with two eyes
       column(left, 2 * half, MOMENTS.filter((m) => !m.from).map((m) => ({ lead: m.when.slice(0, 4), text: m.title, on: app.moment === m, press: () => void app.relive(m) })))
+    } else if (page === 'Experiment' && scenario) {
+      const preset = scenario
+      column(left, half, [
+        { text: '‹ Experiment', press: clear },
+        ...SCENARIOS.map((s) => ({ text: s.name, on: s === preset, press: () => choose(s) })),
+      ])
+      const parameters = [YEAR, ...preset.parameters]
+      column(right, half, [
+        ...Array(6).fill(null),
+        ...parameters.map(({ label, unit, options }, i) => ({
+          text: `${label} · ${values[i]}${unit && ' ' + unit}  ›`, press: () => {
+            values[i] = options[(options.indexOf(values[i]!) + 1) % options.length]!
+            replacing = false
+          },
+        })),
+        { text: 'Reset to defaults', press: () => { values = defaults(preset); replacing = false } },
+        { text: replacing ? 'Replace current run?' : 'Start scenario', on: true, press: () => {
+          if (app.history && !replacing) { replacing = true; return }
+          clear()
+          void app.startScenario(preset, values)
+        } },
+      ])
     } else if (page === 'Experiment') {
       const focus = subject(), draft = app.draft
       const select = (b: Body) => {
@@ -126,7 +155,9 @@ export function panel(app: App) {
         app.world.sandbox && !draft ? { text: 'Put everything back', press: () => { clear(); app.restore() } } : null,
         starTrack ? { text: 'Stellar evolution', on: evolving === focus.id, press: () => { evolving = evolving === focus.id ? null : focus.id } } : null,
       ])
-      if (starTrack && evolving === focus.id) {
+      if (!edit && !draft) {
+        list.push({ x: right, y: top + 5 * ROW, w: half, text: 'Scenarios', press: () => choose(app.scenario?.preset ?? SCENARIOS[0]!) })
+      } else if (starTrack && evolving === focus.id) {
         column(right, half, [null, ...stellarActions(focus, starTrack, (a) => app.apply(a)), { text: '‹ Back', press: () => { evolving = null } }])
       } else if (b && (edit || app.tool === 'add')) {
         const adjust = (property: 'gm' | 'radius', factor: number) => {
@@ -266,7 +297,11 @@ export function panel(app: App) {
         if (hint) board.line(hint, x + 296, middle, 34, SOFT, w - 308)
         board.line(text, x + 22 + indent, middle, 40, on ? EMBER : INK, w - 34 - indent)
       }
-      if (mass) board.line(mass, WIDTH / 2 + 22, 100 + ROW / 2, 38, SOFT, WIDTH / 2 - 2 * PAD)
+      if (scenario) {
+        const x = WIDTH / 2 + 22, room = WIDTH / 2 - 2 * PAD
+        board.paragraph(scenario.description, x, 114, 35, INK, room)
+        board.line('Try ' + GEARS[scenario.gear]!.name.toLowerCase(), x, 100 + ROW * 5.4, 36, EMBER, room)
+      } else if (mass) board.line(mass, WIDTH / 2 + 22, 100 + ROW / 2, 38, SOFT, WIDTH / 2 - 2 * PAD)
       else if (page === 'Experiment') {
         const x = WIDTH / 2 + 22
         board.paragraph('Choose an object to throw or put in orbit. To change an existing world, visit it first.', x, 114, 38, SOFT, WIDTH / 2 - 2 * PAD)

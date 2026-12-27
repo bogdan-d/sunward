@@ -44,6 +44,17 @@ Open **Experiment**. You can pause first to set up several changes at the same i
 
 Up to 16 added objects can coexist. Find them under **Added objects** or by name. **Put everything back** restores the real system at the displayed date. Jumping to another date or choosing a Moment also ends the experiment.
 
+#### Scenarios
+
+Open **Experiment → Scenarios** on desktop or in a headset. Choose a scenario, adjust its starting conditions and select **Start scenario**. In VR, select a setting repeatedly to cycle through its values. The listed speed is a suggestion. The clock keeps your speed, pause and quarter-speed settings.
+
+Each setup starts from the planetary positions on 1 January at 12:00 UTC in the selected year. The default is 2027. Identical settings recreate the same starting conditions. The gravity solver determines the outcome. Starting a new scenario replaces the open run, so use **Experiment → Saved** to keep it. Use **Timeline → Restart** to replay the setup or return to **Scenarios** to change the inputs.
+
+- **A thousand Suns**, **Feeding the void** and **Nearby supernova** explore stellar disruption, accretion and radiation. Try changing the black hole in the first scenario to one solar mass and compare Earth's orbit.
+- **Earth with rings**, **The giant impact** and **Earth without the Moon** explore tides and collisions. The impact model can eject fragments. It does not simulate the formation of the Moon from a giant impact.
+- **Two Suns**, **The dying Sun** and **Eternal winter** change the sources of heat and gravity. The dying Sun has an independent aging control.
+- **Rogue star**, **Planetary migration** and **Planet Nine** perturb the planets. Jupiter's moons move with it. Planet Nine is a hypothetical world in a user-selected orbit.
+
 #### Light and temperature
 
 Select a planet during an experiment to see its mean **Temperature**, whether it is heating or cooling, its **Equilibrium** temperature if the light stayed the same, and the incoming **Irradiance** from stars and accretion disks in watts per square metre. Try replacing the Sun with an equal-mass black hole. Earth goes dark at once, but its oceans give it enough thermal inertia to cool gradually. Run at **1 month per second** and watch the temperature fall. Rewind to try another setup.

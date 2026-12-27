@@ -357,6 +357,12 @@ export class Sandbox {
           break
         case 'push': m.v.add(action.delta); break
         case 'move':
+          // Move a system in one intervention, without recording spurious escapes and recaptures.
+          if (action.withMoons) for (const moon of this.masses) {
+            if (moon.parent !== m.id) continue
+            moon.p.sub(m.p).add(this.centre.p).add(action.at)
+            if (action.velocity) moon.v.sub(m.v).add(this.centre.v).add(action.velocity)
+          }
           m.p.addVectors(this.centre.p, action.at)
           if (action.velocity) m.v.addVectors(this.centre.v, action.velocity)
           break

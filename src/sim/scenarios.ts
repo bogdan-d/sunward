@@ -1,0 +1,192 @@
+import { MathUtils, Vector3 } from 'three'
+import { body, type Body, type BodyId, type Template } from '../data/bodies.ts'
+import { dateToUt } from './clock.ts'
+import { collapsedSun, EARTH_GM, guest, horizon, openLongitude, orbitAround, PRESETS, SOLAR_GM, type Change } from './experiment.ts'
+import { Sandbox } from './sandbox.ts'
+import { AU, World } from './world.ts'
+
+interface Parameter {
+  label: string
+  unit: string
+  initial: number
+  options: number[]
+}
+
+interface Setup {
+  changes: Change[]
+  focus: BodyId
+  radii?: number
+  pole?: Vector3
+  yaw?: number
+  /** Frame a group of bodies out to this distance from the focus, in km. */
+  span?: number
+}
+
+export interface Scenario {
+  name: string
+  icon: Template
+  description: string
+  gear: number
+  parameters: Parameter[]
+  prepare: (world: World, first: number, second: number) => Setup
+}
+
+function parameter(label: string, unit: string, initial: number, ...options: number[]): Parameter {
+  return { label, unit, initial, options }
+}
+
+export const YEAR = parameter('Start year', '', 2027, 1900, 2000, 2027, 2050, 2100, 2200)
+const separation = parameter('Separation', 'AU', 3, 0.5, 1, 2, 3, 5, 10, 30)
+const starMass = parameter('Star mass', 'Suns', 1, 0.25, 0.5, 1, 2, 5, 10)
+const star = (world: World, mass: number) => ({
+  ...guest(world, PRESETS.find((p) => p.name === 'Star')!)!,
+  gm: mass * SOLAR_GM, radius: 695700 * mass ** 0.7, temperature: 5772 * mass ** 0.42,
+})
+
+/** Orient a close orbit so sunlight catches the debris in any season. */
+export function skimOrbit(world: World, moon: Body, distance = 9200, inclination = 25) {
+  const earth = world.get('earth')
+  distance = Math.max(distance, 1.02 * (earth.body.radius + moon.radius))
+  const start = Math.atan2(-earth.position.z, earth.position.x) * MathUtils.RAD2DEG + 90
+  const longitude = openLongitude(world, 'earth', moon, distance, start)
+  const { at, velocity } = orbitAround(world, 'earth', moon, distance, longitude, inclination)
+  const pole = at.clone().sub(earth.position).cross(velocity.clone().sub(world.velocity('earth'))).normalize()
+  return { at, velocity, pole }
+}
+
+export function supernovaStar(object: Body, mass: number, distance: number) {
+  return {
+    object: { ...object, gm: mass * SOLAR_GM, radius: 5.2e6, temperature: 25000 },
+    at: new Vector3(1, 0.35, -0.5).setLength(distance * AU), velocity: new Vector3(),
+  }
+}
+
+export const SCENARIOS: readonly Scenario[] = [
+  {
+    name: 'A thousand Suns', icon: 'blackhole', gear: 5,
+    description: 'Replace the Sun with a black hole. Follow Earth as its old orbital speed becomes too slow to keep it clear.',
+    parameters: [parameter('Hole mass', 'Suns', 1000, 1, 5, 10, 100, 500, 1000, 5000)],
+    prepare(world, mass) {
+      const object = collapsedSun(world)!, gm = mass * SOLAR_GM
+      return { focus: 'earth', radii: 7, changes: [
+        { kind: 'collapse', id: 'sun', object },
+        { kind: 'edit', id: object.id, values: { gm, radius: horizon(gm) } },
+      ] }
+    },
+  },
+  {
+    name: 'Earth with rings', icon: 'earth', gear: 3,
+    description: 'Put a second moon close to Earth. Watch for tidal breakup, then speed up to see whether a new moon forms.',
+    parameters: [parameter('Orbit radius', 'km', 9200, 8500, 9200, 10500, 12000, 16000, 25000), parameter('Inclination', '°', 25, 0, 25, 45, 70, 90)],
+    prepare(world, radius, inclination) {
+      const object = guest(world, body('moon'))!
+      const { at, velocity, pole } = skimOrbit(world, object, radius, inclination)
+      return { focus: 'earth', radii: Math.max(6.1, 3.2 * radius / body('earth').radius), pole, changes: [{ kind: 'add', object, at, velocity }] }
+    },
+  },
+  {
+    name: 'Two Suns', icon: 'sun', gear: 6,
+    description: 'Give the Sun a stellar companion. Track the inner planets or age one star to test wind capture.',
+    parameters: [starMass, separation],
+    prepare(world, mass, distance) {
+      const object = star(world, mass)
+      return { focus: 'sun', span: distance * AU, changes: [{ kind: 'add', object, ...orbitAround(world, 'sun', object, distance * AU, 0, 0) }] }
+    },
+  },
+  {
+    name: 'The dying Sun', icon: 'sun', gear: 6,
+    description: 'Start late in the Sun’s life. Watch its surface expand past the inner planets before the core cools.',
+    parameters: [parameter('Starting age', '% of lifetime', 117, 90, 100, 110, 117, 119), parameter('Aging rate', '% per sec', 1, 0.1, 1, 5)],
+    prepare: (_, age, rate) => ({ focus: 'sun', changes: [{ kind: 'evolve', id: 'sun', age: age / 100, rate: rate / 100 }] }),
+  },
+  {
+    name: 'Rogue star', icon: 'reddwarf', gear: 7,
+    description: 'Send a star across the planetary orbits. Look for planets that escape or leave with the passing star.',
+    parameters: [starMass, parameter('Entry speed', 'km/s', 45, 20, 30, 45, 60, 90, 120)],
+    prepare: (world, mass, speed) => ({
+      focus: 'sun', span: 6 * AU, changes: [{ kind: 'add', object: star(world, mass), at: new Vector3(5, 0.25, 1).multiplyScalar(AU), velocity: new Vector3(-speed, 0, 0) }],
+    }),
+  },
+  {
+    name: 'The giant impact', icon: 'mars', gear: 1,
+    description: 'Aim a Mars-sized body at Earth. Vary the approach to see a merger, escaping debris or a grazing pass.',
+    parameters: [parameter('Closing speed', 'km/s', 15, 5, 8, 12, 15, 20, 40), parameter('Side speed', 'km/s', 3, 0, 3, 6, 10, 15, 25)],
+    prepare(world, speed, side) {
+      const object = { ...guest(world, body('mars'))!, name: 'Impactor' }
+      const earth = world.get('earth'), light = earth.position.clone().normalize().negate()
+      // Approach across the sunlit limb so both bodies are visible at every starting date.
+      const axis = new Vector3(light.z, 0, -light.x).normalize()
+      const at = earth.position.clone().addScaledVector(axis, earth.body.radius + object.radius + 1500)
+      const velocity = world.velocity('earth').addScaledVector(axis, -speed).addScaledVector(light, side)
+      const yaw = Math.atan2(light.x, light.z) + 0.32
+      return { focus: 'earth', radii: 9, yaw, changes: [{ kind: 'add', object, at, velocity }] }
+    },
+  },
+  {
+    name: 'Eternal winter', icon: 'earth', gear: 7,
+    description: 'Remove the Sun. Follow Earth’s temperature and watch its oceans freeze as it drifts away.',
+    parameters: [parameter('Earth at start', 'K', 288.15, 265, 288.15, 310, 350, 390)],
+    prepare: (_, temperature) => ({ focus: 'earth', changes: [
+      { kind: 'edit', id: 'earth', values: { gm: EARTH_GM, radius: body('earth').radius, temperature } },
+      { kind: 'remove', id: 'sun' },
+    ] }),
+  },
+  {
+    name: 'Feeding the void', icon: 'blackhole', gear: 2,
+    description: 'Send a star past a black hole. Change the sideways speed to see how much gas settles into a disk.',
+    parameters: [parameter('Hole mass', 'Suns', 10, 2, 5, 10, 25, 50), parameter('Side speed', 'km/s', 74, 0, 40, 74, 120, 250, 500)],
+    prepare(world, mass, speed) {
+      const object = collapsedSun(world)!, gm = mass * SOLAR_GM
+      return { focus: object.id, span: 4.5e6, changes: [
+        { kind: 'add', object: { ...object, gm, radius: horizon(gm) }, at: new Vector3(4.5e6, 0, 0), velocity: new Vector3(0, 0, -speed) },
+      ] }
+    },
+  },
+  {
+    name: 'Nearby supernova', icon: 'sun', gear: 4,
+    description: 'Collapse a massive star, then visit Earth. The flash arrives ahead of the gas and heats the surface.',
+    parameters: [parameter('Star mass', 'Suns', 12, 8, 12, 20, 25, 35, 60, 120), parameter('Distance', 'AU', 60, 10, 30, 60, 100, 600, 6000)],
+    prepare(world, mass, distance) {
+      const launch = supernovaStar(star(world, mass), mass, distance)
+      return { focus: launch.object.id, changes: [{ kind: 'add', ...launch }, { kind: 'supernova', id: launch.object.id }] }
+    },
+  },
+  {
+    name: 'Planetary migration', icon: 'jupiter', gear: 6,
+    description: 'Move Jupiter and its moons to a tighter orbit. Watch what happens to the inner planets.',
+    parameters: [parameter('Orbit radius', 'AU', 1.5, 0.4, 0.75, 1, 1.5, 2, 3), parameter('Inclination', '°', 0, 0, 15, 30, 60, 90)],
+    prepare(world, distance, inclination) {
+      const orbit = orbitAround(world, 'sun', body('jupiter'), distance * AU, 0, inclination)
+      return { focus: 'sun', span: Math.max(distance, 1.5) * AU, changes: [{ kind: 'move', id: 'jupiter', ...orbit, withMoons: true }] }
+    },
+  },
+  {
+    name: 'Earth without the Moon', icon: 'moon', gear: 6,
+    description: 'Remove the Moon without pushing Earth. Follow the subtle change in Earth’s path around the Sun.',
+    parameters: [],
+    prepare: () => ({ focus: 'earth', radii: 7, changes: [{ kind: 'remove', id: 'moon' }] }),
+  },
+  {
+    name: 'Planet Nine', icon: 'neptune', gear: 8,
+    description: 'Place a hypothetical cold planet beyond Neptune. Explore its orbit and the pull it exerts on distant worlds.',
+    parameters: [parameter('Planet mass', 'Earths', 5, 2, 5, 8, 10, 20), parameter('Orbit radius', 'AU', 400, 100, 200, 400, 600, 800)],
+    prepare(world, mass, distance) {
+      const object = { ...guest(world, body('neptune'))!, name: 'Planet Nine', gm: mass * EARTH_GM, radius: 6378 * mass ** 0.4, temperature: 30 }
+      return { focus: object.id, radii: 6, changes: [{ kind: 'add', object, ...orbitAround(world, 'sun', object, distance * AU, 40, 20) }] }
+    },
+  },
+]
+
+export const defaults = (scenario: Scenario) => [YEAR.initial, ...scenario.parameters.map((p) => p.initial)]
+
+/** Build from an exact, independent ephemeris. The existing run is untouched until setup succeeds. */
+export function prepareScenario(scenario: Scenario, values = defaults(scenario)) {
+  const [year, first = 0, second = 0] = values
+  const world = new World()
+  world.update(dateToUt(Date.UTC(year!, 0, 1, 12)), true)
+  const { changes, ...view } = scenario.prepare(world, first, second)
+  const sim = new Sandbox(world), recording = sim.record()
+  recording.frames[0]!.events.push({ kind: 'change', text: scenario.name, focus: 'sun' })
+  for (const change of changes) sim.change(change)
+  return { sim, view, start: recording.start }
+}

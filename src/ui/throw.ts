@@ -94,6 +94,7 @@ export function thrower(app: App) {
   const replay = timeline(app)
   const banner = h('div', { class: 'banner', hidden: true }, h('p', {}, since), replay.toggle, h('button', { on: { click: () => app.restore() } }, 'Put everything back'), news)
   let quiet = 0, torn = false
+  let run = app.history
   const nameOf = (id: BodyId) => app.world.get(id).body.kind === 'guest' ? app.world.get(id).body.name : called(id)
   app.onCollision = ({ lost, into, message }) => {
     const name = nameOf(lost)
@@ -111,6 +112,7 @@ export function thrower(app: App) {
     element: h('div', {}, aim, banner, replay.panel),
     update() {
       replay.update()
+      if (run !== app.history) { run = app.history; news.textContent = ''; torn = false }
       if (app.history && !app.history.live) news.textContent = ''
       if (torn && app.world.get('sun').exists) news.textContent = ''
       aim.hidden = !app.aiming
@@ -128,7 +130,8 @@ export function thrower(app: App) {
         else if (!preset.hidden) help.textContent += ' Try 10 minutes per second for the close-up.'
       }
       banner.hidden = app.unrealSince === null || !!app.aiming
-      if (app.unrealSince !== null) since.textContent = `Experiment started on ${day(utToDate(app.unrealSince))}.`
+      if (app.unrealSince !== null) since.textContent = app.scenario
+        ? `${app.scenario.preset.name} · ${app.scenario.values[0]}` : `Experiment started on ${day(utToDate(app.unrealSince))}.`
       else news.textContent = ''
     },
   }

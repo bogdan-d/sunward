@@ -3,6 +3,8 @@ import type { Body, BodyId } from '../data/bodies.ts'
 import { LOOKS, colorOf } from '../data/looks.ts'
 import { DENSITY, EARTH_GM, SOLAR_GM, PRESETS, axialTilt, collapsedSun, direction, guest, horizon, isHole, massLabel, openLongitude, orbitAround, relativeVelocity, templateOf, type Change } from '../sim/experiment.ts'
 import { AU } from '../sim/world.ts'
+import { GEARS } from '../sim/clock.ts'
+import { defaults, SCENARIOS, YEAR, type Scenario } from '../sim/scenarios.ts'
 import { initialTemperature, starTemperature } from '../sim/thermal.ts'
 import { h, number } from './dom.ts'
 import { saved } from './saved.ts'
@@ -39,21 +41,51 @@ export function experiment(app: App) {
   const worlds = (except?: BodyId) => world.states.filter((s) => s.exists && s.body.id !== except).map(({ body: b }) => [b.id, b.name] as const)
   let target: BodyId
 
-  function tabs(change: boolean | 'saved') {
+  function tabs(change: boolean | 'saved' | 'scenarios') {
     const add = button('Add an object', catalogue)
     const alter = button('Change a world', () => edit(target))
+    const presets = button('Scenarios', scenarios)
     const library = button('Saved', () => show(tabs('saved'), saved(app, close)))
-    ;(change === 'saved' ? library : change ? alter : add).setAttribute('aria-current', 'true')
+    ;(change === 'saved' ? library : change === 'scenarios' ? presets : change ? alter : add).setAttribute('aria-current', 'true')
     alter.disabled = worlds().length === 0
-    return h('div', { class: 'modes' }, add, alter, library, button('×', close, 'close'))
+    return h('div', { class: 'modes' }, add, alter, presets, library, button('×', close, 'close'))
   }
 
   function show(...items: HTMLElement[]) {
-    if (app.history && !app.history.live && !items.some((item) => item.classList.contains('saved')))
+    if (app.history && !app.history.live && !items.some((item) => item.matches('.saved, .scenarios')))
       items.push(help('Changing this moment starts a branch and replaces the later history. Save first to keep both runs.'))
     sheet.replaceChildren(...items)
     sheet.scrollTop = 0
     sheet.querySelector('.close')?.setAttribute('aria-label', 'Close experiment')
+  }
+
+  function scenarios() {
+    const list = h('ul', { class: 'scenarios' })
+    for (const preset of SCENARIOS) {
+      const open = button('', () => setup(preset))
+      open.setAttribute('aria-label', preset.name)
+      open.append(disc(preset.icon), h('span', {}, preset.name), h('small', {}, GEARS[preset.gear]!.name.toLowerCase()))
+      list.append(h('li', {}, open))
+    }
+    show(tabs('scenarios'), help('Choose a starting point, then adjust the setup. The suggested speeds are optional.'), list)
+  }
+
+  function setup(preset: Scenario, reset = false) {
+    const current = app.scenario
+    const values = !reset && current?.preset === preset ? current.values : defaults(preset)
+    const parameters = [YEAR, ...preset.parameters]
+    const inputs = parameters.map((p, i) => choice(p.options.map((x) => [String(x), String(x)] as const), String(values[i])))
+    const launch = () => {
+      close()
+      void app.startScenario(preset, inputs.map((input) => Number(input.value)))
+    }
+    const controls = form(app.history ? 'Replace current run and start' : 'Start scenario', launch,
+      ...inputs.map((input, i) => row(parameters[i]!.label, input, parameters[i]!.unit)),
+      help(`Starts on 1 January at 12:00 UTC. Try ${GEARS[preset.gear]!.name.toLowerCase()}. Your current speed and pause setting stay in place.`),
+      ...(app.history ? [help('This replaces the open experiment. Save it first to keep its timeline.')] : []))
+    controls.className = 'scenarios'
+    show(h('div', { class: 'subject' }, button('‹ Scenarios', scenarios), disc(preset.icon), h('strong', {}, preset.name)),
+      help(preset.description), controls, button('Reset to defaults', () => setup(preset, true), 'hand'))
   }
 
   function catalogue() {

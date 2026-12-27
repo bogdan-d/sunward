@@ -3,7 +3,8 @@ import { BODIES, body, type Body, type BodyId } from './data/bodies.ts'
 import type { Moment } from './data/moments.ts'
 import { ease } from './ease.ts'
 import { Clock, dateToUt } from './sim/clock.ts'
-import { isHole, openLongitude, orbitAround, SOLAR_GM, type Change } from './sim/experiment.ts'
+import { isHole, SOLAR_GM, type Change } from './sim/experiment.ts'
+import { prepareScenario, skimOrbit, supernovaStar, type Scenario } from './sim/scenarios.ts'
 import { Sandbox, type Collision } from './sim/sandbox.ts'
 import type { Recording } from './sim/history.ts'
 import { AU, World } from './sim/world.ts'
@@ -27,6 +28,7 @@ export class App {
   get aiming() { return this.draft?.id ?? null }
   editing = false
   slow = false
+  scenario: { preset: Scenario; values: number[] } | null = null
   get history() { return this.world.sandbox?.recording ?? null }
   /** when gravity took over from the real courses, days since J2000 */
   unrealSince: number | null = null
@@ -301,13 +303,7 @@ export class App {
   /** Launch a second moon on a close, tilted orbit. The usual tidal calculation decides its fate. */
   skimEarth() {
     if (!this.canSkimEarth || !this.draft) return
-    const earth = this.world.get('earth')
-    const distance = Math.max(9200, 1.02 * (earth.body.radius + this.draft.radius))
-    // Orient the orbit so sunlight catches the debris in any season.
-    const start = Math.atan2(-earth.position.z, earth.position.x) * MathUtils.RAD2DEG + 90
-    const longitude = openLongitude(this.world, 'earth', this.draft, distance, start)
-    const { at, velocity } = orbitAround(this.world, 'earth', this.draft, distance, longitude, 25)
-    const pole = at.clone().sub(earth.position).cross(velocity.clone().sub(this.world.velocity('earth'))).normalize()
+    const { at, velocity, pole } = skimOrbit(this.world, this.draft)
     this.launch(this.draft.id, at, velocity)
     void this.go('earth', this.stage.rig.compose('earth', { radii: 6.1, pole }))
   }
@@ -320,10 +316,10 @@ export class App {
   nearbySupernova() {
     if (!this.canExplodeStar || !this.draft) return
     const { id } = this.draft
-    const gm = this.draft.gm && this.draft.gm >= 8 * SOLAR_GM && this.draft.gm <= 120 * SOLAR_GM ? this.draft.gm : 12 * SOLAR_GM
-    this.draft = { ...this.draft, gm, radius: 5.2e6, temperature: 25000 }
-    const position = new Vector3(1, 0.35, -0.5).setLength(60 * AU)
-    this.launch(id, position, new Vector3())
+    const mass = (this.draft.gm ?? 0) / SOLAR_GM
+    const { object, at, velocity } = supernovaStar(this.draft, mass >= 8 && mass <= 120 ? mass : 12, 60)
+    this.draft = object
+    this.launch(id, at, velocity)
     this.apply({ kind: 'supernova', id })
     void this.visit(id)
   }
@@ -331,6 +327,31 @@ export class App {
   /** Something to try a throw on before letting go. */
   rehearsal(): Sandbox {
     return this.world.sandbox ?? new Sandbox(this.world)
+  }
+
+  /** Cut straight to the experiment so a fast clock cannot skip an encounter during the flight. */
+  async startScenario(preset: Scenario, values: number[]) {
+    const trip = this.setOut()
+    if (!(await this.stepBack(trip)) || trip !== this.trip) return
+    const { sim, start, view } = prepareScenario(preset, values)
+    const { stage, world, clock, slow } = this
+    this.touring = false
+    this.forget()
+    this.slow = slow
+    this.scenario = { preset, values: values.slice() }
+    clock.set(start)
+    this.unrealSince = start
+    world.sandbox = sim
+    world.update(start, true)
+    stage.place()
+    this.wide = !!view.span && view.focus === 'sun'
+    const shot = view.span ? {
+      yaw: 0.22, pitch: 0.6,
+      reach: stage.scale.distance(body('sun'), view.span) * 3.6 / Math.min(1, stage.rig.camera.aspect),
+    } : stage.rig.compose(view.focus, view)
+    if (view.yaw != null) shot.yaw = view.yaw
+    stage.rig.fly(view.focus, shot, 0.01)
+    this.changed()
   }
 
   /** Let go. From now on every body moves by gravity alone. */
@@ -416,6 +437,7 @@ export class App {
   }
 
   private forget() {
+    this.scenario = null
     this.slow = false
     this.world.sandbox?.dispose()
     this.world.sandbox = null
