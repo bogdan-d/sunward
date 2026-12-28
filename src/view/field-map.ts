@@ -7,7 +7,7 @@ import { distance, h } from '../ui/dom.ts'
 import type { Landscape } from './landscape.ts'
 
 const size = 800, footer = 190, width = 0.79, centre = size / 2
-const cyan = '#77e6ff', amber = '#ffb55d', white = '#f2fbff', navy = '#041423'
+const cyan = '#77e6ff', amber = '#ffb55d', mint = '#85ffc5', white = '#f2fbff', navy = '#041423'
 const normal = new Vector3()
 const coordinate = (n: number, labels: string) => Math.abs(n * 180 / Math.PI).toFixed(5) + '° ' + labels[n < 0 ? 1 : 0]
 
@@ -95,7 +95,7 @@ export class FieldMap {
     const labels: [number, number, number][] = []
     function marker(p: Vector3, title: string, color: string, icon: string, route: boolean) {
       const { u, v, outside } = map.locate(p)
-      if (outside && !route && icon !== 'ship') return
+      if (outside && !route && icon !== 'ship' && icon !== 'rover') return
       const x = u * size, y = v * size
       if (route || icon === 'ship') {
         c.setLineDash([11, 9])
@@ -111,6 +111,7 @@ export class FieldMap {
         c.lineTo(-10, -13)
         c.lineTo(-10, 13)
       } else if (icon === 'ship') c.rect(-11, -11, 22, 22)
+      else if (icon === 'rover') c.roundRect(-15, -10, 30, 20, 6)
       else if (icon === 'beacon') c.arc(0, 0, 12, 0, 2 * Math.PI)
       else { c.rotate(Math.PI / 4); c.rect(-10, -10, 20, 20) }
       c.closePath()
@@ -133,9 +134,9 @@ export class FieldMap {
       c.fill()
       text(title, left + w / 2, ty + 21, w - 20, color, 26, 'center')
     }
-    if (cursor || target) marker(point, name, amber, cursor ? 'waypoint' : target!.kind, true)
+    if (cursor || target) marker(point, name, !cursor && target?.kind === 'rover' ? mint : amber, cursor ? 'waypoint' : target!.kind, true)
     marker(map.home, 'Asteria', cyan, 'ship', false)
-    for (const mark of log.marks) if (mark !== target || cursor) marker(mark.local, mark.name, white, mark.kind, false)
+    for (const mark of log.marks) if (mark !== target || cursor) marker(mark.local, mark.name, mark.kind === 'rover' ? mint : white, mark.kind, false)
     c.save()
     c.translate(centre, centre)
     c.rotate(frame.bearing(walker.forward) * Math.PI / 180)

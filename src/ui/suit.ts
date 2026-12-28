@@ -40,13 +40,18 @@ export function suitControls(app: App) {
       h('button', { attr: { popovertarget: menu.id } }, 'Suit'),
       h('button', { title: 'Return to the bridge · B or Esc', on: { click: () => app.ship?.walk() } }, 'Board ship')), menu)
   const camera = h('button', { title: 'Change driving view · V', on: { click: () => app.ship?.roverView() } })
+  const lights = h('button', { title: 'Rover headlights · F', on: { click: () => {
+    const r = app.ship?.driving
+    if (r) r.lights = !r.lights
+  } } }, 'Lights')
+  const audio = h('button', { title: 'Rover sound', on: { click: () => void app.stage.vessel?.audio.toggle() } }, 'Sound')
   const exit = h('button', { title: 'Exit when stopped · G', on: { click: () => app.ship?.useRover() } })
   const drive = h('div', { class: 'suit-bar rover-bar', hidden: true },
     h('div', {}, h('span', {}, 'Lynx'),
       h('button', { title: 'Surface map · M', on: { click: () => app.ship?.toggleMap() } }, 'Map'),
       camera,
       h('button', { title: 'Recenter view · C', on: { click: () => app.ship?.driving?.centerView() } }, 'Center')),
-    h('div', {},
+    h('div', {}, lights, audio,
       h('button', { title: 'Set upright · R', on: { click: () => app.ship?.recoverRover() } }, 'Recover'), exit))
 
   function tick(ship: Ship) {
@@ -66,6 +71,8 @@ export function suitControls(app: App) {
       const tip = action ?? (vehicle.tipped ? 'Overturned' : vehicle.contacts ? 'Brake to exit' : 'Airborne')
       if (exit.textContent !== tip) exit.textContent = tip
       if (exit.disabled === !!action) exit.disabled = !action
+      if (lights.ariaPressed !== String(vehicle.lights)) lights.ariaPressed = String(vehicle.lights)
+      if (audio.ariaPressed !== String(app.stage.vessel?.audio.enabled)) audio.ariaPressed = String(app.stage.vessel?.audio.enabled)
       return
     }
     if (rover.hidden === !!action) rover.hidden = !action

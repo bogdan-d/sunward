@@ -135,7 +135,7 @@ export function panel(app: App) {
             map.cursor ? { text: 'Save waypoint', press: () => map.save() } : null,
             plant,
             map.cursor ? { text: 'Cancel pin', press: () => map.cursor = undefined }
-            : log.target && log.target.kind !== 'landmark'
+            : log.editable
               ? { text: 'Remove marker', press: () => log.remove() } : null,
             { text: 'Asteria · home', on: !log.target && !map.cursor, press: () => map.select() },
             log.marks.length > count ? { text: 'More markers', press: () => markerPage += count } : null,
@@ -160,6 +160,11 @@ export function panel(app: App) {
         column(right, half, vehicle ? [
           { text: vehicle.chase ? 'Driver view' : 'Chase view', press: () => { ship.roverView(); board.mesh.visible = false } },
           chart,
+          { text: 'Rover lights', on: vehicle.lights, press: () => vehicle.lights = !vehicle.lights },
+          { text: 'Rover sound', on: audio.enabled, hint: audio.status, press: () => void audio.toggle() },
+          { text: 'Level horizon', on: ship.steadyRover, press: () => ship.steadyRover = !ship.steadyRover },
+          { text: 'Grab wheel', on: ship.grabWheel, press: () => ship.grabWheel = !ship.grabWheel },
+          plant,
           { text: 'Recover rover', press: () => { ship.recoverRover(); board.mesh.visible = false } },
         ] : [
           rover,

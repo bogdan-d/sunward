@@ -22,6 +22,12 @@
 .pedals > div { display: flex; gap: 7px; }
 .pedals button { touch-action: none; padding: 11px 14px; }
 .pedals button:active { background: #12658d; }
+@media (orientation: landscape) {
+  .flight-touch.pedals { bottom: 38%; }
+}
+@media (orientation: portrait) {
+  .flight-touch.pedals { bottom: 15%; }
+}
 .flight-site:not([hidden]) { flex-wrap: wrap; }
 @media (max-width: 720px) {
   .suit-bar > div:not(.sheet) button { padding-inline: 5px; }

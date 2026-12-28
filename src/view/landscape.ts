@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Color, Group, MathUtils, Matrix3, Matrix4, Mesh, Quaternion, Vector3, Vector4 } from 'three'
+import { BufferAttribute, BufferGeometry, Color, Group, MathUtils, Matrix3, Matrix4, Mesh, Quaternion, Vector3, Vector4, type WebGLRenderer } from 'three'
 import { colorOf } from '../data/looks.ts'
 import type { BodyId } from '../data/bodies.ts'
 import { Heights, datum, groundKind } from '../sim/elevation.ts'
@@ -19,6 +19,7 @@ import { beacons } from './beacons.ts'
 import { roverUniforms, roverView } from './rover.ts'
 import { Weather } from './weather.ts'
 import { Downwash } from './downwash.ts'
+import { Tracks } from './tracks.ts'
 import lamps from './glsl/lamps.glsl?raw'
 
 const units = UNITS_PER_AU / AU
@@ -54,10 +55,11 @@ export class Landscape {
   readonly lamp = { uLampEye: { value: new Vector3() }, uLampAim: { value: new Vector3() }, uFlashlight: { value: false } }
   private readonly weather = new Weather()
   private readonly sky = this.weather.sky
+  private readonly tracks = new Tracks()
   private readonly grid = new Mesh(grid(), paint({
     uniforms: {
       uAnchor: { value: new Vector3() }, uViewer: { value: new Vector3() }, uTile: { value: new Vector4() },
-      ...this.weather.uniforms, ...this.lamp, ...roverUniforms(), uTint: { value: new Color() },
+      ...this.weather.uniforms, ...this.lamp, ...roverUniforms(), ...this.tracks.uniforms, uTint: { value: new Color() },
       uIce: { value: false }, uVolcanic: { value: false }, uLava: { value: false },
       uShip: { value: new Vector3() }, uToHull: { value: new Matrix3() }, uShadow: { value: 0 },
       uHeadlights: { value: false }, uLandingLights: { value: false },
@@ -79,6 +81,7 @@ export class Landscape {
   private readonly stones = stones(this.grid.material.uniforms)
   private readonly beacons = beacons(this.grid.material.uniforms)
   private buggy?: ReturnType<typeof roverView>
+  get steeringColumn() { return this.buggy?.column }
   private readonly dust = new Downwash(this.grid.material.uniforms)
   private worker?: Worker
   private pending = false
@@ -90,7 +93,7 @@ export class Landscape {
   private altitude = Infinity
   private fade = 0
 
-  constructor() {
+  constructor(private readonly renderer: WebGLRenderer) {
     this.grid.frustumCulled = false
     this.grid.renderOrder = -4
     this.root.add(this.grid, this.sky, this.stones.mesh, this.stones.shadows, this.dust.mesh, this.beacons.mesh)
@@ -160,6 +163,7 @@ export class Landscape {
 
   clear() {
     this.dust.clear()
+    this.tracks.clear()
     this.worker?.terminate()
     this.request?.controller.abort()
     this.worker = this.request = this.patch = this.map = undefined
@@ -235,11 +239,14 @@ export class Landscape {
     u.uLandingLights!.value = ship.landingLights && ship.gear && !ship.systems.lost && ground.height < 0.6
     this.beacons.update(ground, ship.surfaceLog, this.anchor)
     if (ground.rover && !this.buggy) {
-      this.buggy = roverView(u)
+      this.buggy = roverView(u, this.renderer)
       this.root.add(this.buggy.root)
     }
     u.uDeployed!.value = !!ground.rover
-    this.buggy?.update(ground.rover, this.anchor)
+    u.uRoverLights!.value = !!ship.driving?.lights && !!ship.driving.charge
+    u.uBraking!.value = !!ship.driving?.braking
+    this.buggy?.update(ground.rover, this.anchor, dt)
+    this.tracks.update(ground, eye, this.anchor, dt)
     this.dust.update(ship, ground, this.anchor, dt)
     u.uShadow!.value = 1 - smoothstep(ground.height, 0.07, 0.2)
     u.uShip!.value.subVectors(ship.position, host.position).applyQuaternion(inverse).sub(this.anchor)

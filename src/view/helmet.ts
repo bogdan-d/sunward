@@ -113,7 +113,7 @@ export class Helmet {
     const half = depth * Math.tan(camera.fov * Math.PI / 360) * power
     root.scale.set(1 / power, 1 / power, 1)
     rim.visible = environment.mesh.visible = !scope && !rover
-    motion.mesh.visible = !scope
+    motion.mesh.visible = !scope && (!rover || rover.chase || ship.paused || !vr && aspect < 1.24)
     this.lenses.visible = this.zoom.mesh.visible = scope
     if (scope) {
       const { lenses, zoom } = this, u = lenses.material.uniforms
@@ -157,7 +157,7 @@ export class Helmet {
     if (this.elapsed < 0.12) return
     this.elapsed = 0
     compass(this.tape, walker, root.quaternion)
-    if (scope) return
+    if (scope || !motion.mesh.visible) return
     if (rover) {
       const mode = ship.paused ? 'PAUSED' : rover.tipped ? 'RECOVER' : !rover.contacts ? 'AIRBORNE'
         : rover.braking ? 'BRAKING' : ship.boost ? 'HIGH' : 'LYNX'

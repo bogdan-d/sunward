@@ -75,7 +75,7 @@ export function surfaceMap(app: App) {
     const index = target ? log.marks.indexOf(target) + 1 : 0
     destinations.selectedIndex = cursor ? log.marks.length + 1 : index
     plant.disabled = !walker.grounded
-    editor.hidden = !cursor && (!target || target.kind === 'landmark')
+    editor.hidden = !cursor && !log.editable
     if (document.activeElement !== title) title.value = cursor ? '' : target?.name ?? ''
     save.textContent = cursor ? 'Save waypoint' : 'Rename'
     remove.textContent = cursor ? 'Cancel' : 'Remove'

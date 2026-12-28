@@ -1,5 +1,7 @@
 import { Quaternion, Vector3 } from 'three'
 import { IMPULSE } from '../sim/propulsion.ts'
+import { groundKind } from '../sim/elevation.ts'
+import type { Rover } from '../sim/rover.ts'
 import type { Ship } from '../sim/ship.ts'
 import type { Headset } from './headset.ts'
 
@@ -26,9 +28,48 @@ function bed(ctx: AudioContext, buffer: AudioBuffer, out: AudioNode, offset: num
   source.loopEnd = offset + seconds
   source.connect(gain).connect(out)
   source.start(0, offset)
-  return (t: number, level: number, speed: number) => {
+  const set = (t: number, level: number, speed: number) => {
     smooth(gain.gain, level, t)
     smooth(source.playbackRate, speed, t)
+  }
+  return Object.assign(set, { stop() { source.stop(); source.disconnect(); gain.disconnect() } })
+}
+
+/** Structure-borne sound inside the rover, including on airless worlds. Three short procedural loops. */
+function traction(ctx: AudioContext) {
+  const hz = ctx.sampleRate, buffer = ctx.createBuffer(1, hz * 3, hz), wave = buffer.getChannelData(0)
+  let low = 0, rumble = 0
+  for (let i = 0; i < hz; i++) {
+    const a = i * Math.PI * 2 / hz, noise = Math.random() - 0.5
+    low += 0.12 * (noise - low)
+    rumble += 0.035 * (low - rumble)
+    const fade = Math.min(1, i / 300, (hz - i) / 300)
+    wave[i] = 0.42 * Math.sin(97 * a) + 0.1 * Math.sin(388 * a) + 0.038 * Math.sin(970 * a)
+    wave[i + hz] = (1.4 * low + 0.06 * noise) * fade * (1 + 0.29 * Math.sin(38 * a))
+    wave[i + 2 * hz] = 4 * rumble * fade
+  }
+  const motor = bed(ctx, buffer, ctx.destination, 0, 1)
+  const tyre = bed(ctx, buffer, ctx.destination, 1, 1)
+  const damper = bed(ctx, buffer, ctx.destination, 2, 1)
+  const travel = new Float32Array(6)
+  let first = true, thump = 0
+  return {
+    stop() { motor.stop(); tyre.stop(); damper.stop() },
+    update(r: Rover, throttle: number, t: number, volume: number) {
+      const { body } = r.ground.host
+      const ice = groundKind(body.template ?? body.id) === 'ice'
+      const speed = Math.min(1, r.speed / 16), rolling = Math.sqrt(speed) * r.contacts / 6
+      thump *= 0.57
+      for (const [i, wheel] of r.wheels.entries()) {
+        if (!first) thump = Math.max(thump, Math.min(1, Math.abs(wheel.y - travel[i]!) * 12))
+        travel[i] = wheel.y
+      }
+      first = false
+      const load = r.braking || !r.charge ? 0 : Math.abs(throttle)
+      motor(t, volume * (0.078 * speed + 0.09 * load), 0.67 + 3.6 * speed)
+      tyre(t, volume * rolling * (r.braking ? 0.74 : 0.47), (ice ? 1.65 : 0.54) + speed)
+      damper(t, volume * 0.53 * thump, 0.56 + 0.25 * speed)
+    },
   }
 }
 
@@ -46,6 +87,7 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
   const impulse = bed(ctx, effects, jets.node, 10.5, 7)
   const tremor = bed(ctx, effects, aft.node, 10.5, 7)
   const electrical = bed(ctx, effects, console.node, 0.1, 5)
+  let wheels: ReturnType<typeof traction> | undefined
   let speaking: AudioBufferSourceNode | null = null, pending: Announcement | null = 'online'
   let alarm = 0, next = 0
   let gear = false, landed = false
@@ -70,6 +112,14 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
     const t = ctx.currentTime
     if (t < next) return
     next = t + 0.03
+    if (ship.driving) {
+      if (!wheels) {
+        smooth(main.gain, 0, t)
+        wheels = traction(ctx)
+      }
+      return wheels.update(ship.driving, ship.thrust.z, t, volume)
+    }
+    if (wheels) { wheels.stop(); wheels = undefined }
     if (headset.on) direction.copy(headset.orientation).invert()
     else direction.copy(ship.view).invert().multiply(ship.attitude)
     for (const { node, at } of speakers) {
@@ -193,7 +243,7 @@ export class BridgeAudio {
 
   update(ship: Ship, headset: Headset) {
     if (!this.context) return
-    this.silence(!!ship.walker || !!ship.planner || ship.paused || (headset.on ? !headset.visible : document.hidden))
+    this.silence(!!ship.walker && (!ship.driving || !!ship.walker.map) || !!ship.planner || ship.paused || (headset.on ? !headset.visible : document.hidden))
     if (!this.quiet) this.mix?.(ship, headset, this.volume, this.computer)
   }
 

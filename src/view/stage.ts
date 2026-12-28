@@ -322,6 +322,10 @@ export class Stage {
     const seat = ship?.driving ? ship.driving.chase ? 'chase' : 'driver' : ship?.walker ? 'suit' : ''
     const cut = !!ship !== !!this.vessel?.root.visible || (!ship && rig.flying) || seat !== this.seat
     this.seat = seat
+    if (headset.on && ship?.walker?.vehicle) {
+      const { walker } = ship
+      walker.vehicle!.view(walker.position, walker.attitude, true, ship.steadyRover)
+    }
     rig.update(dt, this.camera.quaternion)
     if (this.vessel) {
       this.vessel.root.visible = !!ship

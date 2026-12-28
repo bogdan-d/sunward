@@ -32,6 +32,7 @@ export class Walker {
 
   constructor(readonly ground: Surface, pose: Quaternion, private pitch: number, readonly log: SurfaceLog) {
     const { local, host } = ground
+    log.park(ground.rover?.up)
     this.up.set(0.032, 0, 0.053).applyQuaternion(pose).addScaledVector(local, host.body.radius).normalize()
     this.forward.copy(local).projectOnPlane(this.up).normalize()
     this.grip = groundKind(host.body.template ?? host.body.id) === 'ice' ? 0.42 : 0.85
@@ -90,6 +91,7 @@ export class Walker {
     const { up, forward, ground } = this
     const at = up.clone().addScaledVector(forward, 0.00565 / ground.host.body.radius).normalize()
     ground.rover = new Rover(ground, at, forward.clone().applyAxisAngle(up, -2.38))
+    this.log.park(ground.rover.up)
     forward.copy(ground.rover.up).projectOnPlane(up).normalize()
     this.pitch = -0.09
     this.magnification = 1
@@ -97,6 +99,7 @@ export class Walker {
   }
 
   enter(rover: Rover) {
+    this.log.park()
     this.vehicle = rover
     this.magnification = 1
     this.impact = this.height = 0
@@ -109,6 +112,7 @@ export class Walker {
     const rover = this.vehicle
     if (!rover?.canExit) return
     this.vehicle = undefined
+    this.log.park(rover.up)
     direction.crossVectors(rover.forward, rover.up).normalize()
     this.up.copy(rover.up).addScaledVector(direction, -4.6 / rover.centre.length()).normalize()
     this.forward.copy(direction).projectOnPlane(this.up).normalize()

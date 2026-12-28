@@ -3,6 +3,7 @@ import type { App } from '../app.ts'
 import type { BodyId } from '../data/bodies.ts'
 import { colorOf } from '../data/looks.ts'
 import { templateOf } from '../sim/experiment.ts'
+import { LOCK, RIM } from '../sim/rover.ts'
 import type { Hand } from '../view/headset.ts'
 import { paint } from '../view/paint.ts'
 import type { Contact } from '../view/armrests.ts'
@@ -71,6 +72,35 @@ export function hands(app: App, menu: Panel) {
   home.add(ring, tag.mesh)
 
   const deck = deckInput(app, menu)
+  const wheel = new Map<XRInputSource, { angle: number; steer: number }>()
+  function rim(hand: Hand) {
+    const ship = app.ship, column = stage.vessel?.landscape.steeringColumn
+    if (!ship?.grabWheel || !ship.driving || ship.driving.chase || ship.walker?.map || menu.open || !column) return
+    const p = column.worldToLocal(home.localToWorld(V.copy(hand.touch)))
+    const r = Math.hypot(p.x, p.y)
+    if (r < 0.055 || Math.hypot(r - RIM, p.z) > (wheel.has(hand.source) ? 0.32 : 0.115)) return
+    return Math.atan2(-p.y, p.x)
+  }
+  function grab(hand: Hand) {
+    const angle = rim(hand)
+    if (angle === undefined) return false
+    wheel.set(hand.source, { angle, steer: app.ship!.driving!.helm })
+    pulse(hand.source, 0.35, 18)
+    return true
+  }
+  function steerWheel() {
+    let total = 0
+    for (const [source, held] of wheel) {
+      const hand = headset.hands.find(h => h.source === source)
+      const angle = hand && rim(hand)
+      if (angle === undefined) { wheel.delete(source); continue }
+      const d = angle - held.angle
+      held.angle = angle
+      held.steer = Math.max(-1, Math.min(1, held.steer + Math.atan2(Math.sin(d), Math.cos(d)) / LOCK))
+      total += held.steer
+    }
+    return wheel.size ? total / wheel.size : undefined
+  }
   const end = ({ at, ahead }: Hand) => at.clone().addScaledVector(ahead, 1.2)
 
   /** What a hand points at, and how far away that is. */
@@ -123,6 +153,7 @@ export function hands(app: App, menu: Panel) {
       if (!hand || throwing.source === hand.source || session.visibilityState !== 'visible') return
       const { target, range, spot } = aim(hand)
       const { walker } = app.ship ?? {}
+      if (hand.source.hand && grab(hand)) return
       if (walker && !walker.vehicle && !walker.map && !menu.open && !hand.source.hand && hand.source.handedness === 'right') {
         walker.binoculars()
         return
@@ -156,6 +187,7 @@ export function hands(app: App, menu: Panel) {
       }
     })
     session.addEventListener('selectend', (e) => {
+      if (e.inputSource.hand) wheel.delete(e.inputSource)
       deck.end(e.inputSource, false)
       throwing.end(e.inputSource, false)
       if (e.inputSource.hand) held.delete(e.inputSource)
@@ -163,11 +195,13 @@ export function hands(app: App, menu: Panel) {
     session.addEventListener('squeezestart', (e) => {
       const hand = find(e)
       if (hand && app.ship) {
+        if (session.visibilityState !== 'visible' || grab(hand)) return
         const handle = deck.hit(hand)
         if (handle) deck.begin(hand, handle, true)
       } else if (hand && !throwing.source) hold(hand, null, true)
     })
     session.addEventListener('squeezeend', (e) => {
+      wheel.delete(e.inputSource)
       deck.end(e.inputSource, true)
       held.delete(e.inputSource)
     })
@@ -176,11 +210,13 @@ export function hands(app: App, menu: Panel) {
       rig.roam?.stop()
       app.ship?.stop()
       stage.vessel?.audio.silence(true)
+      wheel.clear()
       deck.reset()
       held.clear()
       if (throwing.source) throwing.end(throwing.source, false)
     })
     session.addEventListener('end', () => {
+      wheel.clear()
       app.ship?.stop()
       deck.reset()
       if (throwing.source) throwing.end(throwing.source, false)
@@ -222,6 +258,7 @@ export function hands(app: App, menu: Panel) {
     let pitch = 0, yaw = 0, roll = 0, boost = false, brake = false
     const { ship } = app
     const now = new Set<string>(), { hands } = headset
+    const steering = steerWheel()
     if (!ship && hands.length && hands.every((h) => h.source.hand)) menu.show(true) // they have no button to bring it back with
     // the first two axes are for touchpads, which these controllers do not have
     for (const source of xr.getSession()!.inputSources) {
@@ -238,11 +275,12 @@ export function hands(app: App, menu: Panel) {
           if (gamepad.buttons[3]?.pressed && !ship.walker) roll = across
           else yaw = across
           if (gamepad.buttons[3]?.pressed) now.add('right stick')
-          boost = !capture?.grip && !!gamepad.buttons[1]?.pressed
+          boost = !capture?.grip && !wheel.has(source) && !!gamepad.buttons[1]?.pressed
         } else {
           x = stick(gamepad.axes[2] ?? 0)
           y = stick(gamepad.axes[3] ?? 0)
-          brake = !capture?.grip && !!gamepad.buttons[1]?.pressed
+          brake = !capture?.grip && !wheel.has(source) && !!gamepad.buttons[1]?.pressed
+          if (steering !== undefined && gamepad.buttons[0]?.pressed) brake = true
           if (gamepad.buttons[3]?.pressed) now.add('left stick')
         }
         const trigger = stick(gamepad.buttons[0]?.value ?? 0)
@@ -263,7 +301,8 @@ export function hands(app: App, menu: Panel) {
         if (key.endsWith('4')) menu.show(!menu.open)
         else if (key.endsWith('5')) ship.finishPlan('Cancel')
       } else if (key === 'left stick') {
-        if (ship?.walker) ship.suit.lamp = !ship.suit.lamp
+        if (ship?.driving) ship.driving.lights = !ship.driving.lights
+        else if (ship?.walker) ship.suit.lamp = !ship.suit.lamp
         else ship?.toggleWarp()
       } else if (key === 'right stick' && ship?.driving) ship.roverView()
       else if (key === 'right stick') ship?.hop()
@@ -293,7 +332,8 @@ export function hands(app: App, menu: Panel) {
         x = y = pitch = yaw = roll = 0
       }
       if (ship.driving) {
-        ship.thrust.set(x, 0, y)
+        if (menu.open) return ship.stop()
+        ship.thrust.set(steering ?? x, 0, y)
         ship.turn.set(0, yaw, 0)
       } else if (ship.walker) {
         const gaze = V.set(0, 0, -1).applyQuaternion(headset.orientation)
@@ -331,6 +371,14 @@ export function hands(app: App, menu: Panel) {
       const { group, beam, dot } = ray, hand = headset.hands[i]
       group.visible = dot.visible = false
       if (!hand || (app.ship?.walker?.magnification ?? 1) > 1) return void (ray.on = null)
+      if (rim(hand) !== undefined) {
+        dot.visible = true
+        dot.position.copy(hand.touch)
+        dot.material.color.set(wheel.has(hand.source) ? '#ffad4d' : '#81e7ff')
+        dot.scale.setScalar(0.012)
+        ray.on = null
+        return
+      }
       const casting = shot?.source === hand.source
       const { target: on, range, spot } = casting || held.get(hand.source)?.turning
         ? { target: null, range: casting ? shot.range : REACH, spot: casting } : aim(hand)

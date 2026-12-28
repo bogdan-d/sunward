@@ -64,6 +64,7 @@ Try a lunar orbit. Select **Moon** under Navigation and press **Jump**. Set flig
 | `G` after landing | Deploy, enter or exit the rover, or retrieve it from the bridge |
 | `W S` / `A D` in Lynx | Drive or reverse / steer |
 | `Space` / `Shift` in Lynx | Brake / hold for high speed |
+| `F` in Lynx | Toggle the rover’s headlights |
 | `V` / `C` / `R` in Lynx | Switch driver and chase views / centre view / recover upright |
 | `T` / `P` | Cycle flight time through 1×, 10× and 100× / pause |
 | `V` / `Esc` | Switch camera / exit ship |
@@ -123,7 +124,9 @@ After landing, choose **Deploy rover** (`G`) from the bridge or on foot 30–90 
 
 Each wheel has independent suspension. Braking and cornering depend on gravity, surface grip and which tyres are touching the ground. On small moons, leave extra room to stop. Hold `Shift` for high speed. Crossing a ridge too fast can send you airborne. During a rollover the camera switches to chase view. Choose **Recover** (`R`) to set Lynx upright, moving to nearby gentler terrain if needed. Driving always runs in real seconds.
 
-Brake to a stop and press `G` to park and step outside. `B` or `Esc` also exits the rover, then boards the ship on the next press. Choose **Retrieve rover** from the bridge to stow Lynx. Lift-off stows it automatically.
+The dashboard shows your speed, tilt, heading, battery and the six tyre contacts. Amber wheels are off the ground. The arrow behind the wheel follows the destination selected on the map, or Asteria by default. **Lights** (`F`) switches the headlights. **Sound** uses the ship’s audio setting for motor, suspension and tyre noise transmitted through the chassis. The energy estimate assumes a 540 kg rover with a 6 kWh battery and regenerative braking.
+
+Brake to a stop and press `G` to park and step outside. The compass and map mark Lynx in green and Asteria in cyan. Wheel prints stay on the ground during the landing, up to 32,768 tread marks. `B` or `Esc` exits the rover, then boards the ship on the next press. Choose **Retrieve rover** from the bridge to stow Lynx, even if you ran out of charge. Redeploy it with a fresh pack. Lift-off stows it automatically.
 
 Regional elevations come from [lunar laser altimetry](https://svs.gsfc.nasa.gov/4720), [Mars Orbiter Laser Altimeter data](https://pds-geosciences.wustl.edu/missions/mgs/megdr.html), [MESSENGER's Mercury model](https://astrogeology.usgs.gov/search/map/mercury_messenger_global_dem_665m) and [GEBCO land relief for Earth](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/topography-bathymetry-maps/). Maps load during the survey or on approach. Other worlds and offline flights without those maps use generated terrain. Earth’s sea-level mask is approximate. If it’s missing, the planner allows manual guidance only.
 
@@ -292,7 +295,9 @@ In **Autopilot**, select **Land** for a round, solid world. After touchdown, cho
 
 On foot, choose **Surface map** and use the trigger or a pinch to select a point. Choose **Save waypoint**, **Plant beacon** or a named destination on the left panel. With the menu hidden, the right trigger toggles binoculars. Tilt the right stick up or down to change the map scale or magnification. B or Y closes the map or binoculars first. Press it again to board. With hand tracking, choose **Binoculars**, pinch with the left hand to cycle magnification and pinch with the right to exit.
 
-Choose **Deploy rover**, then **Enter rover**. The left stick drives and steers relative to Lynx. Squeeze the left grip to brake or the right grip for high speed. Look around freely or turn the view with the right stick. Click it to toggle chase view. B or Y steps outside once stopped. **Recover rover** sets the buggy upright.
+Choose **Deploy rover**, then **Enter rover**. The left stick drives and steers relative to Lynx. Squeeze the left grip to brake or the right grip for high speed. Click the left stick for headlights. Look around freely or turn the view with the right stick. Click it to toggle chase view. B or Y steps outside once stopped. **Recover rover** sets the buggy upright.
+
+**Level horizon** is on by default in the driver’s seat. Switch it off to follow the pitch and roll of the suspension. For hands-on steering, enable **Grab wheel**. Bring one or both controllers near the rim until a cyan dot appears, hold the grip and turn the wheel. The dot turns amber while held. Drive or reverse with the left stick and use the left trigger to brake. Release the wheel to return to stick steering.
 
 Choose **View → Free roam** to fly where you look. Use the left stick to move forward, back or sideways and the right stick to rise or descend. With both grips held or both hands pinching, spread your hands to go forward or bring them together to back away. Change flight speed in **View**, select a world to orbit it or press B or Y to return to the whole system.
 

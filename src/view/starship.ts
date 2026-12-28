@@ -156,7 +156,7 @@ function corridor() {
 
 export class Starship {
   readonly root = new Group()
-  readonly landscape = new Landscape()
+  readonly landscape: Landscape
   readonly chart = new Chart()
   readonly globe: Globe
   readonly fieldMap: FieldMap
@@ -182,6 +182,7 @@ export class Starship {
   private travel = 0
 
   constructor(renderer: WebGLRenderer, textures: Textures) {
+    this.landscape = new Landscape(renderer)
     this.globe = new Globe(renderer, textures)
     this.fieldMap = new FieldMap(renderer)
     this.root.add(this.globe.root, this.fieldMap.board.mesh)
@@ -253,7 +254,7 @@ export class Starship {
     }
     // Both terrain and hull shaders measure the helmet light from the centre of the ship, in metres.
     const { uLampEye, uLampAim, uFlashlight } = this.landscape.lamp
-    uFlashlight.value = !!pilot.walker && pilot.suit.lamp
+    uFlashlight.value = !!pilot.walker && !pilot.driving && pilot.suit.lamp
     if (uFlashlight.value) {
       inverse.copy(ship.quaternion).invert()
       uLampEye.value.copy(rig.hullOffset).negate()

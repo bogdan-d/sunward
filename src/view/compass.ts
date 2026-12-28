@@ -21,8 +21,9 @@ export function compass(board: Board, walker: Walker, head: Quaternion) {
     return { name, angle: Math.round(frame.bearing(p)) - bearing, range: range < 0.001 ? 'Here' : distance(range) }
   }
   const home = to('Asteria', ground.local)
-  const goal = target && to(target.name, target.local)
-  board.write([bearing, home.angle, home.range, goal?.name, goal?.angle, goal?.range].join('|'), c => {
+  const parked = ground.rover && !walker.vehicle ? to('Lynx', ground.rover.up) : undefined
+  const goal = target && target.kind !== 'rover' ? to(target.name, target.local) : undefined
+  board.write([bearing, home.angle, home.range, parked?.angle, parked?.range, goal?.name, goal?.angle, goal?.range].join('|'), c => {
     const middle = board.width / 2
     c.fillStyle = 'rgba(2, 14, 24, 0.86)'
     c.beginPath()
@@ -48,13 +49,14 @@ export function compass(board: Board, walker: Walker, head: Quaternion) {
     c.fillRect(22, 82, board.width - 44, 2)
     c.fillStyle = cyan
     c.fillRect(middle - 70, 80, 140, 5)
+    const gap = board.width / (1 + Number(!!parked) + Number(!!goal))
     function route({ name, angle, range }: typeof home, x: number, color: string) {
       c.save()
       c.translate(x, 123)
       c.fillStyle = color
-      c.font = '550 36px system-ui, sans-serif'
+      c.font = gap < 400 ? '550 32px system-ui, sans-serif' : '550 36px system-ui, sans-serif'
       const label = name + '  ·  ' + range
-      const w = Math.min(436, c.measureText(label).width)
+      const w = Math.min(436, gap - 76, c.measureText(label).width)
       c.fillText(label, 29, 0, w)
       c.translate(-w / 2 - 11, 0)
       c.rotate(angle * Math.PI / 180)
@@ -69,7 +71,8 @@ export function compass(board: Board, walker: Walker, head: Quaternion) {
       c.fill()
       c.restore()
     }
-    route(home, goal ? middle * 0.5 : middle, cyan)
-    if (goal) route(goal, middle * 1.5, amber)
+    route(home, gap / 2, cyan)
+    if (parked) route(parked, gap * 1.5, '#85ffc5')
+    if (goal) route(goal, board.width - gap / 2, amber)
   })
 }

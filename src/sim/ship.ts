@@ -88,6 +88,8 @@ export class Ship {
   headlights = true
   landingLights = true
   readonly suit = { visor: true, reflections: true, lamp: false, steady: false }
+  steadyRover = true
+  grabWheel = false
   marsDust: 'Local' | 'Clear' | 'Storm' = 'Local'
   cycleDust() {
     this.marsDust = this.marsDust === 'Local' ? 'Clear' : this.marsDust === 'Clear' ? 'Storm' : 'Local'
@@ -379,8 +381,10 @@ export class Ship {
     this.stop()
     this.external = false
     this.paused = false
-    if (ground.walker) ground.walker = null
-    else {
+    if (ground.walker) {
+      ground.walker.log.park()
+      ground.walker = null
+    } else {
       const log = this.surfaceLog ?? new SurfaceLog(ground.host.body.id)
       this.logs.set(ground.host, log)
       ground.walker = new Walker(ground, ground.parked, pitch, log)

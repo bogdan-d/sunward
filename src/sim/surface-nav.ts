@@ -77,7 +77,7 @@ export class LocalFrame {
 }
 
 export interface Mark {
-  readonly kind: 'landmark' | 'waypoint' | 'beacon'
+  readonly kind: 'landmark' | 'waypoint' | 'beacon' | 'rover'
   readonly local: Vector3
   name: string
 }
@@ -93,6 +93,18 @@ export class SurfaceLog {
     this.marks = landmarks(id).map(([name, lat, lon]) => ({ name, local: coordinates(lat, lon), kind: 'landmark' }))
   }
 
+  get editable() { return this.target?.kind === 'beacon' || this.target?.kind === 'waypoint' }
+
+  /** Lynx is a navigation aid only while on foot. Keep it first, even on a crowded chart. */
+  park(local?: Vector3) {
+    if (this.marks[0]?.kind === 'rover') {
+      if (this.target === this.marks[0]) this.target = undefined
+      this.marks.shift()
+    } else if (!local) return
+    if (local) this.marks.unshift({ kind: 'rover', name: 'Lynx', local })
+    this.revision++
+  }
+
   add(kind: 'beacon' | 'waypoint', at: Vector3) {
     const name = (kind === 'beacon' ? 'Beacon ' : 'Waypoint ') + ++this.count[kind]
     const mark: Mark = { name, kind, local: at.clone() }
@@ -103,13 +115,13 @@ export class SurfaceLog {
 
   rename(name: string) {
     name = name.trim().slice(0, 24)
-    if (!name || !this.target || this.target.kind === 'landmark') return
+    if (!name || !this.target || !this.editable) return
     this.target.name = name
     this.revision++
   }
 
   remove() {
-    if (!this.target || this.target.kind === 'landmark') return
+    if (!this.target || !this.editable) return
     const index = this.marks.indexOf(this.target)
     if (index < 0) return
     this.marks.splice(index, 1)
@@ -165,7 +177,7 @@ export class SurfaceMap {
     }
     let nearest: Mark | undefined, limit = gap(this.home, true)
     for (const mark of this.log.marks) {
-      const d = gap(mark.local, !this.cursor && mark === this.log.target)
+      const d = gap(mark.local, mark.kind === 'rover' || !this.cursor && mark === this.log.target)
       if (d < limit) { limit = d; nearest = mark }
     }
     if (limit < 0.028) this.select(nearest)

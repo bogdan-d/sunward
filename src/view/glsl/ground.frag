@@ -4,8 +4,9 @@ uniform vec4 uTile;
 uniform float uFade, uShadow, uAir, uFog, uDust, uTime;
 uniform bool uIce, uVolcanic, uLava;
 varying vec3 vPosition, vNormal;
-uniform vec3 uRover;
-uniform mat3 uRoverFrame;
+uniform sampler2D uTracks;
+uniform vec3 uTrackCentre, uTrackX, uTrackY;
+uniform bool uTracked;
 uniform bool uDeployed;
 
 // Project the chassis and wheel pairs onto the rolling ground at the solar angle.
@@ -128,6 +129,12 @@ void main() {
     float contact = 1.-smoothstep(.15,.55,length(gap));
     float belly = 1.-smoothstep(.7,1.42,length(vec2(local.x,max(0.,local.z-1.15))));
     sand *= 1.-(.78*contact+.49*belly)*(1.-smoothstep(1.09,1.6,local.y));
+  }
+  if (uTracked) {
+    vec3 offset = vPosition - uTrackCentre;
+    vec2 uv = vec2(dot(offset,uTrackX),dot(offset,uTrackY));
+    float strength = 1.-smoothstep(.41,.5,max(abs(uv.x),abs(uv.y)));
+    if (strength > 0.) sand *= 1.-.62*strength*texture2D(uTracks,.5+uv).r;
   }
   float day = smoothstep(-.19,.32,facing);
   vec3 ambient = mix(vec3(.022,.032,.056),vec3(.078,.088,.11),day);

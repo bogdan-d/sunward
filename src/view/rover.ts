@@ -1,6 +1,7 @@
-import { CylinderGeometry, DynamicDrawUsage, Group, InstancedMesh, Matrix3, Matrix4, Mesh, Quaternion, TorusGeometry, Vector3, type IUniform } from 'three'
+import { CylinderGeometry, DynamicDrawUsage, Group, InstancedMesh, Matrix3, Matrix4, Mesh, Quaternion, TorusGeometry, Vector3, type IUniform, type WebGLRenderer } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { AXLE, TYRE, type Rover } from '../sim/rover.ts'
+import { AXLE, LOCK, RIM, TYRE, type Rover } from '../sim/rover.ts'
+import { roverPanel } from './rover-panel.ts'
 import { parts } from './hull.ts'
 import { paint } from './paint.ts'
 import lamps from './glsl/lamps.glsl?raw'
@@ -42,13 +43,31 @@ function chassis() {
   shell(rubber, 0, 0.075, 0, 0.74, 0.24, 0.76, 0.09)
   shell(navy, 0, 0.52, 0.36, 0.72, 0.94, 0.22, 0.105, 0.17)
   shell(steel, 0, 0.95, 0.42, 0.43, 0.36, 0.18, 0.08)
-  shell(navy, 0, 0.28, -1.01, 1.49, 0.4, 0.45, 0.085)
+  shell(navy, 0, 0.247, -1.109, 1.49, 0.4, 0.34, 0.085)
+  shell(steel, 0, 0.409, -0.945, 1.391, 0.336, 0.114, 0.045, -0.44)
+  shell(rubber, 0, 0.428, -0.908, 1.348, 0.297, 0.043, 0.019, -0.44)
+  tube(rubber, 0.062, 0, 0.38, -0.946, 0, 0.54, -0.63)
+  tube(steel, 0.041, 0, 0.408, -0.93, 0, 0.545, -0.623)
+  for (const s of [-1, 1]) {
+    shell(navy, s * 0.532, 0.241, -0.247, 0.204, 0.122, 0.839, 0.042, 0.12)
+    for (let i = 0; i < 6; i++) {
+      const z = -0.56 + i * 0.076
+      box(i < 4 ? steel : copper, s * 0.533, 0.318 + (z + 0.24) * 0.12, z, 0.14, 0.036, 0.055, 0, 0.12)
+      box(i < 4 ? cyan : ember, s * 0.54, 0.337 + (z + 0.24) * 0.12, z, 0.05, 0.004, 0.007, 0, 0.12)
+    }
+    tube(steel, 0.024, s * 0.554, 0.19, -0.46, s * 0.554, 0.028, -0.46)
+    shell(steel, s * 0.33, 0.24, 0.031, 0.097, 0.237, 0.57, 0.041)
+    for (let j = 0; j < 5; j++) box(rubber, s * 0.509, 0.219, -0.818 + j * 0.017, 0.246, 0.016, 0.01, 0, 0.64)
+    tube(steel, 0.025, s * 0.637, 1.268, -0.336, s * 0.637, 1.268, 0.092)
+    tube(brass, 0.018, s * 0.637, 1.276, -0.319, s * 0.637, 1.322, -0.319)
+    tube(brass, 0.018, s * 0.637, 1.276, 0.075, s * 0.637, 1.322, 0.075)
+  }
   box(steel, 0, 0.054, -0.57, 1.23, 0.035, 0.68)
   for (const x of [-0.19, 0.19]) {
     box(rubber, x, 0.124, -0.638, 0.19, 0.038, 0.285, 0, 0.4)
     for (let i = 0; i < 4; i++) box(steel, x, 0.115 + 0.022 * i, -0.55 - 0.05 * i, 0.145, 0.013, 0.025, 0, 0.4)
   }
-  box(cyan, 0, 0.49, -1, 1.16, 0.009, 0.022)
+  box(cyan, 0, 0.565, -0.955, 0.398, 0.008, 0.012, 0, -0.44)
   shell(pearl, 0, 1.38, -0.04, 1.7, 0.12, 1.48, 0.055)
   shell(navy, 0, 1.311, -0.055, 1.6, 0.045, 1.42, 0.022)
   box(copper, 0, 1.448, -0.03, 0.28, 0.02, 1.32)
@@ -111,6 +130,27 @@ function chassis() {
   return geometry()
 }
 
+function steeringWheel() {
+  const { add, box, geometry, shell } = workshop()
+  add(new TorusGeometry(RIM, 0.018, 10, 56), rubber)
+  add(new TorusGeometry(RIM - 0.017, 0.004, 6, 48), steel)
+  for (const s of [-1, 1]) {
+    box(steel, s * 0.105, 0.002, 0, 0.124, 0.041, 0.021, s * 0.08)
+    shell(navy, s * 0.094, 0, 0.012, 0.064, 0.047, 0.024, 0.01)
+    for (const y of [-0.009, 0.009]) box(y < 0 ? cyan : ember, s * 0.094, y, 0.024, 0.021, 0.004, 0.002)
+    shell(navy, s * 0.166, 0, 0.002, 0.044, 0.109, 0.046, 0.022)
+    for (let i = -3; i <= 3; i++) box(tread, s * 0.166, i * 0.011, 0.025, 0.024, 0.003, 0.002)
+    box(steel, s * 0.043, -0.101, 0, 0.026, 0.129, 0.019, s * 0.29)
+  }
+  for (const [radius, z, color] of [[0.071, 0, rubber], [0.063, 0.018, steel], [0.057, 0.021, navy]] as const) {
+    add(new CylinderGeometry(radius, radius, 0.022, 32).rotateX(Math.PI / 2).translate(0, 0, z), color)
+  }
+  for (const s of [-1, 1]) box(cyan, s * 0.013, 0.003, 0.033, 0.007, 0.05, 0.003, s * 0.51)
+  box(ember, 0, -0.006, 0.033, 0.008, 0.008, 0.003)
+  box(ember, 0, RIM, 0.001, 0.023, 0.038, 0.037)
+  return geometry()
+}
+
 function tyre() {
   const { add, geometry, box } = parts()
   const drum = (c: number, r: number, w: number) => add(new CylinderGeometry(r, r, w, 28).rotateZ(Math.PI / 2), c)
@@ -141,11 +181,14 @@ function linkage() {
 }
 
 export function roverUniforms() {
-  return { uRover: { value: new Vector3() }, uRoverFrame: { value: new Matrix3() }, uDeployed: { value: false } }
+  return {
+    uRover: { value: new Vector3() }, uRoverFrame: { value: new Matrix3() }, uDeployed: { value: false },
+    uRoverLights: { value: false }, uBraking: { value: false },
+  }
 }
 
-/** Three draws for the running vehicle. Wheels and shock absorbers move independently. */
-export function roverView(uniforms: Record<string, IUniform>) {
+/** Wheels and shock absorbers move independently in two instanced draws. */
+export function roverView(uniforms: Record<string, IUniform>, renderer: WebGLRenderer) {
   const root = new Group()
   root.scale.setScalar(0.001)
   const material = paint({
@@ -171,7 +214,7 @@ export function roverView(uniforms: Record<string, IUniform>) {
       varying vec4 coat;
       varying vec3 at, n;
       uniform vec3 uSun, uLight, uViewer, uHaze;
-      uniform mat3 uRoverFrame;
+      uniform bool uBraking;
       uniform float uFog;
       void main(){
         vec3 N = normalize(n);
@@ -182,7 +225,9 @@ export function roverView(uniforms: Record<string, IUniform>) {
         vec3 h = normalize(uSun+normalize(view));
         float glint = pow(max(0.,dot(N,h)),32.);
         vec3 c = coat.rgb*light + (.035 + .22*coat.r) * uLight * diffuse * glint;
-        if (coat.a > .5) c = coat.a > 2.5 ? vec3(.52,.018,.006) : coat.rgb;
+        if (coat.a > 2.5) c = uBraking ? vec3(6.,.062,.018) : vec3(.34,.009,.003);
+        else if (coat.a > 1.5) c = coat.rgb * (uRoverLights ? 3. : .026);
+        else if (coat.a > .5) c = coat.rgb;
         gl_FragColor = vec4(mix(c,uHaze,1.-exp(-uFog*length(view))),1.);
       }`,
   })
@@ -193,13 +238,20 @@ export function roverView(uniforms: Record<string, IUniform>) {
     mesh.instanceMatrix.setUsage(DynamicDrawUsage)
     mesh.frustumCulled = false
   }
-  root.add(body, wheels, links)
+  const panel = roverPanel(renderer), column = new Group()
+  column.position.set(0, 0.54, -0.63)
+  column.rotation.x = -0.45
+  const rim = new Mesh(steeringWheel(), material)
+  column.add(rim)
+  root.add(body, wheels, links, panel.mesh, column)
 
-  function update(rover: Rover | undefined, anchor: Vector3) {
+  function update(rover: Rover | undefined, anchor: Vector3, dt: number) {
     root.visible = !!rover
     if (!rover) return
     root.position.copy(rover.centre).multiplyScalar(0.001).sub(anchor)
     root.quaternion.copy(rover.attitude)
+    rim.rotation.z = -rover.helm * LOCK
+    panel.update(rover, dt)
     uniforms.uRover!.value.copy(root.position)
     uniforms.uRoverFrame!.value.setFromMatrix4(transform.makeRotationFromQuaternion(rover.attitude))
     let i = 0, j = 0
@@ -217,5 +269,5 @@ export function roverView(uniforms: Record<string, IUniform>) {
     }
     wheels.instanceMatrix.needsUpdate = links.instanceMatrix.needsUpdate = true
   }
-  return { root, update }
+  return { root, update, column }
 }

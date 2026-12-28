@@ -74,21 +74,37 @@ export class Downwash {
       this.clear()
       this.ground = ground
     }
-    const { host, local, height } = ground
+    const { host, height } = ground, rover = ship.driving
+    const local = rover?.up ?? ground.local
     const { body } = host
     const g = body.gm! / (body.radius * body.radius)
     const power = !ship.landed && !ship.impact && height < .05 && !ground.water
       ? Math.min(1.7, ship.lift / g) * (1 - MathUtils.smoothstep(height, .003, .05)) : 0
-    if (!power && !this.mesh.visible) return
-    if (ship.paused || ship.planner) dt = 0
+    const spray = rover && rover.speed > 0.25 && !ground.waterAt(rover.up)
+      ? Math.min(1, rover.speed / 7) * (rover.braking ? 1.4 : 1) : 0
+    if (!power && !spray && !this.mesh.visible) return
+    if (ship.paused || ship.planner || ship.walker?.map) dt = 0
     const altitude = ship.position.distanceTo(host.position) - datum(body, local)
     const gas = Math.min(1, Math.sqrt(densityAt(body, altitude) / .04))
-    this.carry += dt * power * 96
+    this.carry += dt * (power * 96 + spray * 81)
     if (this.carry >= 1) {
       rotation.copy(host.spin).invert().multiply(ship.attitude)
       while (this.carry >= 1) {
         this.carry--
         const k = this.next++ % count, mote = this.motes[k]!
+        if (rover && spray) {
+          const w = rover.wheels[k % 6]!
+          if (!w.contact) continue
+          mote.at.addVectors(rover.centre, w.point).multiplyScalar(.001).addScaledVector(local, .000045)
+          launch.crossVectors(rover.forward, local).multiplyScalar(Math.sign(w.x) * (.0002 + .0007 * random()))
+          const rise = (.00026 + .0013 * spray) * (.44 + .8 * random()) * Math.min(1, Math.sqrt(g / .001))
+          mote.velocity.copy(rover.velocity).multiplyScalar(-.00024 * random()).add(launch).addScaledVector(local, rise)
+          mote.life = mote.span = Math.min(5, 2 * rise / g + .38 * gas)
+          mote.size = (.00025 + random() * .00037) * (1 + gas)
+          mote.strength = .29 + .36 * spray
+          mote.seed = random() * 25
+          continue
+        }
         const left = k % 2 ? 1 : -1, fore = k % 4 < 2
         launch.set(left * .009, 0, fore ? -.014 : .012).applyQuaternion(rotation).projectOnPlane(local)
         launch.applyAxisAngle(local, (random()-.5)*1.5).multiplyScalar(.7+random()*.6)

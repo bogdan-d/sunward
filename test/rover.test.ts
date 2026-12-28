@@ -109,3 +109,40 @@ test('an overturned chassis rests on its cage and recovery puts it upright at th
   expect(rover.up.distanceTo(site) * rover.centre.length()).toBeLessThan(0.01)
   expect(rover.angular.length()).toBe(0)
 })
+
+test('parked Lynx can be picked on the chart without becoming a permanent waypoint', () => {
+  const ship = landed('moon')
+  ship.useRover()
+  ship.toggleMap()
+  const map = ship.walker!.map!, log = map.log
+  const { u, v } = map.locate(ship.ground!.rover!.up)
+  map.pick(u, v)
+  expect(log.target?.kind).toBe('rover')
+  log.rename('Test')
+  log.remove()
+  expect(log.target?.name).toBe('Lynx')
+  ship.toggleMap()
+  ship.useRover()
+  expect(log.target).toBeUndefined()
+  ship.useRover()
+  const goal = log.target = log.add('waypoint', ship.walker!.up)
+  ship.walk()
+  ship.useRover()
+  ship.walk()
+  expect(log.marks.some(m => m.kind === 'rover')).toBe(false)
+  expect(log.target).toBe(goal)
+})
+
+test('braking returns less energy than driving uses and recovery cannot refill the pack', () => {
+  const r = course('earth')
+  r.step(2, 1, 0, false)
+  const charge = r.charge
+  r.step(1, 0, 0, true)
+  expect(r.charge).toBeGreaterThan(charge)
+  expect(r.charge).toBeLessThan(1)
+  r.charge = 0
+  r.recover()
+  r.step(1, 1, 0, false)
+  expect(r.speed).toBeLessThan(0.001)
+  expect(r.canExit).toBe(true)
+})

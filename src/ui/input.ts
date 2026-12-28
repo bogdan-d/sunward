@@ -223,6 +223,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
       else if (ship.walker && ['=', '+', '-'].includes(key)) ship.walker.zoom(key === '-' ? -1 : 1)
       else if (ship.walker && key === 'e') ship.walker.plant()
       else if (ship.walker && !ship.driving && key === ' ') ship.hop()
+      else if (ship.driving && (key === 'f' || key === 'h')) ship.driving.lights = !ship.driving.lights
       else if (ship.walker && key === 'f') ship.suit.lamp = !ship.suit.lamp
       else if (ship.walker && key === 'v') ship.suit.visor = !ship.suit.visor
       else if (ship.walker && key === 'r') ship.suit.reflections = !ship.suit.reflections

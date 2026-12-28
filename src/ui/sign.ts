@@ -45,9 +45,9 @@ export function sign(app: App) {
       ]
       else if (app.ship?.driving) text = [
         sticks ? 'Use the left stick to drive, reverse and steer. Squeeze the left grip to brake and the right for high speed.' : 'Use controllers to drive Lynx.',
-        'Look around freely. Click the right stick for chase view. Check Surface map for your route.',
-        'Brake to a stop before you exit. Choose Recover rover to set it upright.',
-        'A or X toggles the menu. B or Y steps outside.',
+        'In Grab wheel mode, squeeze near the rim and turn it. The left stick still drives. Left trigger brakes.',
+        'Click the left stick for lights, the right for chase view. Level horizon keeps the view steady on slopes.',
+        'A or X toggles the menu. Stop and press B or Y to step outside.',
       ]
       else if (app.ship?.walker) text = [
         sticks ? 'Walk with the left stick. Turn with the right. Hold the right grip to run.' : 'Pinch empty space to show or hide the menu. Use controllers to move.',

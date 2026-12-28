@@ -4,6 +4,9 @@ uniform vec3 uShip;
 uniform bool uHeadlights, uLandingLights;
 uniform vec3 uLampEye, uLampAim;
 uniform bool uFlashlight;
+uniform vec3 uRover;
+uniform mat3 uRoverFrame;
+uniform bool uRoverLights;
 
 float beam(vec3 fromLamp, vec3 axis, vec3 n, float outer, float inner, float falloff) {
   float d2 = dot(fromLamp,fromLamp);
@@ -19,10 +22,17 @@ vec3 flashlight(vec3 p, vec3 n) {
 }
 
 vec3 lamps(vec3 at, vec3 normal) {
-  if (!uHeadlights && !uLandingLights && !uFlashlight) return vec3(0.);
+  if (!uHeadlights && !uLandingLights && !uFlashlight && !uRoverLights) return vec3(0.);
   vec3 p = uToHull * (at-uShip) * 1000.;
   vec3 n = uToHull * normal;
   vec3 suit = uFlashlight ? flashlight(p,n) : vec3(0.);
+  if (uRoverLights && distance(at,uRover) < .105) {
+    vec3 local = (at-uRover) * uRoverFrame * 1000.;
+    vec3 axis = vec3(0.,-.13,-.9915), face = normal * uRoverFrame;
+    float left = beam(local-vec3(-.62,.134,-2.086),axis,face,.855,.977,.004);
+    float right = beam(local-vec3(.62,.134,-2.086),axis,face,.855,.977,.004);
+    suit += vec3(4.6,5.2,6.) * (left+right) * (1.-smoothstep(68.,105.,length(local)));
+  }
   if (dot(p,p) > 360000.) return suit;
   vec3 glow = vec3(0.);
   if (uHeadlights && p.z < -26.) {
