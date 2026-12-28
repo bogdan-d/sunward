@@ -4,9 +4,11 @@ import { massLabel } from './experiment.ts'
 import type { Stream } from './debris.ts'
 import type { Disk } from './accretion.ts'
 import type { DebrisRing } from './rings.ts'
+import type { Gravity } from './relativity.ts'
 
 /** All samples between physical changes share one layout. */
 export interface Layout {
+  gravity?: Gravity
   bodies: Body[]
   centre: BodyId
   spin: (number | null)[]
@@ -42,6 +44,7 @@ export interface Frame {
 
 export function intervention(action: Exclude<Change, { kind: 'supernova' }>, name: string, centre: BodyId): Event {
   const kind = 'change'
+  if (action.kind === 'gravity') return { kind, focus: centre, text: action.model + ' gravity' }
   if (action.kind === 'collapse') return { kind, focus: action.object.id, text: 'Replaced the Sun with a black hole' }
   if (action.kind === 'add') return { kind, focus: action.object.id, text: 'Added ' + action.object.name }
   if (action.kind === 'remove') return { kind, focus: centre, text: 'Removed ' + name }

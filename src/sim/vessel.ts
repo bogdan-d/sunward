@@ -22,14 +22,14 @@ export class Vessel {
   drift(world: World, seconds: number) {
     if (this.lost) return
     this.start.subVectors(this.position, this.host.position)
-    this.velocity.addScaledVector(gravityAt(world, this.position, force), seconds / 2)
+    this.velocity.addScaledVector(gravityAt(world, this, force), seconds / 2)
     this.position.addScaledVector(this.velocity, seconds)
   }
 
   finish(world: World, seconds: number, move: Vector3, boost: Vector3) {
     if (this.lost) return
     this.position.add(move)
-    this.velocity.add(boost).addScaledVector(gravityAt(world, this.position, force), seconds / 2)
+    this.velocity.add(boost).addScaledVector(gravityAt(world, this, force), seconds / 2)
     const end = relative.subVectors(this.position, this.host.position)
     const path = offset.subVectors(end, this.start)
     // Closest point of the chord in the moving host frame, including a complete crossing in one tick.
@@ -98,12 +98,12 @@ export class Docking {
       point(ship, way, dt)
       const local = Math.min(speed, Math.sqrt(thrust * d * 0.28))
       ship.world.motion(host.body.id, out).sub(ship.velocity).addScaledVector(way, local)
-      gravityAt(ship.world, host.position, force)
+      gravityAt(ship.world, host, force)
     } else {
       this.phase = 'Intercept'
       point(ship, offset, dt)
       out.copy(target.velocity).sub(ship.velocity).addScaledVector(offset, speed)
-      gravityAt(ship.world, target.position, force)
+      gravityAt(ship.world, target, force)
     }
     return out.addScaledVector(force.sub(gravity), seconds).clampLength(0, seconds * thrust)
   }
@@ -128,7 +128,7 @@ export class Docking {
       const stop = gap.z - (hold ? 12 : 0)
       if (axis.z < 0) axis.z = stop > 0 ? trim(axis.z, stop) : 0
       axis.applyQuaternion(target.attitude).multiplyScalar(0.001)
-      gravityAt(ship.world, target.position, force).sub(gravity)
+      gravityAt(ship.world, target, force).sub(gravity)
       return out.copy(target.velocity).sub(ship.velocity).add(axis).addScaledVector(force, seconds)
     }
     const p = relative.subVectors(ship.position, target.position).applyQuaternion(rotation.copy(target.attitude).invert())
@@ -146,7 +146,7 @@ export class Docking {
       : align ? 'Aligning' : range > 0.012 ? 'Approach' : 'Final approach'
     const limit = Math.min(0.095, Math.sqrt(0.006 * range), range / Math.max(3, 2 * seconds))
     axis.copy(error).setLength(limit)
-    gravityAt(ship.world, target.position, force).sub(gravity)
+    gravityAt(ship.world, target, force).sub(gravity)
     const braking = target.speed(ship) > 0.09 ? 0.25 : 0.012
     return out.copy(target.velocity).sub(ship.velocity).add(axis).addScaledVector(force, seconds).clampLength(0, seconds * braking)
   }

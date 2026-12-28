@@ -13,7 +13,7 @@ Phase 11 connects flight to the physics roadmap below. Resume with the first unc
 
 ## 6G — Relativistic gravity
 
-- [ ] Add relativistic corrections to orbital motion and check Mercury’s perihelion precession against a Newtonian control run.
+- [x] Add relativistic corrections to orbital motion and check Mercury’s perihelion precession against a Newtonian control run.
 - [ ] Improve close passes and capture around black holes. Document where the simulation’s approximations break down and distinguish orbital effects from visual lensing.
 
 ## 6H — Planet formation and long-term evolution

@@ -4,6 +4,7 @@ import { LOOKS, colorOf } from '../data/looks.ts'
 import { DENSITY, EARTH_GM, SOLAR_GM, PRESETS, axialTilt, collapsedSun, direction, guest, horizon, isHole, massLabel, openLongitude, orbitAround, relativeVelocity, templateOf, type Change } from '../sim/experiment.ts'
 import { AU } from '../sim/world.ts'
 import { GEARS } from '../sim/clock.ts'
+import { GRAVITY } from '../sim/relativity.ts'
 import { defaults, SCENARIOS, YEAR, type Scenario } from '../sim/scenarios.ts'
 import { initialTemperature, starTemperature } from '../sim/thermal.ts'
 import { adjustEnvironment, dryPressure, environmentFor } from '../sim/environment.ts'
@@ -113,7 +114,10 @@ export function experiment(app: App) {
       quick.setAttribute('aria-label', `${quick.textContent} ${preset.name.toLowerCase()}`)
       list.append(h('li', {}, setup, quick))
     }
-    show(tabs(false), help(full ? 'Remove an added object to make room for more.' : 'Pick a name to set its properties and orbit, or throw it by hand.'), list)
+    const model = choice(GRAVITY.map(g => [g, g] as const), world.sandbox?.gravity)
+    model.onchange = () => run({ kind: 'gravity', model: GRAVITY[model.selectedIndex]! })
+    show(tabs(false), help(full ? 'Remove an added object to make room for more.' : 'Pick a name to set its properties and orbit, or throw it by hand.'), list,
+      row('Gravity', model), help('Relativistic adds orbital precession. Fine Newtonian uses the same smaller steps for comparison. Both take more processing time.'))
   }
 
   function edit(id: BodyId) {

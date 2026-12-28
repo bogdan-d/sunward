@@ -1,6 +1,7 @@
 import { MathUtils, Vector3 } from 'three'
 import { Orbit } from './kepler.ts'
 import { apsides } from './observe.ts'
+import { orbitSpeed } from './relativity.ts'
 import type { Ship } from './ship.ts'
 
 export const AXES = ['Delay', 'Prograde', 'Radial', 'Normal'] as const
@@ -51,6 +52,7 @@ export class BurnPlan {
   readonly x
   readonly y
   readonly mu
+  readonly model
   readonly acceleration
   readonly budget
   readonly limit
@@ -70,6 +72,7 @@ export class BurnPlan {
     this.host = host
     this.radius = radius
     this.mu = host.body.gm!
+    this.model = ship.world.sandbox?.gravity
     this.acceleration = ship.acceleration
     this.budget = ship.systems.tank.budget
     this.here = p
@@ -105,7 +108,7 @@ export class BurnPlan {
     const up = this.node.clone().normalize()
     const radial = this.velocity.dot(up)
     this.values.Radial = -1000 * radial
-    this.values.Prograde = 1000 * (Math.sqrt(this.mu / this.node.length()) - this.velocity.clone().addScaledVector(up, -radial).length())
+    this.values.Prograde = 1000 * (orbitSpeed(this.mu, this.node.length(), this.model) - this.velocity.clone().addScaledVector(up, -radial).length())
     this.values.Normal = 0
     this.refresh()
   }

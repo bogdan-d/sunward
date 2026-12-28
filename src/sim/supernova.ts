@@ -4,9 +4,8 @@ import type { Mass } from './debris.ts'
 import { conditions } from './environment.ts'
 import type { Particle } from './gravity.ts'
 import { horizon, SOLAR_GM } from './experiment.ts'
+import { LIGHT_SPEED } from './relativity.ts'
 import { massive, trackFor } from './stellar.ts'
-
-const LIGHT_SPEED = 299792.458
 
 /** One free-expanding shell, anchored to the remnant. No gravitational mass is assigned to the escaping gas. */
 export interface Blast {

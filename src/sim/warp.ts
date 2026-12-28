@@ -1,6 +1,7 @@
 import type { Vector3 } from 'three'
 import { lensRadius } from './accretion.ts'
 import { isHole } from './experiment.ts'
+import { LIGHT_SPEED as C } from './relativity.ts'
 import type { State, World } from './world.ts'
 
 /** Navigation keeps clear of the apparent lens. Actual collisions still use the event horizon. */
@@ -15,7 +16,6 @@ export function arrivalRange(s: State, multiple = 3.05) {
   return Math.max(resolved, r + 0.1, r * (b.id === 'saturn' ? 4.4 : multiple))
 }
 
-const C = 299792.458
 export const warpSpeed = (km: number) => km < C * 0.01 ? Math.round(km).toLocaleString('en') + ' km/s' : +(km / C).toPrecision(3) + ' c'
 
 /** Warp translates the ship along its bow, separately from its Newtonian momentum.

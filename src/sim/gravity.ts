@@ -4,6 +4,7 @@ import type { Disk } from './accretion.ts'
 import type { DebrisRing, RingEvent } from './rings.ts'
 import type { BodyId } from '../data/bodies.ts'
 import { type Blast, shellWatches } from './supernova.ts'
+import { hierarchical, orbitFactor, type Gravity } from './relativity.ts'
 
 /** Kilometres, seconds and GM in km³/s². Plain coordinates also cross the worker boundary. */
 export interface Particle {
@@ -27,6 +28,7 @@ export interface Particle {
 interface Pair {
   a: Particle
   b: Particle
+  corrected: boolean
   step: number
   zone: number
   i: number
@@ -59,7 +61,7 @@ export function tidalLoad(gravity: number, binding: number, r: number, speed2: n
  * without recomputing Neptune's pull on Earth at every one. All bodies drift on the same
  * clock, and the two ends of a kick always receive equal and opposite momentum.
  */
-export function integrate(input: Particle[], seconds: number, budget = Infinity): Progress {
+export function integrate(input: Particle[], seconds: number, budget = Infinity, gravity: Gravity = 'Newtonian'): Progress {
   const all = input.map(({ p, v, gm, radius }) => ({ p, v, gm, radius }))
   const end = performance.now() + budget
   const pairs: Pair[] = [], bins: Pair[][] = []
@@ -69,11 +71,14 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity)
     // The original Sun has a dedicated contact and fallback model for a visiting hole.
     const active = m.binding && h.gm > m.gm && !(m.solar && h.hole) && (m.remnant !== 'fragment' || h.hole)
     const zone = active ? 2 * h.gm / m.binding! : 0
-    pairs.push({ a: all[i]!, b: all[j]!, step: 0, zone, i: weak, j: strong })
+    const corrected = gravity === 'Relativistic' && hierarchical(m.gm, h.gm)
+    pairs.push({ a: all[i]!, b: all[j]!, corrected, step: 0, zone, i: weak, j: strong })
   }
 
   let elapsed = 0
   const direction = Math.sign(seconds)
+  const fine = gravity !== 'Newtonian'
+  const scale = fine ? 0.00125 : 0.005
   const warm = heatStep(input, all)
   const fronts = input.some(m => m.flash) ? shellWatches(input, direction) : []
   const stars = input.flatMap((b, i) => b.star?.pace ? [{ i, b, ...b.star }] : [])
@@ -104,9 +109,9 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity)
       const u = b.v.x - a.v.x, v = b.v.y - a.v.y, w = b.v.z - a.v.z
       const speed2 = u * u + v * v + w * w, gm = a.gm + b.gm
       const r = Math.sqrt(r2), cube = r2 * r
-      // Outside contact and tides, bound the shortest possible step by 0.005
-      // free-fall times and 0.15 crossing times. The block can only shrink.
-      if (r > 1.5 * radius && cube >= 3 * pair.zone && cube >= 40000 * gm * span * span && 0.0225 * r2 >= speed2 * span * span) {
+      // Outside contact and tides, bound the step by the free-fall and crossing times.
+      // The block can only shrink.
+      if (r > 1.5 * radius && cube >= 3 * pair.zone && cube * scale ** 2 >= gm * span * span && 0.0225 * r2 >= speed2 * span * span) {
         pair.step = span
         continue
       }
@@ -127,7 +132,7 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity)
           span = Math.min(span, 0.035 * timescale, 0.05 * r / Math.sqrt(speed2))
         }
       }
-      const precision = timescale > 86400 || (r < 10 * radius && inward ** 2 > 0.04 * circular2) ? 0.005 : 0.012
+      const precision = timescale > 86400 || (r < 10 * radius && inward ** 2 > 0.04 * circular2) ? scale : 0.012
       pair.step = Math.min(precision * timescale, 0.18 * r / Math.sqrt(speed2))
       // A drop from rest has no crossing speed until the first kick.
       if (speed2 < 0.9 * circular2) span = Math.min(span, 0.12 * timescale)
@@ -159,7 +164,15 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity)
       bin.push(pair)
       deepest = Math.max(deepest, level)
     }
-    drift(all, bins, deepest, direction * span)
+    const dt = direction * span
+    if (!fine) drift(all, bins, deepest, dt)
+    else {
+      // Compose three symmetric steps to suppress numerical perihelion drift. Only gravity
+      // takes the internal backward step. Contact, aging and heat still use one forward block.
+      drift(all, bins, deepest, COMPOSE * dt)
+      drift(all, bins, deepest, (1 - 2 * COMPOSE) * dt)
+      drift(all, bins, deepest, COMPOSE * dt)
+    }
     // A fresh run evolves dissipative processes along its chosen time direction.
     // Going back through recorded time restores samples instead.
     elapsed = span === Math.abs(seconds - elapsed) ? seconds : elapsed + direction * span
@@ -198,6 +211,8 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity)
   return { seconds: elapsed }
 }
 
+const COMPOSE = 1 / (2 - Math.cbrt(2))
+
 /** Keep the high-frequency substeps independent of the encounter and thermal calculations. */
 function drift(all: Particle[], bins: Pair[][], deepest: number, seconds: number) {
   const n = 1 << deepest, dt = seconds / n
@@ -219,10 +234,10 @@ function drift(all: Particle[], bins: Pair[][], deepest: number, seconds: number
 
 function apply(bin: Pair[], h: number) {
   for (let j = 0; j < bin.length; j++) {
-    const { a, b } = bin[j]!
+    const { a, b, corrected } = bin[j]!
     const x = b.p.x - a.p.x, y = b.p.y - a.p.y, z = b.p.z - a.p.z
     const r2 = x * x + y * y + z * z
-    const f = h / (r2 * Math.sqrt(r2))
+    const f = h / (r2 * Math.sqrt(r2)) * (corrected ? orbitFactor(x, y, z, r2, a.v, b.v) : 1)
     const fa = f * b.gm, fb = f * a.gm
     a.v.x += fa * x
     a.v.y += fa * y

@@ -1,4 +1,5 @@
 import { Vector3 } from 'three'
+import { hierarchical, orbitFactor, orbitSpeed, type Gravity } from './relativity.ts'
 import type { State, World } from './world.ts'
 
 export const G = 0.00980665, IMPULSE = 2 // km/s²
@@ -42,17 +43,24 @@ export function accelerationAt(power: number, ceiling = IMPULSE) {
 }
 
 const delta = new Vector3(), radial = new Vector3()
+const origin = new Vector3(), source = new Vector3()
 
 /** Rank local orbital frames by gravity gradient. A moon and its orbiter share the planet's bulk acceleration. */
 export const influence = (s: State, range: number) => (s.body.gm ?? 0) / range ** 3
 
 /** The ephemeris is Sun-relative. In experiments we integrate inertially and subtract the actual motion of the origin. */
-export function gravityAt(world: World, at: Vector3, out: Vector3) {
+export function gravityAt(world: World, target: State | { position: Vector3; velocity: Vector3 }, out: Vector3) {
+  const relativistic = world.sandbox?.gravity === 'Relativistic'
+  const motion = !relativistic ? null : 'body' in target ? world.motion(target.body.id, origin) : target.velocity
+  const gm = 'body' in target ? target.body.gm ?? 0 : 0
   out.setScalar(0)
   for (const { body, exists, position } of world.states) {
     if (!exists || !body.gm) continue
-    const r = delta.subVectors(position, at).length()
-    if (r) out.addScaledVector(delta, body.gm / r ** 3)
+    const r = delta.subVectors(position, target.position).length()
+    if (r) {
+      const factor = motion && hierarchical(gm, body.gm) ? orbitFactor(delta.x, delta.y, delta.z, r * r, motion, world.motion(body.id, source)) : 1
+      out.addScaledVector(delta, factor * body.gm / r ** 3)
+    }
     const d = position.length()
     if (d && !world.sandbox) out.addScaledVector(position, -body.gm / d ** 3)
   }
@@ -60,7 +68,7 @@ export function gravityAt(world: World, at: Vector3, out: Vector3) {
 }
 
 /** Preserve the pilot's orbit plane and sense of motion. Choose a plane if starting from rest. */
-export function circularVelocity(host: State, at: Vector3, relative: Vector3, out: Vector3) {
+export function circularVelocity(host: State, at: Vector3, relative: Vector3, out: Vector3, model?: Gravity) {
   const r = radial.subVectors(at, host.position).length()
   radial.normalize()
   out.copy(relative).addScaledVector(radial, -relative.dot(radial))
@@ -69,5 +77,5 @@ export function circularVelocity(host: State, at: Vector3, relative: Vector3, ou
     else out.set(0, 1, 0)
     out.cross(radial)
   }
-  return out.setLength(Math.sqrt((host.body.gm ?? 0) / r))
+  return out.setLength(orbitSpeed(host.body.gm ?? 0, r, model))
 }

@@ -9,6 +9,7 @@ import { SurfaceLog, SurfaceMap } from './surface-nav.ts'
 import { Walker } from './walker.ts'
 import { Interior } from './interior.ts'
 import { accelerationAt, type Assist, circularVelocity, gravityAt, IMPULSE, influence } from './propulsion.ts'
+import { orbitSpeed } from './relativity.ts'
 import { SECONDS_PER_DAY, type State, type World } from './world.ts'
 import { Autopilot, type Command } from './autopilot.ts'
 import { Field } from './field.ts'
@@ -683,7 +684,7 @@ export class Ship {
     if (!s.position.lengthSq()) radial.z = 1
     radial.setLength(r)
     this.position.copy(s.position).add(radial)
-    const tangent = delta.crossVectors(NORTH, radial).setLength(Math.sqrt((s.body.gm ?? 0) / r))
+    const tangent = delta.crossVectors(NORTH, radial).setLength(orbitSpeed(s.body.gm ?? 0, r, this.world.sandbox?.gravity))
     this.world.motion(s.body.id, this.velocity).add(tangent)
     this.field = this.training ? new Field(s, this.position, tangent, this.world.ut) : null
     this.training = false
@@ -712,7 +713,7 @@ export class Ship {
       desired.set(this.thrust.x, 0, this.thrust.z).applyQuaternion(this.attitude).projectOnPlane(up)
       desired.addScaledVector(up, this.thrust.y).clampLength(0, 1)
       desired.multiplyScalar(this.brake ? 0 : this.boost ? 0.045 : 0.00165)
-      gravityAt(this.world, host.position, burn).add(this.ground!.centripetal).sub(gravity).multiplyScalar(seconds)
+      gravityAt(this.world, host, burn).add(this.ground!.centripetal).sub(gravity).multiplyScalar(seconds)
       return burn.add(desired).add(motion).sub(this.velocity)
     }
     if ((manual || this.brake) && this.assist !== 'damp') this.assist = 'coast'
@@ -723,10 +724,10 @@ export class Ship {
     this.world.motion(host.body.id, relative).sub(this.velocity).negate()
     if (this.assist === 'orbit') {
       // Natural gravity already supplies the centripetal acceleration.
-      circularVelocity(host, this.position, relative, desired)
+      circularVelocity(host, this.position, relative, desired, this.world.sandbox?.gravity)
     } else {
       // Match the translating frame, including the pull on both it and the ship.
-      gravityAt(this.world, host.position, desired).sub(gravity).multiplyScalar(seconds)
+      gravityAt(this.world, host, desired).sub(gravity).multiplyScalar(seconds)
       if (this.assist === 'hold') {
         const offset = delta.subVectors(this.position, host.position).sub(this.holdOffset)
         const speed = Math.min(offset.length() / Math.max(4, 2 * seconds), Math.sqrt(this.systems.thrust * offset.length()))
@@ -793,7 +794,7 @@ export class Ship {
       if (canOrbit(s)) this.target = s
       this.stop()
       if (this.ground?.host === s) {
-        this.velocity.addScaledVector(gravityAt(this.world, this.position, gravity), seconds / 2)
+        this.velocity.addScaledVector(gravityAt(this.world, this, gravity), seconds / 2)
         if (this.ground.touchDown(this)) {
           this.impact = null
           this.pinned = s
@@ -896,7 +897,7 @@ export class Ship {
     // Speed up the trajectory alone. Sticks and head tracking still respond in real time.
     if (this.brake) this.drive.cut()
     const { world, velocity } = this
-    gravityAt(world, this.position, gravity)
+    gravityAt(world, this, gravity)
     const guided = this.docking?.update(this, dt, gravity, burn) ?? this.autopilot?.update(this, dt, gravity, burn)
     const cruising = this.drive.active
     const seconds = cruising ? dt : dt * this.rate
@@ -948,7 +949,7 @@ export class Ship {
       if (systems.lost) this.stop()
     }
     if (!this.impact && !this.landed) {
-      velocity.addScaledVector(gravityAt(world, this.position, gravity), seconds / 2)
+      velocity.addScaledVector(gravityAt(world, this, gravity), seconds / 2)
       if (this.ground) {
         this.ground.sample(this)
         this.clearance = this.ground.height + this.ground.stand

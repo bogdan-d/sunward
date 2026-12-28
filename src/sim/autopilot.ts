@@ -134,7 +134,7 @@ export class Autopilot {
       const gap = ship.ground?.height ?? ship.altitude
       world.motion(here.body.id, relative).sub(ship.velocity)
       if (gap < 20 && ship.ground) {
-        gravityAt(world, here.position, burn).sub(gravity).multiplyScalar(dt * ship.rate)
+        gravityAt(world, here, burn).sub(gravity).multiplyScalar(dt * ship.rate)
         burn.add(ship.ground.motion).sub(ship.velocity).addScaledVector(ship.ground.up, 0.5)
       } else if (relative.lengthSq() / thrust + 10 * relative.length() > gap && relative.dot(centre.subVectors(position, here.position)) > 0) {
         burn.copy(relative).clampLength(0, thrust * dt * ship.rate)
@@ -144,7 +144,7 @@ export class Autopilot {
 
     drive.cut()
     const seconds = dt * ship.rate
-    gravityAt(world, goal.position, compensation).sub(gravity)
+    gravityAt(world, goal, compensation).sub(gravity)
     desired.setScalar(0)
     if (match) {
       this.phase = 'Match'

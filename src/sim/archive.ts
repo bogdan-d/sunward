@@ -8,6 +8,7 @@ import { canHostRing } from './rings.ts'
 import { END, massive, PEAK, RATES } from './stellar.ts'
 import { SOLAR_GM } from './experiment.ts'
 import { environmentFor } from './environment.ts'
+import { GRAVITY } from './relativity.ts'
 
 /** One shared table of physical properties per configuration, even in a JSON file. */
 export function archive(sim: Sandbox, gear: number, focus?: BodyId) {
@@ -37,7 +38,8 @@ const known = (id: BodyId) => typeof id === 'string' && isBodyId(id)
 const short = (s: string) => typeof s === 'string' && s.length > 0 && s.length <= 160
 
 function readLayout(raw: Layout): Layout {
-  const { centre, bodies, spin, north, disk, disks, streams, rings } = raw
+  const { centre, bodies, spin, north, disk, disks, streams, rings, gravity } = raw
+  check(gravity === undefined || GRAVITY.includes(gravity))
   check(Array.isArray(bodies) && bodies.length <= BODIES.length && known(centre) && vector(north))
   check(Array.isArray(spin) && spin.length === bodies.length && spin.every((t) => t === null || date(t)))
   const ids = new Set<BodyId>()
@@ -116,7 +118,7 @@ function readLayout(raw: Layout): Layout {
       if (r.gap !== undefined) check(date(r.gap.ut) && bounded(r.gap.radius, 1e13) && r.gap.radius > 0 && bounded(r.gap.width, 1e13) && r.gap.width > 0)
     }
   }
-  return { centre, bodies: clean, spin, north, disk, disks, streams, rings }
+  return { centre, bodies: clean, spin, north, disk, disks, streams, rings, gravity }
 }
 
 /** Unknown or retired scenario settings do not prevent replay of a valid physical recording. */

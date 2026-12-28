@@ -1,0 +1,52 @@
+import { expect, test } from 'bun:test'
+import { Vector3 } from 'three'
+import { archive, unpack } from '../src/sim/archive.ts'
+import { SOLAR_GM } from '../src/sim/experiment.ts'
+import { integrate } from '../src/sim/gravity.ts'
+import type { Gravity } from '../src/sim/relativity.ts'
+import { Sandbox } from '../src/sim/sandbox.ts'
+import { World } from '../src/sim/world.ts'
+
+test('Mercury advances about 43 arcseconds per century against a matched two-body control', () => {
+  const gm = SOLAR_GM, a = 57909050, e = 0.20563
+  const period = 2 * Math.PI * Math.sqrt(a ** 3 / gm)
+  const advance = (model: Gravity, intervals = 1) => {
+    const sun = { p: new Vector3(), v: new Vector3(), gm, radius: 695700 }
+    const p = new Vector3(a * (1 - e), 0, 0), v = new Vector3(0, Math.sqrt(gm * (1 + e) / p.x), 0)
+    const pair = [sun, { p, v, gm: 0, radius: 2440 }]
+    const momentum = p.x * v.y
+    const laps = 10
+    for (let i = 0; i < laps * intervals; i++) integrate(pair, period / intervals, Infinity, model)
+    const h = p.clone().cross(v)
+    expect(h.z / momentum).toBeCloseTo(1, 10)
+    // At perihelion the eccentricity vector points along the line of apsides.
+    const axis = v.clone().cross(h).divideScalar(gm).sub(p.clone().normalize())
+    return Math.atan2(axis.y, axis.x) * (180 / Math.PI) * 3600 * (36525 * 86400 / (laps * period))
+  }
+  const drift = advance('Fine Newtonian')
+  expect(Math.abs(drift)).toBeLessThan(0.02)
+  const net = advance('Relativistic') - drift
+  expect(net).toBeCloseTo(42.98, 2)
+  expect(advance('Relativistic', 1600) - advance('Fine Newtonian', 1600)).toBeCloseTo(net, 3)
+})
+
+test('changing gravity branches a replay and each run restores its own solver', () => {
+  const world = new World()
+  world.update(9800, true)
+  const sim = world.sandbox = new Sandbox(world)
+  const recording = sim.record()
+  sim.change({ kind: 'gravity', model: 'Relativistic' })
+  sim.advance(9801)
+  sim.restore(recording.select(1))
+  sim.change({ kind: 'gravity', model: 'Fine Newtonian' })
+  const file = archive(sim, 0), { history } = unpack(JSON.parse(JSON.stringify(file)))
+  expect(history.branches.size).toBe(1)
+  sim.restore(history.frames.at(-1)!)
+  expect(sim.gravity).toBe('Fine Newtonian')
+  sim.restore(history.branches.get(1)!.frames.at(-1)!)
+  expect(sim.gravity).toBe('Relativistic')
+  delete file.layouts[0]!.gravity
+  sim.restore(unpack(file).history.frames[0]!)
+  expect(sim.gravity).toBe('Newtonian')
+  expect(() => unpack({ ...file, layouts: [{ ...file.layouts[0], gravity: 'unknown' }, ...file.layouts.slice(1)] })).toThrow()
+})

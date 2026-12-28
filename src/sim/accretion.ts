@@ -1,6 +1,6 @@
 import type { BodyId } from '../data/bodies.ts'
+import { LIGHT_SPEED as C } from './relativity.ts'
 
-const C = 299792.458 // km/s
 const G = 6.6743e-20 // km³/(kg s²)
 /** Radius of the lens drawn around a hole. Keep normal arrivals outside it. */
 export const LENS_RADIUS = 40000

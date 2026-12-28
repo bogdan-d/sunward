@@ -97,7 +97,7 @@ export class Descent {
     if (lateral.lengthSq() < 1e-16 && arc > 1) along(lateral.copy(forward), up)
     lateral.normalize()
     desired.copy(motion).addScaledVector(up, vertical).addScaledVector(lateral, traverse)
-    gravityAt(ship.world, host.position, burn).add(ground.centripetal).sub(gravity).multiplyScalar(seconds)
+    gravityAt(ship.world, host, burn).add(ground.centripetal).sub(gravity).multiplyScalar(seconds)
     burn.add(desired).sub(ship.velocity).clampLength(0, DESCENT_THRUST * seconds)
     return lift ? 'Lift off' : ground.surveying ? 'Survey' : arc > 10 ? 'Transit' : height < 3 ? 'Final' : ship.systems.space.density > 0 ? 'Entry' : 'Descend'
   }

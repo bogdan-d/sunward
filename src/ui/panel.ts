@@ -5,6 +5,7 @@ import { INSIDES } from '../data/insides.ts'
 import { LOOKS } from '../data/looks.ts'
 import { MOMENTS } from '../data/moments.ts'
 import { GEARS, utToDate } from '../sim/clock.ts'
+import { nextGravity } from '../sim/relativity.ts'
 import { Board, EMBER, INK, sidePanel, SOFT } from './board.ts'
 import { day, distance } from './dom.ts'
 import { LAB } from '../sim/flightlab.ts'
@@ -432,6 +433,9 @@ export function panel(app: App, saves: FlightSaves) {
       ])
       if (!edit && !draft) {
         list.push({ x: right, y: top + 5 * ROW, w: half, text: 'Scenarios', press: () => choose(app.scenario?.preset ?? SCENARIOS[0]!) })
+        const gravity = app.world.sandbox?.gravity ?? 'Newtonian'
+        list.push({ x: right, y: top + 6 * ROW, w: half, text: 'Gravity · ' + gravity,
+          press: () => app.apply({ kind: 'gravity', model: nextGravity(gravity) }) })
       } else if (starTrack && tuning === focus.id) {
         column(right, half, [null, ...stellarActions(focus, starTrack, (a) => app.apply(a)), { text: '‹ Back', press: () => { tuning = null } }])
       } else if (env && b && tuning === b.id) {

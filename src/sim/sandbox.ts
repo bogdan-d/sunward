@@ -15,6 +15,7 @@ import { Recording, intervention, type Event, type Frame, type Layout } from './
 import type { Request, Result } from './gravity.worker.ts'
 import { captureWind, END, massive, PEAK, phase, stellarState, trackFor } from './stellar.ts'
 import { collapse, flashFlux, shockWorld } from './supernova.ts'
+import { hierarchical, orbitFactor, type Gravity } from './relativity.ts'
 
 function climateEvent(events: Event[], before: Body, after: Body, loss = 0) {
   if (loss >= 0.01) events.push({ kind: 'climate', focus: after.id,
@@ -77,6 +78,9 @@ export class SolarTide {
 
 /** The centre is a drawing reference only. The Sun participates in every kick and drift. */
 export class Sandbox {
+  private model: Gravity = 'Newtonian'
+  get gravity() { return this.model }
+
   private readonly masses: Mass[] = []
   stars: readonly Mass[] = []
   blasts: readonly Mass[] = []
@@ -236,6 +240,7 @@ export class Sandbox {
         pole: this.tide.pole.toArray(), spin: this.tide.spin, pull: this.tide.pull,
       } : undefined
       this.layout = {
+        gravity: this.model,
         bodies: this.masses.map(({ p, v, environment, ...b }) => b), centre: this.centreId, north: this.solarNorth.toArray(),
         spin: this.masses.map((m) => this.spin.get(m.id) ?? null), disk,
         streams: this.streams, disks: this.disks, rings: this.rings,
@@ -265,6 +270,7 @@ export class Sandbox {
     if (this.layout !== layout) {
       this.revision++
       this.layout = layout
+      this.model = layout.gravity ?? 'Newtonian'
       this.streams = layout.streams ?? []
       this.disks = layout.disks ?? []
       this.rings = layout.rings ?? []
@@ -322,12 +328,13 @@ export class Sandbox {
   }
 
   change(action: Change) {
-    const name = action.kind === 'add' ? action.object.name : this.find(action.id)!.name
+    const name = action.kind === 'add' ? action.object.name : action.kind === 'gravity' ? '' : this.find(action.id)!.name
     if (this.recording && !this.recording.live) this.recording.branch(this.snapshot())
     this.pending = null
     this.aging = 0
     const extra: Event[] = []
-    if (action.kind === 'add') {
+    if (action.kind === 'gravity') this.model = action.model
+    else if (action.kind === 'add') {
       if (this.has(action.object.id)) throw new Error('Already in this experiment')
       const m = this.guest(action.object, action.at, action.velocity)
       this.masses.push(m)
@@ -402,7 +409,7 @@ export class Sandbox {
           break
       }
     }
-    if (action.kind !== 'add' && action.id === this.holeId && (action.kind === 'remove' || action.kind === 'edit')) this.contact = null
+    if ((action.kind === 'remove' || action.kind === 'edit') && action.id === this.holeId) this.contact = null
     const events = action.kind === 'supernova' ? extra : [intervention(action, name, this.centreId), ...extra]
     this.prepare(events)
     this.sample(events, true)
@@ -532,7 +539,7 @@ export class Sandbox {
     }
     this.pending = { to, offset: 0 }
     const bodies = this.particles((to - this.ut) * SECONDS_PER_DAY)
-    this.worker.postMessage({ bodies, seconds: (to - this.ut) * SECONDS_PER_DAY, sequence: ++this.sequence } satisfies Request)
+    this.worker.postMessage({ bodies, gravity: this.model, seconds: (to - this.ut) * SECONDS_PER_DAY, sequence: ++this.sequence } satisfies Request)
     return this.ut
   }
 
@@ -545,7 +552,7 @@ export class Sandbox {
     while (this.ut !== ut) {
       const to = this.destination(ut)
       const bodies = this.particles((to - this.ut) * SECONDS_PER_DAY)
-      const result = integrate(bodies, (to - this.ut) * SECONDS_PER_DAY, end - performance.now())
+      const result = integrate(bodies, (to - this.ut) * SECONDS_PER_DAY, end - performance.now(), this.model)
       this.accept(result, to, this.acceptProperties(bodies, result.seconds))
       if (performance.now() >= end || (!result.hit && !result.tide && !result.seconds)) break
     }
@@ -870,7 +877,8 @@ export class Sandbox {
     all.push(thrown)
     const path = [position.clone()]
     const forces = all.map(() => new Vector3())
-    let step = accelerate(all, forces)
+    const relativistic = this.model === 'Relativistic'
+    let step = accelerate(all, forces, relativistic)
     for (let t = 0, i = 0; t < days * SECONDS_PER_DAY && i < 1400; i++) {
       const h = Math.min(step, days * SECONDS_PER_DAY - t)
       if (!anchored) centre.p.addScaledVector(centre.v, h)
@@ -879,7 +887,7 @@ export class Sandbox {
         m.v.addScaledVector(forces[k]!, h / 2)
         m.p.addScaledVector(m.v, h)
       }
-      step = accelerate(all, forces)
+      step = accelerate(all, forces, relativistic)
       for (let k = 0; k < all.length; k++) all[k]!.v.addScaledVector(forces[k]!, h / 2)
       t += h
       path.push(thrown.p.clone().sub(centre.p))
@@ -891,15 +899,16 @@ export class Sandbox {
 
 const D = new Vector3()
 
-function accelerate(all: Mass[], forces: Vector3[]) {
+function accelerate(all: Mass[], forces: Vector3[], relativistic: boolean) {
   let quickest = Infinity
   for (const f of forces) f.setScalar(0)
   for (let i = 0; i < all.length; i++) for (let j = 0; j < i; j++) {
     const a = all[i]!, b = all[j]!
     D.subVectors(b.p, a.p)
     const r2 = Math.max(D.lengthSq(), 1), r3 = r2 * Math.sqrt(r2)
-    forces[i]!.addScaledVector(D, b.gm / r3)
-    forces[j]!.addScaledVector(D, -a.gm / r3)
+    const scale = relativistic && hierarchical(a.gm, b.gm) ? orbitFactor(D.x, D.y, D.z, r2, a.v, b.v) : 1
+    forces[i]!.addScaledVector(D, b.gm * scale / r3)
+    forces[j]!.addScaledVector(D, -a.gm * scale / r3)
     quickest = Math.min(quickest, r3 / (a.gm + b.gm), 64 * r2 / a.v.distanceToSquared(b.v))
   }
   return Math.max(0.01, 0.02 * Math.sqrt(quickest))
