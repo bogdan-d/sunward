@@ -1,7 +1,8 @@
 import { attitude, trace, type FlightReadings } from '../sim/navigation.ts'
 import type { Ship } from '../sim/ship.ts'
+import { BEAM } from '../sim/survey.ts'
 import type { Board } from '../ui/board.ts'
-import { distance, duration } from '../ui/dom.ts'
+import { distance, duration, number } from '../ui/dom.ts'
 
 const cyan = '#77e6ff', amber = '#ffae5d', chalk = '#e2f5fc', grey = '#92b4cb'
 export const countdown = (s: number) => s < 600 ? Math.ceil(s) + ' s' : duration(s)
@@ -117,8 +118,63 @@ function dockingScope(board: Board, ship: Ship) {
   })
 }
 
+/** Angular error in ship axes. The dotted ring is the scanner's steering limit. */
+function scanner(board: Board, ship: Ship) {
+  const { target, survey } = ship
+  const ray = target.position.clone().sub(ship.position).applyQuaternion(ship.attitude.clone().invert())
+  const range = ray.length()
+  const error = Math.atan2(Math.hypot(ray.x, ray.y), -ray.z)
+  const turn = Math.atan2(-ray.y, ray.x)
+  const reach = 171 / BEAM
+  const r = Math.min(220, error * reach)
+  const x = Math.round(r * Math.cos(turn)), y = Math.round(r * Math.sin(turn))
+  const saved = !survey.active && survey.log.get(target.body.id)
+  const hold = survey.signal(ship)
+  const pct = Math.floor(survey.progress * 100)
+  const title = 'SCAN   /   ' + target.body.name.toUpperCase()
+  const status = saved ? 'Recorded in science log' : hold || 'Acquiring   ·   ' + pct + '%'
+  const data = saved ? [number(saved.kelvin) + ' K    ·    ' + number(saved.bar) + ' bar', number(saved.flux) + ' W/m²']
+    : ['Offset   ' + (error / rad).toFixed(1) + '°   /   18°', 'Range   ' + distance(range)]
+  board.write([title, status, ...data, x, y, pct].join(), c => {
+    c.fillStyle = '#071523'
+    c.fillRect(0, 0, board.width, board.height)
+    board.line(title, 30, 52, 42, cyan, 540)
+    const color = hold && !saved ? amber : cyan
+    c.save()
+    c.translate(300, 322)
+    disc(c, 0, 0, 226, '#102c41')
+    c.clip()
+    c.fillStyle = '#17394c'
+    for (let i = -4; i <= 4; i++) {
+      c.fillRect(i * 56, -226, 2, 452)
+      c.fillRect(-226, i * 56, 452, 2)
+    }
+    const radius = Math.max(12, reach * Math.asin(Math.min(1, target.body.radius / range)) - (error * reach - r))
+    disc(c, x, y, radius, '#286283')
+    c.clip()
+    c.fillStyle = '#459db6'
+    for (let i = -220; i < pct * 4.4 - 220; i += 9) c.fillRect(-226, i, 452, 4)
+    c.fillStyle = color
+    c.fillRect(-226, pct * 4.4 - 220, 452, 6)
+    c.restore()
+    for (let i = 0; i < 48; i++) {
+      const a = i * Math.PI / 24
+      disc(c, 300 + 171 * Math.sin(a), 322 + 171 * Math.cos(a), i % 4 ? 2 : 5, chalk)
+    }
+    disc(c, 300 + x, 322 + y, 13, color)
+    disc(c, 300 + x, 322 + y, 7, '#071523')
+    c.fillStyle = chalk
+    c.fillRect(273, 320, 54, 4)
+    c.fillRect(298, 295, 4, 54)
+    board.line(status, 28, 610, 42, color, 544)
+    board.line(data[0]!, 28, 696, 40, chalk, 544)
+    board.line(data[1]!, 28, 775, 40, grey, 544)
+  })
+}
+
 export function drawNavigation(board: Board, ship: Ship) {
   if (ship.docking && ship.docking.target.range(ship) < 0.6) return dockingScope(board, ship)
+  if ((ship.survey.active || ship.survey.display > 0) && !ship.radar) return scanner(board, ship)
   const { navigation: reading, radar: ground } = ship
   const warp = ship.drive.active, drag = ship.systems.simulation && ship.systems.space.density > 0
   const { course, host, target, eta, danger } = reading

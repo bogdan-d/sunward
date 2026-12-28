@@ -135,6 +135,12 @@ Choose **Dock at station** within 15 km at less than 250 m/s relative speed, or 
 
 Three ships fly separate elliptical orbits under the same gravity as your ship. Look for **Osprey**, a survey ship with wide solar panels near Earth, **Tern**, a lunar courier, and **Kite**, a freighter hauling cargo at Mars. Track one in **Ops**, then use **Rendezvous** or **Jump to craft** to match its motion 120 m away. These ships have no docking ports.
 
+### Planetary scans
+
+Select a planet, moon or small body, then open **Ops → Science**. Fly within six radii of the centre (20 km for the smallest targets). Point the bow within 18° of the centre or use **Aim scanner** to track it automatically. Start a scan and hold the target for three seconds. The left instrument shows alignment and progress. Losing sight of the target suspends the exposure. Changing worlds or jumping cancels it.
+
+The science log keeps the latest report for each world. Coordinates mark the point below the ship when the exposure ends. Gravity and escape speed use the simulated mass and radius. Air pressure is at the reference surface, temperature is a global estimate, and irradiance includes light from stellar explosions and disks in experiments. **Plan at scan** checks the recorded spot in the landing planner. Saving a flight preserves reports and partial scans.
+
 ### Landing and exploring on foot
 
 **Land** works on 26 round, solid worlds in the original system, including Mercury, Venus, Earth, the Moon, Mars, Europa and Titan. From orbit, guidance seeks level ground with daylight and, on moons, a view of the parent planet. Its phase depends on the date. From low altitude the ship tries to settle close to the point beneath it. During **Survey**, the ship can wait for an elevation map. Flight time stays at your chosen setting. Try 100× for the trip and 1× to fly the final metres yourself.

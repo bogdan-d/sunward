@@ -518,6 +518,13 @@ body[data-pilot] > :not(canvas, .flight, .curtain, .loading, .diagnostics), body
 .orders p { color: #adc8dc; font-size: 15px; margin-top: 12px; }
 .orders fieldset { gap: 9px; }
 .orders > button { color: var(--ember); }
+.ops-tabs { display: flex; justify-content: space-evenly; gap: 12px; margin-bottom: 16px; }
+.ops-tabs button { padding: 8px 0; border-bottom: 2px solid transparent; }
+.ops-tabs button[aria-current] { border-color: #86daf6; }
+.helm .ops-tabs button[aria-current]::after { content: none; }
+.ops-stats:not([hidden]) { display: grid; grid-template-columns: auto 1fr; gap: 6px; margin-top: 15px; font-size: 15px; }
+.ops-stats dt { color: #adc8dc; }
+.ops-stats dd { text-align: right; font-variant-numeric: tabular-nums; }
 .engineering dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 10px; font-size: 15px; color: #adc8dc; margin-top: 15px; }
 .engineering dd { text-align: right; color: #e2f5fc; font-variant-numeric: tabular-nums; }
 .flight button:disabled { opacity: 0.53; }

@@ -62,6 +62,7 @@ export function saveFlight(ship: Ship) {
     mother: mothership && { ...pose(mothership), lost: mothership.lost },
     traffic: ship.traffic.map(craft => ({ name: craft.name, ...pose(craft), lost: craft.lost })),
     contact: ship.contact?.name, port: docking?.target.name, moored: ship.moored?.name,
+    survey: { log: [...ship.survey.log.values()], exposure: ship.survey.active ? ship.survey.progress : undefined },
     command: ship.autopilot?.command, docking: docking?.mode,
     burn: burn && { delay: burn.delay, remaining: burn.remaining.toArray(), acceleration: burn.acceleration },
     ground: ground && { id: ground.host.body.id, grid: !!ground.heights, parked: ground.parked?.toArray(), local: ground.local.toArray() },
@@ -225,6 +226,22 @@ export function resumeFlight(world: World, file: ReturnType<typeof readFlight>, 
       }
     }
     if (d.exploration) restoreExploration(ship, d.exploration)
+    if (d.survey) {
+      const { log, exposure } = d.survey
+      check(Array.isArray(log) && log.length <= world.states.length)
+      for (const scan of log) {
+        check(isBodyId(scan.id) && typeof scan.name === 'string' && scan.name.length <= 96)
+        check(bounded(scan.ut, EARLIEST, d.ut) && bounded(scan.latitude, -90, 90) && bounded(scan.longitude, -180, 180))
+        check([scan.radius, scan.flux, scan.bar, scan.kelvin].every(n => Number.isFinite(n) && n >= 0))
+        for (const n of [scan.gravity, scan.escape]) check(n === undefined || Number.isFinite(n) && n >= 0)
+        ship.survey.log.set(scan.id, scan)
+      }
+      if (exposure !== undefined) {
+        check(bounded(exposure, 0, 1))
+        ship.survey.start()
+        ship.survey.progress = exposure
+      }
+    }
     if (d.burn) {
       const { delay, remaining, acceleration } = d.burn
       check(bounded(delay, 0, 31557600) && vector(remaining) && bounded(acceleration, 1e-12, 2))

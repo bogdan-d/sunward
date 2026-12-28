@@ -15,6 +15,7 @@ import { Field } from './field.ts'
 import { Systems } from './systems.ts'
 import { Docking, Vessel } from './vessel.ts'
 import { network, Orbiter } from './traffic.ts'
+import { Survey } from './survey.ts'
 import { Burn, BurnPlan } from './burn.ts'
 import { arrivalRange, WarpDrive } from './warp.ts'
 import { flightReadings, type FlightReadings } from './navigation.ts'
@@ -122,7 +123,10 @@ export class Ship {
   planner: Site | null = null
   get target() { return this.destination }
   set target(next: State) {
-    if (this.destination !== next) this.planner = this.site = null
+    if (this.destination !== next) {
+      this.planner = this.site = null
+      this.survey.cancel()
+    }
     if (this.contact && this.docking?.target === this.contact) this.command(null)
     this.contact = this.moored
     this.destination = next
@@ -167,6 +171,7 @@ export class Ship {
   }
 
   readonly drive = new WarpDrive()
+  readonly survey = new Survey()
   readonly carrier = new Systems()
   readonly shuttle = new Systems(12)
   traffic: Orbiter[]
@@ -623,6 +628,7 @@ export class Ship {
   jump(port?: Vessel) {
     if (this.rockets || this.moored || this.walker || this.interior || this.jumpTime || !destination(this.target) || port?.lost) return
     if (port !== this.contact) this.contact = undefined
+    this.survey.cancel()
     this.lab.endPass()
     this.stop()
     this.jumpPort = port
@@ -636,6 +642,8 @@ export class Ship {
   arrive(target: State, at?: Vector3, velocity?: Vector3, face = target.position) {
     this.lab.endPass()
     this.traffic = network(this.world)
+    this.survey.cancel()
+    this.survey.log.clear()
     this.moored = undefined
     this.planning = undefined
     this.mothership = this.jumpPort = undefined
@@ -936,5 +944,7 @@ export class Ship {
     if (this.pinned && !this.pinned.exists) this.setReference(null)
     if (this.docking?.captured(this)) this.capture(this.docking.target)
     if (!destination(this.target)) this.select(1)
+    if (this.secured) this.survey.cancel()
+    else this.survey.step(this, dt)
   }
 }
