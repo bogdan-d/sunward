@@ -18,7 +18,7 @@ function landed(id: 'earth' | 'moon' | 'enceladus', height = (_x: number, _z: nu
 function course(id: 'earth' | 'moon' | 'enceladus', height?: (x: number, z: number) => number) {
   const ground = landed(id, height).ground!
   const start = new Vector3(0, 1, 0.1 / ground.host.body.radius).normalize()
-  return new Rover(ground, start, new Vector3(0, 0, 1))
+  return new Rover(ground, { at: start, heading: new Vector3(0, 0, 1) })
 }
 
 test('driving uses real seconds, parks next to the explorer and stows for takeoff', () => {

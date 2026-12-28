@@ -52,6 +52,28 @@ test('resuming a shuttle restores the moving carrier, systems and pending impuls
   expect(ship.world.ut).toBeGreaterThan(9800)
 })
 
+test('a surface save recovers a parked rover, battery and the selected beacon without duplicating landmarks', () => {
+  const ship = pilot()
+  ship.rate = 100
+  ship.command('Land')
+  for (let i = 0; i < 500 && ship.autopilot; i++) ship.step(0.05)
+  ship.useRover()
+  ship.walker!.plant()
+  ship.surfaceLog!.rename('South rim')
+  const buggy = ship.ground!.rover!
+  buggy.charge = 0.39
+  ship.walk()
+  const loaded = resumeFlight(new World(), readFlight(JSON.parse(JSON.stringify(saveFlight(ship)))))
+  expect(loaded.landed).toBe(true)
+  expect(loaded.ground!.rover!.centre.equals(buggy.centre)).toBe(true)
+  expect(loaded.ground!.rover!.attitude.equals(buggy.attitude)).toBe(true)
+  expect(loaded.ground!.rover!.charge).toBe(0.39)
+  expect(loaded.surfaceLog!.marks.length).toBe(ship.surfaceLog!.marks.length)
+  loaded.walk()
+  expect(loaded.surfaceLog!.target?.name).toBe('South rim')
+  expect(loaded.surfaceLog!.marks.filter(m => m.kind === 'rover').length).toBe(1)
+})
+
 test('incompatible or damaged saves leave the active world and systems intact', () => {
   const ship = pilot()
   const { world } = ship, sim = world.sandbox, ut = world.ut, where = world.get('moon').position.clone()

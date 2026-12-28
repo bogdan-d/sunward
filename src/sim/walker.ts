@@ -90,7 +90,7 @@ export class Walker {
   deploy() {
     const { up, forward, ground } = this
     const at = up.clone().addScaledVector(forward, 0.00565 / ground.host.body.radius).normalize()
-    ground.rover = new Rover(ground, at, forward.clone().applyAxisAngle(up, -2.38))
+    ground.rover = new Rover(ground, { at, heading: forward.clone().applyAxisAngle(up, -2.38) })
     this.log.park(ground.rover.up)
     forward.copy(ground.rover.up).projectOnPlane(up).normalize()
     this.pitch = -0.09

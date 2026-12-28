@@ -196,6 +196,8 @@ Enter **Pilot ship → Saves** to open a slot later. **Load flight** replaces th
 
 Return to the helm, exit warp, finish any jump and clear the optional practice field before saving. To resume near mapped terrain, the browser must be able to retrieve the same elevation grid. An unavailable map or damaged save leaves the current flight intact.
 
+Park Lynx and board your ship to save a surface expedition. The rover’s location, battery and lights, suit controls, beacons, waypoints and selected marker carry over. Tyre tracks and airborne dust clear on load.
+
 ### Flight lab
 
 Start an experiment before boarding to fly through a copy of it. You can also open **Lab** from the flight menu or touch **LAB** on the right console. In VR, use **Seat → Chart in reach** to bring it closer.

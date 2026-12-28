@@ -5,10 +5,12 @@ import { COMMANDS } from './autopilot.ts'
 import { Burn } from './burn.ts'
 import { EARLIEST, LATEST } from './clock.ts'
 import { type Heights, landable } from './elevation.ts'
+import { Rover } from './rover.ts'
 import { Sandbox } from './sandbox.ts'
 import { Ship } from './ship.ts'
 import { hasGrid, Site } from './site.ts'
 import { Surface } from './surface.ts'
+import { SurfaceLog } from './surface-nav.ts'
 import type { Systems } from './systems.ts'
 import { Vessel } from './vessel.ts'
 import { World } from './world.ts'
@@ -30,6 +32,21 @@ export function saveBlock(ship: Ship) {
   return ''
 }
 
+function exploration(ship: Ship) {
+  const { suit, marsDust, steadyRover, grabWheel, snapTurns, vignette, sensitivity } = ship
+  const rover = ship.ground?.rover
+  return {
+    suit: { ...suit }, marsDust, steadyRover, grabWheel, snapTurns, vignette, sensitivity,
+    rover: rover && { centre: rover.centre.toArray(), attitude: rover.attitude.toArray(), charge: rover.charge, lights: rover.lights, chase: rover.chase },
+    logs: [...ship.logs].filter(([s]) => s.exists).map(([s, log]) => ({
+      id: s.body.id,
+      target: log.target && log.marks.indexOf(log.target),
+      marks: log.marks.filter(m => m.kind === 'beacon' || m.kind === 'waypoint')
+        .map(m => ({ kind: m.kind, name: m.name, local: m.local.toArray() })),
+    })),
+  }
+}
+
 export function saveFlight(ship: Ship) {
   const block = saveBlock(ship)
   if (block) throw new Error(block)
@@ -37,7 +54,7 @@ export function saveFlight(ship: Ship) {
     headlights, landingLights, rotationAssist, external, finiteFuel, rockets } = ship
   return {
     version: 1, saved: Date.now(), title: ship.name + ' · ' + ship.reference.body.name,
-    ut: world.ut, frame: world.sandbox?.snapshot(), origin: ship.lab.origin,
+    ut: world.ut, frame: world.sandbox?.snapshot(), origin: ship.lab.origin, exploration: exploration(ship),
     ...pose(ship), target: ship.target.body.id, pinned: ship.pinned?.body.id,
     angular: ship.angular.toArray(), hold: ship.holdOffset.toArray(), clearance: ship.clearance,
     power, rate, assist, gear, headlights, landingLights, rotationAssist, external, finiteFuel, rockets,
@@ -72,6 +89,37 @@ function replenish(s: Systems, data: ReturnType<typeof reserves>) {
   check(bounded(kelvin, 295, 1800) && bounded(fuel, 0, s.tank.capacity))
   Object.assign(s, { simulation, shields, cooling, shield, energy, hull, kelvin, cutout })
   s.tank.fuel = fuel
+}
+
+function restoreExploration(ship: Ship, data: ReturnType<typeof exploration>) {
+  const { suit, marsDust, steadyRover, grabWheel, snapTurns, vignette, sensitivity, rover, logs } = data
+  const { visor, reflections, lamp, steady } = suit
+  check(flags(visor, reflections, lamp, steady, steadyRover, grabWheel, snapTurns, vignette))
+  check(['Local', 'Clear', 'Storm'].includes(marsDust) && bounded(sensitivity, 0.25, 2))
+  Object.assign(ship.suit, { visor, reflections, lamp, steady })
+  Object.assign(ship, { marsDust, steadyRover, grabWheel, snapTurns, vignette, sensitivity })
+  if (rover) {
+    const { centre, attitude, lights, charge, chase } = rover
+    check(ship.ground?.parked && !ship.mothership && flags(lights, chase) && bounded(charge, 0, 1))
+    check(vector(centre) && Math.hypot(...centre) > 0 && attitude.length === 4 && unit(attitude))
+    const buggy = new Rover(ship.ground, { centre: new Vector3().fromArray(centre), attitude: new Quaternion().fromArray(attitude) })
+    Object.assign(buggy, { lights, charge, chase })
+    ship.ground.rover = buggy
+  }
+  check(Array.isArray(logs) && logs.length <= ship.world.states.length)
+  for (const { id, target, marks } of logs) {
+    check(isBodyId(id) && Array.isArray(marks))
+    const log = new SurfaceLog(id)
+    for (const { kind, local, name } of marks) {
+      check((kind === 'beacon' || kind === 'waypoint') && vector(local) && unit(local) && typeof name === 'string' && name.length <= 24)
+      log.add(kind, new Vector3().fromArray(local)).name = name
+    }
+    if (target !== undefined) {
+      check(Number.isInteger(target) && log.marks[target])
+      log.target = log.marks[target]
+    }
+    ship.logs.set(ship.world.get(id), log)
+  }
 }
 
 /** Resolve every reference against the restored world. Never trust a body ID as a file path. */
@@ -157,6 +205,7 @@ export function resumeFlight(world: World, file: ReturnType<typeof readFlight>, 
         ground.follow(ship, 0)
       }
     }
+    if (d.exploration) restoreExploration(ship, d.exploration)
     if (d.burn) {
       const { delay, remaining, acceleration } = d.burn
       check(bounded(delay, 0, 31557600) && vector(remaining) && bounded(acceleration, 1e-12, 2))

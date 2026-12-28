@@ -87,7 +87,7 @@ export class Ship {
 
   impact: State | null = null
   ground: Surface | null = null
-  private readonly logs = new Map<State, SurfaceLog>()
+  readonly logs = new Map<State, SurfaceLog>()
   get surfaceLog() { return this.ground ? this.logs.get(this.ground.host) : undefined }
   gear = false
   headlights = true

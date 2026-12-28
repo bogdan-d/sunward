@@ -41,11 +41,17 @@ export class Rover {
   charge = 1
   chase = false
 
-  constructor(readonly ground: Surface, at: Vector3, heading: Vector3) {
+  constructor(readonly ground: Surface, pose: { at: Vector3; heading: Vector3 } | { centre: Vector3; attitude: Quaternion }) {
     const { body } = ground.host
     this.grip = groundKind(body.template ?? body.id) === 'ice' ? 0.46 : 0.98
-    this.up.copy(at)
-    this.forward.copy(heading)
+    if ('centre' in pose) {
+      this.centre.copy(pose.centre)
+      this.attitude.copy(pose.attitude)
+      this.park()
+      return
+    }
+    this.up.copy(pose.at)
+    this.forward.copy(pose.heading)
     this.recover()
   }
 
@@ -87,6 +93,10 @@ export class Rover {
     this.sample()
     // Start with the tyres touching, even if a ridge runs between the axles.
     this.centre.addScaledVector(this.up, -Math.min(...this.wheels.map(w => w.gap)))
+    this.park()
+  }
+
+  private park() {
     this.sample()
     this.horizon.copy(this.forward)
     this.contacts = 0
