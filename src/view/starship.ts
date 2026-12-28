@@ -33,7 +33,7 @@ const speed = (v: number) => Math.abs(v) < 1 ? Math.round(v * 1000) + ' m/s' : v
 /** One shared instrument strip for both eyes, mounted on the sloping console. */
 function instruments(board: Board, ship: Ship, throttle: number) {
   const { reference, target, position, drive } = ship
-  const { v: velocity, closing, danger } = ship.navigation
+  const { v: velocity, closing, danger, compact } = ship.navigation
   const ground = ship.radar
   const v = ground ? Math.hypot(ground.vertical, ground.lateral) : velocity.length()
   const alt = Math.max(0, ground?.height ?? (ship.ground?.host === reference && ship.ground.height < 0.25 * reference.body.radius
@@ -75,7 +75,7 @@ function instruments(board: Board, ship: Ship, throttle: number) {
     : ground ? 'Landing gear · ' + (ship.gear ? 'Down' : 'Up') : braking(ship)
   const tank = ship.systems.tank
   const fuel = tank.limited ? 'FUEL   ' + Math.ceil(tank.fraction * 100) + '%' : 'SURVEY   07'
-  const reading = drive.active ? warpSpeed(drive.speed) : speed(v)
+  const reading = drive.active ? warpSpeed(drive.speed) : compact ? ship.impact || compact.speed == null ? '—' : speed(compact.speed) : speed(v)
   board.write([ship.name, destination, state, ship.rate, target.body.id, reference.body.id, range, reading, distance(alt), message, power, engine, stop, fuel].join('|'), (c) => {
     const rect = (x: number, y: number, w: number, h: number, color: string) => {
       c.fillStyle = color
@@ -95,7 +95,7 @@ function instruments(board: Board, ship: Ship, throttle: number) {
     label(ship.name.toUpperCase().split('').join(' '), 38, 77, 44, chalk)
     label(fuel + '     /     ' + (drive.active ? 1 : ship.rate) + '×', 40, 130, 27, tank.limited && tank.fraction < 0.1 ? amber : cyan)
     label(stop, 40, 175, 27, grey, 342)
-    label(ship.impact ? 'IMPACT SPEED' : drive.active ? 'WARP SPEED' : 'SPEED', 439, 49, 25, cyan)
+    label(drive.active ? 'WARP SPEED' : compact ? 'LOCAL SPEED' : ship.impact ? 'IMPACT SPEED' : 'SPEED', 439, 49, 25, cyan)
     label(reading, 437, 112, 42, chalk, 239)
     label(drive.active ? 'Set ' + warpSpeed(drive.requested) : ground ? 'Over ground' : 'Rel. ' + reference.body.name, 439, 172, 28, grey, 238)
     label(destination, 744, 52, 33, pin && !pin.hazard ? '#87fbd5' : amber, 441)

@@ -1,5 +1,5 @@
 import type { Vector3 } from 'three'
-import { LIGHT_SPEED as C, orbitSpeed } from './relativity.ts'
+import { LIGHT_SPEED as C } from './relativity.ts'
 
 /** Turning points of the Schwarzschild effective potential. Work in horizon radii and c.
  * Inbound paths on the inner side of the angular momentum barrier plunge. */
@@ -36,7 +36,7 @@ export function compactCoast(p: Vector3, v: Vector3, gm: number, radius: number)
   const course = {
     near: near * unit, far: far * unit, bound, inbound: radial < 0,
     e: bound ? (far - near) / (far + near) : 1,
-    escape: C * Math.sqrt(1 / start + j2 / start ** 3),
+    escape: C / Math.sqrt(start),
   }
   const points: [number, number][] = [[start * unit, 0]]
   let x = start, y = 0, u = radial, w = Math.sqrt(j2) / start
@@ -65,5 +65,11 @@ export function compactCoast(p: Vector3, v: Vector3, gm: number, radius: number)
     u += 0.5 * dt * f * x
     w += 0.5 * dt * f * y
   }
-  return { course, points, hit, circular: start >= 3 ? orbitSpeed(gm, p.length(), 'Relativistic') : 0 }
+  // The coordinate derivatives used to draw the path can exceed c. Show the speed
+  // measured by a hovering observer instead. No such observer exists on the horizon.
+  const lapse2 = 1 - 1 / start
+  const motion = radial ** 2 + lapse2 * j2 / start ** 2
+  const speed = start > 1 ? C * Math.sqrt(motion / (lapse2 + motion)) : null
+  const circular = start >= 3 ? C / Math.sqrt(2 * (start - 1)) : 0
+  return { course, points, hit, circular, speed }
 }

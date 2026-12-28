@@ -6,6 +6,7 @@ import { horizon, SOLAR_GM } from '../src/sim/experiment.ts'
 import { integrate } from '../src/sim/gravity.ts'
 import { LIGHT_SPEED as C, orbitSpeed, type Gravity } from '../src/sim/relativity.ts'
 import { Sandbox } from '../src/sim/sandbox.ts'
+import { Ship } from '../src/sim/ship.ts'
 import { World } from '../src/sim/world.ts'
 
 test('Mercury advances about 43 arcseconds per century against a matched two-body control', () => {
@@ -59,6 +60,7 @@ test('a marginally bound approach to a black hole plunges below the capture thre
     const p = new Vector3(r * radius, 0, 0)
     const v = new Vector3(-Math.sqrt(1 / r - sideways ** 2 * (1 - 1 / r)), sideways, 0).multiplyScalar(C)
     const reading = compactCoast(p, v, gm, radius)
+    expect(reading.speed).toBeCloseTo(C / Math.sqrt(r), 6)
     const pair = [{ p: new Vector3(), v: new Vector3(), gm, radius, hole: true }, { p, v, gm: 0, radius: 0 }]
     const result = integrate(pair, 450, Infinity, 'Relativistic')
     if (j < 2) {
@@ -74,5 +76,29 @@ test('a marginally bound approach to a black hole plunges below the capture thre
   }
   const circle = compactCoast(new Vector3(3 * radius, 0, 0), new Vector3(0, orbitSpeed(gm, 3 * radius, 'Relativistic'), 0), gm, radius)
   expect(circle.course.e).toBeCloseTo(0, 8)
+  expect(circle.speed).toBeCloseTo(C / 2, 6)
   expect(circle.hit).toBe(Infinity)
+})
+
+test('the same flight can clear the hole under Newtonian gravity and plunge with relativity enabled', () => {
+  const world = new World()
+  world.update(9800, true)
+  const ship = new Ship(world, 'earth')
+  ship.rate = 100
+  ship.paused = true
+  ship.lab.cycleSpeed()
+  ship.lab.run('Newtonian pass')
+  expect(ship.paused).toBeTrue()
+  const p = ship.position.clone(), v = ship.velocity.clone()
+  ship.paused = false
+  for (let i = 0; i < 40; i++) ship.step(0.1)
+  expect(ship.impact).toBeNull()
+  expect(ship.navigation.course!.inbound).toBeFalse()
+  ship.lab.run('Relativistic pass')
+  expect(ship.position.equals(p) && ship.velocity.equals(v)).toBeTrue()
+  const hit = ship.navigation.hit
+  for (let i = 0; i < 40 && !ship.impact; i++) ship.step(0.1)
+  expect(ship.impact).toBe(ship.target)
+  expect(Math.abs((world.ut - 9800) * 86400 - hit)).toBeLessThan(1)
+  expect(ship.rate).toBe(100)
 })

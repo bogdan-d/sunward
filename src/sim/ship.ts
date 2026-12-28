@@ -305,7 +305,7 @@ export class Ship {
   private refresh = 0
 
   get navigation() {
-    if (!this.sample || this.refresh <= 0 || this.sample.target !== this.target || this.sample.host !== this.reference) {
+    if (!this.sample || this.refresh <= 0 || this.sample.target !== this.target || this.sample.host !== this.reference || this.sample.model !== this.world.sandbox?.gravity) {
       this.sample = flightReadings(this)
       this.refresh = 0.1
     }
@@ -785,6 +785,7 @@ export class Ship {
     if (nearby !== swept?.host) this.ground = nearby ? this.surface(nearby) : null
     if (this.impact) {
       const s = this.impact
+      this.refresh = 0
       if (swept?.host === s) this.position.copy(swept.contact)
       else this.position.sub(s.position).lerp(this.previous.get(s)!, 1 - fraction).setLength(s.body.radius).add(s.position)
       this.pinned = null

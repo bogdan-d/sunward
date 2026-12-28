@@ -4,21 +4,24 @@ import { collapsedSun, guest, horizon, isHole, PRESETS, SOLAR_GM } from './exper
 import { Sandbox } from './sandbox.ts'
 import { SCENARIOS } from './scenarios.ts'
 import { Flyby, FlybySetup } from './flyby.ts'
+import { LIGHT_SPEED, nextGravity } from './relativity.ts'
 import type { Frame } from './history.ts'
 import type { Ship } from './ship.ts'
 import { AU, type State, World } from './world.ts'
 
 export const LAB = ['Hole mass', 'Replace Sun', 'Fire asteroid', 'Ride asteroid', 'Giant impact', 'Sun disruption',
   'Binary stars', 'Supernova', 'Follow Voyager 1', 'Gravity assist', 'Reset flight'] as const
-export type Trial = typeof LAB[number]
+export type Trial = typeof LAB[number] | 'Relativistic pass' | 'Newtonian pass'
 export type ConsoleControl = Trial | State | 'Lab' | 'Back to chart'
 const masses = [1, 10, 100, 1000, 5000]
+const momentum = [2.2, 1.94, 2.01, 2.65] // specific angular momentum in units of c times the horizon radius
 
 /** Interventions continue from the current state. Prepared encounters start from a clean sky at the departure date. */
 export class FlightLab {
   get start() { return this.origin.start }
   get departure() { return this.origin.frame }
   private mass = 3
+  private approach = 0
   open = false
   message = ''
   private remaining = 0
@@ -28,6 +31,17 @@ export class FlightLab {
   constructor(private readonly ship: Ship, readonly origin: { home: BodyId; start: number; frame?: Frame }) {}
 
   get solarMasses() { return masses[this.mass]! }
+  get sideSpeed() { return momentum[this.approach]! / 12 }
+  cycleSpeed() { this.approach = (this.approach + 1) % momentum.length }
+
+  cycleGravity() {
+    const { world, jumpTime } = this.ship
+    if (jumpTime) return
+    const sim = world.sandbox ??= new Sandbox(world)
+    sim.change({ kind: 'gravity', model: nextGravity(sim.gravity) })
+    world.update(world.ut, true)
+    this.say(sim.gravity + ' gravity')
+  }
 
   get brief() {
     if (this.message.length <= 31) return this.message
@@ -126,7 +140,9 @@ export class FlightLab {
       return
     }
     this.open = false
+    const paused = ship.paused
     this.encounter(key)
+    ship.paused = paused
   }
 
   private encounter(key: Exclude<Trial, 'Hole mass' | 'Replace Sun' | 'Fire asteroid'>) {
@@ -170,6 +186,18 @@ export class FlightLab {
       face.copy(p)
       target = stone.id
       tip = 'Follow the asteroid · Try 10×'
+    } else if (key === 'Relativistic pass' || key === 'Newtonian pass') {
+      const gm = 500000 * SOLAR_GM, radius = horizon(gm)
+      const object = { ...collapsedSun(launch)!, gm, radius }
+      target = object.id
+      // Isolate the pass from the rest of the system. The two models get identical
+      // initial velocities, marginally bound in the Schwarzschild approximation.
+      face.set(0, 0, 1000 * AU)
+      sim.change({ kind: 'add', object, at: face, velocity: new Vector3() })
+      sim.change({ kind: 'gravity', model: key === 'Relativistic pass' ? 'Relativistic' : 'Fine Newtonian' })
+      at.copy(face).z += 12 * radius
+      velocity.set(this.sideSpeed, 0, -Math.sqrt((1 - 11 * this.sideSpeed ** 2) / 12)).multiplyScalar(LIGHT_SPEED)
+      tip = key + ' · Try 10×'
     } else if (!reset && !voyager) {
       const [name, first, second] = ({
         'Giant impact': ['The giant impact', 15, 3], 'Sun disruption': ['Feeding the void', 10, 74],

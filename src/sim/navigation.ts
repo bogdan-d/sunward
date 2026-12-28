@@ -58,7 +58,8 @@ export function flightReadings(ship: Ship) {
   if (ship.drive.active) relative.add(new Vector3(0, 0, -ship.drive.speed).applyQuaternion(ship.attitude))
   const closing = offset.normalize().dot(relative)
   const eta = closing > 0.001 ? Math.max(0, range - (target === host ? radius : target.body.radius)) / closing : Infinity
-  const compact = mu && p.lengthSq() && isHole(host.body) && world.sandbox?.gravity === 'Relativistic'
+  const model = world.sandbox?.gravity
+  const compact = mu && p.lengthSq() && isHole(host.body) && model === 'Relativistic'
     ? compactCoast(p, v, mu, radius) : null
   const course = compact?.course ?? (mu && p.lengthSq() ? apsides(p, v, mu) : null)
   const orbit = !compact && course ? Orbit.fromState(p, v.clone().multiplyScalar(SECONDS_PER_DAY), mu * SECONDS_PER_DAY ** 2, 0) : null
@@ -66,7 +67,7 @@ export function flightReadings(ship: Ship) {
   const threat = otherThreat(ship, host, hit)
   const danger = ship.impact || ship.landed || ship.drive.active || ship.jumpTime || !Number.isFinite(threat.seconds)
     ? null : { body: threat.body ?? host, seconds: threat.seconds }
-  return { host, target, radius, p, v, course, orbit, compact, hit, danger, closing, eta, ...attitude(ship, host) }
+  return { host, target, radius, p, v, course, orbit, compact, model, hit, danger, closing, eta, ...attitude(ship, host) }
 }
 
 export type FlightReadings = ReturnType<typeof flightReadings>

@@ -239,7 +239,13 @@ Start an experiment before boarding to fly through a copy of it. You can also op
 
 The flyby readout tracks speed relative to the Sun and the passing world. On departure it reports the changes measured at the same distance as entry. A free pass can change solar speed substantially while local speed returns close to its initial value. Firing engines during the pass marks it as powered.
 
-**Reset flight** restores the sky and starting orbit from when you boarded. The lab keeps your chosen flight speed. Exit the ship to resume the original timeline and experiment.
+**Reset flight** restores the sky and starting orbit from when you boarded. The lab keeps your chosen flight speed and pause state. Exit the ship to resume the original timeline and experiment.
+
+#### Comparing black hole passes
+
+Go to **Ops → Physics** and cycle **Side speed** to **0.162 c**. Choose **Newtonian pass** and try 10×. Use **Face hole** if you want the ship to turn with the encounter. The close approach clears the horizon. Repeat with **Relativistic pass** at the same setting to see the ship plunge. At **0.183 c** both passes clear the hole. The **Gravity** control switches the current flight between models in place, starting a private experiment if needed.
+
+Both passes put you 12 horizon radii from a black hole of 500,000 solar masses. The starting position and velocity components are identical for the two solvers. Side speed sets the sideways component in the solver. In the relativistic model, the **Local speed** readout shows what a [nearby hovering observer](https://pages.astro.umd.edu/~mcmiller/teaching/astr680s17/lecture08.pdf) would measure. It goes blank at the horizon. The clock follows simulation time throughout.
 
 ### Experiments
 

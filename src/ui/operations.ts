@@ -1,7 +1,9 @@
 import type { App } from '../app.ts'
 import { utToDate } from '../sim/clock.ts'
+import { isHole, SOLAR_GM } from '../sim/experiment.ts'
 import { blastForecast } from '../sim/hazards.ts'
 import { EXPEDITIONS, FIELD_RADIUS, RESCUES } from '../sim/missions.ts'
+import { LIGHT_SPEED } from '../sim/relativity.ts'
 import type { Ship } from '../sim/ship.ts'
 import type { Scan } from '../sim/survey.ts'
 import { percent } from '../sim/systems.ts'
@@ -86,7 +88,44 @@ function report(scan: Scan): Page['stats'] {
   ]
 }
 
-const pages = ['Traffic', 'Science', 'Missions'] as const
+function physics(ship: Ship): Page {
+  const { lab, world, reference } = ship
+  const gravity = world.sandbox?.gravity ?? 'Newtonian'
+  const entries: Control[] = [], actions: Control[] = []
+  if (ship.jumpTime) return { title: 'Flight physics', readout: 'Arriving…', tip: '', entries, actions }
+  entries.push({ text: 'Gravity · ' + gravity, press: () => lab.cycleGravity() })
+  if (isHole(reference.body) && !ship.impact && !ship.secured && !ship.systems.offline) {
+    entries.push({ text: 'Face hole', on: ship.target === reference && ship.autopilot?.command === 'Face target',
+      press: () => { ship.target = reference; ship.command('Face target') } })
+  }
+  entries.push({ text: 'Reset flight', press: () => lab.run('Reset flight') })
+  actions.push(
+    { text: 'Side speed · ' + lab.sideSpeed.toFixed(3) + ' c', press: () => lab.cycleSpeed() },
+    { text: 'Relativistic pass', press: () => lab.run('Relativistic pass') },
+    { text: 'Newtonian pass', press: () => lab.run('Newtonian pass') },
+  )
+  if (!isHole(reference.body)) return {
+    title: 'Black hole approach', readout: '500,000 Suns · Start at 12 horizon radii', entries, actions,
+    tip: 'Each pass starts a fresh flight. Try both models at 0.162 c. The Gravity control changes the current flight in place.',
+  }
+  const { hit, course, radius, p, v, compact } = ship.navigation
+  const speed = compact ? compact.speed : v.length()
+  const units = (km: number) => number(km / radius) + ' Rₛ'
+  const captured = ship.impact === reference
+  const title = captured ? 'Horizon crossed' : ship.drive.active ? 'In warp' : isFinite(hit) ? 'Plunge · ' + arrival(hit)
+    : course?.inbound ? 'Approaching' : 'Receding'
+  return {
+    title, readout: number(reference.body.gm! / SOLAR_GM) + ' Suns · ' + gravity,
+    entries, actions, stats: [
+      ['Range', units(p.length())], ['Closest', !course ? '—' : course.near < radius ? 'Inside' : units(course.near)],
+      ['Horizon', distance(radius)], [compact ? 'Local speed' : 'Speed', captured || speed == null ? '—' : (speed / LIGHT_SPEED).toFixed(3) + ' c'],
+    ],
+    tip: 'Rₛ is the horizon radius. Distances are from the centre. ' + (captured ? 'Choose a new pass to try again.'
+      : 'Try 10×. Side speed applies to the next pass.'),
+  }
+}
+
+const pages = ['Traffic', 'Science', 'Missions', 'Physics'] as const
 
 export class Operations {
   private page: typeof pages[number] = 'Traffic'
@@ -95,7 +134,8 @@ export class Operations {
 
   read(ship: Ship) {
     const tabs = pages.map(text => ({ text, on: this.page === text, press: () => { this.page = text; this.monitor = false } }))
-    const content = this.page === 'Science' ? this.science(ship) : this.page === 'Missions' ? this.missions(ship) : traffic(ship)
+    const content = this.page === 'Science' ? this.science(ship) : this.page === 'Missions' ? this.missions(ship)
+      : this.page === 'Physics' ? physics(ship) : traffic(ship)
     return { ...content, tabs, page: this.page }
   }
 
@@ -256,9 +296,15 @@ export function operationsMenu(app: App, close: () => void) {
       stats.replaceChildren(...(menu.stats ?? []).flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]))
     }
     controls(tabs, '', menu.tabs)
-    const assigned = !!app.ship.missions.active
-    controls(entries, menu.page === 'Science' ? 'Instrument' : menu.page === 'Missions' ? assigned ? 'Objective' : 'Expeditions' : 'Orbital traffic', menu.entries)
-    controls(actions, menu.page === 'Science' ? 'Science log' : menu.page === 'Missions' ? assigned ? 'Assignment' : 'Rescues' : app.ship.moored ? 'Station services' : 'Navigation', menu.actions)
+    const labels = {
+      Traffic: ['Orbital traffic', app.ship.moored ? 'Station services' : 'Navigation'],
+      Science: ['Instrument', 'Science log'],
+      Missions: app.ship.missions.active ? ['Objective', 'Assignment'] : ['Expeditions', 'Rescues'],
+      Physics: ['Current flight', 'New encounter'],
+    } as const
+    const [left, right] = labels[menu.page]
+    controls(entries, left, menu.entries)
+    controls(actions, right, menu.actions)
   }
   return { element, tick }
 }
