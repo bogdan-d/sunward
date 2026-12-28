@@ -545,7 +545,9 @@ export function panel(app: App) {
         if (app.ship.interior) {
           board.line('Asteria    /    ' + room, PAD + 22, 52, 40, EMBER)
           const v = app.ship.interior
-          const tip = v.inLift ? 'Choose a deck and turn around when the doors open.' : v.controls ? 'Simulation enables heat, damage and power limits. Switching modes restores reserves.' : 'Follow the blue floor lights through the aft doors to the lift.'
+          const tip = v.inLift ? 'Choose a deck and turn around when the doors open.' :
+            v.location === 'Shuttle bay' ? 'Walk around the rails to inspect Kestrel or use the control panel to your left.' :
+            v.controls ? 'Simulation enables heat, damage and power limits. Switching modes restores reserves.' : 'Follow the blue floor lights through the aft doors to the lift.'
           board.paragraph(tip, WIDTH / 2 + 22, 100 + 6 * ROW, 35, SOFT, 413)
           return board.ground()
         }

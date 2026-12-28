@@ -103,7 +103,9 @@ In VR, choose **Leave seat** on **Flight** or **Seat**. Walk with the left stick
 
 Walk through the doors behind the chair and follow the blue floor lights to the lift. The doors open as you approach. Click or tap a deck on the wall panel, point and pull the trigger in VR, or choose a destination in the walking controls. When the doors reopen, turn around and follow the corridor to the **Observation** deck. Its forward dome looks out along the ship’s current heading. Take the lift back to **Bridge** or use **Take seat** from any deck.
 
-On **Engineering**, walk up to the reactor console. **Simulation** enables finite power, heat and damage. Toggle **Shields** and **Active cooling** here or on the bridge. Both panels control the same systems. Switching between Simulation and Exploration restores reserves and repairs damage.
+In **Engineering**, walk up to the reactor console. **Simulation** enables finite power, heat and damage. Toggle **Shields** and **Active cooling** here or on the bridge. Both panels control the same systems. Switching between Simulation and Exploration restores reserves and repairs damage.
+
+In the **Shuttle bay**, turn left at the rail for the Kestrel console. Use **Work lights** to illuminate the shuttle and **Bay doors** to open the outer shutter. Follow the side walkways for a closer look at the shuttle.
 
 ### Landing and exploring on foot
 

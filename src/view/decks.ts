@@ -1,8 +1,8 @@
 import { CylinderGeometry, Group, Mesh, SRGBColorSpace, TorusGeometry, type Material, type WebGLRenderer } from 'three'
-import { CONSOLE, DECKS, DOOR, LIFT, LIFT_PANEL, POWER, type Interior } from '../sim/interior.ts'
+import { BAY, CONSOLE, DECKS, DOOR, HANGAR, LIFT, LIFT_PANEL, POWER, type Interior } from '../sim/interior.ts'
 import { percent } from '../sim/systems.ts'
 import { Board } from '../ui/board.ts'
-import { parts } from './hull.ts'
+import { kestrel, parts, undercarriage } from './hull.ts'
 import { develops } from './paint.ts'
 
 const navy = 0x152338, ink = 0x0d1523, pad = 0x283646, slate = 0x394857, steel = 0x728396, pearl = 0xc3cbd2
@@ -111,7 +111,7 @@ function observation() {
 }
 
 /** Shared pressure bulkhead and light strips around the service decks. */
-function serviceDeck(width: number, front: number, ceiling: number) {
+function serviceDeck(width: number, front: number, ceiling: number, panelX = 0) {
   const frame = parts(), { box } = frame
   const depth = DOOR - front, mid = (front + DOOR) / 2
   box(ink, 0, -1.32, mid, width * 2, 0.14, depth)
@@ -133,9 +133,9 @@ function serviceDeck(width: number, front: number, ceiling: number) {
       box(bronze, s * (width - 0.249), -0.179, z, 0.06, 0.043, depth / 10 - 0.1)
     }
   }
-  box(steel, 0, -0.817, CONSOLE.z - 0.14, 0.466, 0.87, 0.27)
-  box(ink, 0, CONSOLE.y, CONSOLE.z - 0.09, 1.422, 1.171, 0.163)
-  for (const s of [-1, 1]) box(gold, s * 0.672, CONSOLE.y, CONSOLE.z, 0.031, 1.124, 0.03)
+  box(steel, panelX, -0.817, CONSOLE.z - 0.14, 0.466, 0.87, 0.27)
+  box(ink, panelX, CONSOLE.y, CONSOLE.z - 0.09, 1.422, 1.171, 0.163)
+  for (const s of [-1, 1]) box(gold, panelX + s * 0.672, CONSOLE.y, CONSOLE.z, 0.031, 1.124, 0.03)
   return frame
 }
 
@@ -180,22 +180,77 @@ function rotor() {
   return geometry()
 }
 
+function bay(material: Material) {
+  const { box, add, geometry } = serviceDeck(7.5, -17, 4.68, HANGAR.x)
+  const lights = parts(), screen = parts()
+  for (const s of [-1, 1]) {
+    box(steel, s * 5.85, 1.7, -17, 3.34, 6, 0.26)
+    box(ember, s * 4.23, 1.46, -16.845, 0.048, 5.19, 0.075)
+    box(slate, s * 4.536, -0.624, -7.613, 0.072, 0.083, 12.26)
+    box(white, s * 4.536, -0.674, -7.613, 0.018, 0.014, 12.26)
+    box(slate, s * 2.273, -0.624, -1.5, 4.56, 0.083, 0.072)
+    box(steel, s * 5.99, -0.624, -13.718, 2.94, 0.079, 0.064)
+    box(cyan, s * 3.844, -1.226, -9.276, 0.047, 0.022, 15.1)
+    for (let j = 0; j < 5; j++) box(slate, s * (0.25 + 1.04 * j), -0.928, -1.5, 0.049, 0.62, 0.045)
+    for (let j = 0; j < 11; j++) {
+      const z = -1.59 - 1.21 * j
+      box(slate, s * 4.536, -0.926, z, 0.062, 0.659, 0.076)
+      box(gold, s * 4.177, -1.224, z, 0.349, 0.026, 0.107, 0, 0, s * 0.43)
+      box(steel, s * 5.414, 4.432, z, 0.34, 0.25, 0.875)
+      lights.box(white, s * 5.414, 4.277, z, 0.228, 0.082, 0.734)
+    }
+    for (let j = 0; j < 5; j++) {
+      const z = -0.89 - 3.37 * j
+      if (s > 0) box(slate, 0, 4.537, z, 15, 0.329, 0.239)
+      box(pad, s * 6.813, 3.497, z, 0.411, 2.604, 0.26, s * 0.69)
+      box(steel, s * 7.177, 1.364, z, 0.187, 3.11, 0.271)
+      lights.box(cyan, s * 6.114, 3.497, z, 0.037, 1.245, 0.038, s * 0.69)
+    }
+    screen.box(pad, s * 2.13, 1.534, 0, 4.27, 5.66, 0.182)
+    screen.box(ember, s * 0.048, 1.52, 0.114, 0.032, 5.435, 0.044)
+    for (let j = 0; j < 7; j++) {
+      screen.box(slate, s * 2.089, -0.779 + j * 0.739, 0.112, 3.814, 0.642, 0.066)
+      screen.box(bronze, s * 0.516, -0.779 + j * 0.739, 0.163, 0.468, 0.092, 0.039, s * 0.378)
+    }
+  }
+  box(navy, 0, 4.456, -17, 8.53, 0.543, 0.32)
+  add(new TorusGeometry(3.711, 0.027, 6, 54).rotateX(-Math.PI / 2).translate(0, -1.235, -8.16), gold)
+  const root = new Group(), craft = kestrel(), legs = undercarriage(), flood = new Mesh(lights.geometry(), material)
+  craft.add(legs.mesh)
+  craft.position.set(0, 0.278, -8.16)
+  craft.scale.setScalar(2.65)
+  const shutter = new Mesh(screen.geometry(), material)
+  shutter.position.z = -17.27
+  root.add(new Mesh(geometry(), material), shutter, craft, flood)
+  craft.material.uniforms.sun!.value.set(0.6, 0.72, 0.35).normalize()
+  return { root, update(v: Interior, time: number) {
+    shutter.position.y = v.aperture * 5.58
+    flood.visible = v.lights
+    craft.material.uniforms.tintSun!.value.setScalar(v.lights ? 1.75 : 0.06)
+    craft.material.uniforms.time!.value = time
+  } }
+}
+
 function writeConsole(display: Board, v: Interior) {
-  const s = v.ship.systems
+  const s = v.ship.systems, hangar = v.deck === 'Shuttle bay'
+  display.mesh.position.x = hangar ? HANGAR.x : 0
+  const door = v.aperture === 1 ? 'Doors open' : v.aperture === 0 ? 'Doors closed' : v.open ? 'Opening' : 'Closing'
   const values = 'Power  ' + percent(s.energy) + '     ·     Hull  ' + percent(s.hull) + '     ·     ' + Math.round(s.kelvin) + ' K'
-  display.write([s.status, s.simulation, s.cooling, s.shields, values].join(), c => {
+  const state = hangar ? [door, v.open, v.lights] : [s.status, s.simulation, s.cooling, s.shields, values]
+  display.write(state.join(), c => {
     c.fillStyle = '#071523'
     c.fillRect(0, 0, 620, 520)
-    display.line('POWER', 32, 52, 33, '#86daff')
-    display.line(s.status, 210, 52, 33, s.warning ? '#ff8e63' : '#f2fbff', 382)
-    POWER.forEach((key, i) => {
+    display.line(hangar ? 'KESTREL' : 'POWER', 32, 52, 33, '#86daff')
+    display.line(hangar ? door : s.status, 210, 52, 33, s.warning ? '#ff8e63' : '#f2fbff', 382)
+    const keys = hangar ? BAY : POWER
+    keys.forEach((key, i) => {
       const y = 500 * (CONSOLE.top + i * CONSOLE.row), active = v.active(key)
       c.fillStyle = active ? '#144158' : '#112538'
       c.fillRect(23, y, 574, 85)
       display.line(key, 51, y + 39, 39, v.disabled(key) ? '#74889b' : '#edfbff')
       display.line(v.disabled(key) ? '—' : active ? 'On' : 'Off', 482, y + 39, 37, active ? '#9fe9c0' : '#ffba79')
     })
-    display.line(s.simulation ? values : 'Enable Simulation to manage reserves', 36, 448, 32, '#aecfdd', 558)
+    display.line(hangar ? 'Survey shuttle   /   Docked' : s.simulation ? values : 'Enable Simulation to manage reserves', 36, 448, 32, '#aecfdd', 558)
   })
 }
 
@@ -231,6 +286,7 @@ export function decks(renderer: WebGLRenderer, material: Material) {
     return { hall, dome, lift, stop, display }
   }
   let rooms: ReturnType<typeof build> | undefined
+  let hangar: ReturnType<typeof bay> | undefined
   let plant: Mesh | undefined, field: Mesh | undefined
   function update(visitor: Interior | undefined, time: number) {
     hatch.slide(visitor?.door ?? 0)
@@ -240,8 +296,17 @@ export function decks(renderer: WebGLRenderer, material: Material) {
     stop.mesh.visible = hall.visible && (!!visitor?.gate || !!visitor?.inLift)
     const shown = visitor && (visitor.position.z < DOOR || visitor.door > 0) ? visitor.deck : null
     dome.visible = shown === 'Observation'
-    display.mesh.visible = shown === 'Engineering'
-    if (display.mesh.visible && visitor) {
+    display.mesh.visible = shown === 'Engineering' || shown === 'Shuttle bay'
+    if (display.mesh.visible && visitor) writeConsole(display, visitor)
+    if (shown === 'Shuttle bay' && visitor) {
+      if (!hangar) {
+        hangar = bay(material)
+        root.add(hangar.root)
+      }
+      hangar.update(visitor, time)
+    }
+    if (hangar) hangar.root.visible = shown === 'Shuttle bay'
+    if (shown === 'Engineering' && visitor) {
       if (!plant || !field) {
         plant = new Mesh(machinery(), material)
         field = new Mesh(rotor(), material)
@@ -249,10 +314,9 @@ export function decks(renderer: WebGLRenderer, material: Material) {
         root.add(plant, field)
       }
       field.rotation.y = time * 0.74
-      writeConsole(display, visitor)
     }
     if (plant && field) {
-      plant.visible = display.mesh.visible
+      plant.visible = shown === 'Engineering'
       field.visible = plant.visible && !visitor?.ship.systems.offline
     }
     if (!visitor) return

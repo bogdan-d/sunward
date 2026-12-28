@@ -176,6 +176,50 @@ export function cruiser() {
   return mesh(true)
 }
 
+/** A short lifting body with canted stabilizers and a pressure hatch between the drives. */
+export function kestrel() {
+  const { add, oval, box, mesh } = parts()
+  const drum = (c: number, x: number, y: number, z: number, a: number, b: number, h: number) =>
+    add(new CylinderGeometry(a, b, h, 24).rotateX(Math.PI / 2).translate(x, y, z), c)
+  oval(graphite, 0, -0.02, 0, 0.646, 0.291, 1.585)
+  oval(pearl, 0, 0.082, -0.069, 0.632, 0.32, 1.594)
+  oval(ink, 0, 0.217, -0.634, 0.508, 0.308, 0.803)
+  oval(0x326085, 0, 0.256, -0.647, 0.498, 0.281, 0.788)
+  box(pearl, 0, 0.333, -1.094, 0.036, 0.056, 0.814, 0, -0.52)
+  oval(pearl, 0, 0.202, 0.223, 0.525, 0.288, 0.921)
+  box(steel, 0, 0.041, 1.079, 0.676, 0.486, 0.701)
+  drum(graphite, 0, 0.026, 1.46, 0.303, 0.333, 0.236)
+  drum(ink, 0, 0.026, 1.586, 0.242, 0.244, 0.029)
+  for (const [radius, color] of [[0.299, steel], [0.26, bronzeEdge], [0.218, ice]] as const)
+    add(new TorusGeometry(radius, 0.012, 6, 40).translate(0, 0.026, 1.601), color)
+  for (let i = -3; i <= 3; i++) box(graphite, 0, 0.026 + 0.049 * i, 1.611, 0.359 - i * i * 0.012, 0.04, 0.01)
+  for (const s of [-1, 1]) {
+    const x = s * 0.88
+    box(pearl, s * 0.41, 0.285, -0.653, 0.038, 0.366, 0.053, s * 0.54)
+    box(beam, s * 0.205, -0.019, -1.501, 0.131, 0.042, 0.066)
+    box(graphite, s * 0.68, 0.029, 0.37, 1.203, 0.113, 1.065, s * 0.117, 0, -s * 0.57)
+    box(pearl, s * 0.734, 0.079, 0.402, 1.168, 0.046, 0.842, s * 0.117, 0, -s * 0.57)
+    box(bronze, s * 0.898, 0.072, 0.273, 1.097, 0.044, 0.143, s * 0.119, 0, -s * 0.57)
+    box(ember, s * 1.342, 0.119, 0.351, 0.046, 0.04, 0.155, 0, 0, -s * 0.57)
+    box(pearl, s * 0.766, 0.44, 1.152, 0.094, 0.617, 0.574, -s * 0.42, 0.51)
+    box(bronzeEdge, s * 0.885, 0.677, 1.282, 0.096, 0.071, 0.576, -s * 0.42, 0.51)
+    drum(pearl, x, 0.25, 0.65, 0.181, 0.217, 1.55)
+    drum(steel, x, 0.25, -0.263, 0.218, 0.126, 0.289)
+    drum(ink, x, 0.25, -0.41, 0.102, 0.097, 0.018)
+    drum(shadow, x, 0.25, 1.558, 0.158, 0.196, 0.323)
+    drum(ice, x, 0.25, 1.748, 0.138, 0.136, 0.069)
+    drum(white, x, 0.25, 1.794, 0.096, 0.102, 0.032)
+    for (let j = 0; j < 5; j++) drum(j === 3 ? bronzeEdge : graphite, x, 0.25, 1.254 + j * 0.098, 0.201 - j * 0.005, 0.203 - j * 0.005, 0.033)
+    for (let j = 0; j < 7; j++) {
+      box(shadow, x, 0.451 - 0.001 * j, 0.14 + 0.088 * j, 0.143, 0.026, 0.043)
+      box(j % 3 ? ice : steel, s * 0.326, 0.107, 1.434 - 0.031 * j, 0.027, 0.05, 0.02)
+    }
+    box(ice, x + s * 0.195, 0.248, 0.545, 0.036, 0.041, 1.35)
+    box(bronze, s * 0.514, 0.19, 0.653, 0.114, 0.123, 1.066, 0, 0, -s * 0.107)
+  }
+  return mesh(true)
+}
+
 /** A single pair of translucent exhaust cones with the hard cut at each nozzle hidden inside the hull. */
 export function exhaust() {
   const shape = mergeGeometries([-1, 1].map((side) =>
