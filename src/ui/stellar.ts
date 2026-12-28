@@ -13,6 +13,7 @@ export function stellarReadings(b: Body, s: StellarTrack): [string, string][] {
     ['Aging', s.rate ? rateName(s.rate) : 'Held'],
   ]
   if (s.wind) rows.push(['Wind captured', massLabel(s.wind)])
+  if (s.exchange) rows.push([s.exchange < 0 ? 'Gas donated' : 'Gas received', massLabel(Math.abs(s.exchange))])
   return rows
 }
 

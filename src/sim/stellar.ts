@@ -11,6 +11,8 @@ export interface StellarTrack {
   rate: number
   gained: number
   wind?: number
+  /** Signed GM exchanged through a Roche lobe, separate from captured wind. */
+  exchange?: number
 }
 
 export const GIANT = 1, PEAK = 1.2, DWARF = 1.22, END = 3
@@ -46,6 +48,12 @@ export function nextPhase(s: StellarTrack) {
   return s.age < GIANT ? GIANT : s.age < PEAK && expands(s) ? PEAK : massive(s) ? PEAK : s.age < DWARF ? DWARF : END
 }
 
+/** Protect the eventual core and leave enough mass for a massive star's collapse. */
+export function retainedMass(s: StellarTrack) {
+  const m = s.gm / SOLAR_GM
+  return massive(s) ? 0.5 * s.gm : Math.min(0.95 * m, 0.43 + 0.11 * m, 1.35) * SOLAR_GM
+}
+
 export function stellarState(s: StellarTrack) {
   const m = s.gm / SOLAR_GM, x = s.age
   const main = Math.min(1, x) - 0.46
@@ -53,19 +61,22 @@ export function stellarState(s: StellarTrack) {
   const kelvin = s.kelvin * ((1 - 0.4 * main) * (radius / s.radius) ** 2) ** -0.25
   const giant = expands(s) ? Math.min(1, Math.max(0, (x - GIANT) / (PEAK - GIANT))) : 0
   const peak = Math.min(2e9, 1.78e8 * m ** 0.43)
-  const large = radius * (Math.max(1, peak / radius) ** giant)
+  const exchange = s.exchange ?? 0
+  const large = radius * (Math.max(1, peak / radius) ** giant) * (1 + Math.min(exchange, 0) / s.gm)
   const red = kelvin + (Math.min(kelvin, massive(s) ? 3700 : 3100) - kelvin) * giant
-  const core = Math.min(0.95 * m, 0.43 + 0.11 * m, 1.35)
-  const wind = s.gm * (1 - Math.min(0.33, 1 - core / m) * giant ** 4)
-  const gained = s.gained + (s.wind ?? 0)
-  if (massive(s) || x < (expands(s) ? PEAK : GIANT)) return { gm: wind + gained, radius: large, temperature: red }
+  const core = retainedMass(s)
+  const wind = s.gm * (1 - Math.min(0.33, 1 - core / s.gm) * giant ** 4)
+  // Gas already transferred to a companion cannot be shed a second time.
+  const gained = s.gained + (s.wind ?? 0) + Math.max(0, exchange)
+  const remaining = (gm: number) => Math.max(core, gm + Math.min(0, exchange)) + gained
+  if (massive(s) || x < (expands(s) ? PEAK : GIANT)) return { gm: remaining(wind), radius: large, temperature: red }
 
-  const small = 7200 * (0.6 / core) ** (1 / 3)
+  const small = 7200 * (0.6 * SOLAR_GM / core) ** (1 / 3)
   const start = expands(s) ? PEAK : GIANT
   const shed = Math.min(1, (x - start) / (DWARF - start))
   const hot = 40000 / (1 + Math.max(0, x - DWARF) * lifetime(s) * 100) ** 0.32
   return {
-    gm: wind + (core * SOLAR_GM - wind) * shed + gained,
+    gm: remaining(wind + (core - wind) * shed),
     radius: large * (small / large) ** shed,
     temperature: red * (hot / Math.max(1, red)) ** shed,
   }

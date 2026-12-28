@@ -5,7 +5,7 @@ import { epoch, SCENARIOS, YEAR } from './scenarios.ts'
 import type { Sandbox } from './sandbox.ts'
 import { STREAM_LIMIT } from './debris.ts'
 import { canHostRing } from './rings.ts'
-import { END, massive, PEAK, RATES } from './stellar.ts'
+import { END, massive, PEAK, RATES, retainedMass, type StellarTrack } from './stellar.ts'
 import { SOLAR_GM } from './experiment.ts'
 import { environmentFor } from './environment.ts'
 import { GRAVITY } from './relativity.ts'
@@ -71,6 +71,7 @@ function readLayout(raw: Layout): Layout {
       check(['sun', 'reddwarf'].includes(template ?? id) && !remnant)
       check(bounded(stellar.gm, 120 * SOLAR_GM) && stellar.gm >= 0.08 * SOLAR_GM && bounded(stellar.gained, 1e17) && stellar.gained >= 0)
       if (stellar.wind !== undefined) check(bounded(stellar.wind, 1e17) && stellar.wind >= 0)
+      if (stellar.exchange !== undefined) check(validExchange(stellar.exchange, stellar))
       check(bounded(stellar.radius, 1e9) && stellar.radius >= 1000 && bounded(stellar.kelvin, 1e9) && stellar.kelvin >= 0)
       check(bounded(stellar.age, massive(stellar) ? PEAK : END) && stellar.age >= 0 && RATES.some((r) => stellar.rate === r))
     }
@@ -178,11 +179,15 @@ export function unpack(value: unknown) {
   return { history, gear, focus }
 }
 
+function validExchange(gm: number, track: StellarTrack) {
+  return bounded(gm, 1e17) && gm >= retainedMass(track) - track.gm * (1 + 1e-12)
+}
+
 function decode(frames: Archive['frames'], cursor: number, scenes: Layout[]) {
   check(Array.isArray(frames) && frames.length && frames.length <= MAX_FRAMES + 1)
   check(Number.isInteger(cursor) && cursor >= 0 && cursor < frames.length)
   const sign = Math.sign(frames.at(-1)!.ut - frames[0]!.ut)
-  return frames.map(({ ut, layout, state, temperatures, environments, ringRadii, ages, winds, events }, i): Frame => {
+  return frames.map(({ ut, layout, state, temperatures, environments, ringRadii, ages, winds, exchanges, events }, i): Frame => {
     const scene = scenes[layout]
     check(Number.isInteger(layout) && scene && date(ut))
     if (i) {
@@ -204,6 +209,8 @@ function decode(frames: Archive['frames'], cursor: number, scenes: Layout[]) {
       ages.every((age, k) => bounded(age, massive(stars[k]!.stellar!) ? PEAK : END) && age >= stars[k]!.stellar!.age))
     if (winds !== undefined) check(Array.isArray(winds) && winds.length === stars.length &&
       winds.every((gm, k) => bounded(gm, 1e17) && gm >= (stars[k]!.stellar!.wind ?? 0)))
+    if (exchanges !== undefined) check(Array.isArray(exchanges) && exchanges.length === stars.length &&
+      exchanges.every((gm, k) => validExchange(gm, stars[k]!.stellar!)))
     if (environments !== undefined) {
       check(environments && typeof environments === 'object' && !Array.isArray(environments))
       for (const [id, env] of Object.entries(environments)) {
@@ -212,6 +219,6 @@ function decode(frames: Archive['frames'], cursor: number, scenes: Layout[]) {
         check(bounded(env.water, 1e60) && env.water >= 0 && bounded(env.co2, 1) && env.co2 >= 0)
       }
     }
-    return { ut, layout: scene, state, temperatures, environments, ringRadii, ages, winds, events }
+    return { ut, layout: scene, state, temperatures, environments, ringRadii, ages, winds, exchanges, events }
   })
 }

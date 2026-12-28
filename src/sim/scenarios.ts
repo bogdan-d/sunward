@@ -4,6 +4,7 @@ import { dateToUt } from './clock.ts'
 import { collapsedSun, EARTH_GM, guest, horizon, openLongitude, orbitAround, PRESETS, SOLAR_GM, type Change } from './experiment.ts'
 import { Sandbox } from './sandbox.ts'
 import { diskEdge, stirringLevels, type Formation } from './formation.ts'
+import { rocheRadius } from './overflow.ts'
 import { AU, World } from './world.ts'
 
 interface Parameter {
@@ -43,6 +44,8 @@ const separation = parameter('Separation', 'AU', 3, 0.5, 1, 2, 3, 5, 10, 30)
 const starMass = parameter('Star mass', 'Suns', 1, 0.25, 0.5, 1, 2, 5, 10)
 export const kicks = [-150, 0, 150, 300, -300, -225, -75]
 export const binaryDistance = 0.12 * AU
+export const lobeFills = [112, 120, 92, 100, 105]
+export const transferDistance = 0.03 * AU
 const star = (world: World, mass: number) => ({
   ...guest(world, PRESETS.find((p) => p.name === 'Star')!)!,
   gm: mass * SOLAR_GM, radius: 695700 * mass ** 0.7, temperature: 5772 * mass ** 0.42,
@@ -182,6 +185,17 @@ export const SCENARIOS: readonly Scenario[] = [
       return { focus: 'sun', span: 1.4 * binaryDistance, changes: [
         { kind: 'add', object, ...orbitAround(world, 'sun', object, binaryDistance, 0, 0) },
         { kind: 'supernova', id: object.id, kick },
+      ] }
+    },
+  },
+  {
+    name: 'Mass transfer', icon: 'sun', gear: 3,
+    description: 'Lyra orbits close to the Sun. Above 100% fill it spills gas onto the Sun. Compare lighter and heavier donors to see how the orbit responds.',
+    parameters: [parameter('Donor mass', 'Suns', 1.25, 0.8, 1, 1.25, 1.5), parameter('Roche lobe fill', '%', 112, ...lobeFills)],
+    prepare(world, mass, fill) {
+      const object = { ...star(world, mass), name: 'Lyra', radius: rocheRadius(transferDistance, mass) * fill / 100, temperature: 4350 }
+      return { focus: 'sun', span: 1.75 * transferDistance, changes: [
+        { kind: 'add', object, ...orbitAround(world, 'sun', object, transferDistance, 0, 0) },
       ] }
     },
   },

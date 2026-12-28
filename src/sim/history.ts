@@ -43,6 +43,8 @@ export interface Frame {
   ages?: number[]
   /** Captured wind GM in the same order as stellar ages. */
   winds?: number[]
+  /** Signed GM exchanged through Roche lobes, in stellar age order. */
+  exchanges?: number[]
   events: Event[]
 }
 
@@ -227,6 +229,7 @@ export function sampleAt(frames: Frame[], ut: number, i = indexAt(frames, ut)): 
   const ringRadii = a.ringRadii?.map((r, i) => r + t * ((b.ringRadii?.[i] ?? r) - r))
   const ages = a.ages?.map((age, i) => age + t * ((b.ages?.[i] ?? age) - age))
   const winds = a.winds?.map((gm, i) => gm + t * ((b.winds?.[i] ?? gm) - gm))
+  const exchanges = b.exchanges?.map((gm, i) => (1 - t) * (a.exchanges?.[i] ?? 0) + t * gm)
   const environments = a.environments && { ...a.environments }
   if (environments && b.environments) for (const { id } of a.layout.bodies) {
     const start = environments[id], end = b.environments[id]
@@ -234,5 +237,5 @@ export function sampleAt(frames: Frame[], ut: number, i = indexAt(frames, ut)): 
       gas: start.gas + t * (end.gas - start.gas), water: start.water + t * (end.water - start.water), co2: start.co2,
     }
   }
-  return { ut, state, temperatures, environments, ringRadii, ages, winds, layout: a.layout, events: [] }
+  return { ut, state, temperatures, environments, ringRadii, ages, winds, exchanges, layout: a.layout, events: [] }
 }

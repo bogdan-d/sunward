@@ -113,10 +113,11 @@ export function thrower(app: App) {
     tick() {
       replay.tick()
       const sim = app.world.sandbox
-      if (!sim?.baseline && !sim?.blasts.length && drift.hidden) return
+      if (!sim?.baseline && !sim?.blasts.length && !sim?.binary && drift.hidden) return
       const text = monitor(app.world).join(' · ')
       if (drift.textContent !== text) {
-        drift.title = sim?.baseline ? 'Fractional changes since the start, including any interventions' : 'Relative speed and escape speed of the pair'
+        drift.title = sim?.baseline ? 'Fractional changes since the start, including any interventions'
+          : sim?.binary ? 'Lobe fill, gas transferred in solar masses and orbital period' : 'Relative speed and escape speed of the pair'
         drift.textContent = text
         drift.hidden = !text
       }

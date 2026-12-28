@@ -36,12 +36,22 @@ export class Scale {
   }
 
   radius(b: Body): number {
+    // Enlarging the stars independently would put one photosphere inside the other.
+    const pair = this.world?.sandbox?.binary
+    if (pair && (b.id === pair.donor.id || b.id === pair.receiver.id) && (pair.donor.id === 'sun' || pair.receiver.id === 'sun')) {
+      const gap = pair.donor.p.distanceTo(pair.receiver.p)
+      return this.distance(SUN, gap) * (b.radius / gap)
+    }
     if (b.parent && !isHole(b)) {
       const planet = this.world?.get(b.parent).body ?? body(b.parent)
       // Capture by an extra star changes the orbit, not the planet's apparent size.
       if (!isHole(planet) && starTemperature(planet) == null)
         return this.radius(planet) * (b.radius / planet.radius) ** mix(0.75, 1, this.realism)
     }
+    return this.modelRadius(b)
+  }
+
+  private modelRadius(b: Body) {
     // A linear extrapolation of the enlarged lens would hide a planet before it broke apart.
     const x = (isHole(b) ? lensRadius(b.radius) : b.radius) / EARTH_KM
     const real = (EARTH_KM / AU) * UNITS_PER_AU
@@ -71,7 +81,7 @@ export class Scale {
   /** Added to every distance from the Sun so that its drawn surface is where its true surface is. */
   get offset() {
     const sun = this.world?.get('sun')
-    if (sun?.exists && sun.body.stellar) return this.radius(sun.body) - UNITS_PER_AU * (sun.body.radius / AU) ** this.exponent
+    if (sun?.exists && sun.body.stellar) return this.modelRadius(sun.body) - UNITS_PER_AU * (sun.body.radius / AU) ** this.exponent
     return this.sunOffset
   }
 

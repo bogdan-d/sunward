@@ -5,6 +5,7 @@ import type { DebrisRing, RingEvent } from './rings.ts'
 import type { BodyId } from '../data/bodies.ts'
 import { type Blast, shellWatches } from './supernova.ts'
 import { hierarchical, orbitFactor, type Gravity } from './relativity.ts'
+import { closeBinary, transferGas } from './overflow.ts'
 
 /** Kilometres, seconds and GM in km³/s². Plain coordinates also cross the worker boundary. */
 export interface Particle {
@@ -40,6 +41,7 @@ export interface Progress {
   shocks?: [source: number, target: number][]
   ring?: RingEvent
   stages?: number[]
+  overflow?: [donor: number, receiver: number]
   hit?: [number, number]
   /** Body, black hole, true at closest approach or false on entering the tidal radius. */
   approach?: [number, number, boolean]
@@ -82,7 +84,7 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity,
   const warm = heatStep(input, all)
   const fronts = input.some(m => m.flash) ? shellWatches(input, direction) : []
   const stars = input.flatMap((b, i) => b.star?.pace ? [{ i, b, ...b.star }] : [])
-  const companions = stars.length ? input.filter((b) => b.star) : []
+  const companions = input.filter((b) => b.star)
   // A fast pass can enter and leave the tidal zone between two rendered frames.
   const watches = input.flatMap((h, j) => !h.hole ? [] : input.flatMap((m, i) => {
     if (!m.binding || m.remnant || m.gm >= h.gm) return []
@@ -94,6 +96,8 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity,
   do {
     // Reassess the hierarchy at least four times a day, sooner for a fast approach.
     let span = Math.min(21600, Math.abs(seconds - elapsed))
+    const binary = companions.length >= 2 ? closeBinary(companions) : undefined
+    if (binary?.flowing) span = Math.min(span, binary.period / 200)
     for (const front of fronts) span = Math.min(span, front.limit(elapsed))
     for (const { track, pace } of stars) if (track.rate) {
       // Resolve the peak even when the requested interval spans the entire envelope loss.
@@ -200,10 +204,24 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity,
       b.power = radiation(state.radius, state.temperature)
       if (before !== phase(track)) (stages ??= []).push(i)
     }
+    let overflow: Progress['overflow']
+    if (binary?.flowing) {
+      const { donor, receiver } = binary
+      const first = !donor.star!.track.exchange
+      if (transferGas(binary, span)) {
+        const i = input.indexOf(donor), j = input.indexOf(receiver)
+        // Positions and velocities are shared with the integrator, scalar properties are copied.
+        for (const k of [i, j]) {
+          all[k]!.gm = input[k]!.gm
+          all[k]!.radius = input[k]!.radius
+        }
+        if (first) overflow = [i, j]
+      }
+    }
     const ring = warm?.(span, elapsed)
     let shocks: Progress['shocks']
     for (const front of fronts) if (front.gap(elapsed) <= 0) (shocks ??= []).push([front.source, front.target])
-    if (ring || stages || shocks) return { seconds: elapsed, ring, stages, shocks }
+    if (ring || stages || shocks || overflow) return { seconds: elapsed, ring, stages, shocks, overflow }
     for (const w of watches) {
       const r = w.range(), inbound = w.closing()
       if (r <= w.limit && (w.r > w.limit || (w.inbound && !inbound)))

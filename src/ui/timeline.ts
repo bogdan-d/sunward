@@ -3,6 +3,7 @@ import type { Recording } from '../sim/history.ts'
 import type { Sandbox } from '../sim/sandbox.ts'
 import type { World } from '../sim/world.ts'
 import { recoilReport } from './stellar.ts'
+import { SOLAR_GM } from '../sim/experiment.ts'
 import { OVERLAYS } from '../view/observations.ts'
 import { duration, h, mark } from './dom.ts'
 import { comparison } from './comparison.ts'
@@ -27,6 +28,17 @@ export function orbitMonitor() {
     next = performance.now() + 250
     const pair = recoilReport(world)
     if (pair) return lines = [pair.status, pair.speed.toFixed(1) + ' km/s', 'Escape at ' + pair.orbit.escape.toFixed(1) + ' km/s']
+    const binary = sim?.binary
+    if (binary) {
+      const { donor, receiver, fill, period, flowing } = binary
+      const moved = -(donor.stellar?.exchange ?? 0) / SOLAR_GM
+      return lines = [
+        flowing ? `${donor.name} → ${receiver.name}` : 'No transfer',
+        `Roche lobe ${(100 * fill).toFixed(1)}%`,
+        `${Math.max(0, moved).toFixed(4)} M☉ moved`,
+        `${(period / 3600).toFixed(2)} h orbit`,
+      ]
+    }
     const drift = sim?.drift
     return lines = drift ? [
       drift.years.toFixed(2) + ' yr',

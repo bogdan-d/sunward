@@ -7,6 +7,8 @@ import { AU } from '../src/sim/world.ts'
 import { recordedReading } from '../src/sim/compare.ts'
 import { sampleAt } from '../src/sim/history.ts'
 import { shellCentre } from '../src/sim/supernova.ts'
+import { integrate } from '../src/sim/gravity.ts'
+import { trackFor } from '../src/sim/stellar.ts'
 import { Vector3 } from 'three'
 
 const preset = (name: string) => SCENARIOS.find((s) => s.name === name)!
@@ -148,6 +150,54 @@ test('a retrograde kick can hold either remnant in orbit, with the opposite mome
     expect(Math.abs(range / saved.speed - (hit.ut - start) * 86400)).toBeLessThan(0.002)
     expect(recordedReading(hit, 'earth')!.flux).toBeCloseTo(sim.climate('earth')!.flux, 1)
   }
+})
+
+test('a close pair exchanges gas without changing its total mass, barycentre motion or orbital angular momentum', () => {
+  const { sim } = prepareScenario(preset('Mass transfer'))
+  const stars = sim.stars.map(m => ({ ...m, star: { track: trackFor(m)!, pace: 0 } }))
+  const a = stars[0]!, b = stars[1]!, total = a.gm + b.gm
+  const mean = (key: 'p' | 'v') => a[key].clone().lerp(b[key], b.gm / (a.gm + b.gm))
+  const angular = () => a.p.clone().sub(b.p).cross(a.v.clone().sub(b.v)).multiplyScalar(a.gm * b.gm / total)
+  const centre = mean('p'), v = mean('v'), h = angular(), start = a.p.distanceTo(b.p)
+  const first = integrate(stars, 7200)
+  expect(first.overflow).toEqual([1, 0])
+  integrate(stars, 7200 - first.seconds)
+  expect(a.gm).toBeGreaterThan(SOLAR_GM)
+  expect(a.p.distanceTo(b.p)).toBeLessThan(start)
+  const tight = a.p.distanceTo(b.p)
+  integrate(stars, 36000)
+  expect(a.gm).toBeGreaterThan(b.gm)
+  expect(a.p.distanceTo(b.p)).toBeGreaterThan(tight)
+  expect((a.gm + b.gm) / total).toBeCloseTo(1, 13)
+  expect(mean('v').distanceTo(v)).toBeLessThan(1e-10)
+  expect(mean('p').distanceTo(centre.addScaledVector(v, 43200))).toBeLessThan(1e-5)
+  expect(angular().distanceTo(h) / h.length()).toBeLessThan(1e-12)
+})
+
+test('detached stars keep their mass and a recording restores a flowing binary on either side of onset', () => {
+  const scenario = preset('Mass transfer')
+  const { sim, start } = prepareScenario(scenario, [2027, 0.8, 112])
+  const control = prepareScenario(scenario, [2027, 0.8, 100]).sim
+  control.advance(start + 1)
+  expect(control.find('sun')!.gm).toBe(SOLAR_GM)
+  const orbit = sim.binary!.axis
+  sim.advance(start + 0.1)
+  sim.advance(start + 0.2)
+  expect(sim.binary!.axis).toBeGreaterThan(orbit)
+  const file = archive(sim, 3), { history } = unpack(JSON.parse(JSON.stringify(file)))
+  const after = sim.find('sun')!.gm
+  expect(history.frames.flatMap(f => f.events).filter(e => e.text.includes('Roche lobe'))).toHaveLength(1)
+  sim.restore(history.select(history.setup))
+  expect(sim.find('sun')!.gm).toBe(SOLAR_GM)
+  const middle = sampleAt(history.frames, start + 0.15)!
+  sim.restore(middle)
+  expect(sim.find('sun')!.gm).toBeGreaterThan(SOLAR_GM)
+  expect(sim.find('sun')!.gm).toBeLessThan(after)
+  expect(recordedReading(middle, 'sun')!.body.gm).toBe(sim.find('sun')!.gm)
+  sim.restore(history.select(history.last))
+  expect(sim.find('sun')!.gm).toBe(after)
+  file.frames.at(-1)!.exchanges![0] = -SOLAR_GM
+  expect(() => unpack(file)).toThrow()
 })
 
 test('a closer shell delivers a stronger outward impulse, more heating and more atmospheric loss', () => {

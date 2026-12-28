@@ -52,12 +52,12 @@ export function sameObject(a: Body, b: Body) {
   return a.id === b.id && (a.kind !== 'guest' || (a.template === b.template && a.name === b.name))
 }
 
-function physicalBody({ layout, temperatures, environments, ages, winds }: Frame, i: number): Body {
+function physicalBody({ layout, temperatures, environments, ages, winds, exchanges }: Frame, i: number): Body {
   const b = layout.bodies[i]!
   if (b.stellar && ages) {
     let n = 0
     for (let j = 0; j < i; j++) if (layout.bodies[j]!.stellar) n++
-    return { ...b, ...stellarState({ ...b.stellar, age: ages[n]!, wind: winds?.[n] ?? b.stellar.wind }) }
+    return { ...b, ...stellarState({ ...b.stellar, age: ages[n]!, wind: winds?.[n] ?? b.stellar.wind, exchange: exchanges?.[n] ?? b.stellar.exchange }) }
   }
   return temperatures?.[i] != null ? { ...b, temperature: temperatures[i]!, environment: environments?.[b.id] } : b
 }

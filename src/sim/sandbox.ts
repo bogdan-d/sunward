@@ -18,6 +18,7 @@ import { collapse, flashFlux, recoil, shellCentre, shockWorld } from './supernov
 import { hierarchical, orbitFactor, type Gravity } from './relativity.ts'
 import { embryos, type Formation } from './formation.ts'
 import { balance, changeSince, planetSystems, type Balance } from './long-orbits.ts'
+import { closeBinary, type Binary } from './overflow.ts'
 
 function climateEvent(events: Event[], before: Body, after: Body, loss = 0) {
   if (loss >= 0.01) events.push({ kind: 'climate', focus: after.id,
@@ -85,6 +86,7 @@ export class Sandbox {
 
   private readonly masses: Mass[] = []
   stars: readonly Mass[] = []
+  binary?: Binary<Mass>
   blasts: readonly Mass[] = []
   revision = 0
   private centre: Mass
@@ -193,7 +195,7 @@ export class Sandbox {
       b.id = m.id
       if (source != null) b.power = radiation(m.radius, source)
       if (m.blast) b.flash = { source: m.blast, ut: this.ut }
-      if (source != null && this.aging && seconds) {
+      if (source != null && (this.aging || this.stars.length > 1) && seconds) {
         const track = trackFor(m)
         if (track) b.star = { track: { ...track }, pace: track.rate * this.aging / Math.abs(seconds) }
       }
@@ -222,14 +224,14 @@ export class Sandbox {
         m.environment = heat.environment
       }
       if (ring) this.masses[i]!.radius = radius
-      if (star && (star.pace || star.donor)) {
+      if (star && (star.pace || star.donor || star.track.exchange !== this.masses[i]!.stellar?.exchange)) {
         const m = this.masses[i]!
         if (star.pace) consumed = Math.abs(seconds) * star.pace / m.stellar!.rate
-        if (star.donor && !m.stellar?.wind) {
+        if (!m.stellar || (star.donor && !m.stellar.wind) || !!m.stellar.exchange !== !!star.track.exchange) {
           this.layout = undefined
           this.revision++
-          events.push(this.windEvent(m, this.find(star.donor)!))
         }
+        if (star.donor && !m.stellar?.wind) events.push(this.windEvent(m, this.find(star.donor)!))
         m.stellar = star.track
         Object.assign(m, stellarState(star.track))
       }
@@ -291,9 +293,10 @@ export class Sandbox {
     const tracks = this.stars.flatMap((m) => m.stellar ? [m.stellar] : [])
     const ages = tracks.length ? tracks.map((t) => t.age) : undefined
     const winds = tracks.some((t) => t.wind) ? tracks.map((t) => t.wind ?? 0) : undefined
+    const exchanges = tracks.some((t) => t.exchange != null) ? tracks.map((t) => t.exchange ?? 0) : undefined
     const environments: NonNullable<Frame['environments']> = {}
     for (const m of this.masses) if (m.environment) environments[m.id] = m.environment
-    return { ut: this.ut, layout: this.layout, state, ringRadii, ages, winds, environments, temperatures: this.masses.map((m) => m.temperature ?? null), events }
+    return { ut: this.ut, layout: this.layout, state, ringRadii, ages, winds, exchanges, environments, temperatures: this.masses.map((m) => m.temperature ?? null), events }
   }
 
   restore(frame: Frame, seek = true) {
@@ -343,6 +346,7 @@ export class Sandbox {
       if (m.stellar && frame.ages) {
         m.stellar = { ...layout.bodies[i]!.stellar!, age: frame.ages[age]! }
         if (frame.winds) m.stellar.wind = frame.winds[age]
+        if (frame.exchanges) m.stellar.exchange = frame.exchanges[age]
         age++
         if (m.stellar.age >= (massive(m.stellar) ? PEAK : END)) m.stellar.rate = 0
         Object.assign(m, stellarState(m.stellar))
@@ -471,6 +475,7 @@ export class Sandbox {
    * origin for the path and label. It has no influence on the integration itself. */
   private refresh(events?: Event[]) {
     const c = this.centre
+    this.binary = this.stars.length > 1 ? closeBinary(this.stars.filter(trackFor)) : undefined
     if (this.contact && this.tide) this.tide.hours = (this.ut - this.contact.ut) * this.contact.direction * 24
     else {
       // Only one disruption can be drawn. Follow the strongest tide as visitors pass.
@@ -608,12 +613,16 @@ export class Sandbox {
     return ut
   }
 
-  private accept({ seconds, hit, approach, tide, ring, stages, shocks }: Progress, to: number, events: Event[]) {
+  private accept({ seconds, hit, approach, tide, ring, stages, shocks, overflow }: Progress, to: number, events: Event[]) {
     const direction = Math.sign(to - this.ut)
     if (!this.has(this.centre.id)) this.centre.p.addScaledVector(this.centre.v, seconds)
     this.ut = seconds === (to - this.ut) * SECONDS_PER_DAY ? to : this.ut + seconds / SECONDS_PER_DAY
     if (this.disks.length) this.updateDisks()
     if (this.recording && seconds) {
+      if (overflow) {
+        const donor = this.masses[overflow[0]]!, receiver = this.masses[overflow[1]]!
+        events.push({ kind: 'orbit', focus: donor.id, text: `Roche lobe overflow · ${donor.name} → ${receiver.name}` })
+      }
       for (const index of stages ?? []) {
         const m = this.masses[index]!
         events.push({ kind: 'orbit', focus: m.id, text: `${m.name} · ${phase(m.stellar!)}` })
