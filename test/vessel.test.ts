@@ -62,6 +62,28 @@ test('a rendezvous from the far side of the Moon skirts the surface and holds sh
   expect(ship.mothership).toBeUndefined()
 })
 
+test('manual docking stops short off axis and captures after a lateral correction at both flight rates', () => {
+  for (const rate of [1, 100] as const) {
+    const ship = pilot()
+    ship.rate = rate
+    ship.launch()
+    const home = ship.mothership!
+    ship.position.add(ship.position.clone().set(0.003, 0, 0).applyQuaternion(home.attitude))
+    ship.dock(home, true)
+    ship.thrust.z = -1
+    for (let i = 0; i < 300; i++) ship.step(0.1)
+    expect(ship.docking?.phase).toBe('Centre the port')
+    expect(home.offset(ship).z).toBeCloseTo(12, 1)
+    ship.thrust.set(-1, 0, 0)
+    for (let i = 0; i < 100 && home.offset(ship).x > 0.2; i++) ship.step(0.1)
+    ship.thrust.set(0, 0, -1)
+    for (let i = 0; i < 200 && ship.docking; i++) ship.step(0.1)
+    expect(ship.mothership).toBeUndefined()
+    expect(ship.thrust.lengthSq()).toBe(0)
+    expect(ship.rate).toBe(rate)
+  }
+})
+
 test('docking steers around the hull, obeys manual overrides and requires a slow aligned arrival', () => {
   const ship = pilot()
   ship.launch()

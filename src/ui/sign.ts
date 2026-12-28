@@ -46,6 +46,11 @@ export function sign(app: App) {
         'Plant beacon places a signal mast one step ahead. Markers stay on this world during this flight.',
         sticks ? 'Close the map or press B or Y to continue.' : 'Pinch Close map to continue.',
       ]
+      else if (app.ship?.docking?.manual) text = [
+        'Use the left stick for approach and sideways movement. Tilt the right stick up or down for height.',
+        'Move toward the amber ring on the left scope. It turns green when centred.',
+        'Let go to match velocity. Approach slowly for automatic capture. Abort docking returns to free flight.',
+      ]
       else if (app.ship?.interior) text = [
         'Use the left stick to walk and the right to turn. Hold the right grip to walk faster.',
         'Your flight continues while you explore. Pause flight to hold your position in space.',

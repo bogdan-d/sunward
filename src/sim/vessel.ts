@@ -53,13 +53,23 @@ export class Vessel {
 
   range(ship: Ship) { return this.position.distanceTo(ship.position) }
   speed(ship: Ship) { return this.velocity.distanceTo(ship.velocity) }
+
+  /** Metres from capture in the port frame. Positive Z means there is still room to advance. */
+  offset(ship: Ship, out = new Vector3()) {
+    out.subVectors(ship.position, this.position).applyQuaternion(rotation.copy(this.attitude).invert())
+    out.y += 0.00166
+    out.z -= this.port + 0.0044
+    return out.multiplyScalar(1000)
+  }
 }
 
 /** Fly to the clear side of a moving port, align the two craft and match velocity before capture. */
 export class Docking {
   phase = 'Rendezvous'
 
-  constructor(readonly target: Vessel, readonly meet = false) {}
+  constructor(readonly target: Vessel, readonly mode: 'Rendezvous' | 'Dock' | 'Manual' = 'Dock') {}
+  get meet() { return this.mode === 'Rendezvous' }
+  get manual() { return this.mode === 'Manual' }
 
   /** Follow a tangent while the line to the destination crosses the primary. */
   private intercept(ship: Ship, dt: number, gravity: Vector3, out: Vector3) {
@@ -100,6 +110,24 @@ export class Docking {
     if (this.meet && target.range(ship) > 1.2) return this.intercept(ship, dt, gravity, out)
     const angle = ship.attitude.angleTo(target.attitude)
     ship.attitude.slerp(target.attitude, Math.min(1, dt * 0.62 / Math.max(1e-8, angle)))
+    if (this.manual) {
+      const gap = target.offset(ship, relative)
+      const radius = Math.hypot(gap.x, gap.y)
+      const hold = radius > 0.45
+      this.phase = angle > 0.052 ? 'Aligning' : hold ? 'Centre the port' : 'Manual approach'
+      // Translate in port axes. Limit each closing component to avoid skipping the collar at 100×.
+      axis.copy(ship.thrust).clampLength(0, 1).multiplyScalar(ship.boost ? 24 : 8)
+      if (ship.brake || angle > 0.052) axis.setScalar(0)
+      const trim = (v: number, x: number) => v * x < 0
+        ? Math.sign(v) * Math.min(Math.abs(v), Math.abs(x) / Math.max(2, 4 * seconds)) : v
+      axis.x = trim(axis.x, gap.x)
+      axis.y = trim(axis.y, gap.y)
+      const stop = gap.z - (hold ? 12 : 0)
+      if (axis.z < 0) axis.z = stop > 0 ? trim(axis.z, stop) : 0
+      axis.applyQuaternion(target.attitude).multiplyScalar(0.001)
+      gravityAt(ship.world, target.position, force).sub(gravity)
+      return out.copy(target.velocity).sub(ship.velocity).add(axis).addScaledVector(force, seconds)
+    }
     const p = relative.subVectors(ship.position, target.position).applyQuaternion(rotation.copy(target.attitude).invert())
     const width = Math.hypot(p.x, p.y + 0.00166)
     const align = angle > 0.052 || width > 0.002
@@ -123,7 +151,6 @@ export class Docking {
   captured(ship: Ship) {
     const { target } = this
     if (this.meet || target.lost || target.speed(ship) > 0.0005 || ship.attitude.angleTo(target.attitude) > 0.052) return false
-    const point = offset.set(0, -0.00166, target.port + 0.0044).applyQuaternion(target.attitude).add(target.position)
-    return point.distanceTo(ship.position) < 0.0007
+    return target.offset(ship, offset).length() < 0.7
   }
 }

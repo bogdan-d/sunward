@@ -73,7 +73,7 @@ export function hands(app: App, menu: Panel) {
   home.add(ring, tag.mesh)
 
   const deck = deckInput(app, menu)
-  let seat = app.ship?.interior, neutral = false
+  let seat = app.ship?.interior, shuttle = app.ship?.mothership, neutral = false
   const stop = () => {
     if (app.ship?.interior) app.ship.interior.stop()
     else app.ship?.stop()
@@ -332,8 +332,9 @@ export function hands(app: App, menu: Panel) {
     }
     down = now
     if (ship) {
-      if (ship.interior !== seat) {
-        neutral = !!seat
+      if (ship.interior !== seat || ship.mothership !== shuttle) {
+        neutral = !!seat || shuttle !== ship.mothership
+        shuttle = ship.mothership
         seat = ship.interior
         deck.reset()
       }
@@ -360,6 +361,14 @@ export function hands(app: App, menu: Panel) {
         if (ship.walker.map) return
       } else zoomed = false
       if (ship.planning) return
+      if (ship.docking?.manual) {
+        if (menu.open) ship.thrust.setScalar(0)
+        else ship.thrust.set(x, Math.max(-1, Math.min(1, lift + pitch)), y)
+        ship.turn.setScalar(0)
+        ship.brake = brake
+        ship.boost = boost
+        return
+      }
       if (ship.planner) {
         stage.vessel?.globe.rotate(-yaw * dt * 1.7, -pitch * dt * 1.7)
         deck.apply(ship)

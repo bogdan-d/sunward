@@ -123,6 +123,8 @@ To return under engine power, lift off and choose **Helm → Rendezvous** while 
 
 Choose **Dock with Asteria** under **Helm** or on the VR **Flight** panel. Start in space within 15 km at less than 250 m/s relative speed. The guidance system moves around the hull, aligns with the aft port and closes to within 70 cm at 0.5 m/s or less. Steering, thrust or braking interrupts the approach. Docking puts you back at the helm at your chosen flight rate.
 
+For the last 500 m, approach from astern at under 10 m/s and choose **Helm → Manual docking**. Guidance holds your heading. Use **W/S** to advance or back away, **A/D** to slide and **Q/E** to move down or up. In VR use the left stick for approach and slide, the right stick vertically or the triggers for lift. Touch has six direction buttons. Release to match velocity. Centre the port before advancing through the last 12 m. The guide turns green when aligned and the shuttle slows for capture. **Abort docking** returns full control.
+
 ### Landing and exploring on foot
 
 **Land** works on 26 round, solid worlds in the original system, including Mercury, Venus, Earth, the Moon, Mars, Europa and Titan. From orbit, guidance seeks level ground with daylight and, on moons, a view of the parent planet. Its phase depends on the date. From low altitude the ship tries to settle close to the point beneath it. During **Survey**, the ship can wait for an elevation map. Flight time stays at your chosen setting. Try 100× for the trip and 1× to fly the final metres yourself.

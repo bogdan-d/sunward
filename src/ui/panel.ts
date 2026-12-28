@@ -287,6 +287,9 @@ export function panel(app: App) {
         { text: 'Pin ' + ship.target.body.name, on: ship.pinned === ship.target, press: () => ship.setReference(ship.target) },
         { text: '−  Warp speed', press: () => ship.drive.adjust(-5) },
         { text: '+  Warp speed', hint: warpSpeed(ship.drive.requested), press: () => ship.drive.adjust(5) },
+        !ship.docking?.manual && carrier && ship.canHandFly(carrier) ? { text: 'Manual docking', press: () => {
+          ship.dock(carrier, true); board.mesh.visible = false
+        } } : null,
       ])
       else column(left, half, [
         { text: ship.impact || ship.systems.lost ? 'Recover in orbit' : 'Jump to target', on: !!ship.jumpTime, press: () => ship.jump() },

@@ -378,18 +378,22 @@ export class Ship {
     if (!port || !this.canMeet(port)) return
     this.takeControl()
     this.releaseControls()
-    this.docking = new Docking(port, true)
+    this.docking = new Docking(port, 'Rendezvous')
   }
 
   canDock(port: Vessel) {
     return this.canMeet(port) && port.range(this) <= 15 && port.speed(this) < 0.25
   }
 
-  dock(port = this.mothership) {
-    if (!port || !this.canDock(port)) return
+  canHandFly(port: Vessel) {
+    return this.canDock(port) && port.range(this) <= 0.5 && port.speed(this) < 0.01 && port.offset(this, relative).z > 0
+  }
+
+  dock(port = this.mothership, manual = false) {
+    if (!port || !(manual ? this.canHandFly(port) : this.canDock(port))) return
     this.takeControl()
     this.releaseControls()
-    this.docking = new Docking(port)
+    this.docking = new Docking(port, manual ? 'Manual' : 'Dock')
   }
 
   private capture(port: Vessel) {
@@ -402,7 +406,7 @@ export class Ship {
   }
 
   steer(pitch: number, yaw: number, roll = 0) {
-    if (this.paused || this.impact || this.jumpTime || this.walker?.map) return
+    if (this.paused || this.impact || this.jumpTime || this.walker?.map || this.docking?.manual) return
     if (this.walker) return this.walker.look(pitch, yaw)
     if (this.landed) return this.look(yaw, pitch)
     if ((this.autopilot || this.docking || this.burn) && (pitch || yaw || roll)) this.command(null)
@@ -748,8 +752,8 @@ export class Ship {
 
     this.drive.tick(dt)
     if (this.burn && (this.brake || this.turn.lengthSq() || this.thrust.lengthSq() || this.systems.offline)) this.command(null)
-    if (this.docking && (this.brake || this.turn.lengthSq() || this.thrust.lengthSq() ||
-      this.drive.active || this.docking.target.lost)) this.command(null)
+    if (this.docking && (!this.docking.manual && (this.brake || this.turn.lengthSq() || this.thrust.lengthSq()) ||
+      this.drive.active || this.docking.target.lost || this.docking.manual && this.docking.target.range(this) > 0.65)) this.command(null)
     if (this.docking && this.gear && (this.ground?.height ?? Infinity) > 3) this.gear = false
     if (this.autopilot && (!this.autopilot.goal.exists || (this.autopilot.command !== 'Maintain altitude' && this.target !== this.autopilot.goal) ||
       this.brake || this.turn.lengthSq() || this.thrust.lengthSq())) this.command(null)

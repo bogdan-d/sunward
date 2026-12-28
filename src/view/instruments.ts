@@ -72,7 +72,51 @@ export function directions(ship: Ship) {
     Math.abs(right) >= 0.001 && (right > 0 ? 'Right ' : 'Left ') + distance(Math.abs(right))].filter(Boolean).join('   ·   ')
 }
 
+export function portGuide(ship: Ship) {
+  const { target, phase } = ship.docking!
+  const p = target.offset(ship)
+  const horiz = Math.abs(p.x) < 0.25 ? '' : (p.x > 0 ? 'Left ' : 'Right ') + Math.abs(p.x).toFixed(1) + ' m'
+  const vert = Math.abs(p.y) < 0.25 ? '' : (p.y > 0 ? 'Down ' : 'Up ') + Math.abs(p.y).toFixed(1) + ' m'
+  return [phase, horiz, vert].filter(Boolean).join(' · ') + '\n' +
+    Math.max(0, p.z).toFixed(1) + ' m to port · ' + (target.speed(ship) * 1000).toFixed(1) + ' m/s'
+}
+
+function dockingScope(board: Board, ship: Ship) {
+  const { target } = ship.docking!, p = target.offset(ship)
+  const [hint, range] = portGuide(ship).split('\n')
+  const v = ship.velocity.clone().sub(target.velocity).applyQuaternion(target.attitude.clone().invert())
+  const rate = (-v.z * 1000).toFixed(2), drift = (Math.hypot(v.x, v.y) * 1000).toFixed(2)
+  const miss = Math.hypot(p.x, p.y)
+  board.write([hint, range, rate, drift, p.x.toFixed(2), p.y.toFixed(2)].join(), c => {
+    c.fillStyle = '#071523'
+    c.fillRect(0, 0, board.width, board.height)
+    board.line('DOCK   /   ' + target.name.toUpperCase(), 30, 52, 42, cyan)
+    const scale = 185 / Math.max(2.4, miss)
+    const near = miss < 0.45
+    disc(c, 300, 324, 218, '#0f2c43')
+    disc(c, 300, 324, 0.45 * scale, '#146568')
+    c.lineWidth = 3
+    for (const r of [78, 148, 218]) {
+      c.strokeStyle = '#3e6576'
+      c.beginPath()
+      c.arc(300, 324, r, 0, Math.PI * 2)
+      c.stroke()
+    }
+    c.fillStyle = cyan
+    c.fillRect(66, 322, 468, 4)
+    c.fillRect(298, 90, 4, 468)
+    const x = 300 - p.x * scale, y = 324 + p.y * scale
+    disc(c, x, y, 23, near ? '#85f0c3' : amber)
+    disc(c, x, y, 12, '#071523')
+    board.line(hint!, 26, 600, 39, near ? cyan : amber, 548)
+    board.line(range!, 26, 665, 41, chalk, 548)
+    board.line('Closing   ' + rate + ' m/s', 26, 737, 38, grey)
+    board.line('Drift   ' + drift + ' m/s', 26, 800, 38, grey)
+  })
+}
+
 export function drawNavigation(board: Board, ship: Ship) {
+  if (ship.docking && ship.docking.target.range(ship) < 0.6) return dockingScope(board, ship)
   const { navigation: reading, radar: ground } = ship
   const warp = ship.drive.active, drag = ship.systems.simulation && ship.systems.space.density > 0
   const { course, host, target, eta, danger } = reading
