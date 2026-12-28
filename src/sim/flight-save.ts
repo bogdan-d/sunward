@@ -60,6 +60,8 @@ export function saveFlight(ship: Ship) {
     power, rate, assist, gear, headlights, landingLights, rotationAssist, external, finiteFuel, rockets,
     level: ship.drive.level, carrier: reserves(ship.carrier), shuttle: reserves(ship.shuttle),
     mother: mothership && { ...pose(mothership), lost: mothership.lost },
+    traffic: ship.traffic.map(craft => ({ name: craft.name, ...pose(craft), lost: craft.lost })),
+    contact: ship.contact?.name, port: docking?.target.name,
     command: ship.autopilot?.command, docking: docking?.mode,
     burn: burn && { delay: burn.delay, remaining: burn.remaining.toArray(), acceleration: burn.acceleration },
     ground: ground && { id: ground.host.body.id, grid: !!ground.heights, parked: ground.parked?.toArray(), local: ground.local.toArray() },
@@ -172,6 +174,18 @@ export function resumeFlight(world: World, file: ReturnType<typeof readFlight>, 
       position(ship.mothership, d.mother)
     }
     ship.target = at(d.target)
+    if (d.traffic) {
+      check(Array.isArray(d.traffic))
+      for (const item of d.traffic) {
+        const craft = ship.traffic.find(c => c.name === item.name)
+        if (!craft) continue
+        check(flags(item.lost))
+        craft.lost = item.lost
+        if (!item.lost) craft.host = at(item.host)
+        position(craft, item)
+      }
+      ship.contact = ship.traffic.find(c => c.name === d.contact && !c.lost)
+    }
     ship.pinned = d.pinned ? at(d.pinned) : null
     position(ship, d)
     ship.holdOffset.fromArray(d.hold)
@@ -211,9 +225,10 @@ export function resumeFlight(world: World, file: ReturnType<typeof readFlight>, 
       check(bounded(delay, 0, 31557600) && vector(remaining) && bounded(acceleration, 1e-12, 2))
       ship.burn = new Burn(delay, new Vector3().fromArray(remaining), acceleration)
     } else if (d.docking) {
-      check(ship.mothership && ['Manual', 'Dock', 'Rendezvous'].includes(d.docking))
-      if (d.docking === 'Rendezvous') ship.rendezvous()
-      else ship.dock(ship.mothership, d.docking === 'Manual')
+      const port = d.port && d.port !== 'Asteria' ? ship.traffic.find(c => c.name === d.port) : ship.mothership
+      check(port && ['Manual', 'Dock', 'Rendezvous'].includes(d.docking))
+      if (d.docking === 'Rendezvous') ship.rendezvous(port)
+      else ship.dock(port, d.docking === 'Manual')
     } else if (d.command) {
       check(d.command === 'Lift off' || COMMANDS.includes(d.command))
       ship.command(d.command)

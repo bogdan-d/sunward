@@ -13,6 +13,7 @@ import { COMMANDS } from '../sim/autopilot.ts'
 import { AXES } from '../sim/burn.ts'
 import { burnStatus } from './burn.ts'
 import type { FlightSaves } from './flight-saves.ts'
+import { operations } from './operations.ts'
 import { G } from '../sim/propulsion.ts'
 import { warpSpeed } from '../sim/warp.ts'
 import { collapsedSun, guest, horizon, isHole, massLabel, openLongitude, orbitAround, PRESETS, relativeVelocity } from '../sim/experiment.ts'
@@ -76,11 +77,13 @@ export function panel(app: App, saves: FlightSaves) {
   const subject = () => app.world.get(app.wide && app.world.get('earth').exists ? 'earth' : app.focus).body
   const clear = () => { changing = false; tuning = null; confirming = null; offset = 0; scenario = null }
 
-  const tabs = ['Flight', 'Helm', 'Autopilot', 'Systems', 'Lab', 'Seat', 'Saves'] as const
+  const tabs = ['Flight', 'Helm', 'Autopilot', 'Systems', 'Ops', 'Lab', 'Seat', 'Saves'] as const
   let shipPage: typeof tabs[number] = 'Flight'
+  let ops: ReturnType<typeof operations> | undefined
   let markerPage = 0
 
   function lay(): Button[] {
+    ops = undefined
     const pages = PAGES.filter((p) => p !== 'Replay' || app.history)
     if (page === 'Replay' && !app.history) page = 'Experiment'
     const tab = (WIDTH - 2 * PAD) / pages.length
@@ -229,6 +232,12 @@ export function panel(app: App, saves: FlightSaves) {
         shipPage = text
         if (text === 'Saves') saves.open()
       } }))
+      if (shipPage === 'Ops') {
+        ops = operations(ship)
+        column(left, half, ops.entries)
+        column(right, half, ops.actions)
+        return list
+      }
       if (shipPage === 'Saves') {
         column(left, half, saves.slots.map(({ n, title }, i) => ({
           text: n + '   ·   ' + title, on: saves.selected === i, press: () => saves.open(i),
@@ -570,7 +579,7 @@ export function panel(app: App, saves: FlightSaves) {
     const location = site ? Math.abs(site.latitude).toFixed(4) + (site.latitude < 0 ? '° S' : '° N')
       + '     ' + Math.abs(site.longitude).toFixed(4) + (site.longitude < 0 ? '° W' : '° E') : ''
     const systems = app.ship && !app.ship.walker && !app.ship.interior && !site && shipPage === 'Systems' ? telemetry(app.ship) : null
-    const room = app.ship?.interior?.location ?? (shipPage === 'Saves' && app.ship ? saves.current.time + saves.note : '')
+    const room = ops ? ops.title + ops.readout + ops.tip : app.ship?.interior?.location ?? (shipPage === 'Saves' && app.ship ? saves.current.time + saves.note : '')
     board.write(room + location + (site?.status ?? '') + (app.ship?.lab.message ?? '') + (systems ? systems.join() + app.ship!.systems.status : '') + (app.ship?.reference.body.id ?? '') + (app.ship?.target.body.id ?? '') + (app.ship?.autopilot?.phase ?? '') + mass + '\n' + climate.join('\n') + '\n' + buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on} ${b.hint ?? ''}`).join('\n'), (ink) => {
       if (app.ship?.planning) {
         ink.fillStyle = '#071523'
@@ -623,6 +632,12 @@ export function panel(app: App, saves: FlightSaves) {
             return board.ground()
           }
           board.paragraph(app.ship.driving ? 'Click the left stick for headlights and the right for the chase camera.' : 'Click the left stick for light and the right to jump. Right trigger toggles binoculars with the menu hidden.', WIDTH / 2 + 20, 100 + 8.3 * ROW, 34, SOFT, 422)
+        }
+        if (ops) {
+          board.line(ops.title, PAD + 22, 100 + 9 * ROW, 41, EMBER)
+          board.line(ops.readout, PAD + 22, 100 + 10 * ROW, 38, INK, 864)
+          board.paragraph(ops.tip, PAD + 22, 100 + 10.8 * ROW, 35, SOFT, 875)
+          return board.ground()
         }
         if (shipPage === 'Saves' && !app.ship.walker) {
           board.line(saves.current.time, PAD + 22, 100 + 4 * ROW, 37, INK)

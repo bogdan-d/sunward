@@ -125,6 +125,12 @@ Choose **Dock with Asteria** under **Helm** or on the VR **Flight** panel. Start
 
 For the last 500 m, approach from astern at under 10 m/s and choose **Helm → Manual docking**. Guidance holds your heading. Use **W/S** to advance or back away, **A/D** to slide and **Q/E** to move down or up. In VR use the left stick for approach and slide, the right stick vertically or the triggers for lift. Touch has six direction buttons. Release to match velocity. Centre the port before advancing through the last 12 m. The guide turns green when aligned and the shuttle slows for capture. **Abort docking** returns full control.
 
+### Orbital stations
+
+Open **Ops** to track **Aurora** at Earth, **Selene** at the Moon, **Meridian** at Mars or **Borealis** at Europa. These fictional stations start in inclined orbits and move under gravity throughout your flight, even while you’re on the ground. Each has a rotating habitat around a fixed docking spine. The amber marker points to the selected station. Ops shows distance and relative speed.
+
+Use **Rendezvous** near the station’s world to fly there under power. Allow fuel for braking. When the ship finishes turning toward the port and matches speed, **On station** holds you 220 m astern. **Jump to station** takes you straight to the approach point if warp travel is enabled. Choose **Stop tracking** to return to planetary navigation.
+
 ### Landing and exploring on foot
 
 **Land** works on 26 round, solid worlds in the original system, including Mercury, Venus, Earth, the Moon, Mars, Europa and Titan. From orbit, guidance seeks level ground with daylight and, on moons, a view of the parent planet. Its phase depends on the date. From low altitude the ship tries to settle close to the point beneath it. During **Survey**, the ship can wait for an elevation map. Flight time stays at your chosen setting. Try 100× for the trip and 1× to fly the final metres yourself.

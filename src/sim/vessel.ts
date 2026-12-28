@@ -139,7 +139,7 @@ export class Docking {
     }
     const error = aim.sub(p).applyQuaternion(target.attitude)
     const range = error.length()
-    this.phase = this.meet ? range < 0.002 && target.speed(ship) < 0.0005 ? 'On station' : 'Matching velocity'
+    this.phase = this.meet ? range >= 0.002 || target.speed(ship) >= 0.0005 ? 'Matching velocity' : angle > 0.052 ? 'Aligning' : 'On station'
       : align ? 'Aligning' : range > 0.012 ? 'Approach' : 'Final approach'
     const limit = Math.min(0.095, Math.sqrt(0.006 * range), range / Math.max(3, 2 * seconds))
     axis.copy(error).setLength(limit)

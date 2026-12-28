@@ -427,7 +427,7 @@ export class Rig {
       // Keep the near plane useful for distant rings on headsets with fixed-point
       // depth. Close to a surface, bring the bridge down to its true scale.
       const { walker, ground } = ship
-      const traffic = ship.mothership && !ship.mothership.lost ? ship.mothership.range(ship) : Infinity
+      const traffic = ship.trafficRange
       const km = this.localKm = walker ? 0.001 : clamp(Math.min(ship.clearance - 0.18, traffic - 0.5) / 10, 0.001, 1)
       const metre = km * UNITS_PER_AU / AU
       this.eye.set(0, 0, metre).applyQuaternion(ship.view)

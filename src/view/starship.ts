@@ -12,6 +12,7 @@ import { rocks } from './rocks.ts'
 import { Chart, engineering } from './chart.ts'
 import { lightsAt, starColor } from './lighting.ts'
 import { bridge, cruiser, exhaust, kestrel, undercarriage } from './hull.ts'
+import { outpost } from './outpost.ts'
 import { decks } from './decks.ts'
 import { DOOR } from '../sim/interior.ts'
 import { burnStatus } from '../ui/burn.ts'
@@ -38,8 +39,10 @@ function instruments(board: Board, ship: Ship, throttle: number) {
   const alt = Math.max(0, ground?.height ?? (ship.ground?.host === reference && ship.ground.height < 0.25 * reference.body.radius
     ? ship.ground.height : ship.altitude))
   const pin = ship.waypoint
-  const range = pin && ground ? distance(pin.range(ground)) : distance(position.distanceTo(target.position))
-  const destination = pin ? 'SITE   /   ' + (pin.hazard || pin.name || target.body.name).toUpperCase() : 'NAV   /   ' + target.body.name.toUpperCase()
+  const craft = ship.docking?.target ?? ship.contact
+  const range = craft ? distance(craft.range(ship)) : pin && ground ? distance(pin.range(ground)) : distance(position.distanceTo(target.position))
+  const destination = craft ? 'NAV   /   ' + craft.name.toUpperCase()
+    : pin ? 'SITE   /   ' + (pin.hazard || pin.name || target.body.name).toUpperCase() : 'NAV   /   ' + target.body.name.toUpperCase()
   const alert = danger && danger.seconds < 120
   const drag = ship.systems.simulation && ship.systems.space.density > 0
   const state = ship.planner ? 'SURVEY' : ship.paused ? 'PAUSED' : ship.systems.offline ? 'OFFLINE' : ship.jumpTime ? 'JUMP' : ship.impact ? 'CONTACT'
@@ -55,6 +58,7 @@ function instruments(board: Board, ship: Ship, throttle: number) {
     : ship.docking ? ship.docking.target.name + ' · ' + distance(ship.docking.target.range(ship)) + ' · ' + speed(ship.docking.target.speed(ship))
     : ground && ship.autopilot?.command === 'Land' ? 'Auto · ' + ship.autopilot.phase
     : alert && !ship.hovering ? (drag ? 'Vacuum impact · ' : 'Coast impact · ') + danger.body.body.name + ' in ' + countdown(danger.seconds)
+    : craft ? craft.host.body.name + ' · ' + speed(craft.speed(ship)) + ' relative'
     : pin ? directions(ship)
     : ship.hovering ? 'Hover · Gear down'
     : ship.lab.pass && ship.lab.message ? ship.lab.message : ship.lab.message ? ship.lab.brief
@@ -179,6 +183,7 @@ export class Starship {
   private readonly decks: ReturnType<typeof decks>
   private readonly ship = cruiser()
   private shuttle?: ReturnType<typeof kestrel>
+  private station?: ReturnType<typeof outpost>
   private readonly jets = exhaust()
   private readonly legs = undercarriage()
   private readonly nav = locator('bearing')
@@ -331,6 +336,28 @@ export class Starship {
         u.power!.value = 0
       }
     }
+    if (this.station) this.station.root.visible = false
+    for (const port of pilot.traffic) {
+      if (port.lost || port.range(pilot) > 160) continue
+      if (!this.station) {
+        this.station = outpost()
+        root.add(this.station.root)
+      }
+      const { root: model, core, ring } = this.station
+      model.visible = true
+      inverse.copy(root.quaternion).invert()
+      model.position.subVectors(port.position, rig.observer).applyQuaternion(inverse).divideScalar(rig.localKm)
+      model.scale.setScalar(0.001 / rig.localKm)
+      model.quaternion.multiplyQuaternions(inverse, port.attitude)
+      ring.rotation.z = (pilot.world.ut * 86400 % 72) * Math.PI / 36
+      for (const part of [core, ring]) {
+        const u = part.material.uniforms
+        u.sun!.value.copy(light).applyQuaternion(inverse.copy(port.attitude).invert()).applyQuaternion(inverse.copy(part.quaternion).invert())
+        u.tintSun!.value.copy(uniforms.tintSun!.value)
+        u.time!.value = this.time
+      }
+      break
+    }
     this.swarm.update(pilot, eye.length(), light, this.time)
     this.helmet.update(pilot, headset, rig.camera, light, dt)
     light.applyQuaternion(inverse.copy(pilot.attitude).invert())
@@ -387,10 +414,11 @@ export class Starship {
     jump.renderOrder = cruise ? -1 : 20
     nav.visible = !pilot.interior && !pilot.planner && !pilot.jumpTime && !pilot.impact && !pilot.landed
     this.nose.visible = nav.visible && !pilot.external
-    const pin = pilot.waypoint
+    const tracked = pilot.docking?.target ?? pilot.contact
+    const pin = tracked ? null : pilot.waypoint
     nav.material.uniforms.pin!.value = !!pin
     nav.material.uniforms.caution!.value = !!pin?.hazard
-    if (pilot.docking) bearing.subVectors(pilot.docking.target.position, pilot.position)
+    if (tracked) bearing.subVectors(tracked.position, pilot.position)
     else if (pin) pin.aim(pilot.ground!, pilot.position, bearing)
     else bearing.subVectors(pilot.target.position, pilot.position)
     const dir = bearing.applyQuaternion(inverse.copy(root.quaternion).invert())

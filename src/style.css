@@ -543,7 +543,7 @@ body[data-pilot] > :not(canvas, .flight, .curtain, .loading, .diagnostics), body
 .docking-pad > div:first-child button:is(:first-child, :last-child) { grid-column: span 2; }
 .docking-pad button { text-align: center; padding: 10px 14px; }
 .docking-pad button:active { background: #17668c; }
-@media (max-width: 1060px) {
+@media (max-width: 1220px) {
   .launch-ship, .flight-bar span { display: none; }
   .flight-bar { font-size: 15px; flex-wrap: wrap; padding-block: 12px; justify-content: center; }
   .flight-bar > div { gap: clamp(7px, 2.3vw, 14px); }

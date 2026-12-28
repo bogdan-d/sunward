@@ -14,6 +14,7 @@ import { Autopilot, type Command } from './autopilot.ts'
 import { Field } from './field.ts'
 import { Systems } from './systems.ts'
 import { Docking, Vessel } from './vessel.ts'
+import { network, type Orbiter } from './traffic.ts'
 import { Burn, BurnPlan } from './burn.ts'
 import { arrivalRange, WarpDrive } from './warp.ts'
 import { flightReadings, type FlightReadings } from './navigation.ts'
@@ -121,6 +122,7 @@ export class Ship {
   get target() { return this.destination }
   set target(next: State) {
     if (this.destination !== next) this.planner = this.site = null
+    this.contact = undefined
     this.destination = next
   }
 
@@ -165,6 +167,8 @@ export class Ship {
   readonly drive = new WarpDrive()
   readonly carrier = new Systems()
   readonly shuttle = new Systems(12)
+  traffic: Orbiter[]
+  contact?: Orbiter
   mothership?: Vessel
   docking?: Docking
   burn?: Burn
@@ -174,6 +178,19 @@ export class Ship {
   get name() { return this.mothership ? 'Kestrel' : 'Asteria' }
   get hullMetres() { return this.mothership ? 2.65 : 17.5 }
   get jumpingTo() { return this.jumpPort?.name ?? this.target.body.name }
+
+  get trafficRange() {
+    let range = this.mothership && !this.mothership.lost ? this.mothership.range(this) : Infinity
+    for (const craft of this.traffic) if (!craft.lost) range = Math.min(range, craft.range(this))
+    return range
+  }
+
+  track(craft?: Orbiter) {
+    if (this.jumpTime || craft?.lost) return
+    if (this.docking && this.docking.target !== craft) this.takeControl()
+    if (craft) this.target = craft.host
+    this.contact = craft
+  }
 
   get finiteFuel() { return this.carrier.tank.limited }
   set finiteFuel(on: boolean) {
@@ -257,6 +274,7 @@ export class Ship {
       return
     }
     if (!this.available(order)) return
+    this.contact = undefined
     if (order === 'Return to Earth') this.target = this.world.get('earth')
     this.drive.cut()
     this.angular.setScalar(0)
@@ -292,6 +310,7 @@ export class Ship {
     const home = [here, world.get('earth'), ...world.states].find(destination)
     if (!home) throw new Error('No world available for orbit')
     this.primary = this.destination = home
+    this.traffic = network(world)
     this.lab = new FlightLab(this, departure ?? { home: home.body.id, start: world.ut, frame: world.sandbox?.snapshot() })
     for (const s of world.states) this.previous.set(s, new Vector3())
     this.orbit()
@@ -415,6 +434,7 @@ export class Ship {
 
   rendezvous(port = this.mothership) {
     if (!port || !this.canMeet(port)) return
+    if (this.contact !== port) this.contact = undefined
     this.takeControl()
     this.releaseControls()
     this.docking = new Docking(port, 'Rendezvous')
@@ -571,6 +591,7 @@ export class Ship {
   /** A jump changes orbit at the midpoint. It never gives the ship a superluminal velocity. */
   jump(port?: Vessel) {
     if (this.rockets || this.walker || this.interior || this.jumpTime || !destination(this.target) || port?.lost) return
+    if (port !== this.contact) this.contact = undefined
     this.lab.endPass()
     this.stop()
     this.jumpPort = port
@@ -583,6 +604,7 @@ export class Ship {
   /** A prepared encounter starts with a fresh ship and keeps the pilot's controls, rate and mode. */
   arrive(target: State, at?: Vector3, velocity?: Vector3, face = target.position) {
     this.lab.endPass()
+    this.traffic = network(this.world)
     this.planning = undefined
     this.mothership = this.jumpPort = undefined
     this.shuttle.restore()
@@ -741,6 +763,7 @@ export class Ship {
   private advanceWorld(seconds: number, dt: number) {
     const { world, mothership } = this, sim = world.sandbox
     mothership?.drift(world, seconds)
+    for (const craft of this.traffic) craft.drift(world, seconds)
     origin.setScalar(0)
     drift.setScalar(0)
     if (sim) {
@@ -754,6 +777,8 @@ export class Ship {
       this.lab.events(sim)
     }
     mothership?.finish(world, seconds, origin, drift)
+    for (const craft of this.traffic) craft.finish(world, seconds, origin, drift)
+    if (this.contact?.lost) this.contact = undefined
   }
 
   step(dt: number) {

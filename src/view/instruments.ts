@@ -85,7 +85,7 @@ function dockingScope(board: Board, ship: Ship) {
   const { target } = ship.docking!, p = target.offset(ship)
   const [hint, range] = portGuide(ship).split('\n')
   const v = ship.velocity.clone().sub(target.velocity).applyQuaternion(target.attitude.clone().invert())
-  const rate = (-v.z * 1000).toFixed(2), drift = (Math.hypot(v.x, v.y) * 1000).toFixed(2)
+  const rate = (Math.abs(v.z) < 0.000005 ? 0 : -v.z * 1000).toFixed(2), drift = (Math.hypot(v.x, v.y) * 1000).toFixed(2)
   const miss = Math.hypot(p.x, p.y)
   board.write([hint, range, rate, drift, p.x.toFixed(2), p.y.toFixed(2)].join(), c => {
     c.fillStyle = '#071523'
