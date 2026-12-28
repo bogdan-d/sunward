@@ -639,6 +639,7 @@ export class Ship {
     this.assist = 'coast'
     this.output = this.lift = 0
     this.jumpTime = 0.001
+    this.missions.lock(this, 0)
     this.paused = false
   }
 
@@ -816,6 +817,7 @@ export class Ship {
       origin.copy(sim.origin).addScaledVector(drift, seconds)
     }
     world.update(world.ut + seconds / SECONDS_PER_DAY, true, false, dt)
+    this.missions.advance(seconds)
     if (sim) {
       this.position.add(origin.sub(sim.origin))
       this.velocity.add(drift.sub(sim.originVelocity))
@@ -949,6 +951,7 @@ export class Ship {
     if (this.pinned && !this.pinned.exists) this.setReference(null)
     if (this.docking?.captured(this)) this.capture(this.docking.target)
     if (!destination(this.target)) this.select(1)
+    this.missions.lock(this, dt)
     if (this.secured) this.survey.cancel()
     else this.survey.step(this, dt)
   }

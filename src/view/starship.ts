@@ -56,6 +56,7 @@ function instruments(board: Board, ship: Ship, throttle: number) {
     : ship.moored ? ship.missions.receipt || 'Station services · Ops'
     : ship.landed ? ship.missions.objective || 'Touchdown · Engines idle'
     : ship.burn ? burnStatus(ship.burn)
+    : ship.missions.rescue && (ship.missions.stage !== 'Intercept' || ship.missions.remaining < 600) ? ship.missions.objective
     : ship.docking ? ship.docking.target.name + ' · ' + distance(ship.docking.target.range(ship)) + ' · ' + speed(ship.docking.target.speed(ship))
     : ground && ship.autopilot?.command === 'Land' ? 'Auto · ' + ship.autopilot.phase
     : alert && !ship.hovering ? (drag ? 'Vacuum impact · ' : 'Coast impact · ') + danger.body.body.name + ' in ' + countdown(danger.seconds)

@@ -165,7 +165,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
   const auto = action('Autopilot', 'Choose a flight plan', () => show(orders))
   const experiments = action('Lab', 'Experiment in flight', () => show(lab))
   const saved = action('Saves', 'Save or restore a flight on this device', () => show(files.element))
-  const operations = action('Ops', 'Track traffic, scan worlds and open the science log', () => show(ops.element))
+  const operations = action('Ops', 'Track traffic, scan worlds and accept missions', () => show(ops.element))
   const engineering = action('Systems', 'Ship systems and environmental sensors', () => show(systems))
   const help = h('div', { class: 'sheet flight-help', attr: { id: 'flight-help', popover: 'auto' } },
     h('strong', {}, 'Flight controls'),

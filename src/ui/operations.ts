@@ -1,6 +1,6 @@
 import type { App } from '../app.ts'
 import { utToDate } from '../sim/clock.ts'
-import { EXPEDITIONS, FIELD_RADIUS } from '../sim/missions.ts'
+import { EXPEDITIONS, FIELD_RADIUS, RESCUES } from '../sim/missions.ts'
 import type { Ship } from '../sim/ship.ts'
 import type { Scan } from '../sim/survey.ts'
 import { percent } from '../sim/systems.ts'
@@ -33,7 +33,7 @@ function traffic(ship: Ship): Page {
     text: c.name + ' · ' + c.host.body.name, on: c === contact, press: () => ship.track(c),
   }))
   const actions: Control[] = []
-  const title = contact ? contact.name + ' · ' + contact.role : 'Orbital traffic'
+  let title = contact ? contact.name + ' · ' + contact.role : 'Orbital traffic'
   let readout = 'Track a station or spacecraft.'
   let tip = 'The amber marker points to your selection. Use Rendezvous near the same world.'
   if (contact) {
@@ -52,6 +52,23 @@ function traffic(ship: Ship): Page {
     }
     if (!ship.rockets && !ship.jumpTime && !active) actions.push({ text: contact.role === 'Station' ? 'Jump to station' : 'Jump to craft', press: () => ship.jump(contact) })
     actions.push({ text: 'Stop tracking', press: () => ship.track() })
+    const m = ship.missions, rescue = m.rescue
+    if (rescue?.name === contact.name) {
+      if (m.stage === 'Return') {
+        title = rescue.crew + ' crew aboard'
+        tip = 'Transfer complete. Dock at ' + rescue.port + ' to deliver the crew.'
+        const base = ship.traffic.find(c => c.name === rescue.port && !c.lost)
+        if (base) actions.unshift({ text: 'Track ' + base.name, press: () => ship.track(base) })
+      } else if (m.stage === 'Expired') {
+        title = m.objective
+        tip = 'The rescue window closed. End the call in Missions to try again.'
+      } else {
+        title = m.objective
+        tip = m.stage === 'Transfer' ? 'Maintain separation and matched velocity until the lock completes.'
+          : 'Reach 70–160 m and stay below 1 m/s relative speed. Use Rendezvous to hold position.'
+        if (m.stage === 'Intercept' && m.canTransfer(ship)) actions.unshift({ text: 'Transfer crew', press: () => m.transfer(ship) })
+      }
+    }
   }
   return { entries, actions, title, readout, tip }
 }
@@ -87,24 +104,37 @@ export class Operations {
         if (ship.jumpTime || !missions.available(ship, job)) continue
         entries.push({ text: job.name + ' · ' + ship.world.get(job.id).body.name, on: completed.has(job.name), press: () => missions.accept(ship, job) })
       }
-      return { title: missions.receipt || 'Field expeditions', readout: completed.size + ' of ' + EXPEDITIONS.length + ' completed',
-        tip: ship.jumpTime ? 'Arriving…' : 'Choose a site. Scan its world, plant a beacon near the site and bring the data to the local station.',
+      for (const job of RESCUES) {
+        if (ship.jumpTime || !missions.available(ship, job)) continue
+        actions.push({ text: 'SOS · ' + job.name + ' · ' + ship.world.get(job.id).body.name, on: completed.has(job.name), press: () => missions.accept(ship, job) })
+      }
+      return { title: missions.receipt || 'Flight assignments', readout: completed.size + ' of ' + (EXPEDITIONS.length + RESCUES.length) + ' completed',
+        tip: ship.jumpTime ? 'Arriving…' : 'Expeditions need a scan and a surface beacon. Choosing an SOS starts a three-hour rescue window in flight time.',
         entries, actions }
     }
 
-    const { name, port, id, local } = active, world = ship.world.get(id)
+    const { name, port, id } = active, world = ship.world.get(id)
     const title = name + ' · ' + world.body.name
     let readout = missions.objective, tip = ''
-    actions.push({ text: 'End mission', press: () => { missions.active = undefined } })
+    actions.push({ text: 'End mission', press: () => missions.end() })
     if (ship.jumpTime) tip = 'Arriving…'
-    else if (!missions.available(ship, active)) tip = 'The site or station is no longer available. End this mission to choose another.'
+    else if (stage === 'Expired') tip = 'Life support ran out. End the call to choose another mission.'
+    else if (!missions.available(ship, active)) tip = 'Contact lost. End this mission to choose another.'
     else if (ship.moored) {
       entries.push({ text: 'Undock', press: () => ship.undock() })
       tip = 'Undock to continue your flight.'
     } else if (stage === 'Return') {
       const base = ship.traffic.find(p => p.name === port)!
       entries.push({ text: 'Track ' + port, press: () => { ship.track(base); this.page = 'Traffic' } })
-      tip = 'Beacon confirmed. ' + (ship.landed ? 'Lift off and dock' : 'Dock') + ' at ' + port + ' to deliver the data.'
+      tip = 'crew' in active ? active.crew + ' crew aboard. Dock at ' + port + ' to get them to safety.'
+        : 'Beacon confirmed. ' + (ship.landed ? 'Lift off and dock' : 'Dock') + ' at ' + port + ' to deliver the data.'
+    } else if ('crew' in active) {
+      const craft = ship.traffic.find(c => c.name === name)!
+      entries.push({ text: 'Track ' + name, press: () => {
+        if (ship.contact !== craft) ship.track(craft)
+        this.page = 'Traffic'
+      } })
+      tip = active.crew + ' stranded aboard ' + name + '. Match velocity 70–160 m away and transfer the crew before life support runs out.'
     } else {
       if (ship.target !== world) entries.push({ text: 'Target ' + world.body.name, press: () => { ship.target = world } })
       if (stage === 'Scan') {
@@ -122,7 +152,7 @@ export class Operations {
         } else {
           if (ship.target === world && ship.canPlan) entries.push({ text: 'Plan landing', press: () => {
             ship.planLanding()
-            ship.planner?.pick(local, name)
+            ship.planner?.pick(active.local, name)
           } })
           tip = 'Land within ' + FIELD_RADIUS + ' km of ' + name + '. Find level ground if needed, then plant a beacon.'
         }
@@ -203,8 +233,9 @@ export function operationsMenu(app: App, close: () => void) {
       stats.replaceChildren(...(menu.stats ?? []).flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]))
     }
     controls(tabs, '', menu.tabs)
-    controls(entries, menu.page === 'Science' ? 'Instrument' : menu.page === 'Missions' ? 'Expedition' : 'Orbital traffic', menu.entries)
-    controls(actions, menu.page === 'Science' ? 'Science log' : menu.page === 'Missions' ? 'Assignment' : app.ship.moored ? 'Station services' : 'Navigation', menu.actions)
+    const assigned = !!app.ship.missions.active
+    controls(entries, menu.page === 'Science' ? 'Instrument' : menu.page === 'Missions' ? assigned ? 'Objective' : 'Expeditions' : 'Orbital traffic', menu.entries)
+    controls(actions, menu.page === 'Science' ? 'Science log' : menu.page === 'Missions' ? assigned ? 'Assignment' : 'Rescues' : app.ship.moored ? 'Station services' : 'Navigation', menu.actions)
   }
   return { element, tick }
 }

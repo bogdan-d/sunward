@@ -147,6 +147,12 @@ Open **Ops → Missions** and choose Tycho on the Moon, Jezero crater on Mars or
 
 Lift off and return to **Missions** to track the receiving station. Dock there in either spacecraft to deliver the data. A check mark records each completed expedition. Saving your flight keeps the current objective and completed sites. A fresh Lab encounter starts a new mission log.
 
+### Emergency rescues
+
+Accept an **SOS** under **Ops → Missions**. Tern, Osprey and Kite have three hours of life support from the moment you answer their call. The timer follows flight time, including pauses and acceleration. Track the ship, then use **Rendezvous** or fly alongside it. **Transfer crew** appears at 70–160 m separation with relative speed below 1 m/s. Maintain those conditions for five seconds of play. A broken lock requires a fresh attempt.
+
+After pickup the countdown stops. Track the indicated station and dock to bring the crew to safety. The mission follows you between Asteria and Kestrel. A flight save keeps the remaining time and transfer progress. If a call expires, end the mission to take another.
+
 ### Landing and exploring on foot
 
 **Land** works on 26 round, solid worlds in the original system, including Mercury, Venus, Earth, the Moon, Mars, Europa and Titan. From orbit, guidance seeks level ground with daylight and, on moons, a view of the parent planet. Its phase depends on the date. From low altitude the ship tries to settle close to the point beneath it. During **Survey**, the ship can wait for an elevation map. Flight time stays at your chosen setting. Try 100× for the trip and 1× to fly the final metres yourself.
