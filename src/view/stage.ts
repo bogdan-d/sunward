@@ -21,6 +21,7 @@ import { Lighting, lightsAt, starColor } from './lighting.ts'
 import { Markers } from './markers.ts'
 import { Observations } from './observations.ts'
 import { loadNoise } from './noise.ts'
+import { Nursery } from './nursery.ts'
 import { blend, exposure, room } from './paint.ts'
 import { Path } from './paths.ts'
 import { PlanetView } from './planet.ts'
@@ -112,6 +113,7 @@ export class Stage {
   private readonly lamps = [new DirectionalLight(0xfff4e8, LAMP), new DirectionalLight(0xffffff, 0)]
   private readonly paths: Path[]
   private readonly belts: Belts
+  private nursery?: Nursery
   private readonly gas = new Accretion()
   private readonly disks: Accretion[] = []
   private readonly shells: Ejecta[] = []
@@ -607,7 +609,7 @@ export class Stage {
         else if (kind === 'moon') want = parent === focusSystem || (parent && this.get(parent).pixels > 30) ? 0.42 * smoothstep(span, 0.05, 0.2) * (1 - 0.35 * near) : 0
         else want = (kind === 'craft' ? 0.16 : 0.20) * (1 - 0.8 * near)
         if (id === this.hovered || (!rig.roam && id === rig.focus)) want = Math.max(want * 1.6, kind === 'moon' ? 0.5 : 0.45 * (1 - 0.55 * near))
-        if (kind === 'guest') want = 0.8
+        if (kind === 'guest') want = world.sandbox?.formation && id !== this.hovered && id !== rig.focus ? 0.24 : 0.8
         // a line that passes its body by would only confuse; those of spacecraft go astray with them
         if (!world.get(id).exists || rig.telescope || (kind === 'craft' ? world.sandbox : d.astray)) want = 0
       }
@@ -618,6 +620,14 @@ export class Stage {
 
     this.belts.opacity.value = damp(this.belts.opacity.value, show.asteroids ? 0.10 + 0.90 * smoothstep(width, 10, 110) : 0, 5, dt)
     this.belts.update(tt, world.sandbox)
+    if (world.sandbox?.formation && show.asteroids && world.get('sun').exists) {
+      if (!this.nursery) {
+        this.nursery = new Nursery(this.pixelScale, rig.target)
+        this.scene.add(this.nursery.points)
+        blend(this.nursery.points.material, this.headset.on)
+      }
+      this.nursery.update(world, world.sandbox.formation, this.scale, this.headset.on)
+    } else if (this.nursery) this.nursery.points.visible = false
     this.dust.update(this, world)
     this.updateDisks()
     this.updateShells()

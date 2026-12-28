@@ -435,7 +435,7 @@ export class App {
     this.wide = !!view.span && view.focus === 'sun'
     const shot = view.span ? {
       yaw: 0.22, pitch: 0.6,
-      reach: stage.scale.distance(body('sun'), view.span) * 3.6 / Math.min(1, stage.rig.camera.aspect),
+      reach: stage.scale.distance(body('sun'), view.span) * (sim.formation ? 2.8 : 3.6) / Math.min(1, stage.rig.camera.aspect),
     } : stage.rig.compose(view.focus, view)
     if (view.yaw != null) shot.yaw = view.yaw
     stage.rig.fly(view.focus, shot, 0.01)

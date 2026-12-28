@@ -333,6 +333,19 @@ export class Rig {
     }
     const key = lightsAt(this.world, s.position)[0]?.source.position
     const sun = (key ? key.clone().sub(s.position) : s.position.clone().negate()).normalize()
+    // See both embryos side-on through a close encounter, even when model
+    // scale has moved the drawn centres apart to keep the surfaces distinct.
+    if (this.world.sandbox?.formation && b.kind === 'guest' && !radii && !beside && !pole) {
+      const partner = this.world.states.find(other => other !== s && other.exists && other.body.kind === 'guest'
+        && s.position.distanceTo(other.position) < 4 * (b.radius + other.body.radius))
+      if (partner) {
+        const pair = this.at(partner.body.id).clone().sub(this.at(id))
+        const eye = new Vector3(pair.z, 0, -pair.x)
+        if (eye.dot(sun) < 0) eye.negate()
+        const reach = 3.2 * (pair.length() + this.scale.radius(partner.body)) * this.roomFor(id)
+        return { yaw: Math.atan2(eye.x, eye.z), pitch: 0.26, reach }
+      }
+    }
     const look = LOOKS[templateOf(b)]
     const debris = this.world.sandbox?.ringAt(id)
     const ringed = hasBroadRings(templateOf(b))

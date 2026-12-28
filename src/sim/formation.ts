@@ -14,7 +14,9 @@ const slots = ADDITIONS.filter(b => b.id.startsWith('guest'))
 const names = ['Ember', 'Flint', 'Ochre', 'Shale', 'Jasper', 'Garnet', 'Beryl', 'Slate', 'Opal', 'Mica', 'Quartz', 'Onyx']
 const surfaces = ['mercury', 'moon', 'ceres', 'strayplanet'] as const
 const spacing = [1.32, 2.6, 5, 10, 20, 42]
-export const firstSeed: BodyId = slots[0]!.id
+export const seedIds: readonly BodyId[] = slots.map(b => b.id)
+export const firstSeed = seedIds[0]!
+export const diskEdge = (count: number) => 0.4 + count * 0.09
 
 /** Each pair starts in a different patch of the disk. Its centre of mass is on a
  * circular orbit. Gravity, angular momentum and impact geometry decide the outcome. */
