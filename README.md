@@ -178,6 +178,14 @@ Open **Systems** on screen or in VR. **Exploration** starts with unlimited power
 
 Atmospheric profiles, radiation belts, particle loads and failure thresholds are approximations for flight. They don't predict survival times for real vehicles.
 
+### Fuel and range
+
+Choose **Systems → Finite fuel** in either flight mode to give each craft a separate tank. The bridge shows the remaining percentage and turns amber below 10%. Systems shows tonnes of propellant and the remaining change in velocity (Δv). Check that budget before a burn. The planner blocks burns beyond it.
+
+Thrust, braking, hover, guidance and docking all use propellant. Rotation, coasting, warp and jumps are free. The model uses the ideal rocket equation with fictional engines, 120 km/s exhaust speed and a propellant load of 1.5 times the dry mass. The dry masses are 1,200 tonnes for Asteria and 12 tonnes for Kestrel.
+
+Once landed, **Systems → Refuel** replenishes the craft and any shuttle aboard from a fictional surface supply. After docking, **Refuel Kestrel** transfers that amount from Asteria’s tank. Running dry leaves you coasting. Turn off **Finite fuel** to fly to a supply point. Switching flight modes or jumping keeps tank levels. Starting a fresh Lab encounter fills both tanks.
+
 ### Flight lab
 
 Start an experiment before boarding to fly through a copy of it. You can also open **Lab** from the flight menu or touch **LAB** on the right console. In VR, use **Seat → Chart in reach** to bring it closer.

@@ -15,6 +15,7 @@ import { bridge, cruiser, exhaust, kestrel, undercarriage } from './hull.ts'
 import { decks } from './decks.ts'
 import { DOOR } from '../sim/interior.ts'
 import { burnStatus } from '../ui/burn.ts'
+import { braking } from '../ui/systems.ts'
 import type { Rig } from './camera.ts'
 import type { Headset } from './headset.ts'
 import { Helmet } from './helmet.ts'
@@ -62,9 +63,11 @@ function instruments(board: Board, ship: Ship, throttle: number) {
     : drive.droppedAt ? 'Warp cut · ' + drive.droppedAt.body.name : speed(Math.abs(closing)) + (closing < -0.0005 ? ' receding' : ' closing')
   const engine = drive.active ? 'SET   ' + warpSpeed(drive.requested) : (ship.acceleration / G).toFixed(1) + ' g' + (ship.rotationAssist ? '    AUTO ROT' : '    FREE ROT')
   const stop = ship.systems.offline ? 'Drives offline' : drive.active ? 'Impulse · ' + speed(v)
-    : ground ? 'Landing gear · ' + (ship.gear ? 'Down' : 'Up') : 'Brake ≈ ' + distance(ship.stoppingDistance)
+    : ground ? 'Landing gear · ' + (ship.gear ? 'Down' : 'Up') : braking(ship)
+  const tank = ship.systems.tank
+  const fuel = tank.limited ? 'FUEL   ' + Math.ceil(tank.fraction * 100) + '%' : 'SURVEY   07'
   const reading = drive.active ? warpSpeed(drive.speed) : speed(v)
-  board.write([ship.name, destination, state, ship.rate, target.body.id, reference.body.id, range, reading, distance(alt), message, power, engine, stop].join('|'), (c) => {
+  board.write([ship.name, destination, state, ship.rate, target.body.id, reference.body.id, range, reading, distance(alt), message, power, engine, stop, fuel].join('|'), (c) => {
     const rect = (x: number, y: number, w: number, h: number, color: string) => {
       c.fillStyle = color
       c.fillRect(x, y, w, h)
@@ -81,7 +84,7 @@ function instruments(board: Board, ship: Ship, throttle: number) {
       rect(x, 208, w, 2, '#395465')
     }
     label(ship.name.toUpperCase().split('').join(' '), 38, 77, 44, chalk)
-    label('SURVEY   07     /     ' + (drive.active ? 1 : ship.rate) + '×', 40, 130, 27, cyan)
+    label(fuel + '     /     ' + (drive.active ? 1 : ship.rate) + '×', 40, 130, 27, tank.limited && tank.fraction < 0.1 ? amber : cyan)
     label(stop, 40, 175, 27, grey, 342)
     label(ship.impact ? 'IMPACT SPEED' : drive.active ? 'WARP SPEED' : 'SPEED', 439, 49, 25, cyan)
     label(reading, 437, 112, 42, chalk, 239)

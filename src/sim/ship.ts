@@ -162,7 +162,7 @@ export class Ship {
 
   readonly drive = new WarpDrive()
   readonly carrier = new Systems()
-  readonly shuttle = new Systems()
+  readonly shuttle = new Systems(12)
   mothership?: Vessel
   docking?: Docking
   burn?: Burn
@@ -172,6 +172,27 @@ export class Ship {
   get name() { return this.mothership ? 'Kestrel' : 'Asteria' }
   get hullMetres() { return this.mothership ? 2.65 : 17.5 }
   get jumpingTo() { return this.jumpPort?.name ?? this.target.body.name }
+
+  get finiteFuel() { return this.carrier.tank.limited }
+  set finiteFuel(on: boolean) {
+    this.carrier.tank.limited = this.shuttle.tank.limited = on
+    if (this.systems.tank.empty) this.stop()
+  }
+
+  get canTransferFuel() {
+    return this.finiteFuel && !this.mothership && !this.jumpTime && !this.impact &&
+      this.carrier.tank.fuel > 0 && this.shuttle.tank.fraction < 1
+  }
+
+  refuel() {
+    if (!this.landed || this.jumpTime || this.walker) return
+    this.systems.tank.fill()
+    if (!this.mothership) this.shuttle.tank.fill()
+  }
+
+  refuelShuttle() {
+    if (this.canTransferFuel) this.shuttle.tank.fill(this.carrier.tank)
+  }
 
   get canBurn() {
     return !this.walker && !this.interior && !this.landed && !this.jumpTime && !this.impact && !this.drive.active &&
@@ -268,7 +289,8 @@ export class Ship {
 
   /** Ideal full-brake distance in km, neglecting changes in external gravity. */
   get stoppingDistance() {
-    return this.systems.offline ? Infinity : this.velocity.distanceToSquared(this.world.motion(this.reference.body.id, relative)) / (2 * this.systems.thrust)
+    const speed = this.velocity.distanceTo(this.world.motion(this.reference.body.id, relative))
+    return this.systems.offline || speed > this.systems.tank.budget ? Infinity : speed * speed / (2 * this.systems.thrust)
   }
 
   setReference(frame: State | null) {
@@ -546,6 +568,8 @@ export class Ship {
     this.planning = undefined
     this.mothership = this.jumpPort = undefined
     this.shuttle.restore()
+    this.shuttle.tank.fill()
+    this.carrier.tank.fill()
     this.interior = undefined
     this.planner = this.site = null
     this.target = target
@@ -771,15 +795,17 @@ export class Ship {
     const impulse = guided ?? (cruising || this.burn ? burn.setScalar(0) : this.engines(seconds))
     correction.setScalar(0)
     if (this.burn) {
-      const midpoint = this.burn.impulse(seconds, systems.thrust, impulse)
+      const midpoint = this.burn.impulse(seconds, systems.thrust, impulse, systems.tank.budget)
       correction.copy(impulse).multiplyScalar(midpoint - seconds / 2)
       if (this.burn.remaining.lengthSq() < 1e-20) this.burn = undefined
     }
     systems.space.sample(this, seconds)
     if (systems.simulation && (this.hovering || this.autopilot?.command === 'Land' || this.autopilot?.command === 'Lift off'))
       impulse.sub(systems.space.drag)
-    impulse.clampLength(0, systems.thrust * seconds)
-    this.output = impulse.length() / seconds
+    impulse.clampLength(0, Math.min(systems.thrust * seconds, systems.tank.budget))
+    const dv = impulse.length()
+    systems.tank.spend(dv)
+    this.output = dv / seconds
     this.lift = this.ground ? Math.max(0, impulse.dot(this.ground.up)) / seconds : 0
     if (systems.simulation) impulse.add(systems.space.drag)
     for (const [s, p] of this.previous) {

@@ -12,7 +12,7 @@ export function burnInfo(p: BurnPlan) {
   if (p.blocked) return ['Contact before ignition', 'Choose an earlier time']
   const height = p.near < 0 ? 'Below surface' : distance(p.near)
   return ['Periapsis   ' + height, 'Apoapsis   ' + (isFinite(p.far) ? distance(p.far) : 'Escape'),
-    'Δv   ' + (p.delta.length() * 1000).toFixed(1) + ' m/s', 'Burn   ' + duration(p.duration)]
+    'Δv   ' + (p.delta.length() * 1000).toFixed(1) + ' m/s', p.short ? 'Insufficient fuel' : 'Burn   ' + duration(p.duration)]
 }
 
 /** Shared cockpit and desktop plot. The tilted view reveals changes out of the original plane. */
@@ -88,7 +88,8 @@ export function plot(c: CanvasRenderingContext2D, p: BurnPlan) {
   line('●  Current', 39, 731, 31, ice)
   line('◇  Planned', 235, 731, 31, ember)
   c.textAlign = 'right'
-  line(p.blocked || p.impact ? 'Contact predicted' : 'Two-body estimate', 764, 731, 30, p.blocked || p.impact ? '#ff9374' : muted)
+  const limit = isFinite(p.budget) ? 'Δv left   ' + (p.budget * 1000).toFixed(0) + ' m/s' : 'Two-body estimate'
+  line(p.blocked || p.impact ? 'Contact predicted' : limit, 764, 731, 30, p.blocked || p.impact || p.short ? '#ff9374' : muted)
   c.textAlign = 'left'
   burnInfo(p).forEach((value, i) => line(value, 38 + (i % 2) * 377, 797 + Math.floor(i / 2) * 53, 32, light))
   c.restore()

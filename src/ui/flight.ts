@@ -5,7 +5,7 @@ import type { Control } from '../sim/interior.ts'
 import { COMMANDS } from '../sim/autopilot.ts'
 import { G } from '../sim/propulsion.ts'
 import { warpSpeed } from '../sim/warp.ts'
-import { telemetry } from './systems.ts'
+import { braking, systemHint, telemetry } from './systems.ts'
 import { burnEditor, burnStatus } from './burn.ts'
 import { landingPicker } from './sites.ts'
 import { suitControls } from './suit.ts'
@@ -76,13 +76,13 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
   })
   const frame = action('', 'Use the strongest local gravity', () => app.ship?.setReference(null))
   const pin = action('', 'Use the navigation target as a fixed reference', () => { if (app.ship) app.ship.setReference(app.ship.target) })
-  const braking = h('output')
+  const brakeReadout = h('output')
   const helm = h('aside', { class: 'helm', hidden: true, attr: { 'aria-label': 'Helm' } },
     leaveSeat, hangar,
     h('label', {}, 'Engine power', setting, thrust),
     h('label', {}, 'Warp speed', cruise, limit),
     h('fieldset', {}, h('legend', {}, 'Flight assist'), rotation, ...modes.map(({ button }) => button)),
-    h('fieldset', {}, h('legend', {}, 'Reference world'), frame, pin), h('fieldset', {}, h('legend', {}, 'Bridge'), instruments, chart, center), braking,
+    h('fieldset', {}, h('legend', {}, 'Reference world'), frame, pin), h('fieldset', {}, h('legend', {}, 'Bridge'), instruments, chart, center), brakeReadout,
     h('fieldset', {}, h('legend', {}, 'Audio'), sound, computer, h('label', {}, 'Volume', audioState, volume)),
     action('VR diagnostics', 'Record performance or review the last session', () => diagnostics()))
   const commands = COMMANDS.map((order) => ({ order, button: action(order, order, () => {
@@ -109,8 +109,13 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
     progress, h('fieldset', {}, h('legend', {}, 'Flight plan'), plan, ...commands.map(({ button }) => button)),
     cancel, h('p', {}, 'Long trips use warp. Steer, thrust or brake to take control.'),
     h('fieldset', {}, h('legend', {}, 'Surface'), selectSite, gear, hover), approach)
-  const explore = action('Exploration', 'Unlimited reserves and hull', () => app.ship?.systems.mode(false))
+  const explore = action('Exploration', 'Unlimited power and hull', () => app.ship?.systems.mode(false))
   const simulate = action('Simulation', 'Enable heat, power drain and damage', () => app.ship?.systems.mode(true))
+  const fuel = action('Finite fuel', 'Use propellant for thrust and braking', () => {
+    if (app.ship) app.ship.finiteFuel = !app.ship.finiteFuel
+  })
+  const refill = action('Refuel', 'Replenish tanks from a surface supply', () => app.ship?.refuel())
+  const transfer = action('Refuel Kestrel', 'Transfer fuel from Asteria to its shuttle', () => app.ship?.refuelShuttle())
   const shields = action('Shields', 'Protect against radiation and impacts', () => {
     const s = app.ship?.systems
     if (s) s.shields = !s.shields
@@ -125,7 +130,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
   const field = action('Vesta fly-through', 'Jump into a practice asteroid field', () => app.ship?.flyField())
   const summary = h('output'), sensors = h('dl'), description = h('p')
   const systems = h('aside', { class: 'helm orders engineering', hidden: true, attr: { 'aria-label': 'Ship systems' } },
-    summary, h('fieldset', {}, h('legend', {}, 'Flight mode'), explore, simulate), description, sensors,
+    summary, h('fieldset', {}, h('legend', {}, 'Flight mode'), explore, simulate, fuel, refill, transfer), description, sensors,
     h('fieldset', {}, h('legend', {}, 'Surface'), headlights, landingLights, dust),
     h('fieldset', {}, h('legend', {}, 'Engineering'), shields, cooling, field))
   const trials = LAB.map((key) => action(key, key, () => {
@@ -331,6 +336,9 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
       nextDisplay = performance.now() + 150
       mark(explore, !s.simulation)
       mark(simulate, s.simulation)
+      mark(fuel, ship.finiteFuel)
+      refill.hidden = !ship.finiteFuel || !ship.landed
+      transfer.hidden = !ship.canTransferFuel || ship.landed
       mark(headlights, ship.headlights)
       mark(landingLights, ship.landingLights)
       dust.hidden = ship.target.body.id !== 'mars' && ship.ground?.host.body.id !== 'mars'
@@ -341,7 +349,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
       field.disabled = !!ship.jumpTime || !ship.world.get('vesta').exists
       field.textContent = ship.field ? 'Clear practice field' : 'Vesta fly-through'
       summary.value = s.status
-      description.textContent = s.simulation ? 'Power and cooling are finite. Coast to recharge. Jump to recover a lost ship.' : 'Unlimited power and protection. Vesta fly-through adds a practice asteroid field.'
+      description.textContent = systemHint(ship)
       const readings = telemetry(ship)
       if (sensors.children.length !== readings.length * 2) sensors.replaceChildren(...readings.flatMap(() => [h('dt'), h('dd')]))
       readings.flat().forEach((value, i) => {
@@ -413,8 +421,8 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
       const to = 'Pin ' + ship.target.body.name
       if (frame.textContent !== name) frame.textContent = name
       if (pin.textContent !== to) pin.textContent = to
-      const stop = s.offline ? 'Drives offline' : 'Full brake ≈ ' + distance(ship.stoppingDistance)
-      if (braking.value !== stop) braking.value = stop
+      const stop = braking(ship)
+      if (brakeReadout.value !== stop) brakeReadout.value = stop
     }
   }
   function update() {

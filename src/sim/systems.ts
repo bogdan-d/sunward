@@ -1,6 +1,6 @@
 import { MathUtils } from 'three'
 import { Exposure } from './hazards.ts'
-import { IMPULSE } from './propulsion.ts'
+import { IMPULSE, Tank } from './propulsion.ts'
 import { SOLAR_FLUX } from './world.ts'
 
 const fraction = (n: number) => MathUtils.clamp(n, 0, 1)
@@ -19,10 +19,14 @@ export class Systems {
   generation = 0
   draw = 0
   coolingRate = 0
-  offline = false
+  readonly tank: Tank
+  private cutout = false
   private event = ''
   private remaining = 0
 
+  constructor(dry = 1200) { this.tank = new Tank(dry) }
+
+  get offline() { return this.cutout || this.tank.empty }
   get lost() { return this.hull <= 0 }
   get thrust() { return this.offline ? 0 : IMPULSE * Math.min(1, this.hull * 2, this.energy * 6) }
   get protected() { return this.shields && this.energy > 0.02 && this.shield > 0 }
@@ -40,6 +44,7 @@ export class Systems {
 
   get status() {
     if (this.lost) return 'Hull lost · Jump to recover'
+    if (this.tank.empty) return 'Fuel empty · Check Systems'
     if (this.offline) return this.kelvin > 780 ? 'Engine cooldown' : 'Recharging drives'
     if (this.remaining > 0) return this.event
     if (this.space.tides > 0.15) return 'Tidal stress'
@@ -60,7 +65,7 @@ export class Systems {
 
   restore() {
     this.shields = this.cooling = true
-    this.offline = false
+    this.cutout = false
     this.energy = this.shield = this.hull = 1
     this.kelvin = 295
     this.generation = this.draw = this.coolingRate = this.remaining = 0
@@ -101,7 +106,7 @@ export class Systems {
     this.absorb(rock + space.ejecta + space.particles + seconds * (
       Math.max(0, this.radiation - 0.025) * 0.026 + Math.max(0, space.pressure / 3e6 - 1) * 0.1))
     this.hull = fraction(this.hull - seconds * (Math.max(0, this.kelvin - 950) / 14000 + Math.max(0, space.tides - 0.15) * 0.09))
-    this.offline = this.lost || this.kelvin >= 1120 || this.energy < 0.025 ||
-      (this.offline && (this.kelvin > 780 || this.energy < 0.2))
+    this.cutout = this.lost || this.kelvin >= 1120 || this.energy < 0.025 ||
+      (this.cutout && (this.kelvin > 780 || this.energy < 0.2))
   }
 }

@@ -5,10 +5,24 @@ import { distance } from './dom.ts'
 const number = new Intl.NumberFormat('en', { maximumSignificantDigits: 3 })
 const value = (n: number) => n > 0 && n < 0.001 ? n.toExponential(1) : number.format(n)
 
+export function braking(ship: Ship) {
+  if (ship.systems.offline) return 'Drives offline'
+  const range = ship.stoppingDistance
+  return Number.isFinite(range) ? 'Brake ≈ ' + distance(range) : 'Too little fuel to stop'
+}
+
+export function systemHint(ship: Ship) {
+  if (ship.finiteFuel) return ship.mothership ? 'Refuel on the ground or dock to transfer fuel.' : 'Land to refuel. Coasting uses no fuel.'
+  return ship.systems.simulation ? 'Power and cooling are finite. Coast to recharge.' : 'Unlimited power and protection. Try the practice field at Vesta.'
+}
+
 /** The bridge and the two versions of the menu share the same units. */
 export function telemetry({ systems: s, field }: Ship) {
   const { space } = s
   const rows: [string, string][] = []
+  if (s.tank.limited) rows.push(
+    ['Fuel', value(s.tank.fuel) + ' t'], ['Δv left', value(s.tank.budget) + ' km/s'],
+  )
   if (s.simulation) rows.push(
     ['Hull', percent(s.hull)], ['Shield', s.shields ? percent(s.shield) : 'Off'],
     ['Power', percent(s.energy)], ['Generation', (s.generation * 100).toFixed(1) + '%/s'],

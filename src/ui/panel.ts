@@ -24,7 +24,7 @@ import { elapsed } from './timeline.ts'
 import { OVERLAYS } from '../view/observations.ts'
 import { trackFor } from '../sim/stellar.ts'
 import { stellarActions } from './stellar.ts'
-import { telemetry } from './systems.ts'
+import { braking, systemHint, telemetry } from './systems.ts'
 import { climateReadings } from './environment.ts'
 
 interface Button {
@@ -230,6 +230,9 @@ export function panel(app: App) {
         column(left, half, [
           { text: 'Exploration', on: !s.simulation, press: () => s.mode(false) },
           { text: 'Simulation', on: s.simulation, press: () => s.mode(true) },
+          { text: 'Finite fuel', on: ship.finiteFuel, press: () => ship.finiteFuel = !ship.finiteFuel },
+          ship.finiteFuel && ship.landed ? { text: 'Refuel', press: () => ship.refuel() }
+            : ship.canTransferFuel ? { text: 'Refuel Kestrel', press: () => ship.refuelShuttle() } : null,
           ...lights,
           s.simulation ? { text: 'Shields', on: s.shields, press: () => s.shields = !s.shields } : null,
           s.simulation ? { text: 'Active cooling', on: s.cooling, press: () => s.cooling = !s.cooling } : null,
@@ -613,7 +616,7 @@ export function panel(app: App) {
             board.line(key, WIDTH / 2 + 20, y, 34, SOFT, 200)
             board.line(value, WIDTH / 2 + 230, y, 34, INK, 225)
           })
-          board.paragraph(app.ship.systems.simulation ? 'Power and cooling are finite. Coast to recharge. Jump to recover a lost ship.' : 'Unlimited power and protection. Try flying through the practice asteroid field at Vesta.', PAD + 22, 100 + 9.2 * ROW, 35, SOFT, 410)
+          board.paragraph(systemHint(app.ship), PAD + 22, 100 + 11.1 * ROW, 32, SOFT, 410)
         }
         const note = app.ship.walker ? 'On foot' : systems ? app.ship.systems.status : app.ship.burn ? burnStatus(app.ship.burn)
           : app.ship.docking ? app.ship.docking.phase + ' · ' + app.ship.docking.target.name + ' · ' + distance(app.ship.docking.target.range(app.ship)) : app.ship.lab.message ||
@@ -680,7 +683,7 @@ export function panel(app: App) {
       const dateText = page === 'Replay' && app.history ? elapsed(clock.ut - app.history.start) : day(utToDate(clock.ut))
       const when = app.ship ? app.ship.paused ? 'Paused' : app.ship.walker ? distance(app.ship.walker.distance) + ' from ' + app.ship.name
         : app.ship.planner || app.ship.planning ? 'Flight on hold' : app.ship.landed ? 'Landed on ' + app.ship.reference.body.name : app.ship.systems.offline ? 'Drives offline' : app.ship.drive.active ? 'Warp   ' + warpSpeed(app.ship.drive.speed)
-        : 'Flight   ' + app.ship.rate + '×  ·  Brake ≈ ' + distance(app.ship.stoppingDistance) : `${dateText}, ${speed}${app.slow ? ' · ¼×' : ''}`
+        : 'Flight   ' + app.ship.rate + '×  ·  ' + braking(app.ship) : `${dateText}, ${speed}${app.slow ? ' · ¼×' : ''}`
       const how = `${headset.rate} fps, ${Math.round(headset.share * 100)}%, ${Math.round(headset.work)} ms`
       date.write(when + how + headset.recorder.active, () => {
         const recording = headset.recorder.active

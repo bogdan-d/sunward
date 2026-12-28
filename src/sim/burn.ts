@@ -13,11 +13,11 @@ export class Burn {
 
   get duration() { return this.remaining.length() / this.acceleration }
 
-  impulse(seconds: number, max: number, out: Vector3) {
+  impulse(seconds: number, max: number, out: Vector3, budget = Infinity) {
     if (max <= 0) { out.setScalar(0); return 0 }
     const active = Math.max(0, seconds - this.delay)
     this.delay = Math.max(0, this.delay - seconds)
-    out.copy(this.remaining).clampLength(0, Math.min(max, this.acceleration) * active)
+    out.copy(this.remaining).clampLength(0, Math.min(budget, Math.min(max, this.acceleration) * active))
     this.remaining.sub(out)
     // The drift needs the actual midpoint of a burn that starts or finishes part-way through a frame.
     return active - out.length() / (2 * Math.min(max, this.acceleration))
@@ -52,6 +52,7 @@ export class BurnPlan {
   readonly y
   readonly mu
   readonly acceleration
+  readonly budget
   readonly limit
   readonly delta = new Vector3()
   readonly node = new Vector3()
@@ -70,6 +71,7 @@ export class BurnPlan {
     this.radius = radius
     this.mu = host.body.gm!
     this.acceleration = ship.acceleration
+    this.budget = ship.systems.tank.budget
     this.here = p
     this.coast = Orbit.fromState(p, v, this.mu, 0)
     this.limit = p.length() * 5
@@ -85,7 +87,8 @@ export class BurnPlan {
   }
 
   get duration() { return this.delta.length() / this.acceleration }
-  get ready() { return !this.blocked && this.delta.length() > 1e-9 && Number.isFinite(this.duration) }
+  get short() { return this.delta.length() > this.budget }
+  get ready() { return !this.blocked && !this.short && this.delta.length() > 1e-9 && Number.isFinite(this.duration) }
 
   cycle() {
     this.step = increments[(increments.indexOf(this.step) + 1) % increments.length]!

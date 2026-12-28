@@ -4,6 +4,35 @@ import type { State, World } from './world.ts'
 export const G = 0.00980665, IMPULSE = 2 // km/s²
 export type Assist = 'coast' | 'damp' | 'hold' | 'orbit'
 
+// Fictional high exhaust speed (km/s). Dry mass and loaded propellant are in tonnes.
+const EXHAUST = 120
+
+export class Tank {
+  limited = false
+  readonly capacity: number
+  fuel: number
+
+  constructor(readonly dry: number) {
+    this.fuel = this.capacity = dry * 1.5
+  }
+
+  get fraction() { return this.fuel / this.capacity }
+  get empty() { return this.limited && !this.fuel }
+  get budget() { return this.limited ? EXHAUST * Math.log1p(this.fuel / this.dry) : Infinity }
+
+  /** Charge the magnitude of the powered change in velocity, before drag or gravity. */
+  spend(dv: number) {
+    if (!this.limited || !dv) return
+    this.fuel = dv >= this.budget - 1e-10 ? 0 : this.fuel + (this.dry + this.fuel) * Math.expm1(-dv / EXHAUST)
+  }
+
+  fill(from?: Tank) {
+    const amount = Math.min(this.capacity - this.fuel, from?.fuel ?? Infinity)
+    if (from) from.fuel -= amount
+    this.fuel += amount
+  }
+}
+
 /** One quarter of the dial is one g. Most of the travel is logarithmic so trim burns stay possible. */
 export function accelerationAt(power: number) {
   return power <= 25 ? G * power / 25 : G * (IMPULSE / G) ** ((power - 25) / 75)
