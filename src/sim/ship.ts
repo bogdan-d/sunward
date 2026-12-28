@@ -242,7 +242,7 @@ export class Ship {
     if (this.impact) return 'impact' as const
     if (this.landed || this.hovering && this.ground!.vertical >= -0.003) return this.systems.warning
     const { danger } = this.navigation
-    if (danger && danger.seconds < 60 && this.assist === 'coast' && !this.autopilot) return 'collision' as const
+    if (danger && danger.seconds < 60 && this.assist === 'coast' && !this.autopilot && !this.docking) return 'collision' as const
     return this.systems.warning
   }
 
@@ -368,9 +368,21 @@ export class Ship {
     this.refresh = 0
   }
 
-  canDock(port: Vessel) {
+  canMeet(port: Vessel) {
     return !this.walker && !this.interior && !this.planner && !this.landed && !this.impact && !this.jumpTime &&
-      !this.drive.active && !this.systems.offline && !port.lost && port.range(this) <= 15 && port.speed(this) < 0.25
+      !this.drive.active && !this.systems.offline && !port.lost && port.host.exists &&
+      (this.primary === port.host || port.range(this) < 15)
+  }
+
+  rendezvous(port = this.mothership) {
+    if (!port || !this.canMeet(port)) return
+    this.takeControl()
+    this.releaseControls()
+    this.docking = new Docking(port, true)
+  }
+
+  canDock(port: Vessel) {
+    return this.canMeet(port) && port.range(this) <= 15 && port.speed(this) < 0.25
   }
 
   dock(port = this.mothership) {
@@ -738,6 +750,7 @@ export class Ship {
     if (this.burn && (this.brake || this.turn.lengthSq() || this.thrust.lengthSq() || this.systems.offline)) this.command(null)
     if (this.docking && (this.brake || this.turn.lengthSq() || this.thrust.lengthSq() ||
       this.drive.active || this.docking.target.lost)) this.command(null)
+    if (this.docking && this.gear && (this.ground?.height ?? Infinity) > 3) this.gear = false
     if (this.autopilot && (!this.autopilot.goal.exists || (this.autopilot.command !== 'Maintain altitude' && this.target !== this.autopilot.goal) ||
       this.brake || this.turn.lengthSq() || this.thrust.lengthSq())) this.command(null)
     if (this.rotationAssist) this.angular.lerp(this.turn, 1 - Math.exp(-8 * dt))

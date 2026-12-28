@@ -39,6 +39,29 @@ test('Asteria follows its original free orbit while Kestrel manoeuvres, then tak
   expect(ship.rate).toBe(100)
 })
 
+test('a rendezvous from the far side of the Moon skirts the surface and holds short of docking', () => {
+  const ship = pilot()
+  ship.rate = 100
+  ship.launch()
+  const home = ship.mothership!, moon = home.host, motion = ship.world.motion('moon')
+  ship.position.sub(moon.position).negate().add(moon.position)
+  ship.velocity.sub(motion).negate().add(motion)
+  ship.rendezvous()
+  let clearance = Infinity
+  for (let i = 0; i < 400; i++) {
+    ship.step(0.05)
+    clearance = Math.min(clearance, ship.altitude)
+  }
+  expect(clearance).toBeGreaterThan(100)
+  expect(ship.docking?.phase).toBe('On station')
+  expect(home.range(ship)).toBeCloseTo(0.22, 3)
+  expect(home.speed(ship)).toBeLessThan(0.0001)
+  expect(ship.mothership).toBe(home)
+  ship.dock()
+  for (let i = 0; i < 40 && ship.docking; i++) ship.step(0.05)
+  expect(ship.mothership).toBeUndefined()
+})
+
 test('docking steers around the hull, obeys manual overrides and requires a slow aligned arrival', () => {
   const ship = pilot()
   ship.launch()

@@ -1,10 +1,12 @@
-import { Quaternion, Vector3 } from 'three'
+import { MathUtils, Quaternion, Vector3 } from 'three'
 import { gravityAt } from './propulsion.ts'
+import { point } from './autopilot.ts'
 import type { Ship } from './ship.ts'
 import type { State, World } from './world.ts'
 
 const force = new Vector3(), relative = new Vector3(), offset = new Vector3(), axis = new Vector3()
 const rotation = new Quaternion()
+const up = new Vector3(), goal = new Vector3(), tangent = new Vector3()
 
 /** Free craft share the pilot's gravity field and clock. Only the pilot advances the world. */
 export class Vessel {
@@ -57,16 +59,51 @@ export class Vessel {
 export class Docking {
   phase = 'Rendezvous'
 
-  constructor(readonly target: Vessel) {}
+  constructor(readonly target: Vessel, readonly meet = false) {}
+
+  /** Follow a tangent while the line to the destination crosses the primary. */
+  private intercept(ship: Ship, dt: number, gravity: Vector3, out: Vector3) {
+    const { target } = this, { host } = target, seconds = dt * ship.rate
+    const d = up.subVectors(ship.position, host.position).length()
+    up.normalize()
+    const r = goal.subVectors(target.position, host.position).length()
+    const margin = Math.min(host.body.radius * 1.12 + 15, (r + host.body.radius) / 2)
+    const gap = offset.subVectors(target.position, ship.position).length()
+    const speed = Math.min(Math.sqrt(0.09 * gap), gap / Math.max(4, seconds * 2.5), 95)
+    const radial = offset.normalize().dot(up)
+    const closest = MathUtils.clamp(-radial * d, 0, gap)
+    const obstructed = d * d + closest * (2 * radial * d + closest) < margin * margin
+    const thrust = Math.min(0.25, ship.systems.thrust)
+    if (obstructed) {
+      this.phase = d < margin ? 'Climb' : 'Skirt ' + host.body.name
+      tangent.copy(goal).projectOnPlane(up)
+      if (tangent.lengthSq() < 1e-8) tangent.set(0, 1, 0).cross(up)
+      if (tangent.lengthSq() < 1e-8) tangent.set(1, 0, 0).cross(up)
+      // Favour a climb from low altitude. Limit lateral speed so thrust can bend the path.
+      const rise = MathUtils.clamp((margin - d) / (margin - host.body.radius), 0.06, 1)
+      const way = tangent.normalize().multiplyScalar(1 - rise).addScaledVector(up, rise).normalize()
+      point(ship, way, dt)
+      const local = Math.min(speed, Math.sqrt(thrust * d * 0.28))
+      ship.world.motion(host.body.id, out).sub(ship.velocity).addScaledVector(way, local)
+      gravityAt(ship.world, host.position, force)
+    } else {
+      this.phase = 'Intercept'
+      point(ship, offset, dt)
+      out.copy(target.velocity).sub(ship.velocity).addScaledVector(offset, speed)
+      gravityAt(ship.world, target.position, force)
+    }
+    return out.addScaledVector(force.sub(gravity), seconds).clampLength(0, seconds * thrust)
+  }
 
   update(ship: Ship, dt: number, gravity: Vector3, out: Vector3) {
     const { target } = this, seconds = dt * ship.rate
+    if (this.meet && target.range(ship) > 1.2) return this.intercept(ship, dt, gravity, out)
     const angle = ship.attitude.angleTo(target.attitude)
     ship.attitude.slerp(target.attitude, Math.min(1, dt * 0.62 / Math.max(1e-8, angle)))
     const p = relative.subVectors(ship.position, target.position).applyQuaternion(rotation.copy(target.attitude).invert())
     const width = Math.hypot(p.x, p.y + 0.00166)
     const align = angle > 0.052 || width > 0.002
-    const aim = offset.set(0, -0.00166, target.port + (align ? 0.061 : 0.0044))
+    const aim = offset.set(0, -0.00166, this.meet ? 0.22 : target.port + (align ? 0.061 : 0.0044))
     if (p.z < 0.045 && (p.z < 0 || width > 0.038)) {
       // Detour around the main hull before crossing its docking axis.
       aim.x = p.x < 0 ? -0.082 : 0.082
@@ -74,16 +111,18 @@ export class Docking {
     }
     const error = aim.sub(p).applyQuaternion(target.attitude)
     const range = error.length()
-    this.phase = align ? 'Aligning' : range > 0.012 ? 'Approach' : 'Final approach'
+    this.phase = this.meet ? range < 0.002 && target.speed(ship) < 0.0005 ? 'On station' : 'Matching velocity'
+      : align ? 'Aligning' : range > 0.012 ? 'Approach' : 'Final approach'
     const limit = Math.min(0.095, Math.sqrt(0.006 * range), range / Math.max(3, 2 * seconds))
     axis.copy(error).setLength(limit)
     gravityAt(ship.world, target.position, force).sub(gravity)
-    return out.copy(target.velocity).sub(ship.velocity).add(axis).addScaledVector(force, seconds).clampLength(0, seconds * 0.012)
+    const braking = target.speed(ship) > 0.09 ? 0.25 : 0.012
+    return out.copy(target.velocity).sub(ship.velocity).add(axis).addScaledVector(force, seconds).clampLength(0, seconds * braking)
   }
 
   captured(ship: Ship) {
     const { target } = this
-    if (target.speed(ship) > 0.0005 || ship.attitude.angleTo(target.attitude) > 0.052) return false
+    if (this.meet || target.lost || target.speed(ship) > 0.0005 || ship.attitude.angleTo(target.attitude) > 0.052) return false
     const point = offset.set(0, -0.00166, target.port + 0.0044).applyQuaternion(target.attitude).add(target.position)
     return point.distanceTo(ship.position) < 0.0007
   }

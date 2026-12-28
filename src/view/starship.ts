@@ -387,7 +387,8 @@ export class Starship {
     const pin = pilot.waypoint
     nav.material.uniforms.pin!.value = !!pin
     nav.material.uniforms.caution!.value = !!pin?.hazard
-    if (pin) pin.aim(pilot.ground!, pilot.position, bearing)
+    if (pilot.docking) bearing.subVectors(pilot.docking.target.position, pilot.position)
+    else if (pin) pin.aim(pilot.ground!, pilot.position, bearing)
     else bearing.subVectors(pilot.target.position, pilot.position)
     const dir = bearing.applyQuaternion(inverse.copy(root.quaternion).invert())
     const edge = Math.max(Math.abs(dir.x) / (0.49 * (vr ? 1.25 : Math.min(1.48, aspect))), Math.abs(dir.y) / 0.34)

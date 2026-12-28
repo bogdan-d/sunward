@@ -55,11 +55,15 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
     if (ship?.mothership) ship.jump(ship.mothership)
   })
   const dock = action('Dock with Asteria', 'Automatic final approach within 15 km and below 250 m/s', () => {
-    if (app.ship?.docking) app.ship.takeControl()
+    if (app.ship?.docking && !app.ship.docking.meet) app.ship.takeControl()
     else app.ship?.dock()
   })
+  const meet = action('Rendezvous', 'Approach Asteria under thrust and hold 220 m aft', () => {
+    if (app.ship?.docking?.meet) app.ship.takeControl()
+    else app.ship?.rendezvous()
+  })
   const shuttleInfo = h('output')
-  const hangar = h('fieldset', {}, h('legend', {}, 'Shuttle bay'), launch, dock, homeJump, shuttleInfo)
+  const hangar = h('fieldset', {}, h('legend', {}, 'Shuttle bay'), launch, meet, dock, homeJump, shuttleInfo)
   const instruments = action('Instruments', 'Show navigation instruments · N', () => { if (app.ship) app.ship.instruments = !app.ship.instruments })
   const rotation = action('Rotation assist', 'Stabilize turns · R', () => { if (app.ship) app.ship.rotationAssist = !app.ship.rotationAssist })
   const modes = (['coast', 'damp', 'hold', 'orbit'] as const).map((mode, i) => {
@@ -360,12 +364,16 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
       nextDisplay = performance.now() + 100
       const home = ship.mothership
       leaveSeat.hidden = launch.hidden = !!home
-      dock.hidden = homeJump.hidden = !home
+      meet.hidden = dock.hidden = homeJump.hidden = !home
       launch.disabled = !!ship.launchBlock
       if (home) {
         homeJump.disabled = !!ship.jumpTime || home.lost
-        dock.disabled = !ship.docking && !ship.canDock(home)
-        const label = ship.docking ? 'Abort docking' : 'Dock with Asteria'
+        const meeting = !!ship.docking?.meet
+        meet.disabled = !meeting && !ship.canMeet(home)
+        const approach = meeting ? 'Abort rendezvous' : 'Rendezvous'
+        if (meet.textContent !== approach) meet.textContent = approach
+        dock.disabled = (!ship.docking || meeting) && !ship.canDock(home)
+        const label = ship.docking && !meeting ? 'Abort docking' : 'Dock with Asteria'
         if (dock.textContent !== label) dock.textContent = label
       }
       const info = !home ? ship.launchBlock : home.lost ? 'Asteria lost · Reset flight in Lab' :

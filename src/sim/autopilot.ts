@@ -13,7 +13,7 @@ const centre = new Vector3(), side = new Vector3(), correction = new Quaternion(
 const desired = new Vector3(), compensation = new Vector3()
 
 /** Turn through the smallest arc, leaving the pilot's roll alone. */
-function point(ship: Ship, direction: Vector3, dt: number) {
+export function point(ship: Ship, direction: Vector3, dt: number) {
   bow.set(0, 0, -1).applyQuaternion(ship.attitude)
   const angle = bow.angleTo(direction)
   if (angle > 1e-8) {

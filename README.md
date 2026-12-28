@@ -119,7 +119,9 @@ In orbit, choose **Coast** on the helm and stay at least 30 km clear of the surf
 
 Kestrel uses the same flight controls, landing survey and spacesuit as Asteria. It has its own power, temperature, shields and hull. Its landing footprint is much smaller. Lynx and the walkable decks stay aboard Asteria. The carrier coasts under gravity even while you’re on the ground. Its heading and system reserves stay fixed. Leave it on a safe trajectory. If it hits a world, **Lab → Reset flight** starts over.
 
-To return, choose **Dock with Asteria** under **Helm** or on the VR **Flight** panel. Start in space within 15 km at less than 250 m/s relative speed. The guidance system moves around the hull, aligns with the aft port and closes to within 70 cm at 0.5 m/s or less. Steering, thrust or braking interrupts the approach. For a distant return, **Jump near Asteria** first matches the carrier’s velocity 220 m behind it. Docking puts you back at the helm at your chosen flight rate.
+To return under engine power, lift off and choose **Helm → Rendezvous** while you and Asteria orbit the same world. Kestrel climbs from the surface, steers around the world if necessary and matches the carrier’s velocity 220 m astern. **On station** holds that separation until you issue another command. For a distant return, **Jump near Asteria** puts you at the same holding point.
+
+Choose **Dock with Asteria** under **Helm** or on the VR **Flight** panel. Start in space within 15 km at less than 250 m/s relative speed. The guidance system moves around the hull, aligns with the aft port and closes to within 70 cm at 0.5 m/s or less. Steering, thrust or braking interrupts the approach. Docking puts you back at the helm at your chosen flight rate.
 
 ### Landing and exploring on foot
 

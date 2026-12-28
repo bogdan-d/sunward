@@ -218,7 +218,7 @@ export function panel(app: App) {
       const walk = { text: 'Walk outside', press: () => { ship.walk(0); board.mesh.visible = false } }
       const lift = { text: 'Lift off', press: () => ship.liftOff() }
       const carrier = ship.mothership
-      const shuttle = carrier ? carrier.lost ? null : ship.docking ? { text: 'Abort docking', press: () => ship.takeControl() }
+      const shuttle = carrier ? carrier.lost ? null : ship.docking && !ship.docking.meet ? { text: 'Abort docking', press: () => ship.takeControl() }
         : ship.canDock(carrier) ? { text: 'Dock with Asteria', hint: distance(carrier.range(ship)), press: () => ship.dock() }
         : { text: 'Jump near Asteria', press: () => ship.jump(carrier) } : seat
       const gear = ship.jumpTime || ship.impact || ship.drive.active ? null : { text: 'Landing gear', on: ship.gear, press: () => ship.toggleGear() }
@@ -281,7 +281,8 @@ export function panel(app: App) {
         { text: 'Dampeners', on: ship.assist === 'damp', press: () => ship.setAssist('damp') },
         { text: 'Hold position', on: ship.assist === 'hold', press: () => ship.setAssist('hold') },
         { text: 'Stabilize orbit', on: ship.assist === 'orbit', press: () => ship.setAssist('orbit') },
-        null,
+        ship.docking?.meet ? { text: 'Abort rendezvous', press: () => ship.takeControl() }
+          : carrier && ship.canMeet(carrier) ? { text: 'Rendezvous', press: () => ship.rendezvous() } : null,
         { text: 'Auto reference', on: !ship.pinned, press: () => ship.setReference(null) },
         { text: 'Pin ' + ship.target.body.name, on: ship.pinned === ship.target, press: () => ship.setReference(ship.target) },
         { text: '−  Warp speed', press: () => ship.drive.adjust(-5) },
@@ -611,7 +612,8 @@ export function panel(app: App) {
           })
           board.paragraph(app.ship.systems.simulation ? 'Power and cooling are finite. Coast to recharge. Jump to recover a lost ship.' : 'Unlimited power and protection. Try flying through the practice asteroid field at Vesta.', PAD + 22, 100 + 9.2 * ROW, 35, SOFT, 410)
         }
-        const note = app.ship.walker ? 'On foot' : systems ? app.ship.systems.status : app.ship.burn ? burnStatus(app.ship.burn) : app.ship.lab.message ||
+        const note = app.ship.walker ? 'On foot' : systems ? app.ship.systems.status : app.ship.burn ? burnStatus(app.ship.burn)
+          : app.ship.docking ? app.ship.docking.phase + ' · ' + app.ship.docking.target.name + ' · ' + distance(app.ship.docking.target.range(app.ship)) : app.ship.lab.message ||
           (shipPage === 'Lab' ? 'Fire at target · Encounters start fresh' : shipPage === 'Helm' ? 'Frame · ' + app.ship.reference.body.name
           : app.ship.autopilot ? app.ship.autopilot.phase + ' · ' + app.ship.autopilot.goal.body.name : 'Target · ' + app.ship.target.body.name)
         board.line(note, PAD + 22, HEIGHT - ROW - 14, 36, SOFT, WIDTH - 2 * PAD - 38)
