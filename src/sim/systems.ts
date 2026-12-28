@@ -20,7 +20,7 @@ export class Systems {
   draw = 0
   coolingRate = 0
   readonly tank: Tank
-  private cutout = false
+  cutout = false
   private event = ''
   private remaining = 0
 

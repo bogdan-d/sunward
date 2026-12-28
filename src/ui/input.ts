@@ -140,9 +140,10 @@ export interface KeyHooks {
 export function keyboard(app: App, hooks: KeyHooks) {
   const { rig } = app.stage
   const held = new Set<string>()
-  let interior = app.ship?.interior
+  let pilot = app.ship, interior = app.ship?.interior
   const checkSeat = () => {
-    if (interior === app.ship?.interior) return
+    if (pilot === app.ship && interior === app.ship?.interior) return
+    pilot = app.ship
     interior = app.ship?.interior
     held.clear()
   }

@@ -188,6 +188,14 @@ Once landed, **Systems → Refuel** replenishes the craft and any shuttle aboard
 
 **Systems → Rocket only** enables finite fuel, cuts warp and disables jumps, including automatic warp transfers and the Vesta shortcut. Maximum thrust is fixed for a healthy ship. Full tanks give 3 g at maximum throttle, and acceleration increases as mass falls. Local approaches, orbit insertion, landing and docking stay available. Plan burns for distant destinations. Switching back leaves finite fuel enabled. Lab encounters still start new flights. Use **Lab → Reset flight** after a crash.
 
+### Saving a flight
+
+Open **Saves** at the helm on screen or in VR. Pick one of three slots and choose **Save flight**. Saving to an occupied slot or deleting a save asks for a second press. Saves stay in this browser on this device. Clearing site data removes them.
+
+Enter **Pilot ship → Saves** to open a slot later. **Load flight** replaces the current flight and opens paused. Check your destination and instruments, then choose **Resume**. Exiting returns to the timeline you had open before boarding. The saved position, velocity, attitude, clock, flight rate, targeting, systems, fuel, scheduled burn, shuttle and carrier travel with the private solar system. The flight lab keeps its original departure point. Manual inputs start released.
+
+Return to the helm, exit warp, finish any jump and clear the optional practice field before saving. To resume near mapped terrain, the browser must be able to retrieve the same elevation grid. An unavailable map or damaged save leaves the current flight intact.
+
 ### Flight lab
 
 Start an experiment before boarding to fly through a copy of it. You can also open **Lab** from the flight menu or touch **LAB** on the right console. In VR, use **Seat → Chart in reach** to bring it closer.

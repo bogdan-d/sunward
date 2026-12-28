@@ -4,6 +4,7 @@ import { collapsedSun, guest, horizon, isHole, PRESETS, SOLAR_GM } from './exper
 import { Sandbox } from './sandbox.ts'
 import { SCENARIOS } from './scenarios.ts'
 import { Flyby, FlybySetup } from './flyby.ts'
+import type { Frame } from './history.ts'
 import type { Ship } from './ship.ts'
 import { AU, type State, World } from './world.ts'
 
@@ -15,8 +16,8 @@ const masses = [1, 10, 100, 1000, 5000]
 
 /** Interventions continue from the current state. Prepared encounters start from a clean sky at the departure date. */
 export class FlightLab {
-  readonly start
-  readonly departure
+  get start() { return this.origin.start }
+  get departure() { return this.origin.frame }
   private mass = 3
   open = false
   message = ''
@@ -24,10 +25,7 @@ export class FlightLab {
   readonly setup = new FlybySetup()
   pass?: Flyby
 
-  constructor(private readonly ship: Ship, private readonly home: BodyId) {
-    this.start = ship.world.ut
-    this.departure = ship.world.sandbox?.snapshot()
-  }
+  constructor(private readonly ship: Ship, readonly origin: { home: BodyId; start: number; frame?: Frame }) {}
 
   get solarMasses() { return masses[this.mass]! }
 
@@ -154,7 +152,7 @@ export class FlightLab {
     if (voyager && !launch.get('voyager1').exists) return this.say('Voyager 1 has yet to launch')
     const sim = new Sandbox(launch)
     if (reset && this.departure) sim.restore(this.departure)
-    let target: BodyId = this.home
+    let target: BodyId = this.origin.home
     const at = new Vector3(), velocity = new Vector3(), face = new Vector3()
     let tip = ''
     if (key === 'Ride asteroid') {
@@ -209,7 +207,7 @@ export class FlightLab {
     world.sandbox = voyager || (reset && !this.departure) ? null : sim
     world.update(this.start, true)
     if (reset) {
-      ship.arrive(world.get(this.home))
+      ship.arrive(world.get(this.origin.home))
       this.say('Departure restored')
     } else if (voyager) {
       ship.arrive(world.get('voyager1'))

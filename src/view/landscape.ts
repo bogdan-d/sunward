@@ -145,6 +145,15 @@ export class Landscape {
     this.worker.postMessage(data)
   }
 
+  /** Resume on the original terrain. Never substitute procedural relief beneath a parked ship. */
+  async restoreMap(id: BodyId) {
+    if (this.request?.id === id && this.request.heights) return this.request.heights
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 20000)
+    try { return await load(id, controller.signal) }
+    finally { clearTimeout(timeout) }
+  }
+
   /** Fetch the destination during transfer. Only retain one extra grid and never delay a landing indefinitely. */
   private prepare(id: BodyId) {
     if (this.request?.id === id || !hasGrid(id)) return

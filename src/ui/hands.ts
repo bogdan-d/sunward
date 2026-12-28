@@ -73,7 +73,7 @@ export function hands(app: App, menu: Panel) {
   home.add(ring, tag.mesh)
 
   const deck = deckInput(app, menu)
-  let seat = app.ship?.interior, shuttle = app.ship?.mothership, neutral = false
+  let pilot = app.ship, seat = app.ship?.interior, shuttle = app.ship?.mothership, neutral = false
   const stop = () => {
     if (app.ship?.interior) app.ship.interior.stop()
     else app.ship?.stop()
@@ -332,8 +332,9 @@ export function hands(app: App, menu: Panel) {
     }
     down = now
     if (ship) {
-      if (ship.interior !== seat || ship.mothership !== shuttle) {
-        neutral = !!seat || shuttle !== ship.mothership
+      if (ship !== pilot || ship.interior !== seat || ship.mothership !== shuttle) {
+        neutral = !!seat || shuttle !== ship.mothership || !!pilot && ship !== pilot
+        pilot = ship
         shuttle = ship.mothership
         seat = ship.interior
         deck.reset()

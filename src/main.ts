@@ -6,6 +6,7 @@ import { exposure } from './view/paint.ts'
 import type { Room } from './view/camera.ts'
 import { h } from './ui/dom.ts'
 import { flight } from './ui/flight.ts'
+import { FlightSaves } from './ui/flight-saves.ts'
 import { isBodyId } from './data/bodies.ts'
 import { hands } from './ui/hands.ts'
 import { keyboard, pointer } from './ui/input.ts'
@@ -54,7 +55,8 @@ const clockwork = time(app)
 const ruler = scale(app)
 const hurl = thrower(app)
 const bar = menu(app, quiet, hurl.sheet)
-const cockpit = flight(app, bar.vr, bar.diagnostics)
+const saves = new FlightSaves(app)
+const cockpit = flight(app, bar.vr, bar.diagnostics, saves)
 document.body.append(cockpit.element)
 const roam = roamControls(app)
 const curtain = h('div', { class: 'curtain' })
@@ -161,7 +163,7 @@ function room(): Room {
   return { right: 0, up: 0, back: 1, beside: 'left' }
 }
 
-const board = sign(app), list = panel(app), grip = hands(app, list) // only now, so that nobody waits for them
+const board = sign(app), list = panel(app, saves), grip = hands(app, list) // only now, so that nobody waits for them
 let last = performance.now(), ticks = 0, manual = false
 /** While a headset is on, it sets the pace, and every frame comes with word of where the head is. */
 function frame(t: number, headset?: XRFrame) {

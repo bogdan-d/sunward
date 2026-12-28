@@ -126,6 +126,11 @@ function readRecipe(recipe: Run['recipe'], start: number) {
     return { name: preset.name, values: recipe.values.slice() }
 }
 
+/** Flight saves keep an isolated physical snapshot without the replay timeline. */
+export function readFrame({ layout, ...frame }: Frame) {
+  return decode([{ ...frame, layout: 0 }], 0, [readLayout(layout)])[0]!
+}
+
 /** Validate the entire file before replacing a running experiment. */
 export function unpack(value: unknown) {
   const { version, gear, focus, cursor, frames, layouts, recipe, run = 1, branches = [] } = value as Archive

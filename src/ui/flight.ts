@@ -8,12 +8,13 @@ import { warpSpeed } from '../sim/warp.ts'
 import { braking, systemHint, telemetry } from './systems.ts'
 import { burnEditor, burnStatus } from './burn.ts'
 import { landingPicker } from './sites.ts'
+import { type FlightSaves, saveMenu } from './flight-saves.ts'
 import { suitControls } from './suit.ts'
 import { directions, portGuide } from '../view/instruments.ts'
 import { distance, FINGERS, h, mark } from './dom.ts'
 
 /** Screen controls. The headset has the same commands on the left panel. */
-export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void) {
+export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void, saves: FlightSaves) {
   const target = h('select', { attr: { 'aria-label': 'Navigation target' } })
   target.onchange = () => {
     const { ship } = app
@@ -150,9 +151,11 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
       h('p', {}, 'Starts a new pass at the selected world. Compare speeds at equal distances before and after the turn.')),
     h('fieldset', {}, h('legend', {}, 'New encounter'), ...trials.slice(3, -2)),
     h('p', {}, 'Each encounter starts fresh. Reset returns to your departure.'), trials.at(-1)!)
+  const files = saveMenu(saves)
   function show(panel: HTMLElement) {
     const open = panel.hidden
-    for (const [page, button] of [[helm, toggle], [orders, auto], [systems, engineering], [lab, experiments]] as const) {
+    if (open && panel === files.element) saves.open()
+    for (const [page, button] of [[helm, toggle], [orders, auto], [systems, engineering], [lab, experiments], [files.element, saved]] as const) {
       page.hidden = page !== panel || !open
       mark(button, !page.hidden)
     }
@@ -160,6 +163,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
   const toggle = action('Helm', 'Power and flight assist', () => show(helm))
   const auto = action('Autopilot', 'Choose a flight plan', () => show(orders))
   const experiments = action('Lab', 'Experiment in flight', () => show(lab))
+  const saved = action('Saves', 'Save or restore a flight on this device', () => show(files.element))
   const engineering = action('Systems', 'Ship systems and environmental sensors', () => show(systems))
   const help = h('div', { class: 'sheet flight-help', attr: { id: 'flight-help', popover: 'auto' } },
     h('strong', {}, 'Flight controls'),
@@ -177,7 +181,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
   const hint = h('p', { class: 'flight-hint' }, FINGERS ? 'Drag to steer • Hold thrust to accelerate' : 'W A S D to thrust   ·   Drag to steer   ·   Shift to boost   ·   Space to brake')
   const craft = h('span', {}, 'Asteria')
   const bar = h('div', { class: 'flight-bar' },
-      h('div', {}, craft, target, jump, warp, rate, auto, experiments),
+      h('div', {}, craft, target, jump, warp, rate, auto, experiments, saved),
       h('div', {}, toggle, engineering, view, pause, h('button', { attr: { popovertarget: 'flight-help' } }, 'Controls'), wear, leave))
   const guidance = h('output', { class: 'site-guidance', hidden: true, attr: { 'aria-live': 'off' } })
   const site = h('span')
@@ -193,7 +197,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
   const cabin = h('div', { class: 'suit-bar aboard-bar', hidden: true },
     h('div', {}, room, cabinPause, action('Take seat', 'Return to the helm · Enter', () => app.ship?.changeSeat())), stops)
   const element = h('section', { class: 'flight', hidden: true, attr: { 'aria-label': 'Flight deck' } },
-    bar, helm, orders, systems, lab, help, hint, status, surface, cabin, suit.bar, suit.drive, suit.map, guidance, picker.element, editor.element)
+    bar, helm, orders, systems, lab, files.element, help, hint, status, surface, cabin, suit.bar, suit.drive, suit.map, guidance, picker.element, editor.element)
   let touch: HTMLButtonElement[] | undefined
   if (FINGERS) {
     const press = (label: string, drive: (on: boolean) => void) => {
@@ -249,6 +253,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
     if (!ship) return
     picker.tick()
     editor.tick()
+    files.tick()
     if (ship.planner || ship.planning) return
     element.classList.toggle('docking', !!ship.docking?.manual)
     const walking = !!ship.walker || !!ship.interior
@@ -276,7 +281,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
     suit.tick(ship)
     if (bar.hidden !== walking) {
       bar.hidden = walking
-      for (const page of [helm, orders, systems, lab]) if (!page.hidden) show(page)
+      for (const page of [helm, orders, systems, lab, files.element]) if (!page.hidden) show(page)
       const labels = walking ? ['Walk', 'Run', 'Back'] : ['Thrust', 'Boost', 'Brake']
       touch?.forEach((b, i) => b.textContent = labels[i]!)
     }
@@ -441,6 +446,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
   }
   function update() {
     element.hidden = !app.ship
+    if (!files.element.hidden) show(files.element)
     if (!app.ship) return help.hidePopover()
     listTargets()
     tick()

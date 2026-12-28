@@ -32,14 +32,14 @@ export class Ship {
   readonly attitude = new Quaternion()
   readonly thrust = new Vector3()
   readonly turn = new Vector3()
-  private readonly angular = new Vector3()
+  readonly angular = new Vector3()
   private readonly previous = new Map<State, Vector3>()
   boost = false
   brake = false
   power = 25
   rotationAssist = true
   assist: Assist = 'coast'
-  private readonly station = new Vector3()
+  readonly holdOffset = new Vector3()
   /** Actual engine acceleration during the last step, km/s². */
   output = 0
   /** Upward engine acceleration over the local surface, before air resistance. */
@@ -112,6 +112,7 @@ export class Ship {
   get hovering() { return this.gear && this.assist === 'damp' && !!this.ground && this.ground.height < 30 }
   /** Keep a chosen frame independent of subsequent navigation selections. */
   private primary: State
+  get host() { return this.primary }
   pinned: State | null = null
   clearance = Infinity
   private destination: State
@@ -286,12 +287,12 @@ export class Ship {
   /** Seconds into a fictional jump, or zero in normal flight. */
   jumpTime = 0
 
-  constructor(readonly world: World, from: BodyId) {
+  constructor(readonly world: World, from: BodyId, departure?: FlightLab['origin']) {
     const here = world.get(from)
     const home = [here, world.get('earth'), ...world.states].find(destination)
     if (!home) throw new Error('No world available for orbit')
     this.primary = this.destination = home
-    this.lab = new FlightLab(this, home.body.id)
+    this.lab = new FlightLab(this, departure ?? { home: home.body.id, start: world.ut, frame: world.sandbox?.snapshot() })
     for (const s of world.states) this.previous.set(s, new Vector3())
     this.orbit()
   }
@@ -322,7 +323,7 @@ export class Ship {
     this.assist = mode
     if (mode === 'hold' || mode === 'orbit') {
       this.pinned = this.reference
-      this.station.subVectors(this.position, this.reference.position)
+      this.holdOffset.subVectors(this.position, this.reference.position)
     }
   }
 
@@ -659,7 +660,7 @@ export class Ship {
       // Match the translating frame, including the pull on both it and the ship.
       gravityAt(this.world, host.position, desired).sub(gravity).multiplyScalar(seconds)
       if (this.assist === 'hold') {
-        const offset = delta.subVectors(this.position, host.position).sub(this.station)
+        const offset = delta.subVectors(this.position, host.position).sub(this.holdOffset)
         const speed = Math.min(offset.length() / Math.max(4, 2 * seconds), Math.sqrt(this.systems.thrust * offset.length()))
         desired.sub(offset.setLength(speed))
       }

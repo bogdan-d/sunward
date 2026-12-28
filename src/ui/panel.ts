@@ -12,6 +12,7 @@ import { FLYBY } from '../sim/flyby.ts'
 import { COMMANDS } from '../sim/autopilot.ts'
 import { AXES } from '../sim/burn.ts'
 import { burnStatus } from './burn.ts'
+import type { FlightSaves } from './flight-saves.ts'
 import { G } from '../sim/propulsion.ts'
 import { warpSpeed } from '../sim/warp.ts'
 import { collapsedSun, guest, horizon, isHole, massLabel, openLongitude, orbitAround, PRESETS, relativeVelocity } from '../sim/experiment.ts'
@@ -46,7 +47,7 @@ const WIDE = 0.52
 const PAGES = ['Worlds', 'Moments', 'Experiment', 'Replay', 'View'] as const
 
 /** The menu of a headset: the page's list of worlds, its moments, its switches and its clock, on a panel to the left. */
-export function panel(app: App) {
+export function panel(app: App, saves: FlightSaves) {
   const { headset, renderer } = app.stage, { clock } = app
   const board = new Board(renderer, WIDTH, HEIGHT, WIDE)
   const forward = sidePanel(board, 0.98)
@@ -75,7 +76,7 @@ export function panel(app: App) {
   const subject = () => app.world.get(app.wide && app.world.get('earth').exists ? 'earth' : app.focus).body
   const clear = () => { changing = false; tuning = null; confirming = null; offset = 0; scenario = null }
 
-  const tabs = ['Flight', 'Helm', 'Autopilot', 'Systems', 'Lab', 'Seat'] as const
+  const tabs = ['Flight', 'Helm', 'Autopilot', 'Systems', 'Lab', 'Seat', 'Saves'] as const
   let shipPage: typeof tabs[number] = 'Flight'
   let markerPage = 0
 
@@ -224,7 +225,19 @@ export function panel(app: App) {
       const gear = ship.jumpTime || ship.impact || ship.drive.active ? null : { text: 'Landing gear', on: ship.gear, press: () => ship.toggleGear() }
       const hover = ship.ground && ship.ground.height < 30 && !ship.systems.offline && gear ? { text: 'Hover', on: ship.hovering, press: () => ship.hover() } : null
       const w = (WIDTH - 2 * PAD) / tabs.length
-      tabs.forEach((text, i) => list.push({ x: left + i * w, w, y: 14, text, on: shipPage === text, press: () => shipPage = text }))
+      tabs.forEach((text, i) => list.push({ x: left + i * w, w, y: 14, text, on: shipPage === text, press: () => {
+        shipPage = text
+        if (text === 'Saves') saves.open()
+      } }))
+      if (shipPage === 'Saves') {
+        column(left, half, saves.slots.map(({ n, title }, i) => ({
+          text: n + '   ·   ' + title, on: saves.selected === i, press: () => saves.open(i),
+        })))
+        column(right, half, saves.actions.map(a => a.disabled ? null : a))
+        if (ship.paused) list.push({ x: left, y: top + 9 * ROW, w: half, text: 'Resume flight',
+          press: () => { ship.paused = false; board.mesh.visible = false } })
+        return list
+      }
       if (shipPage === 'Systems') {
         const s = ship.systems
         column(left, half, [
@@ -557,7 +570,7 @@ export function panel(app: App) {
     const location = site ? Math.abs(site.latitude).toFixed(4) + (site.latitude < 0 ? '° S' : '° N')
       + '     ' + Math.abs(site.longitude).toFixed(4) + (site.longitude < 0 ? '° W' : '° E') : ''
     const systems = app.ship && !app.ship.walker && !app.ship.interior && !site && shipPage === 'Systems' ? telemetry(app.ship) : null
-    const room = app.ship?.interior?.location ?? ''
+    const room = app.ship?.interior?.location ?? (shipPage === 'Saves' && app.ship ? saves.current.time + saves.note : '')
     board.write(room + location + (site?.status ?? '') + (app.ship?.lab.message ?? '') + (systems ? systems.join() + app.ship!.systems.status : '') + (app.ship?.reference.body.id ?? '') + (app.ship?.target.body.id ?? '') + (app.ship?.autopilot?.phase ?? '') + mass + '\n' + climate.join('\n') + '\n' + buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on} ${b.hint ?? ''}`).join('\n'), (ink) => {
       if (app.ship?.planning) {
         ink.fillStyle = '#071523'
@@ -610,6 +623,11 @@ export function panel(app: App) {
             return board.ground()
           }
           board.paragraph(app.ship.driving ? 'Click the left stick for headlights and the right for the chase camera.' : 'Click the left stick for light and the right to jump. Right trigger toggles binoculars with the menu hidden.', WIDTH / 2 + 20, 100 + 8.3 * ROW, 34, SOFT, 422)
+        }
+        if (shipPage === 'Saves' && !app.ship.walker) {
+          board.line(saves.current.time, PAD + 22, 100 + 4 * ROW, 37, INK)
+          board.paragraph(saves.note, PAD + 22, 100 + 5.2 * ROW, 36, SOFT, 875)
+          return board.ground()
         }
         if (systems) {
           systems.forEach(([key, value], i) => {

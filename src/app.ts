@@ -7,6 +7,7 @@ import { isHole, SOLAR_GM, type Change } from './sim/experiment.ts'
 import { epoch, prepareScenario, SCENARIOS, skimOrbit, supernovaStar, type Scenario } from './sim/scenarios.ts'
 import { Sandbox, type Collision } from './sim/sandbox.ts'
 import { canOrbit, Ship } from './sim/ship.ts'
+import { readFlight, resumeFlight } from './sim/flight-save.ts'
 import type { Recording } from './sim/history.ts'
 import { AU, World } from './sim/world.ts'
 import { calm, type Shot } from './view/camera.ts'
@@ -109,6 +110,29 @@ export class App {
     rig.ship.instruments = stage.headset.on || rig.camera.aspect >= 0.78
     rig.ship.chart = stage.headset.on || rig.camera.aspect >= 1.15
     this.onChange()
+  }
+
+  /** Replace the private flight only. The timeline waiting at the dock stays untouched. */
+  async loadFlight(raw: unknown) {
+    const { stage, ship } = this
+    if (!ship || !this.dock || !stage.vessel) return false
+    const { landscape } = stage.vessel
+    const file = readFlight(raw)
+    const maps = new Map(await Promise.all([...file.grids].map(async id => {
+      const current = ship.ground?.host.body.id === id ? ship.ground.heights : undefined
+      return [id, current ?? await landscape.restoreMap(id)] as const
+    })))
+    if (this.ship !== ship) return false
+    const restored = resumeFlight(this.world, file, maps)
+    landscape.clear()
+    restored.instruments = ship.instruments
+    restored.chart = ship.chart
+    stage.rig.ship = restored
+    stage.hovered = null
+    stage.place()
+    stage.rig.update(0)
+    this.onChange()
+    return true
   }
 
   private disembark() {

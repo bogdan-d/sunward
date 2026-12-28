@@ -1,0 +1,182 @@
+import { Quaternion, Vector3 } from 'three'
+import { isBodyId, type BodyId } from '../data/bodies.ts'
+import { readFrame } from './archive.ts'
+import { COMMANDS } from './autopilot.ts'
+import { Burn } from './burn.ts'
+import { EARLIEST, LATEST } from './clock.ts'
+import { type Heights, landable } from './elevation.ts'
+import { Sandbox } from './sandbox.ts'
+import { Ship } from './ship.ts'
+import { hasGrid, Site } from './site.ts'
+import { Surface } from './surface.ts'
+import type { Systems } from './systems.ts'
+import { Vessel } from './vessel.ts'
+import { World } from './world.ts'
+
+function reserves(s: Systems) {
+  const { simulation, shields, cooling, shield, energy, hull, kelvin, cutout } = s
+  return { simulation, shields, cooling, shield, energy, hull, kelvin, cutout, fuel: s.tank.fuel }
+}
+
+function pose(s: Ship | Vessel) {
+  return { host: s.host.body.id, p: s.position.toArray(), v: s.velocity.toArray(), q: s.attitude.toArray() }
+}
+
+export function saveBlock(ship: Ship) {
+  if (ship.impact || ship.systems.lost) return 'Recover the craft before saving.'
+  if (ship.jumpTime || ship.drive.active) return 'Finish the jump or exit warp first.'
+  if (ship.interior || ship.walker || ship.planner || ship.planning) return 'Return to the helm first.'
+  if (ship.field) return 'Clear the practice field first.'
+  return ''
+}
+
+export function saveFlight(ship: Ship) {
+  const block = saveBlock(ship)
+  if (block) throw new Error(block)
+  const { world, ground, site, mothership, docking, burn, power, rate, assist, gear,
+    headlights, landingLights, rotationAssist, external, finiteFuel, rockets } = ship
+  return {
+    version: 1, saved: Date.now(), title: ship.name + ' · ' + ship.reference.body.name,
+    ut: world.ut, frame: world.sandbox?.snapshot(), origin: ship.lab.origin,
+    ...pose(ship), target: ship.target.body.id, pinned: ship.pinned?.body.id,
+    angular: ship.angular.toArray(), hold: ship.holdOffset.toArray(), clearance: ship.clearance,
+    power, rate, assist, gear, headlights, landingLights, rotationAssist, external, finiteFuel, rockets,
+    level: ship.drive.level, carrier: reserves(ship.carrier), shuttle: reserves(ship.shuttle),
+    mother: mothership && { ...pose(mothership), lost: mothership.lost },
+    command: ship.autopilot?.command, docking: docking?.mode,
+    burn: burn && { delay: burn.delay, remaining: burn.remaining.toArray(), acceleration: burn.acceleration },
+    ground: ground && { id: ground.host.body.id, grid: !!ground.heights, parked: ground.parked?.toArray(), local: ground.local.toArray() },
+    site: site && { id: site.host.body.id, grid: !!site.ground.heights, name: site.name, local: site.local.toArray(), sun: site.sun.toArray() },
+  }
+}
+type Save = ReturnType<typeof saveFlight>
+
+function check(ok: unknown): asserts ok {
+  if (!ok) throw new Error('Invalid flight save.')
+}
+const bounded = (x: number, min: number, max: number) => Number.isFinite(x) && x >= min && x <= max
+const vector = (a: number[]) => Array.isArray(a) && a.length === 3 && a.every(x => bounded(x, -1e28, 1e28))
+const unit = (a: number[]) => Array.isArray(a) && a.every(Number.isFinite) && Math.abs(Math.hypot(...a) - 1) < 1e-5
+const flags = (...values: boolean[]) => values.every(x => typeof x === 'boolean')
+
+function position(body: Ship | Vessel, { p, v, q }: ReturnType<typeof pose>) {
+  check(vector(p) && vector(v) && q.length === 4 && unit(q))
+  body.position.fromArray(p)
+  body.velocity.fromArray(v)
+  body.attitude.fromArray(q)
+}
+
+function replenish(s: Systems, data: ReturnType<typeof reserves>) {
+  const { simulation, shields, cooling, shield, energy, hull, kelvin, cutout, fuel } = data
+  check(flags(simulation, shields, cooling, cutout) && [shield, energy, hull].every(x => bounded(x, 0, 1)))
+  check(bounded(kelvin, 295, 1800) && bounded(fuel, 0, s.tank.capacity))
+  Object.assign(s, { simulation, shields, cooling, shield, energy, hull, kelvin, cutout })
+  s.tank.fuel = fuel
+}
+
+/** Resolve every reference against the restored world. Never trust a body ID as a file path. */
+export function readFlight(raw: unknown) {
+  const data = raw as Save
+  const { origin, power, rate, assist, gear, headlights, landingLights, rotationAssist, external, finiteFuel, rockets } = data
+  check(data.version === 1 && bounded(data.ut, EARLIEST, LATEST) && bounded(origin.start, EARLIEST, LATEST))
+  check(isBodyId(origin.home) && isBodyId(data.host) && isBodyId(data.target) && [1, 10, 100].includes(rate))
+  check(['coast', 'damp', 'hold', 'orbit'].includes(assist) && bounded(power, 0, 100) && bounded(data.level, 0, 100))
+  check(flags(gear, headlights, landingLights, rotationAssist, external, finiteFuel, rockets) && (!rockets || finiteFuel))
+  check(vector(data.angular) && vector(data.hold) && bounded(data.clearance, -1e11, 1e28))
+  const grids = new Set<BodyId>()
+  for (const point of [data.ground, data.site]) {
+    if (!point) continue
+    check(isBodyId(point.id) && vector(point.local) && unit(point.local) && flags(point.grid))
+    if (point.grid) { check(hasGrid(point.id)); grids.add(point.id) }
+  }
+  const frame = data.frame && readFrame(data.frame)
+  const departure = origin.frame && readFrame(origin.frame)
+  check((!frame || frame.ut === data.ut) && (!departure || departure.ut === origin.start))
+  return { data, grids, frame, departure }
+}
+
+/** Install only after the required terrain has loaded. Roll back the old physical world on any invalid state. */
+export function resumeFlight(world: World, file: ReturnType<typeof readFlight>, maps = new Map<BodyId, Heights>()) {
+  const { data: d, grids, frame, departure } = file
+  for (const id of grids) check(maps.has(id))
+  const previous = world.sandbox, ut = world.ut
+  const at = (id: BodyId) => {
+    check(isBodyId(id) && world.get(id).exists)
+    return world.get(id)
+  }
+  try {
+    world.sandbox = null
+    world.update(d.ut, true)
+    if (frame) {
+      world.sandbox = new Sandbox(world)
+      world.sandbox.restore(frame)
+      world.update(d.ut, true)
+    }
+    const ship = new Ship(world, at(d.host).body.id, { home: d.origin.home, start: d.origin.start, frame: departure })
+    ship.finiteFuel = d.finiteFuel
+    ship.rockets = d.rockets
+    replenish(ship.carrier, d.carrier)
+    replenish(ship.shuttle, d.shuttle)
+    if (d.mother) {
+      check(flags(d.mother.lost) && isBodyId(d.mother.host))
+      ship.mothership = new Vessel('Asteria', world.get(d.mother.host))
+      ship.mothership.lost = d.mother.lost
+      position(ship.mothership, d.mother)
+    }
+    ship.target = at(d.target)
+    ship.pinned = d.pinned ? at(d.pinned) : null
+    position(ship, d)
+    ship.holdOffset.fromArray(d.hold)
+    ship.power = d.power
+    ship.rate = d.rate
+    ship.assist = d.assist
+    ship.gear = d.gear
+    ship.headlights = d.headlights
+    ship.landingLights = d.landingLights
+    ship.rotationAssist = d.rotationAssist
+    ship.external = d.external
+    ship.drive.level = d.level
+    ship.clearance = d.clearance
+    ship.ground = null
+    if (d.site) {
+      const { id, local, sun, name, grid } = d.site
+      check(landable(at(id)) && vector(sun) && typeof name === 'string' && name.length <= 160)
+      ship.site = new Site(at(id), new Vector3().fromArray(sun), new Vector3().fromArray(local), grid ? maps.get(id) : undefined, name)
+      ship.site.searching = false
+    }
+    if (d.ground) {
+      const { id, grid, local, parked } = d.ground
+      check(landable(at(id)))
+      const ground = ship.ground = new Surface(at(id), ship.hullMetres / 17.5)
+      if (grid) ground.heights = maps.get(id)
+      ground.sample(ship)
+      if (parked) {
+        check(d.gear && parked.length === 4 && unit(parked))
+        ground.local.fromArray(local)
+        ground.parked = new Quaternion().fromArray(parked)
+        ground.follow(ship, 0)
+      }
+    }
+    if (d.burn) {
+      const { delay, remaining, acceleration } = d.burn
+      check(bounded(delay, 0, 31557600) && vector(remaining) && bounded(acceleration, 1e-12, 2))
+      ship.burn = new Burn(delay, new Vector3().fromArray(remaining), acceleration)
+    } else if (d.docking) {
+      check(ship.mothership && ['Manual', 'Dock', 'Rendezvous'].includes(d.docking))
+      if (d.docking === 'Rendezvous') ship.rendezvous()
+      else ship.dock(ship.mothership, d.docking === 'Manual')
+    } else if (d.command) {
+      check(d.command === 'Lift off' || COMMANDS.includes(d.command))
+      ship.command(d.command)
+    }
+    ship.angular.fromArray(d.angular)
+    ship.paused = true
+    previous?.dispose()
+    return ship
+  } catch (e) {
+    world.sandbox?.dispose()
+    world.sandbox = previous
+    world.update(ut, true)
+    throw e
+  }
+}
