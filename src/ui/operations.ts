@@ -1,10 +1,12 @@
 import type { App } from '../app.ts'
 import { utToDate } from '../sim/clock.ts'
+import { blastForecast } from '../sim/hazards.ts'
 import { EXPEDITIONS, FIELD_RADIUS, RESCUES } from '../sim/missions.ts'
 import type { Ship } from '../sim/ship.ts'
 import type { Scan } from '../sim/survey.ts'
 import { percent } from '../sim/systems.ts'
 import { day, distance, h, mark, number } from './dom.ts'
+import { arrival } from './systems.ts'
 
 interface Control { text: string; press: () => void; on?: boolean }
 interface Page {
@@ -89,9 +91,10 @@ const pages = ['Traffic', 'Science', 'Missions'] as const
 export class Operations {
   private page: typeof pages[number] = 'Traffic'
   private selected?: Scan
+  private monitor = false
 
   read(ship: Ship) {
-    const tabs = pages.map(text => ({ text, on: this.page === text, press: () => { this.page = text } }))
+    const tabs = pages.map(text => ({ text, on: this.page === text, press: () => { this.page = text; this.monitor = false } }))
     const content = this.page === 'Science' ? this.science(ship) : this.page === 'Missions' ? this.missions(ship) : traffic(ship)
     return { ...content, tabs, page: this.page }
   }
@@ -164,6 +167,22 @@ export class Operations {
   private science(ship: Ship): Page {
     const { survey, target } = ship, { log, active } = survey
     const { name, id } = target.body
+    const forecast = blastForecast(ship)
+    if (!forecast || active) this.monitor = false
+    if (forecast && this.monitor) {
+      const { blast, range, shock, flash, flux } = forecast
+      return {
+        title: 'Blast monitor · ' + forecast.name,
+        readout: 'Range · ' + distance(range) + ' from the remnant',
+        tip: 'Flight time at your current relative velocity. The flash heats the hull first. Gas can hit later, even while docked.',
+        stats: [
+          ['Flash', ship.drive.active ? 'In warp' : arrival(flash)], ['Shock', ship.drive.active ? 'In warp' : arrival(shock)],
+          ['Gas speed', number(blast.speed) + ' km/s'], ['Worlds hit', String(blast.reached?.length ?? 0)],
+          ['Flash flux', (flux > 1e5 ? flux.toExponential(2) : number(flux)) + ' W/m²'], ['Shields', ship.systems.simulation ? ship.systems.protected ? percent(ship.systems.shield) : 'Down' : 'Unlimited'],
+        ],
+        entries: [{ text: 'World scanner', press: () => { this.monitor = false } }], actions: [],
+      }
+    }
     if (active || this.selected && log.get(this.selected.id) !== this.selected) this.selected = undefined
     const scan = this.selected ?? log.get(id)
     const entries: Control[] = [], actions: Control[] = []
@@ -182,6 +201,10 @@ export class Operations {
     if (scan && scan.id !== id && ship.world.get(scan.id).exists && !ship.jumpTime) actions.push({
       text: 'Target ' + scan.name, press: () => { ship.target = ship.world.get(scan.id); this.selected = undefined },
     })
+    if (forecast && !active) {
+      const row = entries.length < 3 ? entries : actions
+      row.push({ text: 'Blast monitor', press: () => { this.monitor = true } })
+    }
     const title = active ? 'Scanning ' + name + ' · ' + Math.floor(survey.progress * 100) + '%'
       : scan ? scan.name + ' · ' + day(utToDate(scan.ut)) : 'Scanner · ' + name
     const readout = 'Target · ' + name + ' · ' + distance(ship.position.distanceTo(target.position)) + ' from centre'

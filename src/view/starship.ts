@@ -16,7 +16,7 @@ import { lifeboat, trafficModel } from './outpost.ts'
 import { decks } from './decks.ts'
 import { DOOR } from '../sim/interior.ts'
 import { burnStatus } from '../ui/burn.ts'
-import { braking } from '../ui/systems.ts'
+import { blastStatus, braking } from '../ui/systems.ts'
 import type { Rig } from './camera.ts'
 import type { Headset } from './headset.ts'
 import { Helmet } from './helmet.ts'
@@ -50,16 +50,18 @@ function instruments(board: Board, ship: Ship, throttle: number) {
     : drive.active ? 'WARP' : ship.brake ? 'BRAKING' : ship.hovering ? 'HOVER'
     : ship.thrust.lengthSq() && throttle ? ship.boost ? 'IMPULSE' : 'THRUST' : ship.assist.toUpperCase()
   const warning = !!ship.alert || ship.brake || ship.paused
+  const blast = blastStatus(ship)
   const power = Math.round(throttle * 16)
   const message = ship.impact ? ship.rockets ? 'Reset flight in Lab' : 'Jump to recover' : ship.jumpTime ? target.body.gm ? 'Orbit insertion' : 'Rendezvous'
     : ship.systems.warning || ship.systems.offline ? ship.systems.status
-    : ship.moored ? ship.missions.receipt || 'Station services · Ops'
-    : ship.landed ? ship.missions.objective || 'Touchdown · Engines idle'
+    : ship.moored ? ship.missions.receipt || blast || 'Station services · Ops'
+    : ship.landed ? ship.missions.objective || blast || 'Touchdown · Engines idle'
     : ship.burn ? burnStatus(ship.burn)
     : ship.missions.rescue && (ship.missions.stage !== 'Intercept' || ship.missions.remaining < 600) ? ship.missions.objective
     : ship.docking ? ship.docking.target.name + ' · ' + distance(ship.docking.target.range(ship)) + ' · ' + speed(ship.docking.target.speed(ship))
     : ground && ship.autopilot?.command === 'Land' ? 'Auto · ' + ship.autopilot.phase
     : alert && !ship.hovering ? (drag ? 'Vacuum impact · ' : 'Coast impact · ') + danger.body.body.name + ' in ' + countdown(danger.seconds)
+    : blast ? blast
     : craft ? craft.host.body.name + ' · ' + speed(craft.speed(ship)) + ' relative'
     : pin ? directions(ship)
     : ship.hovering ? 'Hover · Gear down'

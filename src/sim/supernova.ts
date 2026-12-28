@@ -1,9 +1,12 @@
+import type { Vector3 } from 'three'
 import type { Body, BodyId } from '../data/bodies.ts'
 import type { Mass } from './debris.ts'
 import { conditions } from './environment.ts'
 import type { Particle } from './gravity.ts'
 import { horizon, SOLAR_GM } from './experiment.ts'
 import { massive, trackFor } from './stellar.ts'
+
+const LIGHT_SPEED = 299792.458
 
 /** One free-expanding shell, anchored to the remnant. No gravitational mass is assigned to the escaping gas. */
 export interface Blast {
@@ -92,7 +95,23 @@ function flash(days: number) {
 }
 
 export function flashFlux(blast: Blast, ut: number, distance2: number) {
-  const delay = Math.max(0, Math.sqrt(distance2) - blast.radius) / (299792.458 * 86400)
+  const delay = Math.max(0, Math.sqrt(distance2) - blast.radius) / (LIGHT_SPEED * 86400)
   const solar = flash(Math.abs(ut - blast.ut) - delay)
   return solar * 3.828e26 / (4 * Math.PI * 1e6 * Math.max(distance2, blast.radius ** 2))
+}
+
+/** First contact along the current relative velocity. Zero means inside the expanding front. */
+export function blastTiming(blast: Blast, ut: number, offset: Vector3, velocity: Vector3) {
+  const age = (ut - blast.ut) * 86400
+  const range = offset.length()
+  function arrival(speed: number) {
+    const r = blast.radius + speed * age
+    if (range <= r) return 0
+    // Solve |offset + velocity t| = r + speed t, avoiding cancellation near the shell.
+    const c = (range - r) * (range + r), b = r * speed - offset.dot(velocity), a = speed ** 2 - velocity.lengthSq()
+    const root = Math.sqrt(b * b + a * c)
+    if (b < 0 && a > 0) return (root - b) / a
+    return b + root > 0 ? c / (b + root) : Infinity
+  }
+  return { range, flash: arrival(LIGHT_SPEED), shock: arrival(blast.speed) }
 }

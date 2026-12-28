@@ -3,7 +3,7 @@ import { Vector3 } from 'three'
 import { Ship } from '../src/sim/ship.ts'
 import { Sandbox } from '../src/sim/sandbox.ts'
 import { collapsedSun, SOLAR_GM } from '../src/sim/experiment.ts'
-import { surfaceMotion } from '../src/sim/hazards.ts'
+import { blastForecast, surfaceMotion } from '../src/sim/hazards.ts'
 import { SECONDS_PER_DAY, World } from '../src/sim/world.ts'
 
 function launch(id: 'earth' | 'jupiter' | 'sun' | 'saturn' = 'earth') {
@@ -107,9 +107,17 @@ test('the supernova flash reaches the ship before the shell of gas', () => {
   w.update(w.ut, true)
   const star = w.get(sky.centreId), blast = star.body.blast!
   other.position.set(blast.radius + blast.speed * 100, 0, 0)
+  other.velocity.set(blast.speed / 2, 0, 0)
+  expect(blastForecast(other)!.shock).toBeCloseTo(200)
+  other.velocity.set(blast.speed * 2, 0, 0)
+  expect(blastForecast(other)!.shock).toBe(Infinity)
+  other.velocity.setScalar(0)
+  expect(blastForecast(other)!.flash).toBeCloseTo(blast.speed * 100 / 299792.458)
   space.sample(other, 1)
   const dark = space.flux
   w.update(blast.ut + 10 / SECONDS_PER_DAY, true)
+  expect(blastForecast(other)!.flash).toBe(0)
+  expect(blastForecast(other)!.shock).toBeCloseTo(90)
   space.sample(other, 1)
   expect(space.flux).toBeGreaterThan(1000 * dark)
   space.sweep(w, star, other.position, other.position, 1)
@@ -117,6 +125,24 @@ test('the supernova flash reaches the ship before the shell of gas', () => {
   w.update(blast.ut + 101 / SECONDS_PER_DAY, true)
   space.sweep(w, star, other.position, other.position, 2)
   expect(space.ejecta).toBeGreaterThan(0)
+})
+
+test('a ship docked with a moving station registers a shock once', () => {
+  const ship = launch(), { world, systems } = ship
+  ship.lab.run('Supernova')
+  const port = ship.moored = ship.traffic[0]!
+  port.place(ship, port.captureRange(ship))
+  const { range, blast } = blastForecast(ship)!
+  blast.ut = world.ut - ((range - blast.radius) / blast.speed - 0.05) / SECONDS_PER_DAY
+  const eta = blastForecast(ship)!.shock
+  expect(eta).toBeGreaterThan(0.04)
+  expect(eta).toBeLessThan(0.06)
+  systems.mode(false)
+  ship.step(0.1)
+  expect(systems.space.ejecta).toBeGreaterThan(0)
+  expect(blastForecast(ship)!.shock).toBe(0)
+  ship.step(0.1)
+  expect(systems.space.ejecta).toBe(0)
 })
 
 test('the visible practice rocks can be struck even if a single step traverses the whole rock', () => {

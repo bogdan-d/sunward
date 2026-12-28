@@ -7,7 +7,7 @@ import { templateOf } from './experiment.ts'
 import { G } from './propulsion.ts'
 import type { RingState } from './rings.ts'
 import type { Ship } from './ship.ts'
-import { explosionAt } from './supernova.ts'
+import { blastTiming, explosionAt, flashFlux } from './supernova.ts'
 import { AU, SECONDS_PER_DAY, SOLAR_FLUX, type State, type World } from './world.ts'
 
 const pole = new Vector3(), radial = new Vector3(), air = new Vector3(), side = new Vector3()
@@ -92,6 +92,24 @@ function ringStrike(start: Vector3, end: Vector3, seconds: number, gm: number, r
   return opacity * column * Math.min(10, (speed / 28) ** 2)
 }
 
+/** Follow the next incoming shell, then keep the most recent blast available for inspection. */
+export function blastForecast({ world, position, velocity }: Ship) {
+  const sources = world.sandbox?.blasts
+  if (!sources?.length) return
+  let best
+  for (const source of sources) {
+    const blast = source.blast!
+    if (world.ut < blast.ut) continue
+    radial.subVectors(position, world.get(source.id).position)
+    world.motion(source.id, relative).negate().add(velocity)
+    const times = blastTiming(blast, world.ut, radial, relative)
+    const eta = times.shock || Infinity
+    if (best && (eta > best.eta || eta === best.eta && blast.ut <= best.blast.ut)) continue
+    best = { ...times, eta, blast, name: source.name, flux: flashFlux(blast, world.ut, radial.lengthSq()) }
+  }
+  return best
+}
+
 /** External conditions are measured even with damage disabled. Accelerations are km/s². */
 export class Exposure {
   readonly drag = new Vector3()
@@ -148,7 +166,7 @@ export class Exposure {
     if (b.blast) {
       const shell = explosionAt(b.blast, world.ut)
       const before = start.length() - (shell.radius - b.blast.speed * seconds)
-      if (before * (end.length() - shell.radius) <= 0) this.ejecta += (AU / shell.radius) ** 2 * (b.blast.speed / 2000) ** 2
+      if ((before > 0) !== (end.length() > shell.radius)) this.ejecta += (AU / shell.radius) ** 2 * (b.blast.speed / 2000) ** 2
     }
   }
 }

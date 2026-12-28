@@ -848,31 +848,37 @@ export class Ship {
       return
     }
     if (this.impact || this.systems.lost) return
-    if (this.moored) {
-      const port = this.moored, seconds = dt * this.rate
-      this.advanceWorld(seconds, dt)
-      port.place(this, port.captureRange(this))
-      this.primary = port.host
-      if (port.lost) this.moored = undefined
-      this.clearance = this.altitude
-      this.ground?.sample(this)
-      this.systems.space.sample(this, seconds)
-      this.systems.update(seconds, 0, false)
-      return
-    }
-    if (this.ground?.parked) {
-      const { ground } = this, seconds = dt * this.rate
-      this.advanceWorld(seconds, dt)
-      if (!landable(ground.host)) {
-        this.ground = null
-        this.pinned = null
-        if (!this.target.exists) this.select(1)
-        return
+    if (this.moored || this.ground?.parked) {
+      const { moored, ground, world, systems } = this, seconds = dt * this.rate
+      // The station or ground carries the hull, but a passing shell can still strike it.
+      const sources = world.sandbox?.blasts
+      if (sources) for (const { id } of sources) {
+        const s = world.get(id)
+        this.previous.get(s)!.subVectors(this.position, s.position)
       }
-      if (!ground.walker) this.look(this.turn.y * dt, this.turn.x * dt)
-      ground.follow(this, dt)
-      this.systems.space.sample(this, seconds)
-      this.systems.update(seconds, 0, false)
+      this.advanceWorld(seconds, dt)
+      if (moored) {
+        moored.place(this, moored.captureRange(this))
+        this.primary = moored.host
+        if (moored.lost) this.moored = undefined
+        this.clearance = this.altitude
+        ground?.sample(this)
+      } else if (ground) {
+        if (!landable(ground.host)) {
+          this.ground = null
+          this.pinned = null
+          if (!this.target.exists) this.select(1)
+          return
+        }
+        if (!ground.walker) this.look(this.turn.y * dt, this.turn.x * dt)
+        ground.follow(this, dt)
+      }
+      systems.space.sample(this, seconds)
+      if (sources) for (const { id } of sources) {
+        const s = world.get(id)
+        if (s.exists) systems.space.sweep(world, s, this.previous.get(s)!, delta.subVectors(this.position, s.position), seconds)
+      }
+      systems.update(seconds, 0, false)
       return
     }
 

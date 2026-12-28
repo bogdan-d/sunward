@@ -4,7 +4,7 @@ Phase 11 connects flight to the physics roadmap below. Resume with the first unc
 
 ## 6F — Supernovae and binary stars
 
-The existing **Nearby supernova** scenario models the radiation flash and draws the expanding ejecta. The shell currently passes through planets without affecting them.
+**Nearby supernova** models the earlier radiation flash and the later ejecta impact. In flight, use **Ops → Science → Blast monitor** to track both arrivals at the ship.
 
 - [x] Track when the ejecta reach each moving world, separately from the earlier flash. Record shock arrival on the timeline.
 - [x] Model the effects of ejecta impacts on motion, heat and atmospheric loss. Use the same starting conditions at several explosion distances to compare outcomes.

@@ -5,7 +5,7 @@ import type { Control } from '../sim/interior.ts'
 import { COMMANDS } from '../sim/autopilot.ts'
 import { G } from '../sim/propulsion.ts'
 import { warpSpeed } from '../sim/warp.ts'
-import { braking, systemHint, telemetry } from './systems.ts'
+import { blastStatus, braking, systemHint, telemetry } from './systems.ts'
 import { burnEditor, burnStatus } from './burn.ts'
 import { landingPicker } from './sites.ts'
 import { type FlightSaves, saveMenu } from './flight-saves.ts'
@@ -340,7 +340,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
       (ship.docking?.manual ? portGuide(ship) : ship.docking ? ship.docking.phase + ' · ' + ship.docking.target.name + ' · ' + distance(ship.docking.target.range(ship)) : '') ||
       (ship.burn ? burnStatus(ship.burn) : '') ||
       (ship.mothership?.lost ? 'Asteria lost · Reset flight in Lab' : '') ||
-      (landing && ship.rate === 1 && (ship.ground?.height ?? Infinity) > 100 ? 'Landing on ' + ship.target.body.name + ' · Try 10× or 100×' : '')
+      (landing && ship.rate === 1 && (ship.ground?.height ?? Infinity) > 100 ? 'Landing on ' + ship.target.body.name + ' · Try 10× or 100×' : blastStatus(ship))
     const warpLabel = drive.active ? 'Drop warp' : 'Warp'
     if (warp.textContent !== warpLabel) warp.textContent = warpLabel
     if (status.textContent !== state) status.textContent = state

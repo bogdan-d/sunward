@@ -190,7 +190,7 @@ export class FlightLab {
         const source = sim.find(target)!
         face.copy(source.p)
         at.copy(face).add(new Vector3(0, 0, 4e7))
-        tip = 'Watch for the expanding shell · Try 100×'
+        tip = 'Ops → Science → Blast monitor · Try 100×'
       } else {
         const binary = key === 'Binary stars', separation = binary ? second * AU : 4.5e6
         if (binary) target = sim.stars.find((s) => s.id !== 'sun')!.id

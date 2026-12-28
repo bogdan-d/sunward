@@ -1,6 +1,7 @@
+import { blastForecast } from '../sim/hazards.ts'
 import type { Ship } from '../sim/ship.ts'
 import { percent } from '../sim/systems.ts'
-import { distance } from './dom.ts'
+import { distance, duration } from './dom.ts'
 
 const number = new Intl.NumberFormat('en', { maximumSignificantDigits: 3 })
 const value = (n: number) => n > 0 && n < 0.001 ? n.toExponential(1) : number.format(n)
@@ -9,6 +10,14 @@ export function braking(ship: Ship) {
   if (ship.systems.offline) return 'Drives offline'
   const range = ship.stoppingDistance
   return Number.isFinite(range) ? 'Brake ≈ ' + distance(range) : 'Too little fuel to stop'
+}
+
+export const arrival = (s: number) => !s ? 'Passed' : !Number.isFinite(s) ? 'No intercept' : s < 600 ? Math.ceil(s) + ' s' : duration(s)
+
+export function blastStatus(ship: Ship) {
+  const forecast = !ship.drive.active && blastForecast(ship)
+  if (!forecast || !Number.isFinite(forecast.eta)) return ''
+  return forecast.flash ? 'Flash in ' + arrival(forecast.flash) : 'Shock in ' + arrival(forecast.shock)
 }
 
 export function systemHint(ship: Ship) {
