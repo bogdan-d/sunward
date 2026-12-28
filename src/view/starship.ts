@@ -12,7 +12,7 @@ import { rocks } from './rocks.ts'
 import { Chart, engineering } from './chart.ts'
 import { lightsAt, starColor } from './lighting.ts'
 import { bridge, cruiser, exhaust, kestrel, undercarriage } from './hull.ts'
-import { trafficModel } from './outpost.ts'
+import { lifeboat, trafficModel } from './outpost.ts'
 import { decks } from './decks.ts'
 import { DOOR } from '../sim/interior.ts'
 import { burnStatus } from '../ui/burn.ts'
@@ -187,6 +187,7 @@ export class Starship {
   private readonly ship = cruiser()
   private shuttle?: ReturnType<typeof kestrel>
   private readonly traffic = new Map<string, ReturnType<typeof trafficModel>>()
+  private capsule?: ReturnType<typeof lifeboat>
   private readonly jets = exhaust()
   private readonly legs = undercarriage()
   private readonly nav = locator('bearing')
@@ -340,6 +341,7 @@ export class Starship {
       }
     }
     for (const model of this.traffic.values()) model.root.visible = false
+    if (this.capsule) this.capsule.visible = false
     for (const port of pilot.traffic) {
       if (port.lost || port.range(pilot) > (port.role === 'Station' ? 160 : 50)) continue
       let craft = this.traffic.get(port.name)
@@ -360,6 +362,30 @@ export class Starship {
         u.sun!.value.copy(light).applyQuaternion(inverse.copy(port.attitude).invert()).applyQuaternion(inverse.copy(part.quaternion).invert())
         u.tintSun!.value.copy(uniforms.tintSun!.value)
         u.time!.value = this.time
+      }
+      if (pilot.missions.distress?.name === port.name && port.range(pilot) < 3) {
+        if (!this.capsule) {
+          this.capsule = lifeboat()
+          root.add(this.capsule)
+        }
+        const pod = this.capsule, u = pod.material.uniforms
+        pod.visible = true
+        // Ease out from the cradle and brake at the receiving hull. Both endpoints move during transfer.
+        const t = MathUtils.smoothstep(pilot.missions.progress, 0, 1)
+        pod.position.set(0, -0.003, 0.015).applyQuaternion(port.attitude).add(port.position)
+        if (home) relative.set(-0.0045, -0.001, -0.001)
+        else relative.set(-0.009, 0.001, -0.027)
+        relative.applyQuaternion(pilot.attitude).add(pilot.position)
+        pod.position.lerp(relative, t).sub(rig.observer)
+        relative.set(home ? -0.0008 : -0.006, home ? 0.0058 : -0.004, 0).applyQuaternion(pilot.attitude)
+        inverse.copy(root.quaternion).invert()
+        pod.position.addScaledVector(relative, 4 * t * (1 - t)).applyQuaternion(inverse).divideScalar(rig.localKm)
+        pod.scale.copy(model.scale)
+        pod.quaternion.copy(port.attitude).slerp(pilot.attitude, t)
+        u.sun!.value.copy(light).applyQuaternion(inverse.copy(pod.quaternion).invert())
+        u.tintSun!.value.copy(uniforms.tintSun!.value)
+        u.time!.value = this.time
+        pod.quaternion.premultiply(inverse.copy(root.quaternion).invert())
       }
     }
     this.swarm.update(pilot, eye.length(), light, this.time)

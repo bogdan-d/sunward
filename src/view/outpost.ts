@@ -1,4 +1,4 @@
-import { CylinderGeometry, Group, TorusGeometry } from 'three'
+import { BoxGeometry, CylinderGeometry, Group, TorusGeometry } from 'three'
 import type { Role } from '../sim/traffic.ts'
 import { parts } from './hull.ts'
 
@@ -138,4 +138,27 @@ export function trafficModel(role: Role) {
   core.rotation.x = 0.27
   root.add(core)
   return { root, pieces: [core], ring: undefined }
+}
+
+/** A four-seat lifeboat with an illuminated pressure hatch at the receiving end. */
+export function lifeboat() {
+  const { add, box, mesh } = parts()
+  const drum = (tint: number, a: number, b: number, z: number, d: number) =>
+    add(new CylinderGeometry(a, b, d, 24).rotateX(Math.PI / 2).translate(0, 0, z), tint)
+  drum(steel, 1.64, 1.2, -1.35, 1.05)
+  drum(0xe36a2d, 1.68, 1.68, -0.5, 0.8)
+  drum(pearl, 1.04, 1.67, 0.59, 1.4)
+  drum(shadow, 0.91, 1.06, 1.33, 0.32)
+  drum(steel, 0.67, 0.67, 1.49, 0.1)
+  drum(0x192f4b, 0.42, 0.42, 1.56, 0.08)
+  for (const [radius, color] of [[0.81, white], [0.46, bronze]] as const)
+    add(new TorusGeometry(radius, 0.055, 6, 32).translate(0, 0, 1.54), color)
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4, x = Math.cos(a), y = Math.sin(a)
+    box(graphite, x * 1.68, y * 1.68, -0.64, 0.26, 0.49, 1.13, a)
+    box(i % 2 ? ice : ember, x * 1.72, y * 1.72, -0.06, 0.2, 0.32, 0.06, a)
+    const pane = new BoxGeometry(0.07, i % 2 ? 0.11 : 0.62, 0.79).rotateY(-0.43).rotateZ(a)
+    add(pane.translate(x * 1.37, y * 1.37, 0.59), i % 2 ? steel : shadow)
+  }
+  return mesh(true)
 }
