@@ -127,6 +127,28 @@ test('the supernova flash reaches the ship before the shell of gas', () => {
   expect(space.ejecta).toBeGreaterThan(0)
 })
 
+test('a recoiling remnant and the shock pass the ship on separate trajectories', () => {
+  const ship = launch()
+  ship.systems.mode(false)
+  ship.rate = 100
+  ship.lab.run('Binary recoil')
+  const { world } = ship
+  let crossings = 0
+  for (let i = 0; i < 1200; i++) {
+    const before = blastForecast(ship)!
+    ship.step(0.1)
+    if (!ship.systems.space.ejecta) continue
+    crossings++
+    expect(before.shock).toBeGreaterThan(0)
+    expect(before.shock).toBeLessThan(10)
+    const after = blastForecast(ship)!
+    expect(after.shock).toBe(0)
+    expect(Math.abs(after.range - ship.position.distanceTo(ship.target.position))).toBeGreaterThan(1e5)
+  }
+  expect(crossings).toBe(1)
+  expect(world.sandbox!.blasts).toHaveLength(1)
+})
+
 test('a ship docked with a moving station registers a shock once', () => {
   const ship = launch(), { world, systems } = ship
   ship.lab.run('Supernova')

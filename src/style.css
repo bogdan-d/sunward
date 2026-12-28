@@ -556,7 +556,7 @@ body[data-pilot] > :not(canvas, .flight, .curtain, .loading, .diagnostics), body
   .flight-bar { font-size: 15px; flex-wrap: wrap; padding-block: 12px; justify-content: center; }
   .flight-bar > div { gap: clamp(7px, 2.3vw, 14px); }
   .flight-bar { padding-inline: 8px; }
-  .flight select { min-width: 52px; }
+  .flight-bar select { min-width: 52px; text-overflow: ellipsis; padding-inline: 5px 16px; }
   .flight button { white-space: nowrap; }
   .flight select { max-width: min(35vw, calc(100vw - 285px)); }
   .flight-status.event { top: 103px; font-size: 14px; }

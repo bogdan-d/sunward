@@ -9,6 +9,7 @@ import type { Scan } from '../sim/survey.ts'
 import { percent } from '../sim/systems.ts'
 import { day, distance, h, mark, number } from './dom.ts'
 import { arrival } from './systems.ts'
+import { recoilReport } from './stellar.ts'
 
 interface Control { text: string; press: () => void; on?: boolean }
 interface Page {
@@ -88,14 +89,45 @@ function report(scan: Scan): Page['stats'] {
   ]
 }
 
-function physics(ship: Ship, study: Control, formation: boolean): Page {
+const studies = ['Black hole', 'Formation', 'Recoil'] as const
+type Study = typeof studies[number]
+
+function physics(ship: Ship, study: Study, cycle: () => void, monitor: () => void): Page {
   const { lab, world, reference } = ship
   const gravity = world.sandbox?.gravity ?? 'Newtonian'
   const entries: Control[] = [], actions: Control[] = []
   if (ship.jumpTime) return { title: 'Flight physics', readout: 'Arriving…', tip: '', entries, actions }
   entries.push({ text: 'Gravity · ' + gravity, press: () => lab.cycleGravity() })
-  actions.push(study)
-  if (formation) {
+  const reset = { text: 'Reset flight', press: () => lab.run('Reset flight') }
+  actions.push({ text: 'Study · ' + study, press: cycle })
+  if (study === 'Recoil') {
+    const pair = recoilReport(world)
+    actions.push(
+      { text: 'Star · ' + lab.progenitor + ' Suns', press: () => { lab.progenitor = lab.progenitor === 12 ? 30 : 12 } },
+      { text: 'Kick · ' + lab.kick + ' km/s', press: () => lab.cycleKick() },
+      { text: 'Binary recoil', press: () => lab.run('Binary recoil') },
+    )
+    if (!pair) return {
+      title: 'Binary recoil', readout: 'Vesper and the Sun · 0.12 AU apart', entries: [...entries, reset], actions,
+      tip: 'Start a fresh flight above a supernova. Compare a −150 km/s kick with zero. Use Exploration for protection from the blast.',
+    }
+    const { core, speed, kick, status, orbit } = pair
+    const target = world.get(core.id)
+    if (ship.available('Face target')) entries.push({ text: 'Face remnant',
+      on: ship.target === target && ship.autopilot?.command === 'Face target',
+      press: () => { ship.target = target; ship.command('Face target') } })
+    entries.push({ text: 'Blast monitor', press: monitor }, reset)
+    return {
+      title: status, readout: (isHole(core) ? 'Black hole' : 'Neutron star') + ' · ' + kick + ' km/s kick', entries, actions,
+      stats: [
+        ['Relative', speed.toFixed(1) + ' km/s'], ['Escape', orbit.escape.toFixed(1) + ' km/s'],
+        ['Separation', distance(target.position.distanceTo(world.get(orbit.host.id).position))], ['Eccentricity', orbit.e.toFixed(3)],
+        ['Closest', distance(orbit.near)], ['Remnant', massLabel(core.gm)],
+      ],
+      tip: 'Try 100×. A negative kick opposes the orbital motion. The star and kick controls apply to the next flight.',
+    }
+  }
+  if (study === 'Formation') {
     const disk = world.sandbox?.formation, growth = world.sandbox?.growth, target = ship.target.body
     actions.push(
       { text: 'Side speed · ' + lab.diskSpeed + '%', press: () => lab.cycleDiskSpeed() },
@@ -103,7 +135,7 @@ function physics(ship: Ship, study: Control, formation: boolean): Page {
     )
     if (growth && ship.available('Face target')) entries.push({ text: 'Face target',
       on: ship.autopilot?.command === 'Face target', press: () => ship.command('Face target') })
-    entries.push({ text: 'Reset flight', press: () => lab.run('Reset flight') })
+    entries.push(reset)
     if (!disk || !growth) return { title: 'Planet formation', readout: '10 rocky embryos · 5 close approaches',
       entries, actions, tip: 'Start a fresh flight beside Ember and Flint. Try 15% of escape speed for a merger, then repeat at 80%.' }
     return {
@@ -121,7 +153,7 @@ function physics(ship: Ship, study: Control, formation: boolean): Page {
     entries.push({ text: 'Face hole', on: ship.target === reference && ship.autopilot?.command === 'Face target',
       press: () => { ship.target = reference; ship.command('Face target') } })
   }
-  entries.push({ text: 'Reset flight', press: () => lab.run('Reset flight') })
+  entries.push(reset)
   actions.push(
     { text: 'Side speed · ' + lab.sideSpeed.toFixed(3) + ' c', press: () => lab.cycleSpeed() },
     { text: 'Relativistic pass', press: () => lab.run('Relativistic pass') },
@@ -154,7 +186,7 @@ export class Operations {
   private page: typeof pages[number] = 'Traffic'
   private selected?: Scan
   private monitor = false
-  private formation?: boolean
+  private study?: Study
 
   read(ship: Ship) {
     const tabs = pages.map(text => ({ text, on: this.page === text, press: () => { this.page = text; this.monitor = false } }))
@@ -164,8 +196,10 @@ export class Operations {
   }
 
   private physics(ship: Ship) {
-    const formation = this.formation ?? !!ship.world.sandbox?.formation
-    return physics(ship, { text: 'Study · ' + (formation ? 'Formation' : 'Black hole'), press: () => { this.formation = !formation } }, formation)
+    const sim = ship.world.sandbox
+    const study = this.study ?? (sim?.formation ? 'Formation' : sim?.blasts.some(m => m.blast?.launch) ? 'Recoil' : 'Black hole')
+    return physics(ship, study, () => { this.study = studies[(studies.indexOf(study) + 1) % studies.length] },
+      () => { this.page = 'Science'; this.monitor = true })
   }
 
   private missions(ship: Ship): Page {

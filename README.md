@@ -247,6 +247,10 @@ Go to **Ops → Physics**. Press **Study · Black hole** to switch to **Formatio
 
 Repeat at 80% to watch the pair swing past each other. Select **Face target** if Ember drifts out of view. **Reset flight** returns you to your original orbit.
 
+#### Flying above a collapsing binary
+
+In **Ops → Physics**, cycle **Study** to **Recoil**. Choose a star of 12 or 30 Suns, set the kick and press **Binary recoil**. **Face remnant** tracks the neutron star or black hole. Watch the pair’s relative speed and escape speed, then switch to **Blast monitor** for the separate shell. At 100× the flash reaches the ship in about a second of play. Use Exploration to watch the shock pass safely.
+
 #### Comparing black hole passes
 
 Go to **Ops → Physics** and cycle **Side speed** to **0.162 c**. Choose **Newtonian pass** and try 10×. Use **Face hole** if you want the ship to turn with the encounter. The close approach clears the horizon. Repeat with **Relativistic pass** at the same setting to see the ship plunge. At **0.183 c** both passes clear the hole. The **Gravity** control switches the current flight between models in place, starting a private experiment if needed.
