@@ -110,6 +110,7 @@ export class App {
     rig.release(0, 0)
     rig.ship = new Ship(world, from)
     stage.vessel!.board(rig.ship)
+    rig.ship.sensitivity = stage.vessel!.inputs.settings.sensitivity
     rig.ship.instruments = stage.headset.on || rig.camera.aspect >= 0.78
     rig.ship.chart = stage.headset.on || rig.camera.aspect >= 1.15
     this.onChange()

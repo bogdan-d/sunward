@@ -37,6 +37,14 @@ In free roam you slow down near a world and speed up in open space. Use `−` an
 
 ### Flying Asteria
 
+Press `J` or choose **View → Pilot ship**. Open **Controls → Lessons** on screen or **Seat** in VR. **First flight** takes you through steering, thrust, coasting and braking. **Navigation** teaches target selection, tracking and taking back control. **Landing** follows an assisted descent through touchdown and lift-off into a hover. Start the first two in orbit. In a low hover, turning off lift to face a target can cause a crash.
+
+Lessons use your current flight. The prompts follow what the ship actually does. **End lesson** leaves the course, autopilot and time setting alone. **Flight tips** gives a brief explanation when you engage the dampeners or switch modes. You can turn tips off and keep the lessons.
+
+In **Controls → Keys**, select a flight action and press a key. An occupied key swaps the two actions. Reserved shortcuts stay in place. `Esc` cancels a change. **Reference** and the lessons show your current keys. **Restore default keys** returns to the table below. Free roam, walking and the rover keep their own bindings.
+
+Use **Controls → Steering** for turn speed, inverted pitch, vibration and flight tips. Inversion applies to dragging and VR steering. Your browser saves these settings and the flight key layout on this device when storage is available. Loading a saved flight restores that flight’s turn speed.
+
 Try a lunar orbit. Select **Moon** under Navigation and press **Jump**. Set flight time to **100×** and watch the Moon move across the window. Turn to follow it. Your nose points along the white sight, while the cyan marker shows your direction of travel when it's in view. The amber marker points to the navigation target.
 
 | Desktop | Flight control |
@@ -404,7 +412,9 @@ Hold a trigger while pointing at a lever, squeeze a grip beside it or pinch with
 
 Tap the switches and screens with a tracked fingertip, or aim and press the trigger. Lift your finger before touching another switch. An unavailable control dims until the ship can use it.
 
-Under **Seat**, recenter at your current seated height and heading, change turn speed, switch to 30° snap turns, dim the edges during turns or disable the armrest controls. Controller haptics and hand tracking depend on headset support.
+Under **Seat**, choose a flight lesson. Look above the windshield for the current step. An amber ring marks the lever to grab and the console highlights the relevant button. Reopen **Seat** to skip a practice step or end the lesson.
+
+**Seat** also lets you recenter at your current seated height and heading, change turn speed, invert pitch, switch to 30° snap turns, dim the edges during turns or disable the armrest controls. **Swap sticks** exchanges the two thumbsticks and their clicks for ship flight. The grips, triggers, physical levers and controls on foot stay in place. The table shows the defaults. Controller haptics and hand tracking depend on headset support.
 
 | In the ship | Controller |
 |---|---|

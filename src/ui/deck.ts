@@ -183,6 +183,7 @@ export function deckInput(app: App, menu: Panel) {
     if (held.has('Boost') && enabled(ship, 'Boost')) ship.boost = true
     const turn = ship.interior?.turn ?? ship.turn
     if (held.has('Joystick')) arms.deflection.copy(turn)
+    if (!ship.walker && !ship.interior && stage.vessel!.inputs.settings.inverted) turn.x *= -1
     if (ship.snapTurns && !ship.inspecting) {
       if (Math.abs(turn.y) < 0.25) snapped = false
       if (!snapped && Math.abs(turn.y) > 0.65) {

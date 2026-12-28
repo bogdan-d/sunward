@@ -22,9 +22,32 @@ export function sign(app: App) {
   let metrics: string[] = [], measured = -Infinity, last = app.focus
   let compared = -Infinity, comparisonKey = ''
   const monitor = orbitMonitor()
+  let cue: Board | undefined
 
   return {
     tick(news: string, menu: boolean) {
+      const guide = app.ship && app.stage.vessel?.guide
+      if (cue) cue.mesh.visible = false
+      if (guide?.text && !menu) {
+        if (!cue) {
+          cue = new Board(renderer, 1280, 152, 0.95)
+          cue.mesh.position.set(0, 0.435, -1.02)
+          cue.mesh.rotation.x = 0.4
+          headset.seat.home.add(cue.mesh)
+        }
+        const strip = cue
+        strip.mesh.visible = true
+        strip.write(guide.heading + guide.text, c => {
+          c.fillStyle = '#071320'
+          c.fillRect(0, 0, strip.width, strip.height)
+          strip.line(guide.heading, 32, 43, 38, '#8ee9ff', 900)
+          strip.line(guide.text, 32, 103, 47, INK, 1216)
+          for (let i = 0; i < guide.total; i++) {
+            c.fillStyle = i < guide.index ? '#8ee9ff' : i === guide.index ? EMBER : '#375769'
+            c.fillRect(1240 - 57 * (guide.total - i), 33, 48, 12)
+          }
+        })
+      }
       board.mesh.visible = !app.ship || menu
       if (!board.mesh.visible) return
       const plan = app.ship?.planning
@@ -49,7 +72,7 @@ export function sign(app: App) {
         sticks ? 'Close the map or press B or Y to continue.' : 'Pinch Close map to continue.',
       ]
       else if (app.ship?.docking?.manual) text = [
-        'Use the left stick for approach and sideways movement. Tilt the right stick up or down for height.',
+        'Use the thrust stick for approach and sideways movement. Tilt the steering stick up or down for height.',
         'Move toward the amber ring on the left scope. It turns green when centred.',
         'Let go to match velocity. Approach slowly for automatic capture. Abort docking returns to free flight.',
       ]
@@ -71,18 +94,21 @@ export function sign(app: App) {
         sticks ? 'In binoculars, tilt the right stick up or down to zoom.' : 'In binoculars, pinch left to zoom and right to exit.',
         sticks ? 'A or X toggles the menu. B or Y returns to the bridge.' : 'Choose Board ship to return to the bridge.',
       ]
+      else if (guide?.lesson) text = [
+        guide.heading, guide.text, 'Hide the menu to use the cockpit controls. Choose Seat to skip a step, end a lesson or start a new one.',
+      ]
       else if (app.ship && (!sticks || app.ship.controls && app.ship.chartClose)) text = [
         'Pinch or hold a trigger on the throttle or joystick, then move your hand. Release to coast.',
         'Choose Chart on the right armrest to bring the planets closer. Touch or point to a planet to target it.',
         'Menu on the armrest opens or hides these panels. With bare hands, pinch empty space to do the same.',
-        'Use Seat to recenter and adjust turn speed.',
+        'Use Seat for flight lessons, turn speed or recentering.',
       ]
       else if (app.ship) text = [
-        app.ship.inspecting ? 'Inspect hull uses the right stick to orbit and the left to zoom. Select it again to fly.' : 'Use controllers for manual flight. Look freely around the bridge.',
-        'Left stick to thrust and strafe. Right stick to steer. Click and hold it while tilting sideways to roll.',
-        app.ship.rockets ? 'Right grip for full thrust. Left grip to brake. Watch your fuel and use Plan burn for transfers.' : 'Right grip to boost. Left grip to brake. Click the left stick for warp and tilt to change speed.',
+        app.ship.inspecting ? 'Use the steering stick to orbit and the thrust stick to zoom. Select Inspect hull again to fly.' : 'Use controllers for manual flight. Look freely around the bridge.',
+        app.stage.vessel!.inputs.settings.swapSticks ? 'Right stick to thrust and strafe. Left stick to steer. Click and tilt it sideways to roll.' : 'Left stick to thrust and strafe. Right stick to steer. Click and tilt it sideways to roll.',
+        app.ship.rockets ? 'Right grip for full thrust. Left grip to brake. Watch your fuel and use Plan burn for transfers.' : 'Right grip to boost. Left grip to brake. Click the thrust stick for warp and tilt to change speed.',
         'A or X hides the menu. With it hidden, left trigger lowers the ship and right raises it.',
-        'Hold a trigger on a lever to grab it. Seat adjusts comfort. B or Y exits the ship.',
+        'Hold a trigger on a lever to grab it. Seat has lessons and comfort settings. B or Y exits the ship.',
       ]
       else if (app.roaming) text = [
         ...(sticks

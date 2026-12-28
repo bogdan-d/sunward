@@ -4,13 +4,13 @@ Phase 12A compares the same local build settings and camera poses with revision 
 
 ## Starting Sunward
 
-| Cold overview | Before | 12A |
-| --- | ---: | ---: |
-| Ready flag | 1,811 ms | 727 ms |
-| First frame estimate | 1,977 ms | 785 ms |
-| Compressed page JavaScript | 411 kB | 342 kB |
-| Live JavaScript heap | 10.25 MB | 9.66 MB |
-| Backing storage | 22.42 MB | 6.96 MB |
+| Cold overview | Before | 12A | 12D |
+| --- | ---: | ---: | ---: |
+| Ready flag | 1,811 ms | 727 ms | 769 ms |
+| First frame estimate | 1,977 ms | 785 ms | 829 ms |
+| Compressed page JavaScript | 411 kB | 342 kB | 343 kB |
+| Live JavaScript heap | 10.25 MB | 9.66 MB | 9.66 MB |
+| Backing storage | 22.42 MB | 6.96 MB | 6.96 MB |
 
 Medians of five fresh browser launches against `bun run preview` at 1280 × 800. The first frame estimate uses the second animation callback after `data-ready`. JavaScript bytes come from the page’s resource timing entries. Memory comes from Chrome’s `Runtime.getHeapUsage` after garbage collection 4.5 seconds later. Worker downloads, graphics memory and the cost of a physical display are outside these numbers.
 
@@ -27,7 +27,9 @@ Flight and headset controls load on entry. The opening shot waits for visible ma
 
 Use the development build with the overview paused at 9856.5 days since J2000, then enter Asteria from that overview and look straight ahead. Read `app.stage.renderer.info.render` after each camera settles. Both versions submit 85,229 points per eye, including the star catalogue and asteroid belt. Turning or leaning past the chair restores the aft geometry. The savings depend on where you look.
 
-Rechecking the same view after 12B and 12C gives 23,948 triangles in 31 draws on desktop and 74,992 triangles in 44 draws in stereo. The physical console costs three draws per eye for its housing, screen and instanced switch caps. The moving vanes, warning lights and interior finishes reuse the cabin draw. These counts exclude optional lessons and open menus.
+Rechecking the same view after 12D gives 23,948 triangles in 31 draws on desktop and 74,992 triangles in 44 draws in stereo. The physical console costs three draws per eye for its housing, screen and instanced switch caps. The moving vanes, warning lights and interior finishes reuse the cabin draw. These counts exclude optional lessons and open menus.
+
+Starting **First flight** in the forward stereo view brings the total to 75,716 triangles in 48 draws. The instruction panel and the ring around the joystick each cost one draw per eye. Ending the lesson removes both from the draw list.
 
 | CPU time per step | Before | 12A |
 | --- | ---: | ---: |

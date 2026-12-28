@@ -1,4 +1,4 @@
-import { CylinderGeometry, Group, Mesh, PlaneGeometry, Vector3, type ShaderMaterial, type WebGLRenderer } from 'three'
+import { CylinderGeometry, Group, Mesh, MeshBasicMaterial, PlaneGeometry, TorusGeometry, Vector3, type ShaderMaterial, type WebGLRenderer } from 'three'
 import type { Ship } from '../sim/ship.ts'
 import type { ConsoleControl } from '../sim/flightlab.ts'
 import { Board } from '../ui/board.ts'
@@ -46,6 +46,7 @@ export class Armrests {
   private readonly throttle: Mesh
   private readonly captions: Board
   private pedestal?: Pedestal
+  private cue?: Mesh
   readonly held = new Set<Control>()
   readonly deflection = new Vector3()
   hover: Control | null = null
@@ -60,7 +61,7 @@ export class Armrests {
     this.root.add(this.stick, this.throttle, labels.mesh)
   }
 
-  update(ship: Ship, vr: boolean, dt: number) {
+  update(ship: Ship, vr: boolean, dt: number, cue: Control | null) {
     const active = vr && ship.controls
     if (active && !this.pedestal) {
       this.pedestal = new Pedestal(this.renderer, this.material)
@@ -68,7 +69,18 @@ export class Armrests {
     }
     if (this.pedestal) {
       this.pedestal.root.visible = active
-      if (active) this.pedestal.update(ship, this.hover, this.held, dt)
+      if (active) this.pedestal.update(ship, this.hover ?? cue, this.held, dt)
+    }
+    if (this.cue) this.cue.visible = false
+    if (active && (cue === 'Joystick' || cue === 'Throttle') && !this.held.has(cue)) {
+      if (!this.cue) {
+        this.cue = new Mesh(new TorusGeometry(0.068, 0.0022, 5, 36), new MeshBasicMaterial({ color: '#ffc287' }))
+        this.root.add(this.cue)
+      }
+      this.cue.visible = true
+      this.cue.position.copy(cue === 'Joystick' ? this.stick.position : this.throttle.position)
+      this.cue.position.y += 0.092
+      this.cue.lookAt(this.root.localToWorld(point.setScalar(0)))
     }
     this.throttle.position.set(-0.355 + ship.thrust.x * 0.023, -0.383 + ship.thrust.y * 0.016, -0.324)
     this.throttle.rotation.x = ship.thrust.z * 0.65

@@ -9,6 +9,7 @@ import { nextGravity } from '../sim/relativity.ts'
 import { Board, EMBER, INK, sidePanel, SOFT } from './board.ts'
 import { day, distance } from './dom.ts'
 import { LAB } from '../sim/flightlab.ts'
+import { lessons } from './flight-guide.ts'
 import { FLYBY } from '../sim/flyby.ts'
 import { COMMANDS } from '../sim/autopilot.ts'
 import { AXES } from '../sim/burn.ts'
@@ -281,26 +282,44 @@ export function panel(app: App, saves: FlightSaves) {
         column(left, half, [...LAB.slice(0, 3).map(action),
           ...FLYBY.map(key => ({ text: setup.label(key), press: () => setup.cycle(key) })), action('Gravity assist'),
           ...LAB.slice(3, -2).map(action), action('Reset flight')])
-      } else if (shipPage === 'Seat') column(left, half, [
-        { text: 'Recenter seat', press: () => { ship.centerView(); headset.recenter() } },
-        { text: 'Armrest controls', on: ship.controls, press: () => ship.controls = !ship.controls },
-        ship.controls ? { text: 'Chart in reach', on: ship.chartClose, press: () => { ship.chart = true; ship.chartClose = !ship.chartClose } } : null,
-        ship.jumpTime ? null : shuttle,
-        { text: 'Slower turns', press: () => ship.sensitivity = Math.max(0.25, ship.sensitivity - 0.25) },
-        { text: 'Faster turns', hint: ship.sensitivity * 100 + '%', press: () => ship.sensitivity = Math.min(2, ship.sensitivity + 0.25) },
-        { text: 'Snap turns  ·  30°', on: ship.snapTurns, press: () => ship.snapTurns = !ship.snapTurns },
-        { text: 'Motion vignette', on: ship.vignette, press: () => ship.vignette = !ship.vignette },
-        { text: 'Vibration', on: app.stage.vessel!.vibration, press: () => {
-          const vessel = app.stage.vessel!
-          vessel.vibration = !vessel.vibration
-        } },
-        record,
-        { text: 'Bridge sound', on: audio.enabled, hint: audio.status, press: () => void audio.toggle() },
-        { text: 'Computer voice', on: audio.computer, press: () => audio.computer = !audio.computer },
-        { text: '−  Volume', press: () => audio.volume = Math.max(0, audio.volume - 0.1) },
-        { text: '+  Volume', hint: Math.round(audio.volume * 100) + '%', press: () => audio.volume = Math.min(1, audio.volume + 0.1) },
-      ])
-      else if (shipPage === 'Autopilot') column(left, half, ship.landed ? [walk, rover, lift] : [
+      } else if (shipPage === 'Seat') {
+        const { inputs, guide } = app.stage.vessel!
+        const speed = (by: number) => {
+          ship.sensitivity = Math.max(0.25, Math.min(2, ship.sensitivity + by))
+          inputs.adjust({ sensitivity: ship.sensitivity })
+        }
+        column(left, half, [
+          { text: 'Recenter seat', press: () => { ship.centerView(); headset.recenter() } },
+          { text: 'Armrest controls', on: ship.controls, press: () => ship.controls = !ship.controls },
+          ship.controls ? { text: 'Chart in reach', on: ship.chartClose, press: () => { ship.chart = true; ship.chartClose = !ship.chartClose } } : null,
+          ship.jumpTime ? null : shuttle,
+          { text: 'Slower turns', press: () => speed(-0.25) },
+          { text: 'Faster turns', hint: ship.sensitivity * 100 + '%', press: () => speed(0.25) },
+          { text: 'Snap turns  ·  30°', on: ship.snapTurns, press: () => ship.snapTurns = !ship.snapTurns },
+          { text: 'Motion vignette', on: ship.vignette, press: () => ship.vignette = !ship.vignette },
+          { text: 'Vibration', on: app.stage.vessel!.vibration, press: () => {
+            const vessel = app.stage.vessel!
+            vessel.vibration = !vessel.vibration
+          } },
+          record,
+          { text: 'Bridge sound', on: audio.enabled, hint: audio.status, press: () => void audio.toggle() },
+          { text: 'Computer voice', on: audio.computer, press: () => audio.computer = !audio.computer },
+          { text: '−  Volume', press: () => audio.volume = Math.max(0, audio.volume - 0.1) },
+          { text: '+  Volume', hint: Math.round(audio.volume * 100) + '%', press: () => audio.volume = Math.min(1, audio.volume + 0.1) },
+        ])
+        const settings = inputs.settings
+        column(right, half, [null,
+          ...lessons.map(l => ({
+            text: l.title, on: guide.lesson === l.title, press: () => { guide.start(l.title, ship); board.mesh.visible = false },
+          })),
+          guide.canSkip ? { text: 'Skip step', press: () => { guide.skip(); board.mesh.visible = false } } : null,
+          guide.lesson ? { text: 'End lesson', press: () => guide.stop() } : null,
+          { text: 'Flight tips', on: settings.tips, press: () => inputs.adjust({ tips: !settings.tips }) },
+          { text: 'Invert pitch', on: settings.inverted, press: () => inputs.adjust({ inverted: !settings.inverted }) },
+          { text: 'Swap sticks', on: settings.swapSticks, press: () => inputs.adjust({ swapSticks: !settings.swapSticks }) },
+        ])
+        return list
+      } else if (shipPage === 'Autopilot') column(left, half, ship.landed ? [walk, rover, lift] : [
         ship.burn ? { text: 'Cancel burn', press: () => ship.takeControl() } :
           ship.canBurn ? { text: 'Plan burn', press: () => ship.planBurn() } : null,
         ship.canPlan ? { text: 'Landing site', on: !!ship.site, press: () => ship.planLanding() } : null,
@@ -667,6 +686,12 @@ export function panel(app: App, saves: FlightSaves) {
           board.line(saves.current.time, PAD + 22, 100 + 4 * ROW, 37, INK)
           board.paragraph(saves.note, PAD + 22, 100 + 5.2 * ROW, 36, SOFT, 875)
           return board.ground()
+        }
+        if (shipPage === 'Seat' && !app.ship.walker) {
+          const x = WIDTH / 2 + 22, { settings, saved } = app.stage.vessel!.inputs
+          board.line('Flight lessons', x, 100 + ROW / 2, 36, EMBER)
+          board.paragraph((settings.swapSticks ? 'Right stick moves. Left steers.' : 'Left stick moves. Right steers.') +
+            ' Lessons use your current flight.' + (saved ? '' : ' Settings last for this visit.'), x, 100 + ROW * 9.5, 34, SOFT, 415)
         }
         if (systems) {
           systems.forEach(([key, value], i) => {

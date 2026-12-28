@@ -504,8 +504,8 @@ body[data-pilot] > :not(canvas, .flight, .curtain, .loading, .diagnostics), body
 .flight select { font: inherit; background: #0c1928ba; border: 1px solid #96c8ed70; border-radius: 4px; padding: 3px 8px; color: white; cursor: pointer; max-width: 24vw; }
 .flight option { background: #0c1928; }
 .flight-hint, .flight-status { text-align: center; padding: 0 16px; }
-.helm:not([hidden]) ~ .flight-hint { visibility: hidden; }
-.flight-hint { color: #cee3ef; animation: brief 9s both; white-space: pre-wrap; }
+.flight-hint { position: absolute; width: 100%; color: #cee3ef; animation: brief 9s both; white-space: pre-wrap; }
+.flight-hint:has(+ .flight-lesson:not([hidden])) { visibility: hidden; }
 @keyframes brief { 80% { opacity: 1; } 100% { opacity: 0; } }
 .flight-status { position: absolute; top: 28%; width: 100%; color: var(--ember); font-size: 23px; }
 .flight-status.event { top: 14%; left: 50%; width: max-content; max-width: 85vw; transform: translateX(-50%); font-size: 17px; color: #b7eeff; border-radius: 6px; background: #041423cc; padding: 6px 12px; }
@@ -536,10 +536,43 @@ body[data-pilot] > :not(canvas, .flight, .curtain, .loading, .diagnostics), body
 .helm legend { color: #94aec2; font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase; padding-right: 10px; }
 .flight button[aria-current] { color: #86daf6; }
 .helm button[aria-current]::after { content: '✓'; float: right; }
-.flight-help strong { font-size: 20px; font-weight: 500; }
-.flight-help dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 16px; }
+.flight-help { width: min(394px, calc(100vw - 2 * var(--edge))); padding: 14px 20px 20px; background: #071320fa; touch-action: pan-y; }
+.flight-help header, .flight-help nav { display: flex; align-items: center; justify-content: space-between; }
+.flight-help header strong { font-size: 23px; font-weight: 500; }
+.flight-help header button { font-size: 26px; width: 40px; text-align: center; margin-right: -10px; }
+.flight-help button { touch-action: pan-y; min-height: 40px; }
+.flight-help nav { border-bottom: 1px solid #344e64; margin-bottom: 6px; }
+.flight-help nav button { color: #b6cadd; padding: 0 0.1em; border-bottom: 2px solid transparent; }
+.flight-help nav button[aria-current] { border-color: currentColor; }
+.flight-lessons button:has(strong) { display: grid; grid-template-columns: 1fr auto; width: 100%; padding: 12px 0; gap: 1px 14px; align-items: center; border-bottom: 1px solid #243b4c; white-space: normal; }
+.flight-lessons strong { font-size: 18px; font-weight: 500; }
+.flight-lessons button span:first-of-type { grid-column: 1; color: #c0d0dc; }
+.flight-lessons button span:last-child { grid-column: 2; grid-row: 1 / 3; color: var(--ember); }
+.flight-settings :is(label, button) { display: block; width: 100%; border-bottom: 1px solid #243b4c; padding: 9px 0; }
+.flight-settings span, .flight-settings button[aria-pressed='true'] { color: #86daf6; }
+.flight-settings span, .flight-settings button::after { float: right; }
+.flight-settings button::after { content: 'Off'; color: var(--soft); }
+.flight-settings button[aria-pressed='true']::after { content: 'On'; color: currentColor; }
+.flight-settings input { width: 100%; display: block; margin: 12px 0 5px; accent-color: #86daf6; }
+.flight-bindings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; margin-top: 8px; }
+.flight-bindings button { display: flex; align-items: center; justify-content: space-between; gap: 5px; border-bottom: 1px solid #243b4c; white-space: normal; }
+.flight-bindings kbd { min-width: 29px; text-align: center; padding: 1px 5px 2px; border-radius: 4px; background: #163349; border-bottom: 2px solid #355770; font: inherit; color: #bfefff; }
+.flight-bindings button[aria-current] kbd { background: var(--ember); color: #071320; }
+.flight-bindings + p:not(:empty) { color: var(--ember); }
+.flight-help dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 16px; padding-top: 10px; }
 .flight-help dt { color: #86daf6; }
 .flight-help p { color: var(--soft); margin-top: 12px; }
+.flight-lesson:not([hidden]) { display: flex; align-items: center; gap: 10px; margin: -12px auto 0; width: fit-content; max-width: min(560px, 94vw); padding: 9px 16px; border-left: 2px solid #86daf6; background: #06121ff0; font-size: 17px; }
+.flight-lesson > div > div { display: flex; align-items: center; gap: 16px; }
+.flight-lesson strong { font-weight: 500; font-size: 14px; color: #86daf6; }
+.flight-lesson i { display: flex; gap: 3px; }
+.flight-lesson i i { width: 12px; height: 4px; background: #375769; }
+.flight-lesson i .done { background: #86daf6; }
+.flight-lesson i .current { background: var(--ember); }
+.flight-lesson button { font-size: 15px; color: var(--soft); min-height: 40px; padding: 0 4px; }
+.flight-lesson:not([hidden]) ~ .flight-site:not([hidden]) { top: max(21%, 168px); }
+.flight-lesson:not([hidden]) ~ .flight-status.event { top: max(19%, 158px); }
+:is(.flight-help:popover-open, .helm:not([hidden])) ~ :is(.flight-hint, .flight-lesson) { visibility: hidden; }
 .helm:not([hidden]) ~ .flight-touch { display: none; }
 .flight-touch { position: absolute; inset: auto var(--edge) 23% var(--edge); justify-content: space-between; }
 .flight-touch button { padding: 10px 16px; border: 1px solid #93dcff60; background: #0e223ac9; border-radius: 6px; }
@@ -563,5 +596,22 @@ body[data-pilot] > :not(canvas, .flight, .curtain, .loading, .diagnostics), body
   .helm:not([hidden]) ~ :is(.flight-status, .site-guidance) { visibility: hidden; }
   .flight-site:not([hidden]) { top: 99px; font-size: 15px; gap: 12px; padding: 8px 12px; }
   .flight-hint { font-size: 13px; }
+  .flight-lesson:not([hidden]) { margin-top: 2px; padding: 7px 10px; font-size: 15px; gap: 6px; }
+  .flight-lesson:not([hidden]) ~ .flight-status:not(:empty) { top: max(26%, 194px); }
   .flight-help, .helm { top: 95px; max-height: calc(100dvh - 110px); }
+}
+@media (max-width: 440px) {
+  .flight-help { padding: 10px 14px 14px; }
+  .flight-bindings { gap: 0 10px; font-size: 14px; }
+  .flight-lesson > div > div { flex-wrap: wrap; gap: 4px 10px; }
+  .flight-lesson:not([hidden]) ~ .flight-site:not([hidden]) { top: 200px; }
+}
+@media (max-width: 360px) {
+  .flight-bar { font-size: 4.2vw; }
+  .flight-bar > div { gap: 6px; }
+  .flight-bar select { min-width: 64px; padding-inline: 4px; }
+}
+@media (max-height: 500px) {
+  .flight-help { top: 12px; max-height: calc(100dvh - 24px); }
+  .flight-lesson:not([hidden]) { font-size: 14px; }
 }

@@ -1,0 +1,156 @@
+import type { App } from '../app.ts'
+import { FINGERS, h, mark } from './dom.ts'
+import { axes, axisKeys, type Axis } from './flight-controls.ts'
+import { lessons } from './flight-guide.ts'
+import { flightKey } from './input.ts'
+
+/** One reference for both the pilot's chosen keys and the instructions shown in flight. */
+export function flightManual(app: App, closePanels: () => void) {
+  const vessel = () => app.stage.vessel!
+  const help = h('div', { class: 'sheet flight-help', attr: { id: 'flight-help', popover: 'auto', role: 'dialog', 'aria-label': 'Flight controls' } })
+  // Return keyboard control to the ship. Space would otherwise reopen the menu instead of braking.
+  const resume = () => help.parentElement?.focus()
+  const close = () => { help.hidePopover(); resume() }
+  const button = (text: string, click: () => void) => h('button', { on: { click } }, text)
+  const dismiss = button('×', close)
+  dismiss.setAttribute('aria-label', 'Close controls')
+  const intro = h('p', { class: 'flight-hint' })
+  const title = h('strong'), text = h('span'), progress = h('i', { attr: { 'aria-hidden': 'true' } })
+  const skip = button('Skip', () => { vessel().guide.skip(); resume() })
+  const stop = button('End', () => { vessel().guide.stop(); resume() })
+  skip.setAttribute('aria-label', 'Skip step')
+  stop.setAttribute('aria-label', 'End lesson')
+  const strip = h('div', { class: 'flight-lesson', hidden: true },
+    h('div', { attr: { role: 'status', 'aria-atomic': 'true' } }, h('div', {}, title, progress), text), skip, stop)
+
+  const current = button('End lesson', () => { vessel().guide.stop(); close() })
+  const learn = h('div', { class: 'flight-lessons' },
+    ...lessons.map(l => h('button', { on: { click: () => { vessel().guide.start(l.title, app.ship!); close() } } },
+      h('strong', {}, l.title), h('span', {}, l.detail), h('span', {}, 'Start'))),
+    current, h('p', {}, 'Practice in your current flight. Each prompt advances as you fly. Ending a lesson leaves the ship on its current course.'))
+
+  const change = (key: 'tips' | 'inverted' | 'vibration') => {
+    const { inputs } = vessel()
+    inputs.adjust({ [key]: !inputs.settings[key] })
+    refresh()
+  }
+  const toggle = (label: string, key: 'tips' | 'inverted' | 'vibration') =>
+    h('button', { attr: { 'aria-label': label }, on: { click: () => change(key) } }, label)
+  const tips = toggle('Flight tips', 'tips'), invert = toggle('Invert pitch', 'inverted')
+  const rumble = toggle('Vibration', 'vibration')
+  const speed = h('input', { type: 'range', min: '25', max: '200', step: '25', attr: { 'aria-label': 'Turn speed' } })
+  const rate = h('span', { attr: { 'aria-hidden': 'true' } })
+  speed.oninput = () => {
+    if (!app.ship) return
+    app.ship.sensitivity = speed.valueAsNumber / 100
+    vessel().inputs.adjust({ sensitivity: app.ship.sensitivity })
+    refresh()
+  }
+  const settings = h('div', { class: 'flight-settings' },
+    h('label', {}, 'Turn speed', rate, speed), invert, rumble, tips,
+    h('p', {}, 'Pitch inversion applies to drag and VR steering. Flight tips appear briefly when the ship changes modes.'))
+  const status = h('p', { attr: { role: 'status' } })
+  const persistence = h('p', {}, 'Storage unavailable. Settings apply to this visit only.')
+  let capture: Axis | null = null
+  const bindings = axisKeys.map(axis => {
+    const b = button('', () => {
+      capture = capture === axis ? null : axis
+      status.textContent = capture ? 'Press a key for ' + axes[axis].toLowerCase() + '. Esc cancels.' : ''
+      refresh()
+    })
+    b.setAttribute('aria-label', 'Change key for ' + axes[axis].toLowerCase())
+    return b
+  })
+  const reset = button('Restore default keys', () => {
+    capture = null
+    vessel().inputs.resetKeys()
+    status.textContent = 'Default flight keys restored.'
+    refresh()
+  })
+  const remap = h('div', {}, h('p', {}, 'Select an action, then press a key. A shared key swaps the two actions.'),
+    h('div', { class: 'flight-bindings' }, ...bindings), status, reset)
+  const reference = h('dl')
+  const about = h('div', {}, reference,
+    h('p', {}, 'Amber marks the target. Cyan shows the direction of travel. The pink cross points opposite your motion.'),
+    h('p', {}, 'On foot, walk with W A S D, run with Shift, jump with Space and use F for the lamp.'),
+    h('p', {}, 'After landing, use G to deploy Lynx and G again to enter. Drive with W A S D. Shift increases speed, Space brakes, V changes view and R sets the rover upright. Stop before pressing G to step out.'),
+    h('p', {}, 'Flight starts in real time. Your original timeline resumes when you leave.'))
+  const pages = [learn, settings, remap, about]
+  const tabs = ['Lessons', 'Steering', 'Keys', 'Reference'].map((name, i) => button(name, () => open(i)))
+  function open(i: number) {
+    capture = null
+    status.textContent = ''
+    pages.forEach((page, j) => { page.hidden = i !== j; mark(tabs[j]!, i === j) })
+    help.scrollTop = 0
+    refresh()
+  }
+  help.append(h('header', {}, h('strong', {}, 'Flight controls'), dismiss), h('nav', {}, ...tabs), ...pages, persistence)
+  help.addEventListener('beforetoggle', e => {
+    capture = null
+    if (e.newState !== 'open') return
+    closePanels()
+    open(0)
+  })
+  window.addEventListener('keydown', e => {
+    if (!capture || !help.matches(':popover-open') || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return
+    if (e.key !== 'Tab') e.preventDefault()
+    if (e.repeat) return
+    const cancel = e.key === 'Escape' || e.key === 'Tab'
+    status.textContent = cancel ? '' : vessel().inputs.bind(capture, flightKey(e))
+    capture = null
+    refresh()
+  }, true)
+
+  function refresh() {
+    const { inputs, guide } = vessel(), { settings } = inputs
+    const key = (k: Axis) => inputs.label(k)
+    const keys = (...list: Axis[]) => list.map(key).join(' ')
+    current.hidden = !guide.lesson
+    persistence.hidden = inputs.saved
+    invert.setAttribute('aria-pressed', String(settings.inverted))
+    tips.setAttribute('aria-pressed', String(settings.tips))
+    rumble.setAttribute('aria-pressed', String(settings.vibration))
+    speed.valueAsNumber = Math.round(app.ship!.sensitivity * 100)
+    rate.textContent = speed.value + '%'
+    speed.setAttribute('aria-valuetext', rate.textContent)
+    if (!remap.hidden) axisKeys.forEach((axis, i) => {
+      const b = bindings[i]!
+      b.setAttribute('aria-description', 'Current key ' + key(axis))
+      b.replaceChildren(axes[axis], h('kbd', {}, capture === axis ? '…' : key(axis)))
+      mark(b, capture === axis)
+    })
+    intro.textContent = FINGERS ? 'Drag to steer   ·   Hold Thrust to accelerate   ·   Controls for lessons'
+      : keys('w', 'a', 's', 'd') + ' to thrust   ·   Drag to steer   ·   ' + key('shift') + ' to boost   ·   ' + key(' ') + ' to brake   ·   Controls for lessons'
+    if (!about.hidden) reference.replaceChildren(...[
+      [keys('w', 's'), 'Forward / reverse'], [keys('a', 'd'), 'Strafe'], [keys('q', 'e'), 'Descend / rise'],
+      [keys('arrowup', 'arrowdown'), 'Pitch'], [keys('arrowleft', 'arrowright'), 'Turn'], [keys('z', 'x'), 'Roll'],
+      [key('shift'), 'Boost while thrusting'], [key(' '), 'Cut warp and brake'], ['− +', 'Engine power'],
+      ['Drag', 'Steer or orbit the chase camera'], ['Shift + drag', 'Look around the bridge'], ['Scroll', 'Zoom in chase view'],
+      ['C', 'Center view'], ['M', 'Star chart'], ['N', 'Navigation instruments'], ['R', 'Rotation assist'], ['I', 'Inertial dampeners'],
+      ['K', 'Hold position'], ['O', 'Stabilize orbit'], ['[ ]', 'Change target'], ['F', 'Warp · ' + keys('w', 's') + ' for speed'],
+      ['G', 'Jump into orbit or recover'], ['V', 'Cockpit / chase'], ['T', 'Flight time · 1× / 10× / 100×'],
+      ['P', 'Pause flight'], ['Esc', 'Exit ship'], ['Enter', 'Leave seat / return to helm'], ['H', 'Headlights'],
+      ['L', 'Lower / retract landing gear'], ['B', 'Walk outside / board ship'], ['U', 'Lift off into a hover'],
+    ].flatMap(([k, label]) => [h('dt', {}, k!), h('dd', {}, label!)]))
+  }
+
+  let previous = ''
+  function tick(busy: boolean) {
+    const { guide, inputs } = vessel()
+    const hide = !guide.text || !!app.ship?.planning || !!app.ship?.planner
+    if (strip.hidden !== hide) strip.hidden = hide
+    const hideIntro = busy || !inputs.settings.tips
+    if (intro.hidden !== hideIntro) intro.hidden = hideIntro
+    if (hide) return
+    const content = guide.heading + guide.text
+    if (content === previous) return
+    previous = content
+    title.textContent = guide.heading
+    text.textContent = guide.text
+    skip.hidden = !guide.canSkip
+    stop.hidden = !guide.lesson
+    progress.replaceChildren(...Array.from({ length: guide.total }, (_, i) =>
+      h('i', { class: i < guide.index ? 'done' : i === guide.index ? 'current' : '' })))
+  }
+  return { help, intro, strip, tick, refresh }
+}

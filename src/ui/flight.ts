@@ -11,6 +11,7 @@ import { landingPicker } from './sites.ts'
 import { type FlightSaves, saveMenu } from './flight-saves.ts'
 import { operationsMenu } from './operations.ts'
 import { suitControls } from './suit.ts'
+import { flightManual } from './manual.ts'
 import { directions, portGuide } from '../view/instruments.ts'
 import { distance, FINGERS, h, mark } from './dom.ts'
 
@@ -93,9 +94,12 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
     action('VR diagnostics', 'Record performance or review the last session', () => diagnostics()))
   const commands = COMMANDS.map((order) => ({ order, button: action(order, order, () => {
     app.ship?.command(order)
-    if (order === 'Land') show(orders)
+    if (order === 'Land' || order === 'Face target' && app.stage.vessel?.guide.lesson === 'Navigation') show(orders)
   }) }))
-  const cancel = action('Take control', 'Disengage autopilot', () => app.ship?.takeControl())
+  const cancel = action('Take control', 'Disengage autopilot', () => {
+    app.ship?.takeControl()
+    if (app.stage.vessel?.guide.lesson) show(orders)
+  })
   const progress = h('output')
   const gear = action('Landing gear', 'Extend or retract the landing gear · L', () => app.ship?.toggleGear())
   const hover = action('Hover', 'Use thrusters to match the surface below 30 km', () => app.ship?.hover())
@@ -157,8 +161,8 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
     h('fieldset', {}, h('legend', {}, 'New encounter'), ...trials.slice(3, -2)),
     h('p', {}, 'Each encounter starts fresh. Reset returns to your departure.'), trials.at(-1)!)
   const files = saveMenu(saves), ops = operationsMenu(app, () => show(ops.element))
-  function show(panel: HTMLElement) {
-    const open = panel.hidden
+  function show(panel?: HTMLElement) {
+    const open = panel?.hidden
     if (open && panel === files.element) saves.open()
     for (const [page, button] of [[helm, toggle], [orders, auto], [systems, engineering], [lab, experiments], [files.element, saved], [ops.element, operations]] as const) {
       page.hidden = page !== panel || !open
@@ -171,20 +175,8 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
   const saved = action('Saves', 'Save or restore a flight on this device', () => show(files.element))
   const operations = action('Ops', 'Traffic, science, missions and flight physics', () => show(ops.element))
   const engineering = action('Systems', 'Ship systems and environmental sensors', () => show(systems))
-  const help = h('div', { class: 'sheet flight-help', attr: { id: 'flight-help', popover: 'auto' } },
-    h('strong', {}, 'Flight controls'),
-    h('dl', {}, ...[
-      ['W S', 'Thrust forward / back'], ['A D', 'Strafe'], ['Q E', 'Descend / rise'], ['Drag or arrows', 'Steer'], ['Z X', 'Roll'],
-      ['− +', 'Engine power'], ['Shift + drag', 'Look around the bridge'], ['Drag / scroll', 'Orbit / zoom in chase view'], ['C', 'Center view'], ['M', 'Star chart'], ['N', 'Navigation instruments'], ['R', 'Rotation assist'], ['I', 'Inertial dampeners'], ['K', 'Hold position'], ['O', 'Stabilize orbit'],
-      ['Shift', 'Boost while thrusting'], ['Space', 'Cut warp and brake'], ['[ ]', 'Change target'], ['F', 'Manual warp · W / S for speed'], ['G', 'Jump into orbit'], ['V', 'Cockpit / chase'], ['T', 'Flight time · 1× / 10× / 100×'], ['P', 'Pause flight'], ['Esc', 'Exit ship'],
-      ['Enter', 'Leave seat / return to helm'], ['H', 'Headlights'], ['L', 'Lower / retract landing gear'], ['B', 'Walk outside / board ship'], ['U', 'Lift off into a hover'],
-    ].flatMap(([key, label]) => [h('dt', {}, key!), h('dd', {}, label!)])),
-    h('p', {}, 'Release thrust to coast. Amber marks your target. Cyan shows the direction of travel, a pink cross its opposite. Jump also recovers the ship after an impact.'),
-    h('p', {}, 'Open Autopilot → Landing site to choose a waypoint, or Land for an automatic survey. In a hover, use Q / E to settle or rise. On foot use W A S D to walk, Shift to run, Space to jump and F for the flashlight.'),
-    h('p', {}, 'After landing, use G to deploy Lynx and G again to enter. Drive with W A S D. Shift increases speed, Space brakes, V changes view and R sets the rover upright. Stop before pressing G to step out.'),
-    h('p', {}, 'Flight starts in real time. Your original timeline resumes when you leave.'))
+  const handbook = flightManual(app, () => show())
   const status = h('div', { class: 'flight-status', attr: { role: 'status' } })
-  const hint = h('p', { class: 'flight-hint' }, FINGERS ? 'Drag to steer • Hold thrust to accelerate' : 'W A S D to thrust   ·   Drag to steer   ·   Shift to boost   ·   Space to brake')
   const craft = h('span', {}, 'Asteria')
   const bar = h('div', { class: 'flight-bar' },
       h('div', {}, craft, target, jump, warp, rate, auto, experiments, saved),
@@ -202,8 +194,8 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
   const stops = h('div', { hidden: true })
   const cabin = h('div', { class: 'suit-bar aboard-bar', hidden: true },
     h('div', {}, room, cabinPause, action('Take seat', 'Return to the helm · Enter', () => app.ship?.changeSeat())), stops)
-  const element = h('section', { class: 'flight', hidden: true, attr: { 'aria-label': 'Flight deck' } },
-    bar, helm, orders, systems, lab, files.element, ops.element, help, hint, status, surface, cabin, suit.bar, suit.drive, suit.map, guidance, picker.element, editor.element)
+  const element = h('section', { class: 'flight', hidden: true, tabIndex: -1, attr: { 'aria-label': 'Flight deck' } },
+    bar, helm, orders, systems, lab, files.element, ops.element, handbook.help, handbook.intro, handbook.strip, status, surface, cabin, suit.bar, suit.drive, suit.map, guidance, picker.element, editor.element)
   let touch: HTMLButtonElement[] | undefined
   if (FINGERS) {
     const press = (label: string, drive: (on: boolean) => void) => {
@@ -261,7 +253,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
     editor.tick()
     files.tick()
     ops.tick()
-    if (ship.planner || ship.planning) return
+    if (ship.planner || ship.planning) return handbook.tick(true)
     element.classList.toggle('docking', !!ship.docking?.manual)
     const walking = !!ship.walker || !!ship.interior
     if (touch) element.classList.toggle('wide-cockpit', !walking && app.stage.rig.camera.fov > 69)
@@ -303,8 +295,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
       guidance.classList.toggle('caution', !!hazard)
       guidance.value = (hazard || name || 'Site') + '   ·   ' + directions(ship) + '\n' + distance(Math.max(0, height)) + ' above ground' + drift
     }
-    const hideHint = showGuide || ship.secured || walking || !!ship.docking
-    if (hint.hidden !== hideHint) hint.hidden = hideHint
+    handbook.tick(showGuide || ship.secured || walking || !!ship.docking)
     const aboard = ship.landed && !walking
     if (surface.hidden === aboard) surface.hidden = !aboard
     if (aboard) {
@@ -458,7 +449,8 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
   function update() {
     element.hidden = !app.ship
     if (!files.element.hidden) show(files.element)
-    if (!app.ship) return help.hidePopover()
+    if (!app.ship) return handbook.help.hidePopover()
+    handbook.refresh()
     listTargets()
     tick()
   }

@@ -15,7 +15,7 @@ test('a pinched throttle follows wrist motion and stays released after a trackin
     wrist: new Vector3(), touch: new Vector3(-0.355, -0.289, -0.324),
   }
   const headset = { hands: [hand] }
-  const vessel = { arms: { held: new Set(), hit: () => null }, audio: { click() {} }, chartHit: () => null }
+  const vessel = { arms: { held: new Set(), hit: () => null }, inputs: { settings: {} }, audio: { click() {} }, chartHit: () => null }
   const app = { ship, stage: { headset, vessel } } as unknown as App
   const deck = deckInput(app, { open: false } as Panel)
   deck.begin(hand, { control: 'Throttle', direct: true, range: 0, point: hand.touch.clone() }, false)

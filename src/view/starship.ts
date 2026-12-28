@@ -3,7 +3,9 @@ import type { Ship } from '../sim/ship.ts'
 import { G, IMPULSE } from '../sim/propulsion.ts'
 import { warpSpeed } from '../sim/warp.ts'
 import { Board } from '../ui/board.ts'
-import { distance } from '../ui/dom.ts'
+import { FlightControls } from '../ui/flight-controls.ts'
+import { FlightGuide } from '../ui/flight-guide.ts'
+import { distance, FINGERS } from '../ui/dom.ts'
 import { countdown, directions, drawNavigation } from './instruments.ts'
 import { AU } from '../sim/world.ts'
 import { BridgeAudio } from './audio.ts'
@@ -190,7 +192,10 @@ export class Starship {
   readonly fieldMap: FieldMap
   private readonly swarm = rocks()
   readonly audio = new BridgeAudio()
-  vibration = !matchMedia('(prefers-reduced-motion: reduce)').matches
+  readonly inputs = new FlightControls(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+  readonly guide = new FlightGuide(this.inputs)
+  get vibration() { return this.inputs.settings.vibration }
+  set vibration(on: boolean) { this.inputs.adjust({ vibration: on }) }
   rumble = 0
   readonly arms: Armrests
   private readonly helmet: Helmet
@@ -249,6 +254,7 @@ export class Starship {
   }
 
   board(pilot: Ship) {
+    this.guide.stop()
     this.gear = pilot.gear ? 1 : 0
     this.shutters = this.rumble = 0
     this.elapsed = 1
@@ -260,6 +266,8 @@ export class Starship {
 
   update(pilot: Ship, rig: Rig, headset: Headset, dt: number) {
     const vr = headset.on
+    const device = vr ? headset.hands.some(h => h.source.hand) ? 'hand' : 'controller' : FINGERS ? 'touch' : 'keyboard'
+    this.guide.tick(pilot, dt, device)
     const { eye, camera: { aspect } } = rig
     const { root, helm, nav, course, jump, panel } = this
     const home = pilot.mothership
@@ -287,7 +295,7 @@ export class Starship {
     this.globe.update(pilot.planner, vr)
     this.fieldMap.update(pilot.walker, vr, this.landscape)
     this.arms.root.visible = helm.visible && !pilot.planner
-    if (this.arms.root.visible) this.arms.update(pilot, vr, dt)
+    if (this.arms.root.visible) this.arms.update(pilot, vr, dt, this.guide.cue)
     const shade = this.shade.material.uniforms
     const rate = this.last.angleTo(pilot.view) / Math.max(dt, 0.001)
     this.last.copy(pilot.view)

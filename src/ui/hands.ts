@@ -271,6 +271,7 @@ export function hands(app: App, menu: Panel) {
     let pitch = 0, yaw = 0, roll = 0, boost = false, brake = false
     const { ship } = app
     const now = new Set<string>(), { hands } = headset
+    const swap = !!ship && !ship.walker && !ship.interior && !ship.planner && !ship.planning && stage.vessel!.inputs.settings.swapSticks
     const steering = steerWheel()
     if (!ship && hands.length && hands.every((h) => h.source.hand)) menu.show(true) // they have no button to bring it back with
     // the first two axes are for touchpads, which these controllers do not have
@@ -282,19 +283,21 @@ export function hands(app: App, menu: Panel) {
         if (!tracked) continue
         const capture = deck.grabs.get(source)
         const right = handedness === 'right'
-        if (right) {
+        if (right !== swap) {
           pitch = -stick(gamepad.axes[3] ?? 0)
           const across = -stick(gamepad.axes[2] ?? 0)
           if (gamepad.buttons[3]?.pressed && !ship.walker) roll = across
           else yaw = across
           if (gamepad.buttons[3]?.pressed) now.add('right stick')
-          boost = !deck.consumed.get(source) && !wheel.has(source) && !!gamepad.buttons[1]?.pressed
         } else {
           x = stick(gamepad.axes[2] ?? 0)
           y = stick(gamepad.axes[3] ?? 0)
+          if (gamepad.buttons[3]?.pressed) now.add('left stick')
+        }
+        if (right) boost = !deck.consumed.get(source) && !wheel.has(source) && !!gamepad.buttons[1]?.pressed
+        else {
           brake = !deck.consumed.get(source) && !wheel.has(source) && !!gamepad.buttons[1]?.pressed
           if (steering !== undefined && gamepad.buttons[0]?.pressed) brake = true
-          if (gamepad.buttons[3]?.pressed) now.add('left stick')
         }
         const trigger = stick(gamepad.buttons[0]?.value ?? 0)
         if (trigger && !menu.open && !capture && !deck.consumed.has(source) && !deck.hit(tracked)) lift += (right ? 1 : -1) * trigger

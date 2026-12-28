@@ -53,8 +53,10 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
         if (moved > 5) stage.vessel?.globe.rotate(dx * unit, dy * unit)
       } else if (app.ship.interior || app.ship.external || (e.shiftKey && !app.ship.walker)) app.ship.look(-dx * grip(), -dy * grip())
       else {
-        const sensitivity = grip() / (2 * (app.ship.walker?.magnification ?? 1))
-        app.ship.steer(-dy * sensitivity, -dx * sensitivity)
+        const { walker, sensitivity } = app.ship
+        const speed = grip() * (walker ? 1 / walker.magnification : sensitivity) / 2
+        const invert = !walker && stage.vessel!.inputs.settings.inverted
+        app.ship.steer((invert ? dy : -dy) * speed, -dx * speed)
       }
       return
     }
@@ -130,6 +132,10 @@ export function worldAt(app: App, slack: { near: number; large: number; close: n
 
 const NUMBERS: BodyId[] = ['sun', 'mercury', 'venus', 'earth', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune', 'pluto']
 
+// On a shifted number or punctuation key, keyup can report a different character.
+const unshifted: Record<string, string> = { Comma: ',', Period: '.', Slash: '/', Quote: "'", Semicolon: ';', Backquote: '\x60' }
+export const flightKey = (e: KeyboardEvent) => /^Digit[0-9]$/.test(e.code) ? e.code.slice(-1) : unshifted[e.code] ?? e.key.toLowerCase()
+
 export interface KeyHooks {
   find: () => void
   quiet: () => void
@@ -161,6 +167,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
       }
       ship.thrust.set(axis('d', 'a'), axis('e', 'q'), axis('s', 'w'))
       ship.turn.set(axis('arrowup', 'arrowdown'), axis('arrowleft', 'arrowright'), axis('z', 'x'))
+      if (!ship.walker) ship.turn.multiplyScalar(ship.sensitivity)
       ship.boost = held.has('shift')
       ship.brake = held.has(' ')
       return
@@ -178,7 +185,13 @@ export function keyboard(app: App, hooks: KeyHooks) {
   }
   window.addEventListener('blur', stop)
   document.addEventListener('visibilitychange', stop)
-  document.addEventListener('beforetoggle', stop, true)
+  document.addEventListener('beforetoggle', (e) => {
+    if (app.ship && (e.target as HTMLElement).id === 'flight-help') {
+      // Reading the manual releases pedals and keys without cancelling the flight plan.
+      held.clear()
+      steer()
+    } else stop()
+  }, true)
   // The browser menu can take the key release without blurring the window.
   document.addEventListener('contextmenu', stop, true)
   // Firefox skips contextmenu on Shift + right-click, including while boosting.
@@ -186,11 +199,14 @@ export function keyboard(app: App, hooks: KeyHooks) {
     if (e.button === 2) stop()
   }, true)
   document.addEventListener('focusin', (e) => {
-    if ((e.target as HTMLElement).matches('input')) stop()
+    const el = e.target as HTMLElement
+    if (el.matches('input') && !el.closest('#flight-help')) stop()
   })
+  const command = (e: KeyboardEvent) => app.ship && !app.ship.walker && !app.ship.interior
+    ? app.stage.vessel!.inputs.resolve(flightKey(e)) : e.key.toLowerCase()
   document.addEventListener('keyup', (e) => {
     checkSeat()
-    if (held.delete(e.key.toLowerCase())) {
+    if (held.delete(command(e))) {
       steer()
       if (!held.size) steering = null
     }
@@ -203,7 +219,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
     const el = e.target as HTMLElement
     if (document.querySelector('.diagnostics:popover-open')) return
     if (app.editing || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || el.matches('input[type=search], input[type=datetime-local]')) return
-    const key = e.key.toLowerCase()
+    let key = e.key.toLowerCase()
     if (el.matches('input[type=range]') && /^(arrow|home|end|page)/.test(key)) return // sliders have their own use for these
     const { ship } = app
     if (ship) {
@@ -236,6 +252,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
       if (document.querySelector(':popover-open') || el.matches('select') || app.stage.headset.on) return
       if ((key === ' ' || key === 'enter') && el.matches('button')) return
       if (e.repeat) return e.preventDefault()
+      key = command(e)
       checkSeat()
       if (key === 'enter' && !ship.walker || key === 'escape' && ship.interior) {
         held.clear()
