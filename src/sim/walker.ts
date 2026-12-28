@@ -2,6 +2,7 @@ import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three'
 import { datum, groundKind } from './elevation.ts'
 import { G } from './propulsion.ts'
 import type { Ship } from './ship.ts'
+import { Rover } from './rover.ts'
 import type { Surface } from './surface.ts'
 import { arc, type SurfaceLog, type SurfaceMap } from './surface-nav.ts'
 
@@ -26,6 +27,7 @@ export class Walker {
   slope = 0
   sliding = false
   map?: SurfaceMap
+  vehicle?: Rover
   magnification = 1
 
   constructor(readonly ground: Surface, pose: Quaternion, private pitch: number, readonly log: SurfaceLog) {
@@ -45,14 +47,14 @@ export class Walker {
   plant() {
     if (!this.grounded) return
     // Place the mast a step ahead so it clears the helmet.
-    const p = this.up.clone().addScaledVector(this.forward, 0.0016 / this.floor).normalize()
+    const p = this.up.clone().addScaledVector(this.forward, (this.vehicle ? 0.0032 : 0.0016) / this.floor).normalize()
     const nearby = this.log.marks.find(m => m.kind === 'beacon' && m.local.distanceTo(p) * this.floor < 0.001)
     this.log.target = nearby ?? this.log.add('beacon', p)
     if (this.map) this.map.cursor = undefined
   }
 
   binoculars() {
-    if (!this.map) this.magnification = this.magnification === 1 ? 4 : 1
+    if (!this.map && !this.vehicle) this.magnification = this.magnification === 1 ? 4 : 1
   }
 
   zoom(change: number) {
@@ -66,13 +68,17 @@ export class Walker {
   }
 
   look(pitch: number, yaw: number) {
+    if (this.vehicle) {
+      this.vehicle.look(pitch, yaw)
+      return this.vehicle.view(this.position, this.attitude)
+    }
     this.forward.applyAxisAngle(this.up, yaw)
     this.pitch = MathUtils.clamp(this.pitch + pitch, -1.55, 1.55)
     this.place()
   }
 
   jump(steady: boolean) {
-    if (!this.grounded) return
+    if (this.vehicle || !this.grounded) return
     // Equal push-off speed gives longer, higher arcs on small moons. Short hops limit airtime on level ground.
     const impulse = steady ? Math.min(0.0016, 0.6 * this.gravity) : 0.0022
     this.velocity.addScaledVector(this.up, impulse)
@@ -80,7 +86,58 @@ export class Walker {
     this.impact = 0
   }
 
+  deploy() {
+    const { up, forward, ground } = this
+    const at = up.clone().addScaledVector(forward, 0.00565 / ground.host.body.radius).normalize()
+    ground.rover = new Rover(ground, at, forward.clone().applyAxisAngle(up, -2.38))
+    forward.copy(ground.rover.up).projectOnPlane(up).normalize()
+    this.pitch = -0.09
+    this.magnification = 1
+    this.place()
+  }
+
+  enter(rover: Rover) {
+    this.vehicle = rover
+    this.magnification = 1
+    this.impact = this.height = 0
+    this.sliding = false
+    rover.centerView()
+    this.ride(rover)
+  }
+
+  exit() {
+    const rover = this.vehicle
+    if (!rover?.canExit) return
+    this.vehicle = undefined
+    direction.crossVectors(rover.forward, rover.up).normalize()
+    this.up.copy(rover.up).addScaledVector(direction, -4.6 / rover.centre.length()).normalize()
+    this.forward.copy(direction).projectOnPlane(this.up).normalize()
+    this.velocity.setScalar(0)
+    rover.velocity.setScalar(0)
+    rover.angular.setScalar(0)
+    this.pitch = -0.15
+    this.grounded = true
+    this.floor = this.ground.radius(this.up)
+    this.contact()
+    this.place()
+  }
+
+  private ride(rover: Rover) {
+    this.up.copy(rover.up)
+    this.forward.copy(rover.forward)
+    this.velocity.copy(rover.velocity).multiplyScalar(0.001)
+    this.floor = rover.centre.length() * 0.001
+    this.grounded = rover.canExit
+    this.slope = rover.tilt
+    rover.view(this.position, this.attitude)
+  }
+
   walk(ship: Ship, dt: number) {
+    if (this.vehicle) {
+      this.vehicle.step(dt, -ship.thrust.z, ship.thrust.x, ship.brake, ship.boost)
+      this.vehicle.look(ship.turn.x * dt, ship.turn.y * dt * 1.4)
+      return this.ride(this.vehicle)
+    }
     const { up, forward } = this
     forward.applyAxisAngle(up, ship.turn.y * dt * 1.4 / this.magnification)
     want.crossVectors(forward, up).multiplyScalar(ship.thrust.x).addScaledVector(forward, -ship.thrust.z).clampLength(0, 1)
@@ -112,6 +169,16 @@ export class Walker {
       if (velocity.lengthSq() < 1e-22) return
     } else velocity.addScaledVector(up, -gravity * dt / 2)
 
+    const { rover } = this.ground
+    if (rover && this.height < 0.0025) {
+      // Slide around the parked rover rather than passing through the seat and wheels.
+      direction.subVectors(up, rover.up).multiplyScalar(rover.centre.length())
+      direction.addScaledVector(rover.forward, -MathUtils.clamp(direction.dot(rover.forward), -0.85, 0.85))
+      if (direction.lengthSq() < 1.54 ** 2) {
+        direction.projectOnPlane(up).normalize()
+        velocity.addScaledVector(direction, -Math.min(0, velocity.dot(direction)))
+      }
+    }
     step.copy(up).multiplyScalar(this.floor + this.height).addScaledVector(velocity, dt)
     const radius = step.length()
     up.copy(step).normalize()

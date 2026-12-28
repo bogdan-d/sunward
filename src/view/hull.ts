@@ -26,7 +26,8 @@ export function parts() {
     add(new BoxGeometry(w, h, d).rotateZ(roll).rotateX(pitch).rotateY(yaw).translate(x, y, z), c)
   const oval = (c: number, x: number, y: number, z: number, w: number, h: number, d: number) =>
     add(new SphereGeometry(1, 32, 16).scale(w, h, d).translate(x, y, z), c)
-  const mesh = (exterior: boolean) => new Mesh(mergeGeometries(pieces), paint({
+  const geometry = () => mergeGeometries(pieces)
+  const mesh = (exterior: boolean) => new Mesh(geometry(), paint({
     uniforms: {
       sun: { value: new Vector3() }, tintSun: { value: new Color() }, exterior: { value: exterior },
       power: { value: 0 }, time: { value: 0 }, alert: { value: 0 },
@@ -85,7 +86,7 @@ export function parts() {
         gl_FragColor = vec4(mix(hull,lamp,min(1.,coat.a)),1.);
       }`,
   }))
-  return { add, box, oval, mesh }
+  return { add, box, oval, geometry, mesh }
 }
 
 /** Asteria, a survey cruiser with a terraced forward deck and split drive booms. Bow points down −Z. */

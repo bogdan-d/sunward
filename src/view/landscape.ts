@@ -16,6 +16,7 @@ import { paint } from './paint.ts'
 import { UNITS_PER_AU } from './scale.ts'
 import { stones } from './stones.ts'
 import { beacons } from './beacons.ts'
+import { roverUniforms, roverView } from './rover.ts'
 import { Weather } from './weather.ts'
 import { Downwash } from './downwash.ts'
 import lamps from './glsl/lamps.glsl?raw'
@@ -56,7 +57,7 @@ export class Landscape {
   private readonly grid = new Mesh(grid(), paint({
     uniforms: {
       uAnchor: { value: new Vector3() }, uViewer: { value: new Vector3() }, uTile: { value: new Vector4() },
-      ...this.weather.uniforms, ...this.lamp, uTint: { value: new Color() },
+      ...this.weather.uniforms, ...this.lamp, ...roverUniforms(), uTint: { value: new Color() },
       uIce: { value: false }, uVolcanic: { value: false }, uLava: { value: false },
       uShip: { value: new Vector3() }, uToHull: { value: new Matrix3() }, uShadow: { value: 0 },
       uHeadlights: { value: false }, uLandingLights: { value: false },
@@ -77,6 +78,7 @@ export class Landscape {
   }))
   private readonly stones = stones(this.grid.material.uniforms)
   private readonly beacons = beacons(this.grid.material.uniforms)
+  private buggy?: ReturnType<typeof roverView>
   private readonly dust = new Downwash(this.grid.material.uniforms)
   private worker?: Worker
   private pending = false
@@ -232,6 +234,12 @@ export class Landscape {
     u.uHeadlights!.value = ship.headlights && !ship.systems.lost && ground.height < 0.6
     u.uLandingLights!.value = ship.landingLights && ship.gear && !ship.systems.lost && ground.height < 0.6
     this.beacons.update(ground, ship.surfaceLog, this.anchor)
+    if (ground.rover && !this.buggy) {
+      this.buggy = roverView(u)
+      this.root.add(this.buggy.root)
+    }
+    u.uDeployed!.value = !!ground.rover
+    this.buggy?.update(ground.rover, this.anchor)
     this.dust.update(ship, ground, this.anchor, dt)
     u.uShadow!.value = 1 - smoothstep(ground.height, 0.07, 0.2)
     u.uShip!.value.subVectors(ship.position, host.position).applyQuaternion(inverse).sub(this.anchor)

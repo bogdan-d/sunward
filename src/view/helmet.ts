@@ -1,4 +1,4 @@
-import { Group, MathUtils, Mesh, PlaneGeometry, Quaternion, RingGeometry, SRGBColorSpace, Vector3, type WebGLRenderer } from 'three'
+import { Group, MathUtils, Mesh, PlaneGeometry, Quaternion, RingGeometry, SRGBColorSpace, Vector3, type PerspectiveCamera, type WebGLRenderer } from 'three'
 import { pressureAt } from '../sim/hazards.ts'
 import type { Ship } from '../sim/ship.ts'
 import { initialTemperature } from '../sim/thermal.ts'
@@ -95,10 +95,11 @@ export class Helmet {
     this.root.add(this.rim, this.lenses, this.motion.mesh, this.environment.mesh, this.tape.mesh, this.zoom.mesh)
   }
 
-  update(ship: Ship, headset: Headset, aspect: number, light: Vector3, dt: number) {
+  update(ship: Ship, headset: Headset, camera: PerspectiveCamera, light: Vector3, dt: number) {
     const { root, rim, motion, environment } = this, { walker, suit } = ship
     const power = walker?.magnification ?? 1, scope = power > 1
-    root.visible = !!walker && (suit.visor || scope) && !walker.map
+    const rover = walker?.vehicle
+    root.visible = !!walker && (suit.visor || scope || !!rover) && !walker.map
     if (!walker || !root.visible) { this.elapsed = 1; return }
     const vr = headset.on
     if (vr) {
@@ -108,9 +109,11 @@ export class Helmet {
       root.position.setScalar(0)
       root.quaternion.identity()
     }
-    const half = depth * Math.tan(34 * Math.PI / 180)
+    const { aspect } = camera
+    const half = depth * Math.tan(camera.fov * Math.PI / 360) * power
     root.scale.set(1 / power, 1 / power, 1)
-    rim.visible = motion.mesh.visible = environment.mesh.visible = !scope
+    rim.visible = environment.mesh.visible = !scope && !rover
+    motion.mesh.visible = !scope
     this.lenses.visible = this.zoom.mesh.visible = scope
     if (scope) {
       const { lenses, zoom } = this, u = lenses.material.uniforms
@@ -143,7 +146,7 @@ export class Helmet {
     const y = vr ? -depth * 0.47 : -half * 0.935 + width * 0.085
     motion.mesh.scale.setScalar(width)
     environment.mesh.scale.setScalar(width)
-    motion.mesh.position.set(stack ? 0 : -width * 0.515, stack ? y + width * 0.186 : y, -depth)
+    motion.mesh.position.set(stack || rover ? 0 : -width * 0.515, stack && !rover ? y + width * 0.186 : y, -depth)
     environment.mesh.position.set(stack ? 0 : width * 0.515, y, -depth)
     const w = vr ? depth * 0.92 : half * Math.min(aspect * 1.76, Math.max(1.16, 850 / innerHeight))
     const top = Math.max(innerHeight * 0.04, 12) + (innerWidth <= 580 ? 88 : 54)
@@ -155,6 +158,15 @@ export class Helmet {
     this.elapsed = 0
     compass(this.tape, walker, root.quaternion)
     if (scope) return
+    if (rover) {
+      const mode = ship.paused ? 'PAUSED' : rover.tipped ? 'RECOVER' : !rover.contacts ? 'AIRBORNE'
+        : rover.braking ? 'BRAKING' : ship.boost ? 'HIGH' : 'LYNX'
+      readings(motion, [
+        [mode, (rover.speed * 3.6).toFixed(1) + ' km/h'],
+        ['CONTACT', rover.contacts + ' / 6'], ['TILT', Math.round(rover.tilt) + '°'],
+      ], rover.tipped || !rover.contacts ? amber : cyan)
+      return
+    }
     const body = walker.ground.host.body, kelvin = initialTemperature(body)
     const speed = walker.velocity.length() * 1000
     const state = ship.paused ? 'PAUSED' : !walker.grounded ? 'AIRBORNE' : walker.sliding ? 'SLIPPING'

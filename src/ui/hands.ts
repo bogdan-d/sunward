@@ -123,7 +123,7 @@ export function hands(app: App, menu: Panel) {
       if (!hand || throwing.source === hand.source || session.visibilityState !== 'visible') return
       const { target, range, spot } = aim(hand)
       const { walker } = app.ship ?? {}
-      if (walker && !walker.map && !menu.open && !hand.source.hand && hand.source.handedness === 'right') {
+      if (walker && !walker.vehicle && !walker.map && !menu.open && !hand.source.hand && hand.source.handedness === 'right') {
         walker.binoculars()
         return
       }
@@ -265,7 +265,8 @@ export function hands(app: App, menu: Panel) {
       } else if (key === 'left stick') {
         if (ship?.walker) ship.suit.lamp = !ship.suit.lamp
         else ship?.toggleWarp()
-      } else if (key === 'right stick') ship?.hop()
+      } else if (key === 'right stick' && ship?.driving) ship.roverView()
+      else if (key === 'right stick') ship?.hop()
       else if (key.endsWith('4')) menu.show(!menu.open)
       else if (ship?.walker && ship.walker.magnification > 1) ship.walker.binoculars()
       else if (ship?.walker) ship.walk()
@@ -291,7 +292,10 @@ export function hands(app: App, menu: Panel) {
         ship.look(yaw * dt, pitch * dt, Math.exp(y * dt))
         x = y = pitch = yaw = roll = 0
       }
-      if (ship.walker) {
+      if (ship.driving) {
+        ship.thrust.set(x, 0, y)
+        ship.turn.set(0, yaw, 0)
+      } else if (ship.walker) {
         const gaze = V.set(0, 0, -1).applyQuaternion(headset.orientation)
         const angle = Math.atan2(-gaze.x, -gaze.z)
         ship.thrust.set(x * Math.cos(angle) + y * Math.sin(angle), 0, y * Math.cos(angle) - x * Math.sin(angle))

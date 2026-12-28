@@ -22,9 +22,11 @@ export function suitControls(app: App) {
   const menu = h('div', { class: 'sheet suit-settings', attr: { id: 'suit-settings', popover: 'auto' } },
     visor, reflections, steady,
     h('p', {}, 'Steady footing adds grip, shortens jumps and smooths landings.'),
+    h('p', {}, 'Deploy Lynx from the bridge or 30–90 m from Asteria. Enter within 6 m. Board the ship to retrieve it.'),
     h('p', {}, FINGERS ? 'Drag to look. Hold Walk or Back to move. Hold Run with either to go faster.'
       : 'Drag or use arrows to look. Walk with W A S D, hold Shift to run. Space jumps and F switches the light.'), pause)
   const map = surfaceMap(app)
+  const rover = h('button', { title: 'Deploy or enter rover · G', on: { click: () => app.ship?.useRover() } })
   const location = h('span')
   const plant = h('button', { title: 'Plant a beacon · E', on: { click: () => app.ship?.walker?.plant() } }, 'Beacon')
   const scope = h('button', { title: 'Binoculars · Z', on: { click: () => app.ship?.walker?.binoculars() } }, 'Binoculars')
@@ -34,18 +36,40 @@ export function suitControls(app: App) {
     h('button', { title: 'Surface map · M', on: { click: () => app.ship?.toggleMap() } }, 'Map'),
     plant, less, scope, more)
   const bar = h('div', { class: 'suit-bar', hidden: true },
-    tools, h('div', {}, jump, lamp,
+    tools, h('div', {}, rover, jump, lamp,
       h('button', { attr: { popovertarget: menu.id } }, 'Suit'),
       h('button', { title: 'Return to the bridge · B or Esc', on: { click: () => app.ship?.walk() } }, 'Board ship')), menu)
+  const camera = h('button', { title: 'Change driving view · V', on: { click: () => app.ship?.roverView() } })
+  const exit = h('button', { title: 'Exit when stopped · G', on: { click: () => app.ship?.useRover() } })
+  const drive = h('div', { class: 'suit-bar rover-bar', hidden: true },
+    h('div', {}, h('span', {}, 'Lynx'),
+      h('button', { title: 'Surface map · M', on: { click: () => app.ship?.toggleMap() } }, 'Map'),
+      camera,
+      h('button', { title: 'Recenter view · C', on: { click: () => app.ship?.driving?.centerView() } }, 'Center')),
+    h('div', {},
+      h('button', { title: 'Set upright · R', on: { click: () => app.ship?.recoverRover() } }, 'Recover'), exit))
 
   function tick(ship: Ship) {
     const { walker, suit, paused } = ship
     map.tick(walker)
-    if (bar.hidden === !!walker) {
-      bar.hidden = !walker
-      if (!walker && menu.matches(':popover-open')) menu.hidePopover()
+    const vehicle = ship.driving
+    if (bar.hidden !== (!walker || !!vehicle)) {
+      bar.hidden = !walker || !!vehicle
+      if (bar.hidden && menu.matches(':popover-open')) menu.hidePopover()
     }
+    if (drive.hidden === !!vehicle) drive.hidden = !vehicle
     if (!walker) return
+    const action = ship.roverAction
+    if (vehicle) {
+      const view = vehicle.chase ? 'Driver view' : 'Chase view'
+      if (camera.textContent !== view) camera.textContent = view
+      const tip = action ?? (vehicle.tipped ? 'Overturned' : vehicle.contacts ? 'Brake to exit' : 'Airborne')
+      if (exit.textContent !== tip) exit.textContent = tip
+      if (exit.disabled === !!action) exit.disabled = !action
+      return
+    }
+    if (rover.hidden === !!action) rover.hidden = !action
+    if (action && rover.textContent !== action) rover.textContent = action
     const text = suit.visor || walker.magnification > 1 ? walker.ground.host.body.name : distance(walker.distance) + ' to ship'
     if (location.textContent !== text) location.textContent = text
     const zoom = walker.magnification, label = zoom === 1 ? 'Binoculars' : 'Exit ' + zoom + '×'
@@ -66,5 +90,5 @@ export function suitControls(app: App) {
     }
   }
   less.hidden = more.hidden = true
-  return { bar, map: map.element, tick }
+  return { bar, drive, map: map.element, tick }
 }

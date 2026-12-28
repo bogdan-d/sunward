@@ -18,6 +18,20 @@
 }
 
 .flight:has(.surface-map:not([hidden])) > :not(.surface-map) { display: none; }
+.rover-bar[hidden] ~ .pedals, .rover-bar:not([hidden]) ~ .flight-touch:not(.pedals) { display: none; }
+.pedals > div { display: flex; gap: 7px; }
+.pedals button { touch-action: none; padding: 11px 14px; }
+.pedals button:active { background: #12658d; }
+.flight-site:not([hidden]) { flex-wrap: wrap; }
+@media (max-width: 720px) {
+  .suit-bar > div:not(.sheet) button { padding-inline: 5px; }
+  .pedals { left: 8px; right: 8px; gap: 5px; }
+  .pedals > div { gap: 4px; }
+  .pedals button { padding: 12px 2vw; font-size: 15px; }
+}
+@media (max-width: 480px) {
+  .flight-site span { flex-basis: 100%; text-align: center; }
+}
 .surface-map { position: absolute; inset: 0; display: grid; place-items: center; background: #01071093; pointer-events: auto; text-shadow: none; overflow: auto; }
 .field-panel { display: grid; grid-template-columns: min(55vw, 74dvh, 730px) clamp(292px, 27vw, 350px); background: linear-gradient(140deg, #10243bf5, #07111efa 70%); border: 1px solid #6dc4ea55; border-radius: 12px; box-shadow: 0 16px 76px #0009; overflow: hidden; }
 .field-chart { align-self: center; }

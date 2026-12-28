@@ -4,6 +4,23 @@ uniform vec4 uTile;
 uniform float uFade, uShadow, uAir, uFog, uDust, uTime;
 uniform bool uIce, uVolcanic, uLava;
 varying vec3 vPosition, vNormal;
+uniform vec3 uRover;
+uniform mat3 uRoverFrame;
+uniform bool uDeployed;
+
+// Project the chassis and wheel pairs onto the rolling ground at the solar angle.
+float roverShade(vec3 p) {
+  vec3 local = (p-uRover) * uRoverFrame * 1000.;
+  vec3 light = uSun * uRoverFrame;
+  vec2 slope = light.xz/max(.09,light.y);
+  vec2 q = local.xz - slope*local.y;
+  float frame = max(abs(q.x)-.81,abs(q.y)-1.96);
+  vec2 tread = abs(local.xz - slope*(local.y+.5));
+  float wheels = max(abs(tread.x-1.08)-.21, min(tread.y,abs(tread.y-1.52))-.42);
+  float edge = min(frame,wheels);
+  float penumbra = max(.055,abs(local.y)*.055);
+  return (1.-smoothstep(-penumbra,penumbra,edge)) * smoothstep(0.,.1,light.y);
+}
 
 // Split planetary coordinates into exact whole cells and a nearby offset in metres.
 // Each 4096 m tile spans a multiple of the headset noise texture's 16-cell period.
@@ -104,6 +121,14 @@ void main() {
   float lit = smoothstep(-.04,.025,facing);
   float sun = max(dot(n,uSun), 0.) * lit;
   if (uShadow > 0. && range < 16.) sun *= 1. - .94*uShadow*silhouette(vPosition);
+  if (uDeployed && distance(vPosition,uRover) < .045) {
+    sun *= 1. - .91*roverShade(vPosition);
+    vec3 local = abs((vPosition-uRover) * uRoverFrame * 1000.);
+    vec2 gap = vec2(local.x-1.08,min(local.z,abs(local.z-1.52)));
+    float contact = 1.-smoothstep(.15,.55,length(gap));
+    float belly = 1.-smoothstep(.7,1.42,length(vec2(local.x,max(0.,local.z-1.15))));
+    sand *= 1.-(.78*contact+.49*belly)*(1.-smoothstep(1.09,1.6,local.y));
+  }
   float day = smoothstep(-.19,.32,facing);
   vec3 ambient = mix(vec3(.022,.032,.056),vec3(.078,.088,.11),day);
   ambient += uHaze * uAir * (.15+.27*uDust);

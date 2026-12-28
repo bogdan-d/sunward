@@ -284,7 +284,7 @@ export class Starship {
       light.setScalar(0)
     }
     this.swarm.update(pilot, eye.length(), light, this.time)
-    this.helmet.update(pilot, headset, aspect, light, dt)
+    this.helmet.update(pilot, headset, rig.camera, light, dt)
     light.applyQuaternion(inverse.copy(pilot.attitude).invert())
 
     // Tremble the hardware under extreme thrust, never the pilot's head.

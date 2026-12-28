@@ -94,6 +94,7 @@ export class Ship {
   }
   get landed() { return !!this.ground?.parked }
   get walker() { return this.ground?.walker }
+  get driving() { return this.walker?.vehicle }
   get radar() {
     return this.ground && !this.drive.active && (this.gear || this.site?.host === this.ground.host || this.ground.height < 30 ||
       this.autopilot?.command === 'Land' && this.target === this.ground.host) ? this.ground : null
@@ -311,6 +312,7 @@ export class Ship {
   liftOff() {
     const ground = this.ground
     if (!ground?.parked || ground.walker || this.systems.offline || this.jumpTime) return
+    ground.rover = undefined
     ground.parked = null
     this.paused = false
     this.target = ground.host
@@ -321,6 +323,45 @@ export class Ship {
 
   hop() {
     if (!this.paused && !this.walker?.map) this.walker?.jump(this.suit.steady)
+  }
+
+  get roverAction() {
+    const { ground, walker } = this
+    if (!ground?.parked || this.jumpTime || walker?.map) return
+    if (!ground.rover) {
+      if (!walker || walker.grounded && walker.distance >= 0.03 && walker.distance < 0.09) return 'Deploy rover'
+      return
+    }
+    if (!walker) return 'Retrieve rover'
+    if (walker.vehicle) return walker.vehicle.canExit ? 'Exit rover' : undefined
+    if (walker.grounded && walker.up.distanceTo(ground.rover.up) * ground.host.body.radius < 0.006) return 'Enter rover'
+  }
+
+  useRover() {
+    const action = this.roverAction, { ground } = this
+    if (!action || !ground) return
+    this.stop()
+    if (action === 'Retrieve rover') ground.rover = undefined
+    else if (action === 'Deploy rover') {
+      if (!this.walker) this.walk()
+      this.walker!.deploy()
+    } else if (action === 'Enter rover') this.walker!.enter(ground.rover!)
+    else this.walker!.exit()
+  }
+
+  roverView() {
+    const rover = this.driving
+    if (!rover || this.walker?.map) return
+    rover.chase = !rover.chase
+    rover.centerView()
+    this.walker!.look(0, 0)
+  }
+
+  recoverRover() {
+    if (!this.driving || this.walker?.map) return
+    this.stop()
+    this.driving.recover()
+    this.walker!.walk(this, 0)
   }
 
   toggleMap() {
@@ -334,6 +375,7 @@ export class Ship {
   walk(pitch = 0.14) {
     const ground = this.ground
     if (!ground?.parked || this.jumpTime) return
+    if (this.driving) return this.useRover()
     this.stop()
     this.external = false
     this.paused = false

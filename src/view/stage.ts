@@ -72,7 +72,7 @@ export class Stage {
   readonly rig: Rig
   readonly headset: Headset
   vessel?: Starship
-  private onFoot = false
+  private seat = ''
 
   async prepareShip() {
     if (this.vessel) return
@@ -319,8 +319,9 @@ export class Stage {
     this.textures.tick()
     this.place()
     const { rig, headset } = this, { ship } = rig
-    const cut = !!ship !== !!this.vessel?.root.visible || (!ship && rig.flying) || !!ship?.walker !== this.onFoot
-    this.onFoot = !!ship?.walker
+    const seat = ship?.driving ? ship.driving.chase ? 'chase' : 'driver' : ship?.walker ? 'suit' : ''
+    const cut = !!ship !== !!this.vessel?.root.visible || (!ship && rig.flying) || seat !== this.seat
+    this.seat = seat
     rig.update(dt, this.camera.quaternion)
     if (this.vessel) {
       this.vessel.root.visible = !!ship

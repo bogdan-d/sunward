@@ -130,6 +130,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
     ].flatMap(([key, label]) => [h('dt', {}, key!), h('dd', {}, label!)])),
     h('p', {}, 'Release thrust to coast. Amber marks your target. Cyan shows the direction of travel, a pink cross its opposite. Jump also recovers the ship after an impact.'),
     h('p', {}, 'Open Autopilot → Landing site to choose a waypoint, or Land for an automatic survey. In a hover, use Q / E to settle or rise. On foot use W A S D to walk, Shift to run, Space to jump and F for the flashlight.'),
+    h('p', {}, 'After landing, use G to deploy Lynx and G again to enter. Drive with W A S D. Shift increases speed, Space brakes, V changes view and R sets the rover upright. Stop before pressing G to step out.'),
     h('p', {}, 'Flight starts in real time. Your original timeline resumes when you leave.'))
   const status = h('div', { class: 'flight-status', attr: { role: 'status' } })
   const hint = h('p', { class: 'flight-hint' }, FINGERS ? 'Drag to steer • Hold thrust to accelerate' : 'W A S D to thrust   ·   Drag to steer   ·   Shift to boost   ·   Space to brake')
@@ -139,11 +140,12 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
   const guidance = h('output', { class: 'site-guidance', hidden: true, attr: { 'aria-live': 'off' } })
   const site = h('span')
   const walk = action('Walk outside', 'Go outside · B', () => app.ship?.walk())
+  const rover = action('Deploy rover', 'Deploy or retrieve the rover · G', () => app.ship?.useRover())
   const lift = action('Lift off', 'Lift off into a hover · U', () => app.ship?.liftOff())
-  const surface = h('div', { class: 'flight-site', hidden: true }, site, walk, lift)
+  const surface = h('div', { class: 'flight-site', hidden: true }, site, walk, rover, lift)
   const suit = suitControls(app)
   const element = h('section', { class: 'flight', hidden: true, attr: { 'aria-label': 'Flight deck' } },
-    bar, helm, orders, systems, lab, help, hint, status, surface, suit.bar, suit.map, guidance, picker.element)
+    bar, helm, orders, systems, lab, help, hint, status, surface, suit.bar, suit.drive, suit.map, guidance, picker.element)
   let touch: HTMLButtonElement[] | undefined
   if (FINGERS) {
     const press = (label: string, drive: (on: boolean) => void) => {
@@ -161,7 +163,15 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
         else if (ship) ship.brake = on
       }),
     ]
-    element.append(h('div', { class: 'flight-touch' }, ...touch))
+    const pedal = (label: string, axis: 'x' | 'z', sign: number) => press(label, on => {
+      const ship = app.ship
+      if (ship?.driving && (on || ship.thrust[axis] === sign)) ship.thrust[axis] = on ? sign : 0
+    })
+    element.append(h('div', { class: 'flight-touch' }, ...touch),
+      h('div', { class: 'flight-touch pedals' },
+        h('div', {}, pedal('Left', 'x', -1), pedal('Right', 'x', 1)),
+        h('div', {}, press('Brake', on => { if (app.ship?.driving) app.ship.brake = on }),
+          pedal('Reverse', 'z', 1), pedal('Drive', 'z', -1))))
   }
 
   let nextDisplay = 0, nextGuide = 0, revision = -1
@@ -202,6 +212,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
     if (aboard) {
       const text = 'Landed on ' + ship.reference.body.name
       if (site.textContent !== text) site.textContent = text
+      if (rover.textContent !== ship.roverAction) rover.textContent = ship.roverAction ?? ''
       if (lift.disabled !== ship.systems.offline) lift.disabled = ship.systems.offline
     }
     if (current !== app.world.sandbox || revision !== (current?.revision ?? 0)) listTargets()

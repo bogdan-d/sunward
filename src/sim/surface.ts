@@ -2,6 +2,7 @@ import { Matrix4, Quaternion, Vector3 } from 'three'
 import { groundRadius, type Heights } from './elevation.ts'
 import { surfaceMotion } from './hazards.ts'
 import type { Ship } from './ship.ts'
+import type { Rover } from './rover.ts'
 import type { Walker } from './walker.ts'
 import type { State } from './world.ts'
 
@@ -35,6 +36,7 @@ export class Surface {
   tilt = 0
   parked: Quaternion | null = null
   walker: Walker | null = null
+  rover?: Rover
 
   constructor(readonly host: State) {}
 
@@ -108,9 +110,8 @@ export class Surface {
     return Infinity
   }
 
-  get water() {
-    return this.host.body.id === 'earth' && this.heights?.at(this.local) === 0
-  }
+  waterAt(p: Vector3) { return this.host.body.id === 'earth' && this.heights?.at(p) === 0 }
+  get water() { return this.waterAt(this.local) }
 
   touchDown(ship: Ship) {
     this.sample(ship)

@@ -121,6 +121,7 @@ export function panel(app: App) {
         { text: 'Landing lights', on: ship.landingLights, press: () => ship.landingLights = !ship.landingLights },
         ship.target.body.id === 'mars' || ship.ground?.host.body.id === 'mars' ? { text: 'Mars dust', hint: ship.marsDust, press: () => ship.cycleDust() } : null,
       ]
+      const rover = ship.roverAction ? { text: ship.roverAction, press: () => { ship.useRover(); board.mesh.visible = false } } : null
       if (ship.walker) {
         const { suit, walker } = ship, { map, log } = walker
         const plant = walker.grounded ? { text: 'Plant beacon', press: () => walker.plant() } : null
@@ -144,23 +145,30 @@ export function panel(app: App) {
           })))
           return list
         }
+        const vehicle = ship.driving
         column(left, half, [
-          { text: 'Board ship', press: () => { ship.walk(); shipPage = 'Flight' } },
-          ...lights,
-          { text: 'Recenter', press: () => headset.recenter() },
+          vehicle ? rover : { text: 'Board ship', press: () => { ship.walk(); shipPage = 'Flight' } },
+          ...(!vehicle ? lights : []),
+          { text: 'Recenter', press: () => { vehicle?.centerView(); headset.recenter() } },
           { text: 'Snap turns  ·  30°', on: ship.snapTurns, press: () => ship.snapTurns = !ship.snapTurns },
           { text: 'Motion vignette', on: ship.vignette, press: () => ship.vignette = !ship.vignette },
           { text: ship.paused ? 'Resume' : 'Pause', press: () => ship.paused = !ship.paused },
           record,
           { text: 'Leave VR', press: () => headset.leave() },
         ])
-        column(right, half, [
+        const chart = { text: 'Surface map', press: () => { markerPage = 0; ship.toggleMap() } }
+        column(right, half, vehicle ? [
+          { text: vehicle.chase ? 'Driver view' : 'Chase view', press: () => { ship.roverView(); board.mesh.visible = false } },
+          chart,
+          { text: 'Recover rover', press: () => { ship.recoverRover(); board.mesh.visible = false } },
+        ] : [
+          rover,
           { text: 'Jump', press: () => ship.hop() },
           { text: 'Flashlight', on: suit.lamp, press: () => suit.lamp = !suit.lamp },
           { text: 'Helmet display', on: suit.visor, press: () => suit.visor = !suit.visor },
           { text: 'Visor reflections', on: suit.reflections, press: () => suit.reflections = !suit.reflections },
           { text: 'Steady footing', on: suit.steady, press: () => suit.steady = !suit.steady },
-          { text: 'Surface map', press: () => { markerPage = 0; ship.toggleMap() } },
+          chart,
           plant,
           { text: 'Binoculars', press: () => { walker.binoculars(); board.mesh.visible = false } },
         ])
@@ -205,7 +213,7 @@ export function panel(app: App) {
         { text: '−  Volume', press: () => audio.volume = Math.max(0, audio.volume - 0.1) },
         { text: '+  Volume', hint: Math.round(audio.volume * 100) + '%', press: () => audio.volume = Math.min(1, audio.volume + 0.1) },
       ])
-      else if (shipPage === 'Autopilot') column(left, half, ship.landed ? [walk, lift] : [
+      else if (shipPage === 'Autopilot') column(left, half, ship.landed ? [walk, rover, lift] : [
         ship.canPlan ? { text: 'Landing site', on: !!ship.site, press: () => ship.planLanding() } : null,
         ...COMMANDS.map((order) => ship.available(order) ? {
           text: order, on: ship.autopilot?.command === order || (order === 'Hold position' && ship.assist === 'hold'),
@@ -243,7 +251,7 @@ export function panel(app: App) {
         ship.external ? null : { text: 'Star chart', on: ship.chart, press: () => { ship.chart = !ship.chart; ship.chartClose = false } },
         { text: 'Exit ship', press: () => void app.pilot() },
         { text: headset.mixed ? 'Leave mixed reality' : 'Leave VR', press: () => headset.leave() },
-        ship.landed ? lift : gear, ship.landed ? null : hover,
+        ship.landed ? lift : gear, ship.landed ? rover : hover,
       ])
       column(right, half, [
         ...worlds.slice(offset, offset + 12).map((s) => ({

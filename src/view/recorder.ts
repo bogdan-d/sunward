@@ -40,7 +40,9 @@ function scene(app: App) {
     return app.wide ? 'Overview' : 'Close-up'
   }
   if (ship.planner) return 'Landing globe'
-  if (ship.walker) return ship.walker.map ? 'Surface map' : ship.walker.magnification > 1 ? 'Binoculars' : 'On foot'
+  if (ship.walker?.map) return 'Surface map'
+  if (ship.driving) return ship.driving.chase ? 'Rover chase' : 'Rover'
+  if (ship.walker) return ship.walker.magnification > 1 ? 'Binoculars' : 'On foot'
   if (ship.landed) return 'Landed'
   if (ship.jumpTime) return 'Jump'
   if (ship.drive.active) return 'Warp'

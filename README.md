@@ -61,6 +61,10 @@ Try a lunar orbit. Select **Moon** under Navigation and press **Jump**. Set flig
 | `V` / `R` on foot | Toggle the helmet display / visor reflections |
 | `M` / `E` on foot | Open or close the surface map / plant a beacon |
 | `Z`, then `+` / `−` on foot | Toggle binoculars, then change magnification |
+| `G` after landing | Deploy, enter or exit the rover, or retrieve it from the bridge |
+| `W S` / `A D` in Lynx | Drive or reverse / steer |
+| `Space` / `Shift` in Lynx | Brake / hold for high speed |
+| `V` / `C` / `R` in Lynx | Switch driver and chase views / centre view / recover upright |
 | `T` / `P` | Cycle flight time through 1×, 10× and 100× / pause |
 | `V` / `Esc` | Switch camera / exit ship |
 
@@ -114,6 +118,12 @@ The compass shows your heading clockwise from north. Follow the cyan arrow back 
 Open **Map** (`M`) to see a north-up view centred on your position. The white arrow shows your direction. A cyan square marks Asteria, turning into an arrow at the map edge when the ship is farther away. The map holds the flight while you explore. Zoom from 100 m to 50 km across, tap the terrain to read the coordinates, elevation and slope, then choose **Save waypoint** to follow it. **Navigate to** also lists the landmarks on the Moon and Mars. Try landing near Tycho, then select **Tycho** on the map to find the crater’s centre. Select Asteria to clear the amber arrow.
 
 Choose **Beacon** (`E`) while standing on the ground to plant a lit mast a step ahead. You can rename or remove your markers on the map. Waypoints and beacons remain on their worlds through boarding, takeoff and return visits. Leaving ship mode ends the flight and clears them.
+
+After landing, choose **Deploy rover** (`G`) from the bridge or on foot 30–90 m from Asteria. You’ll be standing beside Lynx, the ship’s six-wheel survey rover. Press `G` within 6 m to enter. Use `W S` to drive or reverse, `A D` to steer, and `Space` to brake. On touchscreens, hold **Drive** or **Reverse** together with **Left** or **Right**. Drag to look around, use `C` to centre the view and `V` to switch between the driver’s seat and the chase camera. The surface map works from either view.
+
+Each wheel has independent suspension. Braking and cornering depend on gravity, surface grip and which tyres are touching the ground. On small moons, leave extra room to stop. Hold `Shift` for high speed. Crossing a ridge too fast can send you airborne. During a rollover the camera switches to chase view. Choose **Recover** (`R`) to set Lynx upright, moving to nearby gentler terrain if needed. Driving always runs in real seconds.
+
+Brake to a stop and press `G` to park and step outside. `B` or `Esc` also exits the rover, then boards the ship on the next press. Choose **Retrieve rover** from the bridge to stow Lynx. Lift-off stows it automatically.
 
 Regional elevations come from [lunar laser altimetry](https://svs.gsfc.nasa.gov/4720), [Mars Orbiter Laser Altimeter data](https://pds-geosciences.wustl.edu/missions/mgs/megdr.html), [MESSENGER's Mercury model](https://astrogeology.usgs.gov/search/map/mercury_messenger_global_dem_665m) and [GEBCO land relief for Earth](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/topography-bathymetry-maps/). Maps load during the survey or on approach. Other worlds and offline flights without those maps use generated terrain. Earth’s sea-level mask is approximate. If it’s missing, the planner allows manual guidance only.
 
@@ -281,6 +291,8 @@ Under **Seat**, recenter at your current seated height and heading, change turn 
 In **Autopilot**, select **Land** for a round, solid world. After touchdown, choose **Walk outside**. The left stick moves relative to where you look, the right stick turns and the right grip lets you run. Click the left stick for the flashlight or the right stick to jump. The menu offers **Steady footing**, **Snap turns** and a **Motion vignette** during movement. Press B or Y to return to the bridge. **Lift off** climbs to a hover. With the menu hidden, use the left trigger to settle gently or the right to climb. Keep the controller clear of the armrest controls while using the triggers for flight.
 
 On foot, choose **Surface map** and use the trigger or a pinch to select a point. Choose **Save waypoint**, **Plant beacon** or a named destination on the left panel. With the menu hidden, the right trigger toggles binoculars. Tilt the right stick up or down to change the map scale or magnification. B or Y closes the map or binoculars first. Press it again to board. With hand tracking, choose **Binoculars**, pinch with the left hand to cycle magnification and pinch with the right to exit.
+
+Choose **Deploy rover**, then **Enter rover**. The left stick drives and steers relative to Lynx. Squeeze the left grip to brake or the right grip for high speed. Look around freely or turn the view with the right stick. Click it to toggle chase view. B or Y steps outside once stopped. **Recover rover** sets the buggy upright.
 
 Choose **View → Free roam** to fly where you look. Use the left stick to move forward, back or sideways and the right stick to rise or descend. With both grips held or both hands pinching, spread your hands to go forward or bring them together to back away. Change flight speed in **View**, select a world to orbit it or press B or Y to return to the whole system.
 
