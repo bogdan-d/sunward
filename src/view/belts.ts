@@ -88,7 +88,7 @@ export class Belts {
       this.worker = null
       this.uniforms.uFree.value = this.busy = false
     }
-    if (sandbox?.formation) {
+    if (sandbox?.formation || sandbox?.baseline) {
       this.points.visible = false
       return
     }

@@ -1,5 +1,6 @@
 import type { App } from '../app.ts'
 import type { Recording } from '../sim/history.ts'
+import type { Sandbox } from '../sim/sandbox.ts'
 import { OVERLAYS } from '../view/observations.ts'
 import { duration, h, mark } from './dom.ts'
 import { comparison } from './comparison.ts'
@@ -11,6 +12,23 @@ export function elapsed(days: number) {
   return sign + (s < 60 ? +s.toPrecision(3) + ' s' : s < 3600 ? Math.floor(s / 60) + 'm ' + Math.floor(s % 60) + 's'
     : s < 86400 ? Math.floor(s / 3600) + 'h ' + Math.floor(s / 60 % 60) + 'm'
     : Math.floor(s / 86400) + 'd ' + String(Math.floor(s / 3600 % 24)).padStart(2, '0') + ':' + String(Math.floor(s / 60 % 60)).padStart(2, '0'))
+}
+
+/** Keep numerical readouts legible without repainting a headset panel every frame. */
+export function orbitMonitor() {
+  let last: Sandbox | null = null, next = 0, lines: string[] = []
+  const fraction = (value: number) => value === 0 ? '0' : value.toExponential(1).replace('-', '−')
+  return (sim: Sandbox | null) => {
+    if (sim === last && performance.now() < next) return lines
+    last = sim
+    next = performance.now() + 250
+    const drift = sim?.drift
+    return lines = drift ? [
+      drift.years.toFixed(2) + ' yr',
+      'Δ energy ' + fraction(drift.energy),
+      'Δ angular momentum ' + fraction(drift.angular),
+    ] : sim?.baseline ? ['Replay · Pause for measured changes'] : []
+  }
 }
 
 const button = (text: string, click: () => void, label?: string) => h('button', { type: 'button', on: { click }, attr: label ? { 'aria-label': label, title: label } : {} }, text)

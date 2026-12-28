@@ -9,6 +9,7 @@ import { diskReadings } from './disk.ts'
 import { blastReadings, stellarReadings } from './stellar.ts'
 import { noteFor } from '../data/notes.ts'
 import { Board, EMBER, INK, sidePanel, SOFT } from './board.ts'
+import { orbitMonitor } from './timeline.ts'
 
 const MARGIN = 40
 
@@ -20,6 +21,7 @@ export function sign(app: App) {
   headset.seat.home.add(board.mesh)
   let metrics: string[] = [], measured = -Infinity, last = app.focus
   let compared = -Infinity, comparisonKey = ''
+  const monitor = orbitMonitor()
 
   return {
     tick(news: string, menu: boolean) {
@@ -149,6 +151,7 @@ export function sign(app: App) {
       }
       else if (!app.wide) text = [note.line, ...note.facts.slice(0, 3)]
       else if (news) text = [news]
+      else if (app.world.sandbox?.baseline) text = ['Long orbits', ...monitor(app.world.sandbox), 'Fractional changes since the start, including any interventions.']
       else if (app.world.sandbox?.formation) {
         const { count, largest } = app.world.sandbox.growth!
         text = ['Planet formation', `${count} ${count === 1 ? 'body' : 'bodies'} in the disk`]

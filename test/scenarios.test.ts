@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test'
-import { moonsOf } from '../src/data/bodies.ts'
+import { body, moonsOf } from '../src/data/bodies.ts'
 import { archive, unpack } from '../src/sim/archive.ts'
 import { SOLAR_GM } from '../src/sim/experiment.ts'
 import { defaults, prepareScenario, SCENARIOS } from '../src/sim/scenarios.ts'
 import { AU } from '../src/sim/world.ts'
 import { recordedReading } from '../src/sim/compare.ts'
+import { sampleAt } from '../src/sim/history.ts'
 
 const preset = (name: string) => SCENARIOS.find((s) => s.name === name)!
 
@@ -54,6 +55,38 @@ test('rocky embryos accrete under their own gravity, with slower encounters grow
   sim.restore(saved.frames[hit]!)
   expect(sim.has(second.id)).toBeFalse()
   expect(sim.growth!.count).toBe(initial.count - 1)
+})
+
+test('long orbits carry moon mass and a fixed conservation baseline across saves and interventions', () => {
+  const { sim, start } = prepareScenario(preset('Long orbits'))
+  expect(sim.snapshot().layout.bodies).toHaveLength(9)
+  expect(sim.has('moon')).toBeFalse()
+  expect(sim.find('earth')!.gm).toBeCloseTo(body('earth').gm! + body('moon').gm!, 3)
+  sim.advance(start + 3652.5)
+  const drift = sim.drift!
+  expect(drift.years).toBe(10)
+  expect(drift.energy).toBeLessThan(1e-9)
+  expect(drift.angular).toBeLessThan(1e-9)
+  const { history } = unpack(JSON.parse(JSON.stringify(archive(sim, 8))))
+  sim.restore(history.select(0))
+  expect(sim.drift!.energy).toBe(0)
+  sim.restore(history.select(history.last))
+  expect(sim.drift).toEqual(drift)
+  sim.change({ kind: 'remove', id: 'jupiter' })
+  expect(sim.drift!.energy).toBeGreaterThan(0.1)
+})
+
+test('a sparse century replay follows Mercury around the Sun between distant samples', () => {
+  const { sim, start } = prepareScenario(preset('Long orbits'))
+  const time = start + 182.625
+  const first = sim.snapshot()
+  sim.advance(time)
+  const actual = sim.find('mercury')!.p.clone().sub(sim.origin)
+  sim.advance(start + 365.25)
+  const sample = sampleAt([first, sim.snapshot()], time)!
+  sim.restore(sample)
+  const estimate = sim.find('mercury')!.p.clone().sub(sim.origin)
+  expect(estimate.distanceTo(actual)).toBeLessThan(1000)
 })
 
 test('recorded irradiance follows the supernova flash without changing Earth’s orbit', () => {

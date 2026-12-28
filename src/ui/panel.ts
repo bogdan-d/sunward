@@ -70,6 +70,7 @@ export function panel(app: App, saves: FlightSaves) {
   let scenario: Scenario | null = null, values: number[] = [], replacing = false
   const choose = (preset: Scenario) => {
     scenario = preset
+    offset = Math.floor(SCENARIOS.indexOf(preset) / 12) * 12
     values = app.scenario?.preset === preset ? app.scenario.values.slice() : defaults(preset)
     replacing = false
   }
@@ -384,7 +385,8 @@ export function panel(app: App, saves: FlightSaves) {
       const preset = scenario
       column(left, half, [
         { text: '‹ Experiment', press: clear },
-        ...SCENARIOS.map((s) => ({ text: s.name, on: s === preset, press: () => choose(s) })),
+        ...SCENARIOS.slice(offset, offset + 12).map((s) => ({ text: s.name, on: s === preset, press: () => choose(s) })),
+        { text: offset ? '‹ Earlier scenarios' : 'More scenarios ›', press: () => { offset = offset ? 0 : 12 } },
       ])
       const parameters = [YEAR, ...preset.parameters]
       const keep = app.canCompare(values[0]!)

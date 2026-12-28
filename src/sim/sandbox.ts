@@ -17,6 +17,7 @@ import { captureWind, END, massive, PEAK, phase, stellarState, trackFor } from '
 import { collapse, flashFlux, shockWorld } from './supernova.ts'
 import { hierarchical, orbitFactor, type Gravity } from './relativity.ts'
 import { embryos, type Formation } from './formation.ts'
+import { balance, changeSince, planetSystems, type Balance } from './long-orbits.ts'
 
 function climateEvent(events: Event[], before: Body, after: Body, loss = 0) {
   if (loss >= 0.01) events.push({ kind: 'climate', focus: after.id,
@@ -112,13 +113,20 @@ export class Sandbox {
   private failed = false
 
   private ut: number
-  constructor(world: World, public formation?: Formation) {
+  formation?: Formation
+  baseline?: Balance
+  constructor(world: World, { formation, planets }: { formation?: Formation; planets?: number } = {}) {
     this.ut = world.ut
+    this.formation = formation
     this.solarNorth.applyQuaternion(world.get('sun').spin)
     // The picture can lag at high speed. Start every body at the same physical instant.
     const exact = world.states.some((s) => s.lag) ? new World() : world
     if (exact !== world) exact.update(this.ut, true)
-    for (const b of BODIES) {
+    if (planets) {
+      this.masses.push(...planetSystems(exact, planets))
+      this.model = 'Fine Newtonian'
+      this.baseline = balance(this.masses, this.ut)
+    } else for (const b of BODIES) {
       const state = exact.get(b.id)
       if (!state.exists || formation && b.id !== 'sun') continue
       this.masses.push({ ...b, gm: b.gm ?? 0, p: state.position.clone(), v: exact.velocity(b.id) })
@@ -236,6 +244,13 @@ export class Sandbox {
     return this.masses.find((m) => m.id === id)
   }
 
+  get drift() {
+    if (!this.baseline) return
+    const r = this.recording
+    if (r && !r.live && r.frames[r.cursor]!.ut !== this.ut) return
+    return changeSince(this.baseline, balance(this.masses, this.ut))
+  }
+
   /** Count the resolved disk bodies, including fragments and later interventions. */
   get growth() {
     if (!this.formation) return
@@ -260,7 +275,7 @@ export class Sandbox {
         pole: this.tide.pole.toArray(), spin: this.tide.spin, pull: this.tide.pull,
       } : undefined
       this.layout = {
-        gravity: this.model, formation: this.formation,
+        gravity: this.model, formation: this.formation, baseline: this.baseline,
         bodies: this.masses.map(({ p, v, environment, ...b }) => b), centre: this.centreId, north: this.solarNorth.toArray(),
         spin: this.masses.map((m) => this.spin.get(m.id) ?? null), disk,
         streams: this.streams, disks: this.disks, rings: this.rings,
@@ -292,6 +307,7 @@ export class Sandbox {
       this.layout = layout
       this.model = layout.gravity ?? 'Newtonian'
       this.formation = layout.formation
+      this.baseline = layout.baseline
       this.streams = layout.streams ?? []
       this.disks = layout.disks ?? []
       this.rings = layout.rings ?? []

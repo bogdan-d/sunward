@@ -6,11 +6,13 @@ import type { Disk } from './accretion.ts'
 import type { DebrisRing } from './rings.ts'
 import type { Gravity } from './relativity.ts'
 import type { Formation } from './formation.ts'
+import { bridgeOrbits, type Balance } from './long-orbits.ts'
 
 /** All samples between physical changes share one layout. */
 export interface Layout {
   gravity?: Gravity
   formation?: Formation
+  baseline?: Balance
   bodies: Body[]
   centre: BodyId
   spin: (number | null)[]
@@ -217,6 +219,7 @@ export function sampleAt(frames: Frame[], ut: number, i = indexAt(frames, ut)): 
       state[k + 3] = v + t * (w - v) + (Math.abs(dt) < 1 ? 0 : 3 * t * (1 - t) * (2 * d / dt - v - w))
     }
   }
+  if (a.layout.baseline && Math.abs(dt) > 86400) bridgeOrbits(a, b, ut, state)
   const temperatures = a.temperatures?.map((v, i) => {
     const end = b.temperatures?.[i]
     return v == null || end == null ? v : v + t * (end - v)

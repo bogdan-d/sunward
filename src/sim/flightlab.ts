@@ -170,7 +170,8 @@ export class FlightLab {
     }
     const reset = key === 'Reset flight', voyager = key === 'Follow Voyager 1'
     if (voyager && !launch.get('voyager1').exists) return this.say('Voyager 1 has yet to launch')
-    const sim = new Sandbox(launch, key === 'Planet formation' ? { ut: this.start, count: 10, stirring: this.diskSpeed } : undefined)
+    const formation = key === 'Planet formation' ? { ut: this.start, count: 10, stirring: this.diskSpeed } : undefined
+    const sim = new Sandbox(launch, { formation })
     if (reset && this.departure) sim.restore(this.departure)
     let target: BodyId = this.origin.home
     const at = new Vector3(), velocity = new Vector3(), face = new Vector3()

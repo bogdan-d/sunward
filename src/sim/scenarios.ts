@@ -16,6 +16,7 @@ interface Parameter {
 interface Setup {
   changes: Change[]
   formation?: Formation
+  planets?: number
   focus: BodyId
   radii?: number
   pole?: Vector3
@@ -162,6 +163,15 @@ export const SCENARIOS: readonly Scenario[] = [
     },
   },
   {
+    name: 'Long orbits', icon: 'saturn', gear: 8,
+    description: 'Follow Mercury and its neighbours for centuries. Each planet includes the mass of its moons. Watch how well the system conserves energy and angular momentum.',
+    parameters: [parameter('Planets from the Sun', '', 8, 2, 4, 6, 8)],
+    prepare(world, planets) {
+      const last = world.states.filter(s => s.body.kind === 'planet')[planets - 1]!
+      return { focus: 'sun', span: last.position.length(), planets, changes: [] }
+    },
+  },
+  {
     name: 'Planetary migration', icon: 'jupiter', gear: 6,
     description: 'Move Jupiter and its moons to a tighter orbit. Watch what happens to the inner planets.',
     parameters: [parameter('Orbit radius', 'AU', 1.5, 0.4, 0.75, 1, 1.5, 2, 3), parameter('Inclination', '°', 0, 0, 15, 30, 60, 90)],
@@ -195,8 +205,8 @@ export function prepareScenario(scenario: Scenario, values = defaults(scenario))
   const [year, first = 0, second = 0] = values
   const world = new World()
   world.update(epoch(year!), true)
-  const { changes, formation, ...view } = scenario.prepare(world, first, second)
-  const sim = new Sandbox(world, formation), recording = sim.record()
+  const { changes, formation, planets, ...view } = scenario.prepare(world, first, second)
+  const sim = new Sandbox(world, { formation, planets }), recording = sim.record()
   recording.recipe = { name: scenario.name, values: values.slice() }
   recording.frames[0]!.events.push({ kind: 'change', text: scenario.name, focus: 'sun' })
   for (const change of changes) sim.change(change)

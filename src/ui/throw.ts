@@ -3,7 +3,7 @@ import type { App } from '../app.ts'
 import { called, type BodyId } from '../data/bodies.ts'
 import { isHole, templateOf } from '../sim/experiment.ts'
 import { experiment } from './experiment.ts'
-import { timeline } from './timeline.ts'
+import { orbitMonitor, timeline } from './timeline.ts'
 import { colorOf } from '../data/looks.ts'
 import { utToDate } from '../sim/clock.ts'
 import type { Sandbox } from '../sim/sandbox.ts'
@@ -92,7 +92,9 @@ export function thrower(app: App) {
   const news = h('p', { class: 'news', attr: { role: 'status' } })
   const since = h('span')
   const replay = timeline(app)
-  const banner = h('div', { class: 'banner', hidden: true }, h('p', {}, since), replay.toggle, h('button', { on: { click: () => app.restore() } }, 'Put everything back'), news)
+  const monitor = orbitMonitor()
+  const drift = h('p', { class: 'drift', hidden: true, attr: { title: 'Fractional changes since the start, including any interventions' } })
+  const banner = h('div', { class: 'banner', hidden: true }, h('p', {}, since), drift, replay.toggle, h('button', { on: { click: () => app.restore() } }, 'Put everything back'), news)
   let quiet = 0, torn = false
   let run = app.history
   let runId = run?.run
@@ -108,7 +110,15 @@ export function thrower(app: App) {
 
   return {
     sheet,
-    tick: replay.tick,
+    tick() {
+      replay.tick()
+      if (!app.world.sandbox?.baseline && drift.hidden) return
+      const text = monitor(app.world.sandbox).join(' · ')
+      if (drift.textContent !== text) {
+        drift.textContent = text
+        drift.hidden = !text
+      }
+    },
     get news() { return news.textContent },
     element: h('div', {}, aim, banner, replay.panel),
     update() {

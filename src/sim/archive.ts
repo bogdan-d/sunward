@@ -17,7 +17,8 @@ export function archive(sim: Sandbox, gear: number, focus?: BodyId) {
   const samples = history.frames.slice()
   let cursor = history.cursor
   const now = sim.snapshot()
-  if (samples[cursor]!.ut !== now.ut) samples.splice(++cursor, 0, now)
+  // An interpolated position between sparse century samples is for display only.
+  if (samples[cursor]!.ut !== now.ut && (!sim.baseline || history.live)) samples.splice(++cursor, 0, now)
   const encode = (frames: Frame[]) => frames.map(({ layout, ...f }) => {
     if (!indices.has(layout)) indices.set(layout, layouts.push(layout) - 1)
     return { ...f, layout: indices.get(layout)! }
@@ -40,7 +41,12 @@ const short = (s: string) => typeof s === 'string' && s.length > 0 && s.length <
 function readLayout(raw: Layout): Layout {
   const { centre, bodies, spin, north, disk, disks, streams, rings, gravity } = raw
   check(gravity === undefined || GRAVITY.includes(gravity))
-  const { formation } = raw
+  const { formation, baseline } = raw
+  if (baseline !== undefined) {
+    check(baseline && !formation && date(baseline.ut) && bounded(baseline.energy, 1e28) && baseline.energy < 0)
+    const h = baseline.angular
+    check(Array.isArray(h) && h.length === 3 && h.every(x => bounded(x, 1e28)) && Math.hypot(...h) > 0)
+  }
   if (formation !== undefined) {
     check(formation && date(formation.ut) && Number.isInteger(formation.count) && formation.count >= 4 && formation.count <= 12 &&
       formation.count % 2 === 0 && bounded(formation.stirring, 200) && formation.stirring >= 0)
@@ -123,7 +129,7 @@ function readLayout(raw: Layout): Layout {
       if (r.gap !== undefined) check(date(r.gap.ut) && bounded(r.gap.radius, 1e13) && r.gap.radius > 0 && bounded(r.gap.width, 1e13) && r.gap.width > 0)
     }
   }
-  return { centre, bodies: clean, spin, north, disk, disks, streams, rings, gravity, formation }
+  return { centre, bodies: clean, spin, north, disk, disks, streams, rings, gravity, formation, baseline }
 }
 
 /** Unknown or retired scenario settings do not prevent replay of a valid physical recording. */
