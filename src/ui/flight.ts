@@ -1,5 +1,6 @@
 import type { App } from '../app.ts'
 import { LAB } from '../sim/flightlab.ts'
+import { FLYBY } from '../sim/flyby.ts'
 import type { Control } from '../sim/interior.ts'
 import { COMMANDS } from '../sim/autopilot.ts'
 import { G } from '../sim/propulsion.ts'
@@ -125,10 +126,13 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
     ship.lab.run(key)
     if (key !== 'Hole mass') show(lab)
   }))
+  const flyby = FLYBY.map(field => action(field, field, () => app.ship?.lab.setup.cycle(field)))
   const lab = h('aside', { class: 'helm orders', hidden: true, attr: { 'aria-label': 'Flight lab' } },
     h('fieldset', {}, h('legend', {}, 'Current flight'), ...trials.slice(0, 3)),
     h('p', {}, 'Replace the Sun or fire an asteroid at your navigation target.'),
-    h('fieldset', {}, h('legend', {}, 'New encounter'), ...trials.slice(3, -1)),
+    h('fieldset', {}, h('legend', {}, 'Gravity assist'), ...flyby, trials.at(-2)!,
+      h('p', {}, 'Starts a new pass at the selected world. Compare speeds at equal distances before and after the turn.')),
+    h('fieldset', {}, h('legend', {}, 'New encounter'), ...trials.slice(3, -2)),
     h('p', {}, 'Each encounter starts fresh. Reset returns to your departure.'), trials.at(-1)!)
   function show(panel: HTMLElement) {
     const open = panel.hidden
@@ -275,6 +279,12 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
     }
     if (current !== app.world.sandbox || revision !== (current?.revision ?? 0)) listTargets()
     if (!lab.hidden) {
+      const assist = ship.lab.label('Gravity assist')
+      if (trials.at(-2)!.textContent !== assist) trials.at(-2)!.textContent = assist
+      flyby.forEach((b, i) => {
+        const label = ship.lab.setup.label(FLYBY[i]!)
+        if (b.textContent !== label) b.textContent = label
+      })
       const text = ship.lab.label('Hole mass')
       if (trials[0]!.textContent !== text) trials[0]!.textContent = text
       const disabled = !!ship.jumpTime

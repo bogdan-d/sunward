@@ -35,6 +35,21 @@ test('interventions leave the ship in place and Reset flight restores even a mod
   expect(ship.rate).toBe(10)
 })
 
+test('opposite free flybys trade solar speed while conserving speed relative to Earth', () => {
+  const ship = new Ship(sky(), 'earth')
+  ship.rate = 100
+  for (const behind of [true, false]) {
+    ship.lab.setup.behind = behind
+    ship.lab.run('Gravity assist')
+    const pass = ship.lab.pass!
+    for (let i = 0; i < 500 && !pass.result; i++) ship.step(0.1)
+    expect(pass.powered).toBe(false)
+    expect(pass.altitude / ship.target.body.radius).toBeCloseTo(ship.lab.setup.height, 3)
+    expect(Math.abs(pass.result!.relative)).toBeLessThan(0.002)
+    expect(pass.result!.gain * (behind ? 1 : -1)).toBeGreaterThan(4)
+  }
+})
+
 test('the bridge follows the surviving body after a tracked projectile merges', () => {
   const ship = new Ship(sky(), 'earth')
   ship.lab.run('Fire asteroid')

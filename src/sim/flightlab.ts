@@ -3,11 +3,12 @@ import type { BodyId } from '../data/bodies.ts'
 import { collapsedSun, guest, horizon, isHole, PRESETS, SOLAR_GM } from './experiment.ts'
 import { Sandbox } from './sandbox.ts'
 import { SCENARIOS } from './scenarios.ts'
+import { Flyby, FlybySetup } from './flyby.ts'
 import type { Ship } from './ship.ts'
 import { AU, type State, World } from './world.ts'
 
 export const LAB = ['Hole mass', 'Replace Sun', 'Fire asteroid', 'Ride asteroid', 'Giant impact', 'Sun disruption',
-  'Binary stars', 'Supernova', 'Follow Voyager 1', 'Reset flight'] as const
+  'Binary stars', 'Supernova', 'Follow Voyager 1', 'Gravity assist', 'Reset flight'] as const
 export type Trial = typeof LAB[number]
 export type ConsoleControl = Trial | State | 'Lab' | 'Back to chart'
 const masses = [1, 10, 100, 1000, 5000]
@@ -20,6 +21,8 @@ export class FlightLab {
   open = false
   message = ''
   private remaining = 0
+  readonly setup = new FlybySetup()
+  pass?: Flyby
 
   constructor(private readonly ship: Ship, private readonly home: BodyId) {
     this.start = ship.world.ut
@@ -36,6 +39,25 @@ export class FlightLab {
 
   tick(dt: number) {
     if (this.remaining > 0 && (this.remaining -= dt) <= 0) this.message = ''
+    const pass = this.pass
+    if (!pass || pass.result) return
+    if (this.ship.drive.active || this.ship.impact || this.ship.landed) return this.endPass()
+    pass.sample(this.ship)
+    if (pass.result || this.remaining <= 0) {
+      this.message = pass.status
+      this.remaining = pass.result ? 20 : 0.2
+    }
+  }
+
+  endPass() {
+    if (this.pass) this.message = ''
+    this.pass = undefined
+  }
+
+  get flybyHost() {
+    const { target, world } = this.ship
+    const { kind, gm } = target.body
+    return kind === 'planet' || (kind === 'moon' && (gm ?? 0) > 500) ? target : world.get('jupiter')
   }
 
   private say(text: string) {
@@ -58,6 +80,7 @@ export class FlightLab {
   }
 
   label(key: Trial) {
+    if (key === 'Gravity assist') return 'Fly by ' + this.flybyHost.body.name
     return key === 'Hole mass' ? 'Hole mass · ' + this.solarMasses + ' M☉' : key
   }
 
@@ -75,6 +98,7 @@ export class FlightLab {
       this.mass = (this.mass + 1) % masses.length
       return
     }
+    this.endPass()
     if (key === 'Replace Sun' || key === 'Fire asteroid') {
       const collapse = key === 'Replace Sun'
       if (collapse && !world.get('sun').exists) return this.say('The Sun is gone · Reset flight')
@@ -111,6 +135,21 @@ export class FlightLab {
     const { ship } = this, { world } = ship
     const launch = new World()
     launch.update(this.start, true)
+    if (key === 'Gravity assist') {
+      const selected = this.flybyHost.body.id
+      const id = launch.get(selected)?.body.gm ? selected : 'jupiter'
+      const { position, velocity } = this.setup.start(launch, launch.get(id))
+      world.sandbox?.dispose()
+      world.sandbox = null
+      world.update(this.start, true)
+      const host = world.get(id)
+      ship.arrive(host, position, velocity)
+      ship.command('Face target')
+      this.pass = new Flyby(ship, host)
+      this.say('Gravity assist · Try 100× to follow the pass')
+      this.remaining = 3
+      return
+    }
     const reset = key === 'Reset flight', voyager = key === 'Follow Voyager 1'
     if (voyager && !launch.get('voyager1').exists) return this.say('Voyager 1 has yet to launch')
     const sim = new Sandbox(launch)

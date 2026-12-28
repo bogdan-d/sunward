@@ -182,6 +182,9 @@ Start an experiment before boarding to fly through a copy of it. You can also op
 - The other encounters start fresh at your departure date. Try **Ride asteroid** to fly in formation during a grazing impact or **Giant impact** to watch debris form around Earth. Set flight time to 10× to see the collision sooner.
 - Try **Sun disruption** at 100×. After the capture, **Jump** to the black hole to see the disk up close. **Binary stars** starts you beside two orbiting stars. **Supernova** starts you near an expanding blast.
 - **Follow Voyager 1** joins the probe along its recorded path. **Take control** to break formation.
+- For a **gravity assist**, select a planet or a large moon, then open **Lab**. Other targets default to Jupiter. Set the pass side, height above the surface in world radii and incoming excess speed in km/s. **Fly by** starts a fresh encounter. Try 100×. Asteria points at the world and coasts. Repeat on the opposite side to compare gains and losses.
+
+The flyby readout tracks speed relative to the Sun and the passing world. On departure it reports the changes measured at the same distance as entry. A free pass can change solar speed substantially while local speed returns close to its initial value. Firing engines during the pass marks it as powered.
 
 **Reset flight** restores the sky and starting orbit from when you boarded. The lab keeps your chosen flight speed. Exit the ship to resume the original timeline and experiment.
 

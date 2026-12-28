@@ -17,7 +17,7 @@ const ringCount = 8, segments = 80
 const matrix = new Matrix4(), color = new Color()
 const inverse = new Quaternion(), plane = new Vector3(), way = new Vector3(), point = new Vector3(), offset = new Vector3()
 const controls = [...LAB, 'Back to chart'] as const
-const top = 84, row = 70
+const top = 84, row = Math.floor((860 - top) / controls.length)
 
 /** The bridge orrery. Angles are true, distances compressed so the inner worlds remain legible. */
 export class Chart {

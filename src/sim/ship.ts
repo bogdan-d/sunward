@@ -353,6 +353,7 @@ export class Ship {
   }
 
   private transfer(host: State) {
+    this.lab.endPass()
     this.stop()
     this.interior = undefined
     this.assist = 'coast'
@@ -514,6 +515,7 @@ export class Ship {
   /** A jump changes orbit at the midpoint. It never gives the ship a superluminal velocity. */
   jump(port?: Vessel) {
     if (this.walker || this.interior || this.jumpTime || !destination(this.target) || port?.lost) return
+    this.lab.endPass()
     this.stop()
     this.jumpPort = port
     this.assist = 'coast'
@@ -524,6 +526,7 @@ export class Ship {
 
   /** A prepared encounter starts with a fresh ship and keeps the pilot's controls, rate and mode. */
   arrive(target: State, at?: Vector3, velocity?: Vector3, face = target.position) {
+    this.lab.endPass()
     this.planning = undefined
     this.mothership = this.jumpPort = undefined
     this.shuttle.restore()

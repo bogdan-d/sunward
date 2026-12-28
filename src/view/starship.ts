@@ -56,7 +56,7 @@ function instruments(board: Board, ship: Ship, throttle: number) {
     : alert && !ship.hovering ? (drag ? 'Vacuum impact · ' : 'Coast impact · ') + danger.body.body.name + ' in ' + countdown(danger.seconds)
     : pin ? directions(ship)
     : ship.hovering ? 'Hover · Gear down'
-    : ship.lab.message ? ship.lab.brief
+    : ship.lab.pass && ship.lab.message ? ship.lab.message : ship.lab.message ? ship.lab.brief
     : ship.autopilot ? 'Auto · ' + ship.autopilot.command
     : drive.active ? drive.limitedBy ? 'Limited · ' + drive.limitedBy.body.name : 'Manual warp'
     : drive.droppedAt ? 'Warp cut · ' + drive.droppedAt.body.name : speed(Math.abs(closing)) + (closing < -0.0005 ? ' receding' : ' closing')

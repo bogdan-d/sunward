@@ -8,6 +8,7 @@ import { GEARS, utToDate } from '../sim/clock.ts'
 import { Board, EMBER, INK, sidePanel, SOFT } from './board.ts'
 import { day, distance } from './dom.ts'
 import { LAB } from '../sim/flightlab.ts'
+import { FLYBY } from '../sim/flyby.ts'
 import { COMMANDS } from '../sim/autopilot.ts'
 import { AXES } from '../sim/burn.ts'
 import { burnStatus } from './burn.ts'
@@ -241,7 +242,10 @@ export function panel(app: App) {
         const action = (key: typeof LAB[number]) => ({
           text: ship.lab.label(key), press: () => { ship.lab.run(key); if (key !== 'Hole mass') offset = 0 },
         })
-        column(left, half, [...LAB.slice(0, 3).map(action), null, ...LAB.slice(3, -1).map(action), null, action('Reset flight')])
+        const setup = ship.lab.setup
+        column(left, half, [...LAB.slice(0, 3).map(action),
+          ...FLYBY.map(key => ({ text: setup.label(key), press: () => setup.cycle(key) })), action('Gravity assist'),
+          ...LAB.slice(3, -2).map(action), action('Reset flight')])
       } else if (shipPage === 'Seat') column(left, half, [
         { text: 'Recenter seat', press: () => { ship.centerView(); headset.recenter() } },
         { text: 'Armrest controls', on: ship.controls, press: () => ship.controls = !ship.controls },
