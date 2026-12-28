@@ -24,6 +24,10 @@ export interface Hand {
   ahead: Vector3
   /** Fingertip or controller grip in the seated frame. */
   touch: Vector3
+  /** Closing a pinch moves the fingertip even when the wrist stays still. */
+  wrist?: Vector3
+  /** Wrist or grip orientation relative to the seat, when tracked. */
+  grip?: Quaternion
 }
 
 /** A headset, and the two eyes in it. While it is on, it decides where the scene is seen from. */
@@ -44,6 +48,7 @@ export class Headset {
   readonly face = new Vector3()
   readonly orientation = new Quaternion()
   get visible() { return this.renderer.xr.getSession()?.visibilityState === 'visible' }
+  get aligning() { return this.lost }
   /** frames drawn in the last whole second */
   rate = 0
   private counted = { frames: 0, seconds: 0 }
@@ -144,8 +149,14 @@ export class Headset {
       const at = new Vector3().setFromMatrixPosition(M), ahead = new Vector3(0, 0, -1).transformDirection(M)
       const finger = source.hand?.get('index-finger-tip')
       const contact = finger ? frame.getJointPose?.(finger, space) : source.gripSpace && frame.getPose(source.gripSpace, space)
+      if ((finger || source.gripSpace) && !contact) return []
       const touch = contact ? new Vector3().setFromMatrixPosition(seat.from(M.fromArray(contact.transform.matrix))) : at
-      return { source, at, ahead, touch }
+      const joint = source.hand?.get('wrist')
+      const grip = joint ? frame.getJointPose?.(joint, space) : contact
+      if (joint && !grip) return []
+      if (joint && grip) seat.from(M.fromArray(grip.transform.matrix))
+      const wrist = joint ? new Vector3().setFromMatrixPosition(M) : undefined
+      return { source, at, ahead, touch, wrist, grip: grip ? new Quaternion().setFromRotationMatrix(M) : undefined }
     })
     for (const view of pose.views) view.requestViewportScale?.(this.pace.quality) // from the next frame on
     const { counted } = this

@@ -266,7 +266,7 @@ export class Starship {
     this.globe.update(pilot.planner, vr)
     this.fieldMap.update(pilot.walker, vr, this.landscape)
     this.arms.root.visible = helm.visible && !pilot.planner
-    if (this.arms.root.visible) this.arms.update(pilot)
+    if (this.arms.root.visible) this.arms.update(pilot, vr, dt)
     const shade = this.shade.material.uniforms
     const rate = this.last.angleTo(pilot.view) / Math.max(dt, 0.001)
     this.last.copy(pilot.view)

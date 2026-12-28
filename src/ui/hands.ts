@@ -158,7 +158,7 @@ export function hands(app: App, menu: Panel) {
     down = new Set()
     deck.reset()
     held.clear()
-    menu.show(true)
+    menu.show(!app.ship || !!app.ship.interior || !!app.ship.planning)
     const hold = (hand: Hand, target: Target, turning: boolean) => held.set(hand.source, { target, from: end(hand), end: end(hand), turning })
     session.addEventListener('selectstart', (e) => {
       const hand = find(e)
@@ -287,16 +287,16 @@ export function hands(app: App, menu: Panel) {
           if (gamepad.buttons[3]?.pressed && !ship.walker) roll = across
           else yaw = across
           if (gamepad.buttons[3]?.pressed) now.add('right stick')
-          boost = !capture?.grip && !wheel.has(source) && !!gamepad.buttons[1]?.pressed
+          boost = !deck.consumed.get(source) && !wheel.has(source) && !!gamepad.buttons[1]?.pressed
         } else {
           x = stick(gamepad.axes[2] ?? 0)
           y = stick(gamepad.axes[3] ?? 0)
-          brake = !capture?.grip && !wheel.has(source) && !!gamepad.buttons[1]?.pressed
+          brake = !deck.consumed.get(source) && !wheel.has(source) && !!gamepad.buttons[1]?.pressed
           if (steering !== undefined && gamepad.buttons[0]?.pressed) brake = true
           if (gamepad.buttons[3]?.pressed) now.add('left stick')
         }
         const trigger = stick(gamepad.buttons[0]?.value ?? 0)
-        if (trigger && !menu.open && !capture && !deck.hit(tracked)) lift += (right ? 1 : -1) * trigger
+        if (trigger && !menu.open && !capture && !deck.consumed.has(source) && !deck.hit(tracked)) lift += (right ? 1 : -1) * trigger
       } else if (rig.roam && handedness === 'right') lift = -(gamepad.axes[3] ?? 0)
       else {
         x += gamepad.axes[2] ?? 0
@@ -361,13 +361,14 @@ export function hands(app: App, menu: Panel) {
         }
         if (ship.walker.map) return
       } else zoomed = false
-      if (ship.planning) return
+      if (ship.planning) return deck.reset()
       if (ship.docking?.manual) {
         if (menu.open) ship.thrust.setScalar(0)
         else ship.thrust.set(x, Math.max(-1, Math.min(1, lift + pitch)), y)
         ship.turn.setScalar(0)
         ship.brake = brake
         ship.boost = boost
+        deck.apply(ship)
         return
       }
       if (ship.planner) {
@@ -392,9 +393,9 @@ export function hands(app: App, menu: Panel) {
         ship.thrust.set(x, lift, y)
         ship.turn.set(pitch, yaw, roll)
       }
-      deck.apply(ship)
       ship.boost = boost
       ship.brake = brake
+      deck.apply(ship)
       return
     }
     if (throwing.source) return
@@ -436,7 +437,7 @@ export function hands(app: App, menu: Panel) {
       group.quaternion.setFromUnitVectors(AHEAD, hand.ahead)
       beam.scale.set(1, 1, range)
       dot.visible = !!spot || range < REACH || !!(app.ship && hand.source.hand)
-      dot.material.color.set(spot && app.draft ? colorOf(templateOf(app.draft)) : INK)
+      dot.material.color.set(spot && app.draft ? colorOf(templateOf(app.draft)) : contact ? stage.vessel?.arms.held.has(contact.control) ? '#ffae5d' : '#81e7ff' : INK)
       if (contact?.direct || (!group.visible && hand.source.hand)) dot.position.copy(hand.touch)
       else dot.position.copy(hand.at).addScaledVector(hand.ahead, range)
       dot.scale.setScalar((spot ? 0.009 : 0.005) * dot.position.distanceTo(headset.face))
@@ -455,17 +456,18 @@ export function hands(app: App, menu: Panel) {
       const target = targets.flatMap((t) => 'deck' in t ? [t.deck] : [])[0]
       stage.vessel.arms.hover = target?.control ?? null
       stage.vessel.chart.hover = target?.control ?? null
-      if (!target || target.control === 'Globe') return
+      if (!target || target.control === 'Globe' || stage.vessel.arms.held.has(target.control)) return
       const name = typeof target.control === 'string' ? target.control : target.control.body.name
       tag.write(name, (ink) => {
         tag.line(name, 24, 46, 50, INK, 512)
         tag.ground(Math.min(tag.width, ink.measureText(name).width + 48), 88, 20)
       })
       tag.mesh.visible = true
-      tag.mesh.position.copy(target.point)
-      tag.mesh.position.y += 0.045
-      tag.mesh.lookAt(home.localToWorld(V.copy(headset.face)))
-      tag.mesh.scale.setScalar(0.202)
+      // Keep the label level in the seat, including when flying upside down.
+      tag.mesh.quaternion.copy(headset.orientation)
+      const offset = target.point.x > 0.2 ? -0.10 : -0.035
+      tag.mesh.position.copy(target.point).add(V.set(offset, 0.068, 0).applyQuaternion(headset.orientation))
+      tag.mesh.scale.setScalar(0.20)
       return
     }
     if (!stage.hovered) return
@@ -485,14 +487,31 @@ export function hands(app: App, menu: Panel) {
     tag.mesh.position.copy(ring.position).add(V.set(size * 0.75 + range * 0.01, size * 0.75 + range * 0.02, 0).applyQuaternion(ring.quaternion))
   }
 
+  function suspend() {
+    deck.reset()
+    wheel.clear()
+    held.clear()
+    apart = 0
+    const ship = app.ship
+    if (ship) {
+      ship.thrust.setScalar(0)
+      ship.turn.setScalar(0)
+      ship.boost = ship.brake = false
+      ship.interior?.stop()
+    }
+  }
+
   return {
+    suspend,
     tick(dt: number) {
       if (piloting !== !!app.ship) {
         piloting = !!app.ship
+        if (piloting) menu.show(false)
         deck.reset()
         held.clear()
         apart = 0
       }
+      if (headset.aligning) return suspend()
       sticks(dt)
       if (!throwing.source && !app.ship) pull()
     },

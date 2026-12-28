@@ -513,16 +513,20 @@ export class Ship {
     this.attitude.multiply(rotation.setFromEuler(turn.set(pitch, yaw, roll, 'YXZ'))).normalize()
   }
 
+  get canWarp() { return !this.rockets && !this.secured && !this.impact && !this.jumpTime && !this.paused && !this.systems.offline }
+
   toggleWarp() {
-    if (this.rockets || this.secured || this.impact || this.jumpTime || this.paused || this.systems.offline) return
+    if (!this.canWarp) return
     if (this.autopilot && this.drive.active) return this.command(null)
     this.setAssist('coast')
     this.gear = false
     this.drive.toggle()
   }
 
+  get canToggleGear() { return !this.impact && !this.secured && !this.jumpTime && !this.drive.active }
+
   toggleGear() {
-    if (this.impact || this.secured || this.jumpTime || this.drive.active) return
+    if (!this.canToggleGear) return
     if (this.autopilot?.command === 'Land' || this.autopilot?.command === 'Lift off') this.command(null)
     this.gear = !this.gear
     this.ground?.sample(this)
@@ -629,9 +633,11 @@ export class Ship {
     this.jump()
   }
 
+  get canJump() { return !this.rockets && !this.moored && !this.walker && !this.interior && !this.jumpTime && destination(this.target) }
+
   /** A jump changes orbit at the midpoint. It never gives the ship a superluminal velocity. */
   jump(port?: Vessel) {
-    if (this.rockets || this.moored || this.walker || this.interior || this.jumpTime || !destination(this.target) || port?.lost) return
+    if (!this.canJump || port?.lost) return
     if (port !== this.contact) this.contact = undefined
     this.survey.cancel()
     this.lab.endPass()

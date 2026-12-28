@@ -186,7 +186,7 @@ function frame(t: number, headset?: XRFrame) {
   last = t
   if (manual) return
   if (headset) {
-    if (!stage.headset.begin(headset, seconds)) return
+    if (!stage.headset.begin(headset, seconds)) return vr.grip.suspend()
     const { grip, list, board } = vr
     grip.tick(dt)
     board.tick(hurl.news, list.open)

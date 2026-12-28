@@ -388,9 +388,19 @@ With bare hands, a pinch does what the trigger does, and a pinch that pulls does
 
 The menu is to your left. **View → Names** switches the planet names in the whole-system view on and off. The sign to your right tells you about the world in view.
 
-Choose **View → Pilot ship** to sit on Asteria's bridge. Look around independently of steering. Choose a destination on the left panel, then **Jump to target**. The panel also switches between cockpit and chase views and changes flight time. In **Chase camera**, enable **Inspect hull** and use the right stick to orbit and the left to zoom. Select **Inspect hull** again to return to the flight controls. Use controllers for manual flight.
+Choose **View → Pilot ship** to sit on Asteria's bridge. The menu folds away so you can look down at the controls. Open it again with **Menu** on the right armrest, A or X, or by pinching empty space. The left panel also switches cameras and changes flight time. In **Chase camera**, enable **Inspect hull** and use the right stick to orbit and the left to zoom. Select **Inspect hull** again to return to the flight controls.
 
-The armrests also work by touch. Hold a trigger while pointing at a lever, squeeze a nearby grip, or pinch with a tracked hand. Push the left throttle forward or back, and move the right joystick to steer. Release to center the control. Use **−** and **+** to adjust engine power or warp speed. **Chart** brings the model within reach. Touch a planet or point and select to target it, then choose **Orbit** to fly there. With hands alone, pinch empty space to show or hide the menu.
+Hold a trigger while pointing at a lever, squeeze a grip beside it or pinch with a tracked hand. A cyan dot marks a control, amber means held. You can fly with both hands. Release either lever to center it. Opening the menu releases both.
+
+| On the bridge | How to use it |
+| --- | --- |
+| Left throttle | Push to accelerate, pull for reverse. Move sideways to strafe or vertically to rise and descend. |
+| Right stick | Push or pull to pitch, move sideways to turn, twist your wrist to roll. |
+| Armrests | **−** and **+** change engine power or warp speed. **Warp** toggles the drive. **Chart** brings the model within reach. Touch a world to select it, then press **Orbit**. |
+| Navigation strip | Use the arrows to change target. Tap its name to bring the chart closer. **Face**, **Go to**, **Jump** and **Land** act on the target. **Lift** appears after touchdown. **Cut** takes back manual control. |
+| Switches | Tap **Stabilize**, **Damp**, **Gear** or **Lights** to toggle rotation assist, velocity damping, landing gear or headlights. Hold **Boost** or **Brake** for as long as needed. |
+
+Tap the switches and screens with a tracked fingertip, or aim and press the trigger. Lift your finger before touching another switch. An unavailable control dims until the ship can use it.
 
 Under **Seat**, recenter at your current seated height and heading, change turn speed, switch to 30° snap turns, dim the edges during turns or disable the armrest controls. Controller haptics and hand tracking depend on headset support.
 

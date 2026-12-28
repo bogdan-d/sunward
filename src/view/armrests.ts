@@ -4,9 +4,11 @@ import type { ConsoleControl } from '../sim/flightlab.ts'
 import { Board } from '../ui/board.ts'
 import { parts } from './hull.ts'
 import { paint } from './paint.ts'
+import { enabled } from '../ui/deck.ts'
+import { Pedestal, type PanelKey } from './pedestal.ts'
 
 const keys = ['−', 'Warp', '+', 'Chart', 'Orbit', 'Menu'] as const
-export type Control = 'Globe' | 'Throttle' | 'Joystick' | typeof keys[number] | ConsoleControl
+export type Control = 'Globe' | 'Throttle' | 'Joystick' | typeof keys[number] | PanelKey | ConsoleControl
 export interface Contact {
   control: Control
   range: number
@@ -43,9 +45,12 @@ export class Armrests {
   private readonly stick = handle(true)
   private readonly throttle = handle(false)
   private readonly captions: Board
+  private pedestal?: Pedestal
+  readonly held = new Set<Control>()
+  readonly deflection = new Vector3()
   hover: Control | null = null
 
-  constructor(renderer: WebGLRenderer) {
+  constructor(private readonly renderer: WebGLRenderer) {
     const labels = this.captions = new Board(renderer, 1720, 106, 0.86)
     labels.mesh.rotation.x = -Math.PI / 2
     labels.mesh.position.set(0, -0.381, -0.471)
@@ -53,16 +58,31 @@ export class Armrests {
     this.root.add(this.stick, this.throttle, labels.mesh)
   }
 
-  update(ship: Ship) {
+  update(ship: Ship, vr: boolean, dt: number) {
+    const active = vr && ship.controls
+    if (active && !this.pedestal) {
+      this.pedestal = new Pedestal(this.renderer)
+      this.root.add(this.pedestal.root)
+    }
+    if (this.pedestal) {
+      this.pedestal.root.visible = active
+      if (active) this.pedestal.update(ship, this.hover, this.held, dt)
+    }
+    this.throttle.position.set(-0.355 + ship.thrust.x * 0.023, -0.383 + ship.thrust.y * 0.016, -0.324)
     this.throttle.rotation.x = ship.thrust.z * 0.65
-    this.stick.rotation.set(-0.49 * ship.turn.x, 0, 0.49 * ship.turn.y)
+    const stick = this.held.has('Joystick') ? this.deflection : ship.turn
+    this.stick.rotation.set(-0.65 * stick.x, stick.z * 0.61, 0.65 * stick.y, 'ZXY')
     const board = this.captions
-    board.write([this.hover, ship.drive.active, ship.chartClose, ship.autopilot?.command, ship.controls, ship.rockets].join('|'), (c) => {
+    board.write([this.hover, ship.drive.active, ship.chartClose, ship.autopilot?.command, ship.controls, enabled(ship, 'Warp'), enabled(ship, 'Orbit'), ...this.held].join('|'), (c) => {
       c.textAlign = 'center'
       for (const [i, key] of keys.entries()) {
         const x = 860 + (i < 3 ? -710 : 710) + (i % 3 - 1) * 92
         const lit = (key === 'Warp' && ship.drive.active) || (key === 'Chart' && ship.chartClose) || (key === 'Orbit' && ship.autopilot?.command === 'Enter orbit')
-        const disabled = !ship.controls || key === 'Warp' && ship.rockets
+        const disabled = !ship.controls || !enabled(ship, key)
+        if (this.held.has(key)) {
+          c.fillStyle = '#95622e'
+          c.fillRect(x - 40, 23, 80, 78)
+        }
         board.line(key, x, 56, key.length === 1 ? 53 : 36, disabled ? '#556a7a' : this.hover === key ? '#ffb054' : lit ? '#62eaff' : '#f0f8ff', 76)
       }
     })
@@ -86,7 +106,9 @@ export class Armrests {
     tryPoint('Joystick', point.set(0, 0.1, 0).applyQuaternion(this.stick.quaternion).add(this.stick.position), 0.047, 0.078)
     for (const [i, key] of keys.entries())
       tryPoint(key, point.set((i < 3 ? -0.355 : 0.355) + (i % 3 - 1) * 0.046, -0.38, -0.474), 0.026, 0.022)
-    return found
+    const panel = this.pedestal?.hit(at, ahead, touch)
+    if (!panel || best < 0) return found
+    return panel.direct || !found ? panel : found
   }
 }
 
