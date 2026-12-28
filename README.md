@@ -452,6 +452,7 @@ TypeScript, three.js and plain DOM.
 - `src/view` draws that. `scale.ts` turns true distances into drawn ones, `lighting.ts` works in true ones, `headset.ts` stands in for the camera in VR, `paint.ts` turns light into colours, and `stage.ts` ties it together.
 - `src/app.ts` decides where you go, what time does and how to start or leave an experiment. `src/ui` is the interface on top.
 - `src/data` holds the catalogue: bodies, looks, notes, moments.
+- `bun test/century.ts` runs the **Long orbits** solver from 2027 for a century, recording energy and angular momentum every six months. The one-planet control compares Mercury with a Kepler orbit from the same initial conditions. The other runs measure conservation and wall time with two to eight planets. The check excludes rendering and worker overhead.
 - `tools` rebuilds the maps, orbits and catalogues. `tools/sources.tsv` lists the original files. Run `uv run tools/elevation.py` with those raw elevation files in the asset cache to rebuild the flight terrain.
 
 ## Licence
