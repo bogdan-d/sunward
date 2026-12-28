@@ -27,6 +27,8 @@ Flight and headset controls load on entry. The opening shot waits for visible ma
 
 Use the development build with the overview paused at 9856.5 days since J2000, then enter Asteria from that overview and look straight ahead. Read `app.stage.renderer.info.render` after each camera settles. Both versions submit 85,229 points per eye, including the star catalogue and asteroid belt. Turning or leaning past the chair restores the aft geometry. The savings depend on where you look.
 
+Rechecking the same view after 12B and 12C gives 23,948 triangles in 31 draws on desktop and 74,992 triangles in 44 draws in stereo. The physical console costs three draws per eye for its housing, screen and instanced switch caps. The moving vanes, warning lights and interior finishes reuse the cabin draw. These counts exclude optional lessons and open menus.
+
 | CPU time per step | Before | 12A |
 | --- | ---: | ---: |
 | Paused overview | 38 µs | 1 µs |

@@ -30,6 +30,12 @@ const cyan = '#77e6ff', amber = '#ffae5d', chalk = '#e2f5fc', grey = '#7d9bac'
 const relative = new Vector3(), bearing = new Vector3(), inverse = new Quaternion()
 const speed = (v: number) => Math.abs(v) < 1 ? Math.round(v * 1000) + ' m/s' : v.toFixed(2) + ' km/s'
 
+function severity(ship: Ship) {
+  const alert = ship.alert
+  if (alert === 'impact' || alert === 'collision' || alert === 'hull' || ship.systems.cutout) return 2
+  return alert || ship.systems.offline ? 1 : 0
+}
+
 /** One shared instrument strip for both eyes, mounted on the sloping console. */
 function instruments(board: Board, ship: Ship, throttle: number) {
   const { reference, target, position, drive } = ship
@@ -49,7 +55,9 @@ function instruments(board: Board, ship: Ship, throttle: number) {
     : ship.moored ? 'DOCKED' : ship.landed ? 'LANDED' : ship.burn ? ship.burn.delay ? 'ARMED' : 'BURN' : ship.docking ? ship.docking.phase.toUpperCase() : ship.autopilot ? ship.autopilot.phase.toUpperCase()
     : drive.active ? 'WARP' : ship.brake ? 'BRAKING' : ship.hovering ? 'HOVER'
     : ship.thrust.lengthSq() && throttle ? ship.boost ? 'IMPULSE' : 'THRUST' : ship.assist.toUpperCase()
-  const warning = !!ship.alert || ship.brake || ship.paused
+  const level = severity(ship)
+  const warning = level || ship.brake || ship.paused
+  const issue = ship.alert?.toUpperCase() ?? 'DRIVES OFFLINE'
   const blast = blastStatus(ship)
   const power = Math.round(throttle * 16)
   const message = ship.impact ? ship.rockets ? 'Reset flight in Lab' : 'Jump to recover' : ship.jumpTime ? target.body.gm ? 'Orbit insertion' : 'Rendezvous'
@@ -76,7 +84,7 @@ function instruments(board: Board, ship: Ship, throttle: number) {
   const tank = ship.systems.tank
   const fuel = tank.limited ? 'FUEL   ' + Math.ceil(tank.fraction * 100) + '%' : 'SURVEY   07'
   const reading = drive.active ? warpSpeed(drive.speed) : compact ? ship.impact || compact.speed == null ? '—' : speed(compact.speed) : speed(v)
-  board.write([ship.name, destination, state, ship.rate, target.body.id, reference.body.id, range, reading, distance(alt), message, power, engine, stop, fuel].join('|'), (c) => {
+  board.write([ship.name, destination, state, ship.rate, target.body.id, reference.body.id, range, reading, distance(alt), message, power, engine, stop, fuel, level, issue].join('|'), (c) => {
     const rect = (x: number, y: number, w: number, h: number, color: string) => {
       c.fillStyle = color
       c.fillRect(x, y, w, h)
@@ -98,7 +106,10 @@ function instruments(board: Board, ship: Ship, throttle: number) {
     label(drive.active ? 'WARP SPEED' : compact ? 'LOCAL SPEED' : ship.impact ? 'IMPACT SPEED' : 'SPEED', 439, 49, 25, cyan)
     label(reading, 437, 112, 42, chalk, 239)
     label(drive.active ? 'Set ' + warpSpeed(drive.requested) : ground ? 'Over ground' : 'Rel. ' + reference.body.name, 439, 172, 28, grey, 238)
-    label(destination, 744, 52, 33, pin && !pin.hazard ? '#87fbd5' : amber, 441)
+    if (level) {
+      rect(714, 0, 497, 71, level === 2 ? '#902522' : '#643813')
+      label((level === 2 ? 'ALERT   /   ' : 'CAUTION   /   ') + issue, 744, 47, 33, '#fff3de', 441)
+    } else label(destination, 744, 52, 33, pin && !pin.hazard ? '#87fbd5' : amber, 441)
     label(range, 743, 118, 49, chalk, 441)
     label(message, 745, 172, 30, ship.impact || alert ? amber : grey, 441)
     label(ground ? 'CLEARANCE' : 'ALTITUDE', 1250, 49, 25, cyan)
@@ -179,6 +190,8 @@ export class Starship {
   readonly fieldMap: FieldMap
   private readonly swarm = rocks()
   readonly audio = new BridgeAudio()
+  vibration = !matchMedia('(prefers-reduced-motion: reduce)').matches
+  rumble = 0
   readonly arms: Armrests
   private readonly helmet: Helmet
   private readonly shade = blinders()
@@ -202,13 +215,15 @@ export class Starship {
   private time = 0
   private elapsed = 1
   private travel = 0
+  private gear = 0
+  private shutters = 0
 
   constructor(renderer: WebGLRenderer, textures: Textures) {
     this.landscape = new Landscape(renderer)
     this.globe = new Globe(renderer, textures)
     this.fieldMap = new FieldMap(renderer)
     this.root.add(this.globe.root, this.fieldMap.board.mesh)
-    this.arms = new Armrests(renderer)
+    this.arms = new Armrests(renderer, this.helm.material)
     this.helmet = new Helmet(renderer)
     this.root.add(this.shade, this.swarm.mesh, this.helmet.root)
     this.legs.mesh.material = this.ship.material
@@ -231,6 +246,12 @@ export class Starship {
     this.decks = decks(renderer, this.helm.material)
     this.cabin.add(this.helm, mesh, this.arms.root, this.decks.root)
     this.root.add(this.cabin, this.ship, this.nav, this.course, this.nose, this.jump)
+  }
+
+  board(pilot: Ship) {
+    this.gear = pilot.gear ? 1 : 0
+    this.shutters = this.rumble = 0
+    this.elapsed = 1
   }
 
   chartHit(at: Vector3, ahead: Vector3, touch?: Vector3) {
@@ -282,17 +303,24 @@ export class Starship {
     const width = vr ? 1 : Math.min(1, aspect)
     const cruise = pilot.drive.active ? Math.log1p(pilot.drive.speed) / 20 : 0
     const power = pilot.paused || pilot.impact || pilot.systems.lost ? 0 : pilot.jumpTime ? 1 : cruise || Math.log1p(pilot.output * 1000) / Math.log1p(IMPULSE * 1000)
-    if (!pilot.paused) this.time += dt
+    const heat = MathUtils.smoothstep(pilot.systems.kelvin, 490, 1010)
+    const load = Math.max(heat, power)
+    if (!pilot.paused) {
+      this.time += dt
+      this.shutters = MathUtils.damp(this.shutters, load, load > this.shutters ? 6 : 1.8, dt)
+      this.gear = pilot.landed ? 1 : MathUtils.clamp(this.gear + (pilot.gear ? dt : -dt) / 0.72, 0, 1)
+    }
     if (ship.visible) {
       ship.position.copy(rig.hullOffset)
       ship.scale.setScalar(rig.hullScale)
       ship.quaternion.copy(pilot.view).invert().multiply(pilot.attitude)
-      this.legs.mesh.visible = pilot.gear
-      if (pilot.gear) this.legs.settle(pilot.ground)
-      this.jets.visible = power > 0.02 && (pilot.thrust.z < 0 || !!cruise || !!pilot.autopilot || !!pilot.burn)
-      this.jets.scale.z = 0.09 + power * 0.62
+      this.legs.mesh.visible = this.gear > 0
+      if (this.gear) this.legs.settle(pilot.ground, MathUtils.smoothstep(this.gear, 0, 1))
+      const aft = cruise || (pilot.output ? Math.max(0, pilot.exhaust.z) * power : 0)
+      this.jets.visible = aft > 0.02
+      this.jets.scale.z = 0.09 + aft * 0.62
       this.jets.material.uniforms.time!.value = this.time
-      this.jets.material.uniforms.power!.value = power
+      this.jets.material.uniforms.power!.value = aft
     }
     // Both terrain and hull shaders measure the helmet light from the centre of the ship, in metres.
     const { uLampEye, uLampAim, uFlashlight } = this.landscape.lamp
@@ -308,12 +336,14 @@ export class Starship {
       uLampEye.value.applyQuaternion(inverse)
       uLampAim.value.applyQuaternion(inverse)
     }
-    const alert = !!pilot.alert
+    const level = severity(pilot)
     const uniforms = (ship.visible ? ship : helm).material.uniforms
     uniforms.metres!.value = pilot.hullMetres
     uniforms.time!.value = this.time
     uniforms.power!.value = power
-    uniforms.alert!.value = alert ? 1 : 0
+    uniforms.alert!.value = level
+    uniforms.shutters!.value = this.shutters
+    uniforms.ripple!.value = this.vibration ? 1 : 0
     uniforms.headlights!.value = pilot.headlights && !pilot.systems.lost
     uniforms.landingLights!.value = pilot.landingLights && pilot.gear && !pilot.systems.lost
     const lamp = lightsAt(pilot.world, pilot.position)[0]
@@ -394,9 +424,11 @@ export class Starship {
     this.helmet.update(pilot, headset, rig.camera, light, dt)
     light.applyQuaternion(inverse.copy(pilot.attitude).invert())
 
-    // Tremble the hardware under extreme thrust, never the pilot's head.
+    // The pilot's pose and all touch targets stay fixed. Only the dash and chassis vibrate.
     const air = Math.min(1, pilot.systems.space.pressure / 100000)
-    const vibration = pilot.output / IMPULSE * 0.0013 * Math.sin(this.time * 98) + air * 0.0016 * Math.sin(this.time * 44)
+    this.rumble = this.vibration && !pilot.paused && !pilot.secured && !pilot.impact && !pilot.interior && !pilot.planner && !pilot.planning
+      ? Math.min(1, 0.75 * power + 0.55 * air + (this.gear > 0 && this.gear < 1 ? 0.19 : 0)) : 0
+    const vibration = this.rumble * (Math.sin(this.time * 87) * 0.0014 + Math.sin(this.time * 43) * 0.00072)
     helm.position.y = vibration
     panel.mesh.position.set(0, -0.529 + vibration, -0.989)
     const compact = !vr && !pilot.interior && aspect < 1.52
@@ -434,7 +466,7 @@ export class Starship {
     if (this.elapsed >= 0.12) {
       if (helm.visible) instruments(panel, pilot, power)
       if (chart.root.visible) chart.update(pilot)
-      if (systems.mesh.visible) engineering(systems, pilot, power, alert, chart.hover)
+      if (systems.mesh.visible) engineering(systems, pilot, power, level, chart.hover)
       if (display.mesh.visible) drawNavigation(display, pilot)
       this.elapsed = 0
     }

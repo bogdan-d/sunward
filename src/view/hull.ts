@@ -9,16 +9,19 @@ const ink = 0x0d1523, pad = 0x283646, bronzeEdge = 0xdd9c5d
 const shadow = 0x182637, graphite = 0x394857, steel = 0x728396, pearl = 0xc3cbd2, bronze = 0xae6332
 const ice = 0x48ceff, ember = 0xff9942, white = 0xfff0ce
 const beam = 0xd7f0ff, flood = 0xfff3cf
+const vane = 0x647987, annunciator = 0xffad48, heatSink = 0x3fe3ff
 
 /** Bake the plates, ribs and running lights together. Each view costs one draw per eye. */
 export function parts() {
   const pieces: BufferGeometry[] = []
   function add(g: BufferGeometry, tint: number) {
-    const light = tint === beam ? 2 : tint === flood ? 3 : tint === ice || tint === ember || tint === white ? 1 : 0
-    const c = new Color(tint).multiplyScalar(light ? 1.65 : 1)
+    // The fourth tint component tags the finish. Negative values are unlit by the lamp circuit.
+    const finish = tint === vane ? -1 : tint === pad ? -2 : tint === annunciator ? 4 : tint === heatSink ? 5 :
+      tint === beam ? 2 : tint === flood ? 3 : tint === ice || tint === ember || tint === white ? 1 : 0
+    const c = new Color(tint).multiplyScalar(finish > 0 ? 1.65 : 1)
     const n = g.getAttribute('position').count
     const color = new BufferAttribute(new Float32Array(4 * n), 4)
-    for (let i = 0; i < n; i++) color.setXYZW(i, c.r, c.g, c.b, light)
+    for (let i = 0; i < n; i++) color.setXYZW(i, c.r, c.g, c.b, finish)
     g.setAttribute('tint', color)
     pieces.push(g)
   }
@@ -31,24 +34,37 @@ export function parts() {
     uniforms: {
       sun: { value: new Vector3() }, tintSun: { value: new Color() }, exterior: { value: exterior },
       power: { value: 0 }, time: { value: 0 }, alert: { value: 0 }, metres: { value: 17.5 },
+      shutters: { value: 0 }, ripple: { value: 1 },
       headlights: { value: false }, landingLights: { value: false },
     },
     vertexShader: `
       attribute vec4 tint;
+      uniform float shutters;
       varying vec4 coat;
       varying vec3 at, n;
+      varying vec2 trim;
       void main() {
         at = position;
         n = normal;
         coat = tint;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+        trim = uv;
+        if (tint.w == -1.) {
+          // Both banks of air vanes hinge on the same axis above the instrument strip.
+          float a = shutters * 1.14;
+          mat2 pivot = mat2(cos(a), sin(a), -sin(a), cos(a));
+          vec2 axle = vec2(-.406,-1.041);
+          at.yz = axle + pivot * (at.yz - axle);
+          n.yz = pivot * n.yz;
+        }
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(at, 1.);
       }`,
     fragmentShader: lamps + `
       varying vec4 coat;
       varying vec3 at, n;
+      varying vec2 trim;
       uniform vec3 sun, tintSun;
       uniform bool exterior, headlights, landingLights;
-      uniform float power, time, alert, metres;
+      uniform float power, time, alert, metres, shutters, ripple;
       void main() {
         vec3 N = normalize(n);
         float key = max(0., dot(N, sun));
@@ -57,7 +73,6 @@ export function parts() {
         if (exterior && uFlashlight) light += flashlight(at*metres, N);
         float gloss = pow(max(0., dot(N, normalize(sun + vec3(0.,0.,1.)))), 24.);
         vec3 hull = coat.rgb * light + .18 * tintSun * gloss;
-        float pulse = alert * (.72 + .25 * sin(time * 4.));
         if (exterior && abs(n.y) > .25) {
           vec2 p = (at.xz + vec2(0.,.71)) * vec2(1.,1.14);
           vec2 tile = vec2(length(p)*21., atan(p.y,p.x)*15.2789);
@@ -66,24 +81,47 @@ export function parts() {
           float panel = fract(sin(dot(floor(tile), vec2(43.,67.)))*934.8);
           hull *= .92 + .16 * panel - .27 * max(line.x,line.y);
         }
+        vec3 lamp = coat.rgb;
         if (!exterior) {
+          vec2 edge = min(trim, 1.-trim) / max(fwidth(trim),vec2(.0001));
+          float bevel = 1.-smoothstep(.15,1.7,min(edge.x,edge.y));
+          float lines = dot(at,vec3(41.,535.,231.));
+          float grain = (1.-smoothstep(.35,2.4,fwidth(lines))) * sin(lines);
+          if (coat.a == -2.) {
+            // Padded inserts have a soft welt and a recessed double seam.
+            vec2 inset = abs(abs(trim-.5)-.44);
+            float seam = 1.-smoothstep(.004,.012,min(inset.x,inset.y));
+            hull *= 1.1 + .10*grain - .4*seam;
+            hull += vec3(.022,.031,.048)*bevel;
+          } else {
+            hull *= .97 + .038*grain;
+            hull += (.004 + .048*bevel) * (vec3(.62,.79,1.) + coat.rgb) * fill;
+            if (coat.a == -1.) {
+              float vent = smoothstep(.3,.48,abs(trim.x-.5));
+              hull = .67*hull + vec3(.022,.24,.31) * shutters * vent;
+            }
+          }
           float wash = exp(-14. * abs(at.y+.42)) + .5 * exp(-24. * abs(abs(at.x)+.4*at.y-1.05));
           hull += wash * vec3(.006,.036,.059);
           hull *= .64 + .32 * smoothstep(-1.,.4,at.y);
           hull += vec3(.025,.013,.003) * exp(-9. * abs(at.y-.7));
-          hull = mix(hull, hull * vec3(1.7,.35,.32) + vec3(.19,.012,.007) * (.2+wash), pulse);
-        }
-        vec3 lamp = coat.rgb;
-        if (coat.a > 1.5) lamp *= (coat.a > 2.5 ? landingLights : headlights) ? 4. : .017;
-        else if (coat.a > .5 && exterior && abs(at.x) > .67 && at.z > .18) {
+          float pulse = .8 + .2*ripple*sin(time*3.4);
+          vec3 warning = alert > 1.5 ? vec3(1.,.035,.011) : vec3(1.,.32,.035);
+          if (coat.a == 5.) lamp *= .05 + shutters*1.6;
+          if (coat.a == 4.) lamp = alert > .5 ? warning*2.7*pulse : vec3(.035,.058,.079);
+          if (alert > .5) {
+            hull += warning * (.09 * wash * pulse);
+            if (alert > 1.5) {
+              hull = hull * vec3(1.08,.27,.25) + warning * (.028 + .08*wash) * pulse;
+              if (coat.a == 1.) lamp = mix(lamp*.13,warning*1.75,pulse);
+            }
+          }
+        } else if (coat.a > 1.5) lamp *= (coat.a > 2.5 ? landingLights : headlights) ? 4. : .017;
+        else if (coat.a > .5 && abs(at.x) > .67 && at.z > .18) {
           float wave = pow(.5+.5*sin(at.z*25. - time*12.),3.);
           lamp *= (at.z > 1.7 ? 1. + power * 6. : .7 + power * (1. + 2. * wave));
         }
-        if (coat.a > .5 && !exterior) {
-          lamp *= .89 + .09 * sin(at.z*17.+time*2.);
-          lamp = mix(lamp, vec3(2.4,.046,.017), pulse);
-        }
-        gl_FragColor = vec4(mix(hull,lamp,min(1.,coat.a)),1.);
+        gl_FragColor = vec4(coat.a > .5 ? lamp : hull,1.);
       }`,
   }))
   return { add, box, oval, geometry, mesh }
@@ -268,11 +306,12 @@ export function undercarriage() {
   }
   const legs = mesh(true), position = legs.geometry.getAttribute('position')
   const rest = position.array.slice()
-  let parked: Surface['parked'] = null
-  function settle(ground: Surface | null) {
+  let parked: Surface['parked'] = null, extension = 1
+  function settle(ground: Surface | null, deploy = 1) {
     const pose = ground?.parked ?? null
-    if (pose === parked) return
+    if (pose === parked && extension === deploy) return
     parked = pose
+    extension = deploy
     const strokes = pads.map((pad) => {
       if (!ground || !pose) return 0
       const p = pad.clone().multiplyScalar(ground.scale).applyQuaternion(pose).addScaledVector(ground.local, ground.radius(ground.local) + ground.stand)
@@ -282,7 +321,8 @@ export function undercarriage() {
     for (let i = 0; i < position.count; i++) {
       const foot = (position.getX(i) > 0 ? 1 : 0) + (position.getZ(i) > 0 ? 2 : 0)
       const y = rest[3 * i + 1]!
-      position.setY(i, y + strokes[foot]! * Math.max(0, Math.min(1, (-y - 0.23) / 0.20)))
+      const stroke = strokes[foot]! + (1 - deploy) * 0.33
+      position.setY(i, y + stroke * Math.max(0, Math.min(1, (-y - 0.11) / 0.34)))
     }
     position.needsUpdate = true
   }
@@ -301,7 +341,7 @@ export function bridge() {
     box(i % 9 === 0 ? ice : graphite, i * 0.048, -0.817, -0.823, 0.022, 0.078, 0.01, 0.37)
   box(shadow, 0, -0.557, -1.066, 2.18, 0.31, 0.08, 0, 0.37)
   box(steel, 0, -0.407, -1.127, 2.13, 0.008, 0.05)
-  box(ice, 0, -0.405, -1.104, 0.26, 0.004, 0.009)
+  box(ink, 0, -0.397, -1.103, 0.342, 0.018, 0.036)
   box(shadow, 0, 0.82, -0.91, 4.65, 0.35, 0.3)
   box(graphite, 0, 0.619, -1.006, 2.04, 0.09, 0.12)
   box(bronze, 0, 0.58, -0.94, 0.54, 0.005, 0.016)
@@ -342,6 +382,13 @@ export function bridge() {
     rib(steel, 1.189, -1.095, 0.021, 0.092)
     rib(ice, 1.18, -1.054, 0.004, 0.012)
     rib(bronze, 1.287, -0.935, 0.008, 0.017)
+    box(ink, side * 0.329, -0.421, -1.063, 0.32, 0.021, 0.083)
+    box(heatSink, side * 0.329, -0.412, -1.068, 0.299, 0.006, 0.012)
+    for (let i = 0; i < 8; i++) box(vane, side * (0.196 + 0.038 * i), -0.406, -1.062, 0.033, 0.006, 0.057)
+    for (let i = 0; i < 5; i++) {
+      box(annunciator, side * (0.022 + 0.032 * i), -0.393, -1.084, 0.025, 0.012, 0.011)
+      box(annunciator, side * (0.37 + 0.047 * i), 0.604, -0.942, 0.037, 0.014, 0.014)
+    }
     const arm = side * 0.355
     box(graphite, side * 0.261, -0.399, 0.165, 0.08, 0.434, 0.12, 0, 0.16)
     box(bronze, side * 0.276, -0.415, 0.104, 0.009, 0.42, 0.021, 0, 0.16)

@@ -13,8 +13,8 @@ export type Announcement = typeof lines[number]
 const direction = new Quaternion(), position = new Vector3()
 const smooth = (param: AudioParam, value: number, t: number) => param.setTargetAtTime(value, t, 0.07)
 
-function speaker(ctx: AudioContext, bus: AudioNode, x: number, y: number, z: number) {
-  const node = new PannerNode(ctx, { panningModel: 'HRTF', rolloffFactor: 0.32, refDistance: 1 })
+function speaker(ctx: AudioContext, bus: AudioNode, x: number, y: number, z: number, panningModel: PanningModelType = 'HRTF') {
+  const node = new PannerNode(ctx, { panningModel, rolloffFactor: 0.32, refDistance: 1 })
   node.connect(bus)
   return { node, at: new Vector3(x, y, z) }
 }
@@ -73,7 +73,27 @@ function traction(ctx: AudioContext) {
   }
 }
 
-/** Fixed sources inside the cabin. Move them into the listener's frame to keep the mix independent of orbital speed. */
+/** A rocker click, a hydraulic stroke with a mechanical stop, and a low contact thud. */
+function hardware(ctx: AudioContext) {
+  const hz = ctx.sampleRate, buffer = ctx.createBuffer(1, hz * 2, hz), wave = buffer.getChannelData(0)
+  let low = 0, mid = 0
+  for (let i = 0; i < hz; i++) {
+    const t = i / hz, a = t * Math.PI * 2, noise = Math.random() - 0.5
+    low += 0.021 * (noise - low)
+    mid += 0.18 * (noise - mid)
+    wave[i] = Math.exp(-14*t) * (4*low + 0.41*Math.sin(a*(94 - 36*t)))
+    if (t < 0.1) wave[i + hz] = Math.exp(-68*t) * (noise + 0.36*Math.sin(907*a) + 0.14*Math.sin(3160*a))
+    else {
+      const u = t - 0.1
+      const hiss = Math.max(0, Math.min(1, u*24, (0.72-u)*12))
+      const stop = u < 0.72 ? 0 : Math.exp(-30*(u-0.72))
+      wave[i + hz] = (mid + 0.09*Math.sin(a*(245-81*t))) * hiss + stop * (0.46*Math.sin(a*147) + mid)
+    }
+  }
+  return buffer
+}
+
+/** Place sources in the listener's frame so orbital speed does not affect the sound. */
 function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
   const main = ctx.createGain(), background = ctx.createGain()
   main.gain.value = 0
@@ -81,7 +101,10 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
   background.connect(main)
   const aft = speaker(ctx, background, 0, -0.5, 2.5), vent = speaker(ctx, background, -1.2, 0.65, 0.2)
   const jets = speaker(ctx, background, 0.9, -0.8, 1.6), console = speaker(ctx, main, 0.45, -0.28, -1.15)
-  const speakers = [aft, vent, jets, console]
+  const switches = speaker(ctx, main, 0, -0.4, -0.45, 'equalpower')
+  const gearBay = speaker(ctx, background, 0, -1.6, 0.16, 'equalpower')
+  const speakers = [aft, vent, jets, console, switches, gearBay]
+  const foley = hardware(ctx)
   const engine = bed(ctx, effects, aft.node, 0.1, 5)
   const fan = bed(ctx, effects, vent.node, 5.3, 5)
   const impulse = bed(ctx, effects, jets.node, 10.5, 7)
@@ -90,7 +113,8 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
   let wheels: ReturnType<typeof traction> | undefined
   let speaking: AudioBufferSourceNode | null = null, pending: Announcement | null = 'online'
   let alarm = 0, next = 0
-  let gear = false, landed = false
+  let gear: boolean | undefined, landed = false, lastClick = -1
+  let actuator: AudioBufferSourceNode | undefined
   let atmosphere = false, warp = false, jumping = false, guiding = '', inOrbit = false, phase = '', alert: Announcement | null = null
 
   function play(buffer: AudioBuffer, out: AudioNode, offset: number, seconds: number, level: number) {
@@ -103,12 +127,31 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
       gain.disconnect()
       source.onended = null
       if (speaking === source) speaking = null
+      if (actuator === source) actuator = undefined
     }
     source.start(0, offset, seconds)
     return source
   }
 
-  return (ship: Ship, headset: Headset, volume: number, computer: boolean) => {
+  function click(point: Vector3) {
+    if (ctx.currentTime - lastClick < 0.035) return
+    lastClick = ctx.currentTime
+    switches.at.copy(point)
+    place(switches)
+    play(foley, switches.node, 1, 0.09, 0.35)
+  }
+
+  function place({ at, node }: ReturnType<typeof speaker>) {
+    position.copy(at).sub(listener).applyQuaternion(direction)
+    if (node.positionX) {
+      node.positionX.value = position.x
+      node.positionY.value = position.y
+      node.positionZ.value = position.z
+    } else node.setPosition(position.x, position.y, position.z)
+  }
+
+  const listener = new Vector3()
+  function update(ship: Ship, headset: Headset, volume: number, computer: boolean) {
     const t = ctx.currentTime
     if (t < next) return
     next = t + 0.03
@@ -123,17 +166,16 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
     if (headset.on && ship.interior) direction.multiplyQuaternions(ship.view, headset.orientation).invert().multiply(ship.attitude)
     else if (headset.on) direction.copy(headset.orientation).invert()
     else direction.copy(ship.view).invert().multiply(ship.attitude)
-    for (const { node, at } of speakers) {
-      position.copy(at)
-      if (ship.interior) position.sub(ship.interior.position)
-      if (headset.on) position.sub(headset.face)
-      position.applyQuaternion(direction)
-      if (node.positionX) {
-        node.positionX.value = position.x
-        node.positionY.value = position.y
-        node.positionZ.value = position.z
-      } else node.setPosition(position.x, position.y, position.z)
+    listener.setScalar(0)
+    if (ship.interior) listener.copy(ship.interior.position)
+    if (headset.on) listener.add(headset.face)
+    if (ship.output) jets.at.copy(ship.exhaust).multiplyScalar(1.7)
+    for (const source of speakers) place(source)
+    if (gear !== undefined && gear !== ship.gear) {
+      actuator?.stop()
+      actuator = play(foley, gearBay.node, 1.1, 0.9, 0.57)
     }
+    if ((ship.landed && !landed) || (ship.impact && alert !== 'impact')) play(foley, gearBay.node, 0, 0.8, ship.impact ? 1 : 0.58)
     const driving = ship.drive.active, jump = !!ship.jumpTime, order = ship.autopilot?.command ?? ''
     const stage = ship.autopilot?.phase ?? '', warning = ship.alert
     const entry = ship.systems.space.density > 0.000002
@@ -184,16 +226,19 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
     phase = stage
     alert = warning
 
-    const thrust = Math.sqrt(ship.output / IMPULSE), air = Math.min(1, ship.systems.space.pressure / 120000)
+    const thrust = ship.impact || ship.systems.lost ? 0 : (ship.output / IMPULSE) ** 0.34
+    const air = Math.min(1, ship.systems.space.pressure / 120000)
     const power = jump ? 1 : driving ? Math.min(1, Math.log1p(ship.drive.speed) / 19) : 0.52 * thrust
     smooth(main.gain, volume * (ship.external ? 0.52 : 1), t)
     smooth(background.gain, speaking ? 0.38 : 1, t)
-    fan(t, 0.055, 0.96)
+    const cooling = ship.systems.cooling ? Math.max(power, Math.min(1, (ship.systems.kelvin - 500) / 480)) : 0
+    fan(t, 0.055 + 0.07 * cooling, 0.96 + 0.43 * cooling)
     engine(t, ship.systems.offline ? 0.035 : 0.25 + power * 0.26, 1.15 + power * 1.55)
     impulse(t, 0.43 * thrust, 0.62 + 0.6 * thrust)
     tremor(t, 0.34 * Math.max(thrust ** 3, power * 0.62, air), 0.32 + power * 0.11)
     electrical(t, 0.023 + power * 0.01, 5.4)
   }
+  return { update, click }
 }
 
 /** Nothing is fetched or connected until the pilot explicitly switches on sound. */
@@ -246,7 +291,11 @@ export class BridgeAudio {
   update(ship: Ship, headset: Headset) {
     if (!this.context) return
     this.silence(!!ship.walker && (!ship.driving || !!ship.walker.map) || !!ship.planner || ship.paused || (headset.on ? !headset.visible : document.hidden))
-    if (!this.quiet) this.mix?.(ship, headset, this.volume, this.computer)
+    if (!this.quiet) this.mix?.update(ship, headset, this.volume, this.computer)
+  }
+
+  click(point: Vector3) {
+    if (!this.quiet) this.mix?.click(point)
   }
 
   close() {

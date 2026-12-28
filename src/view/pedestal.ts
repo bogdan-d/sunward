@@ -1,4 +1,4 @@
-import { BoxGeometry, Color, Group, InstancedMesh, Matrix4, Vector3, type WebGLRenderer } from 'three'
+import { BoxGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, Vector3, type ShaderMaterial, type WebGLRenderer } from 'three'
 import type { Ship } from '../sim/ship.ts'
 import { Board } from '../ui/board.ts'
 import { enabled } from '../ui/deck.ts'
@@ -48,10 +48,10 @@ export class Pedestal {
   }), caps.length)
   private readonly travel = caps.map(() => 0)
 
-  constructor(renderer: WebGLRenderer) {
+  constructor(renderer: WebGLRenderer, material: ShaderMaterial) {
     this.root.position.set(0, -0.398, -0.455)
     this.root.rotation.x = -0.85
-    const { box, mesh } = parts()
+    const { box, geometry } = parts()
     box(0x263e56, 0, 0, -0.023, 0.473, 0.203, 0.042)
     box(0x0d1523, 0, 0, -0.008, 0.453, 0.181, 0.014)
     for (const sign of [-1, 1]) {
@@ -64,7 +64,7 @@ export class Pedestal {
     board.mesh.renderOrder = 0
     this.switches.setColorAt(0, color)
     this.switches.frustumCulled = false
-    this.root.add(mesh(false), board.mesh, this.switches)
+    this.root.add(new Mesh(geometry(), material), board.mesh, this.switches)
   }
 
   update(ship: Ship, hover: Control | null, held: Set<Control>, dt: number) {

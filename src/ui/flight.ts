@@ -32,6 +32,10 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
   const leave = action('Exit ship', 'Leave ship · Esc', () => void app.pilot())
   const wear = action('Enter VR', 'Enter VR', () => vr.click())
   const sound = action('Bridge sound', 'Toggle bridge sound', () => void app.stage.vessel?.audio.toggle())
+  const vibration = action('Vibration', 'Toggle engine rumble and pulsing lights', () => {
+    const vessel = app.stage.vessel!
+    vessel.vibration = !vessel.vibration
+  })
   const computer = action('Computer voice', 'Toggle spoken announcements', () => {
     const audio = app.stage.vessel?.audio
     if (audio) audio.computer = !audio.computer
@@ -85,7 +89,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
     h('label', {}, 'Warp speed', cruise, limit),
     h('fieldset', {}, h('legend', {}, 'Flight assist'), rotation, ...modes.map(({ button }) => button)),
     h('fieldset', {}, h('legend', {}, 'Reference world'), frame, pin), h('fieldset', {}, h('legend', {}, 'Bridge'), instruments, chart, center), brakeReadout,
-    h('fieldset', {}, h('legend', {}, 'Audio'), sound, computer, h('label', {}, 'Volume', audioState, volume)),
+    h('fieldset', {}, h('legend', {}, 'Feedback'), vibration, sound, computer, h('label', {}, 'Volume', audioState, volume)),
     action('VR diagnostics', 'Record performance or review the last session', () => diagnostics()))
   const commands = COMMANDS.map((order) => ({ order, button: action(order, order, () => {
     app.ship?.command(order)
@@ -435,6 +439,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
       mark(instruments, ship.instruments)
       mark(chart, ship.chart)
       const audio = app.stage.vessel!.audio
+      mark(vibration, app.stage.vessel!.vibration)
       mark(sound, audio.enabled)
       mark(computer, audio.computer)
       if (audioState.value !== audio.status) audioState.value = audio.status

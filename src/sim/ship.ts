@@ -46,6 +46,8 @@ export class Ship {
   readonly holdOffset = new Vector3()
   /** Actual engine acceleration during the last step, km/s². */
   output = 0
+  /** Outflow in the hull frame while firing, including burns commanded by the autopilot. */
+  readonly exhaust = new Vector3()
   /** Upward engine acceleration over the local surface, before air resistance. */
   lift = 0
   paused = false
@@ -943,6 +945,8 @@ export class Ship {
     const dv = impulse.length()
     systems.tank.spend(dv)
     this.output = dv / seconds
+    // Capture the engine impulse before drag is added to the change in velocity.
+    if (dv) this.exhaust.copy(impulse).multiplyScalar(-1 / dv).applyQuaternion(rotation.copy(this.attitude).invert())
     this.lift = this.ground ? Math.max(0, impulse.dot(this.ground.up)) / seconds : 0
     if (systems.simulation) impulse.add(systems.space.drag)
     for (const [s, p] of this.previous) {

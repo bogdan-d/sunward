@@ -44,6 +44,7 @@ export class Systems {
 
   get status() {
     if (this.lost) return this.tank.rockets ? 'Hull lost · Reset flight in Lab' : 'Hull lost · Jump to recover'
+    if (this.hull < 0.3) return 'Hull critical'
     if (this.tank.empty) return 'Fuel empty · Check Systems'
     if (this.offline) return this.kelvin > 780 ? 'Engine cooldown' : 'Recharging drives'
     if (this.remaining > 0) return this.event

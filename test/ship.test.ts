@@ -146,6 +146,19 @@ test('throttle spans trim to impulse, and free rotation continues until the jets
   expect(ship.attitude.angleTo(pose)).toBeLessThan(0.00001)
 })
 
+test('jet direction tracks the applied impulse in the ship’s frame, including automatic braking', () => {
+  const ship = launch()
+  ship.steer(0.7, -1.3, 0.62)
+  ship.thrust.set(1, 0, 0)
+  ship.step(0.05)
+  expect(ship.exhaust.x).toBeCloseTo(-1, 8)
+  ship.thrust.setScalar(0)
+  ship.brake = true
+  const v = ship.navigation.v.clone().normalize()
+  ship.step(0.05)
+  expect(ship.exhaust.clone().applyQuaternion(ship.attitude).dot(v)).toBeGreaterThan(0.999)
+})
+
 test('dampeners bleed speed in the chosen frame and hold resists gravity at accelerated time', () => {
   const ship = launch()
   const earth = ship.reference

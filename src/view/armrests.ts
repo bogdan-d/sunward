@@ -1,4 +1,4 @@
-import { CylinderGeometry, Group, Mesh, PlaneGeometry, Vector3, type WebGLRenderer } from 'three'
+import { CylinderGeometry, Group, Mesh, PlaneGeometry, Vector3, type ShaderMaterial, type WebGLRenderer } from 'three'
 import type { Ship } from '../sim/ship.ts'
 import type { ConsoleControl } from '../sim/flightlab.ts'
 import { Board } from '../ui/board.ts'
@@ -16,8 +16,8 @@ export interface Contact {
   point: Vector3
 }
 
-function handle(stick: boolean) {
-  const { add, box, mesh } = parts()
+function handle(stick: boolean, material: ShaderMaterial) {
+  const { add, box, geometry } = parts()
   add(new CylinderGeometry(0.01, 0.015, 0.082, 12).translate(0, 0.04, 0), 0x889bb2)
   if (stick) {
     add(new CylinderGeometry(0.021, 0.016, 0.089, 16).translate(0, 0.091, 0), 0x304559)
@@ -33,7 +33,7 @@ function handle(stick: boolean) {
         add(new CylinderGeometry(0.025, 0.025, 0.004, 16).rotateZ(Math.PI / 2).translate(sign * (0.008 + i * 0.007), 0.094, 0), 0x121924)
     }
   }
-  const m = mesh(false)
+  const m = new Mesh(geometry(), material)
   m.position.set(stick ? 0.355 : -0.355, -0.383, -0.324)
   return m
 }
@@ -42,15 +42,17 @@ const point = new Vector3(), diff = new Vector3()
 
 export class Armrests {
   readonly root = new Group()
-  private readonly stick = handle(true)
-  private readonly throttle = handle(false)
+  private readonly stick: Mesh
+  private readonly throttle: Mesh
   private readonly captions: Board
   private pedestal?: Pedestal
   readonly held = new Set<Control>()
   readonly deflection = new Vector3()
   hover: Control | null = null
 
-  constructor(private readonly renderer: WebGLRenderer) {
+  constructor(private readonly renderer: WebGLRenderer, private readonly material: ShaderMaterial) {
+    this.stick = handle(true, material)
+    this.throttle = handle(false, material)
     const labels = this.captions = new Board(renderer, 1720, 106, 0.86)
     labels.mesh.rotation.x = -Math.PI / 2
     labels.mesh.position.set(0, -0.381, -0.471)
@@ -61,7 +63,7 @@ export class Armrests {
   update(ship: Ship, vr: boolean, dt: number) {
     const active = vr && ship.controls
     if (active && !this.pedestal) {
-      this.pedestal = new Pedestal(this.renderer)
+      this.pedestal = new Pedestal(this.renderer, this.material)
       this.root.add(this.pedestal.root)
     }
     if (this.pedestal) {

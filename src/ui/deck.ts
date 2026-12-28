@@ -76,6 +76,7 @@ export function deckInput(app: App, menu: Panel) {
   function press(ship: Ship, contact: Contact) {
     const { control } = contact
     if (!enabled(ship, control)) return
+    if (control !== 'Globe') stage.vessel?.audio.click(contact.point)
     if (control === 'Globe') {
       if (ship.planner) stage.vessel?.globe.pick(ship.planner, contact.point)
     } else if (control === '−' || control === '+') {
@@ -110,6 +111,7 @@ export function deckInput(app: App, menu: Panel) {
     const untwist = control === 'Joystick' ? hand.grip?.clone().invert() : undefined
     grabs.set(source, { ...contact, origin: handle(hand, contact).clone(), grip, detent: 0, untwist })
     if (!grip && !touched.has(source) && !(source.hand && control === 'Globe')) press(ship, contact)
+    if (grip && lever) stage.vessel?.audio.click(contact.point)
     if (source.hand && contact.direct && control !== 'Globe') touched.set(source, control)
     pulse(source, 0.5, 23)
   }

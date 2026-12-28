@@ -129,7 +129,7 @@ export class Chart {
 }
 
 /** Live telemetry sits below the projected chart. */
-export function engineering(board: Board, ship: Ship, power: number, alert: boolean, hover: Control | null) {
+export function engineering(board: Board, ship: Ship, power: number, alert: 0 | 1 | 2, hover: Control | null) {
   if (ship.lab.open) {
     const { lab } = ship
     board.write(['lab', hover, lab.solarMasses, ship.target.body.name].join('|'), (c) => {
@@ -159,7 +159,7 @@ export function engineering(board: Board, ship: Ship, power: number, alert: bool
     const aqua = '#77e6ff', amber = '#ffae5d', chalk = '#e2f5fc'
     c.fillStyle = '#071424'
     c.fillRect(0, 0, 600, 860)
-    c.fillStyle = alert ? '#ff5042' : aqua
+    c.fillStyle = alert === 2 ? '#ff5042' : alert ? '#ffb759' : aqua
     c.fillRect(0, 0, 600, 5)
     const label = (text: string, x: number, y: number, size: number, color: string, max = 540) => {
       c.font = '500 ' + size + 'px system-ui, sans-serif'
@@ -194,7 +194,7 @@ export function engineering(board: Board, ship: Ship, power: number, alert: bool
       label('ASSIST', 28, 737, 27, '#92b4cb')
       label(ship.rotationAssist ? 'Stabilized' : 'Free rotation', 236, 737, 35, chalk, 336)
     }
-    c.fillStyle = alert ? '#702425' : '#102d40'
+    c.fillStyle = alert === 2 ? '#702425' : alert ? '#643813' : '#102d40'
     c.fillRect(0, 780, 600, 80)
     label(status, 28, 833, 34, alert ? '#ffd4bc' : chalk, 386)
     c.fillStyle = hover === 'Lab' ? '#3177a6' : '#183f5e'

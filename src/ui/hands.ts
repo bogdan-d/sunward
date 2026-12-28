@@ -73,6 +73,7 @@ export function hands(app: App, menu: Panel) {
   home.add(ring, tag.mesh)
 
   const deck = deckInput(app, menu)
+  let nextRumble = 0
   let pilot = app.ship, seat = app.ship?.interior, shuttle = app.ship?.mothership, neutral = false
   const stop = () => {
     if (app.ship?.interior) app.ship.interior.stop()
@@ -513,6 +514,13 @@ export function hands(app: App, menu: Panel) {
       }
       if (headset.aligning) return suspend()
       sticks(dt)
+      const rumble = stage.vessel?.rumble ?? 0
+      if (app.ship && rumble > 0.06 && headset.visible && !menu.open && (nextRumble -= dt) <= 0) {
+        nextRumble = 0.14
+        for (const { source } of headset.hands) {
+          if (!source.hand) pulse(source, 0.04 + 0.19 * rumble, 36 + 34 * rumble)
+        }
+      }
       if (!throwing.source && !app.ship) pull()
     },
     show,

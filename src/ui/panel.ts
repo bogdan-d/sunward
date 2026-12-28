@@ -290,6 +290,10 @@ export function panel(app: App, saves: FlightSaves) {
         { text: 'Faster turns', hint: ship.sensitivity * 100 + '%', press: () => ship.sensitivity = Math.min(2, ship.sensitivity + 0.25) },
         { text: 'Snap turns  ·  30°', on: ship.snapTurns, press: () => ship.snapTurns = !ship.snapTurns },
         { text: 'Motion vignette', on: ship.vignette, press: () => ship.vignette = !ship.vignette },
+        { text: 'Vibration', on: app.stage.vessel!.vibration, press: () => {
+          const vessel = app.stage.vessel!
+          vessel.vibration = !vessel.vibration
+        } },
         record,
         { text: 'Bridge sound', on: audio.enabled, hint: audio.status, press: () => void audio.toggle() },
         { text: 'Computer voice', on: audio.computer, press: () => audio.computer = !audio.computer },

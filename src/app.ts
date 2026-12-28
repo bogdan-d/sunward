@@ -109,6 +109,7 @@ export class App {
     const from = rig.roam?.nearest ?? (this.wide ? home : this.focus)
     rig.release(0, 0)
     rig.ship = new Ship(world, from)
+    stage.vessel!.board(rig.ship)
     rig.ship.instruments = stage.headset.on || rig.camera.aspect >= 0.78
     rig.ship.chart = stage.headset.on || rig.camera.aspect >= 1.15
     this.onChange()
@@ -131,6 +132,7 @@ export class App {
     restored.instruments = ship.instruments
     restored.chart = ship.chart
     stage.rig.ship = restored
+    stage.vessel.board(restored)
     stage.hovered = null
     stage.place()
     stage.rig.update(0)
