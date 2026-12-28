@@ -13,8 +13,9 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
   const origin = new Vector3(), ray = new Vector3(), inverse = new Quaternion()
   function targetAt(e: PointerEvent) {
     const { ship } = app, { camera } = rig
-    if (!ship || ship.external || ship.walker || ship.interior || !stage.vessel) return null
+    if (!ship || ship.external || ship.walker || !stage.vessel) return null
     ray.set(2 * e.clientX / stage.width - 1, 1 - 2 * e.clientY / stage.height, 0.5).unproject(camera)
+    if (ship.interior) return ship.interior.pick(origin, ray.sub(camera.position).normalize().applyQuaternion(inverse.copy(ship.view).invert()))
     ray.sub(camera.position).normalize().applyQuaternion(inverse.copy(ship.attitude).invert())
     if (ship.planner) return stage.vessel.globe.hit(origin, ray)
     const hit = stage.vessel.chartHit(origin, ray)
@@ -80,7 +81,8 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
     if (down.size) return
     if (app.ship) {
       const hit = moved <= 5 && e.type === 'pointerup' && targetAt(e)
-      if (hit && app.ship.planner) stage.vessel?.globe.pick(app.ship.planner, hit.point)
+      if (hit && 'station' in hit) app.ship.interior?.travel(hit.station)
+      else if (hit && app.ship.planner) stage.vessel?.globe.pick(app.ship.planner, hit.point)
       else if (hit && 'control' in hit) app.ship.lab.press(hit.control)
       return
     }

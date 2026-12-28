@@ -101,6 +101,8 @@ Choose **Helm → Leave seat** or press `Enter`. Walk with `W A S D` and look ar
 
 In VR, choose **Leave seat** on **Flight** or **Seat**. Walk with the left stick in the direction you’re looking and turn with the right stick. **Snap turns** and **Motion vignette** also work here. Press B or Y to take the helm. Centre the sticks when you sit down to resume manual control.
 
+Walk through the doors behind the chair and follow the blue floor lights to the lift. The doors open as you approach. Click or tap a deck on the wall panel, point and pull the trigger in VR, or choose a destination in the walking controls. When the doors reopen, turn around and follow the corridor to the **Observation** deck. Its forward dome looks out along the ship’s current heading. Take the lift back to **Bridge** or use **Take seat** from any deck.
+
 ### Landing and exploring on foot
 
 **Land** works on 26 round, solid worlds in the original system, including Mercury, Venus, Earth, the Moon, Mars, Europa and Titan. From orbit, guidance seeks level ground with daylight and, on moons, a view of the parent planet. Its phase depends on the date. From low altitude the ship tries to settle close to the point beneath it. During **Survey**, the ship can wait for an elevation map. Flight time stays at your chosen setting. Try 100× for the trip and 1× to fly the final metres yourself.

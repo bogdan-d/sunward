@@ -9,6 +9,7 @@ import { Board, EMBER, INK, SOFT } from './board.ts'
 import { day, distance } from './dom.ts'
 import { LAB } from '../sim/flightlab.ts'
 import { COMMANDS } from '../sim/autopilot.ts'
+import { DECKS } from '../sim/interior.ts'
 import { G } from '../sim/propulsion.ts'
 import { warpSpeed } from '../sim/warp.ts'
 import { collapsedSun, guest, horizon, isHole, massLabel, openLongitude, orbitAround, PRESETS, relativeVelocity } from '../sim/experiment.ts'
@@ -97,6 +98,11 @@ export function panel(app: App) {
       list.length = 0
       const seat = { text: ship.interior ? 'Take seat' : 'Leave seat', press: () => { ship.changeSeat(); board.mesh.visible = false } }
       if (ship.interior) {
+        const visitor = ship.interior
+        if (visitor.inLift) column(right, half, DECKS.map(deck => ({
+          text: deck, on: visitor.deck === deck,
+          press: () => { visitor.travel(deck); board.mesh.visible = false },
+        })))
         column(left, half, [
           seat,
           { text: 'Recenter', press: () => headset.recenter() },
@@ -516,8 +522,9 @@ export function panel(app: App) {
     const site = app.ship?.planner
     const location = site ? Math.abs(site.latitude).toFixed(4) + (site.latitude < 0 ? '° S' : '° N')
       + '     ' + Math.abs(site.longitude).toFixed(4) + (site.longitude < 0 ? '° W' : '° E') : ''
-    const systems = app.ship && !app.ship.walker && !site && shipPage === 'Systems' ? telemetry(app.ship) : null
-    board.write(location + (site?.status ?? '') + (app.ship?.lab.message ?? '') + (systems ? systems.join() + app.ship!.systems.status : '') + (app.ship?.reference.body.id ?? '') + (app.ship?.target.body.id ?? '') + (app.ship?.autopilot?.phase ?? '') + mass + '\n' + climate.join('\n') + '\n' + buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on} ${b.hint ?? ''}`).join('\n'), (ink) => {
+    const systems = app.ship && !app.ship.walker && !app.ship.interior && !site && shipPage === 'Systems' ? telemetry(app.ship) : null
+    const room = app.ship?.interior?.location ?? ''
+    board.write(room + location + (site?.status ?? '') + (app.ship?.lab.message ?? '') + (systems ? systems.join() + app.ship!.systems.status : '') + (app.ship?.reference.body.id ?? '') + (app.ship?.target.body.id ?? '') + (app.ship?.autopilot?.phase ?? '') + mass + '\n' + climate.join('\n') + '\n' + buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on} ${b.hint ?? ''}`).join('\n'), (ink) => {
       ink.fillStyle = 'rgb(245 242 238 / 0.16)'
       for (const y of [14 + ROW + 5, HEIGHT - FOOT]) ink.fillRect(PAD, y, WIDTH - 2 * PAD, 2)
       for (const { x, y, w, text, lead, on, hint } of buttons) {
@@ -536,6 +543,11 @@ export function panel(app: App) {
         board.line(value, WIDTH / 2 + 236, y, 34, INK, 200)
       })
       if (app.ship) {
+        if (app.ship.interior) {
+          board.line('Asteria    /    ' + room, PAD + 22, 52, 40, EMBER)
+          board.paragraph(app.ship.interior.inLift ? 'Choose a deck and turn around when the doors open.' : 'Follow the blue floor lights through the aft doors to the lift.', WIDTH / 2 + 22, 100 + 6 * ROW, 35, SOFT, 413)
+          return board.ground()
+        }
         if (site) {
           board.line('Landing site   /   ' + site.host.body.name, PAD + 22, 52, 40, EMBER)
           board.line(site.noMatch ? 'No level ground within 25 km' : location, PAD + 22, HEIGHT - ROW - 14, 36, SOFT)
@@ -550,7 +562,7 @@ export function panel(app: App) {
             board.line('Flight on hold', PAD + 22, HEIGHT - ROW - 14, 36, SOFT)
             return board.ground()
           }
-          board.paragraph('Click the left stick for light and the right to jump. Right trigger toggles binoculars with the menu hidden.', WIDTH / 2 + 20, 100 + 8.3 * ROW, 34, SOFT, 422)
+          board.paragraph(app.ship.driving ? 'Click the left stick for headlights and the right for the chase camera.' : 'Click the left stick for light and the right to jump. Right trigger toggles binoculars with the menu hidden.', WIDTH / 2 + 20, 100 + 8.3 * ROW, 34, SOFT, 422)
         }
         if (systems) {
           systems.forEach(([key, value], i) => {

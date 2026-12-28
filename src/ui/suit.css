@@ -1,8 +1,13 @@
 .suit-bar { position: absolute; top: max(4dvh, 12px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; padding: 0 10px; white-space: nowrap; color: #e4f3fc; background: #041423df; border: 1px solid #6facc064; border-radius: 9px; }
 .suit-bar > div:not(.sheet) { display: flex; align-items: center; }
+.suit-bar.aboard-bar { flex-direction: column; width: max-content; }
+.aboard-bar > div:not(.sheet) { max-width: 94vw; justify-content: center; flex-wrap: wrap; }
+.aboard-bar > div[hidden] { display: none; }
+.aboard-bar > div + div { border-top: 1px solid #6facc044; }
+.aboard-bar button:disabled { color: #82e3fd; }
 .suit-bar span { color: #92e5ff; padding: 0 15px 0 6px; border-right: 1px solid #6facc077; font-variant-numeric: tabular-nums; }
 .suit-bar > div:not(.sheet) button { padding: 10px clamp(7px, 1.1vw, 13px); }
-.suit-bar > div:nth-child(2) > button:last-child { color: var(--ember); }
+.suit-bar:not(.aboard-bar) > div:nth-child(2) > button:last-child { color: var(--ember); }
 .suit-bar button[aria-pressed=true] { color: #82e3fd; }
 .suit-settings button[aria-pressed=true]::after { content: '✓'; float: right; }
 .suit-bar > div:not(.sheet) button[aria-pressed=true] { text-decoration: underline; text-underline-offset: 4px; }

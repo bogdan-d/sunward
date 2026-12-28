@@ -4,6 +4,7 @@ import type { BodyId } from '../data/bodies.ts'
 import { colorOf } from '../data/looks.ts'
 import { templateOf } from '../sim/experiment.ts'
 import { LOCK, RIM } from '../sim/rover.ts'
+import type { Deck } from '../sim/interior.ts'
 import type { Hand } from '../view/headset.ts'
 import { paint } from '../view/paint.ts'
 import type { Contact } from '../view/armrests.ts'
@@ -23,7 +24,7 @@ const TURN = 2.6
 /** How far a pinched hand has to pull before that means turning, metres at the far end of its ray. */
 const PULL = 0.12
 
-type Target = { button: Button } | { world: BodyId } | { deck: Contact } | { map: { u: number; v: number } } | null
+type Target = { button: Button } | { world: BodyId } | { station: Deck } | { deck: Contact } | { map: { u: number; v: number } } | null
 interface Held {
   /** what it was pointing at when it was pressed */
   target: Target
@@ -114,6 +115,10 @@ export function hands(app: App, menu: Panel) {
     const hit = menu.hit(at, ahead)
     if (hit) return { target: hit.button && { button: hit.button }, range: hit.range }
     if (app.ship) {
+      if (app.ship.interior && !menu.open) {
+        const hit = app.ship.interior.pick(at, ahead)
+        return { target: hit ?? null, range: hit?.range ?? REACH }
+      }
       if (app.ship.walker?.map) {
         const map = stage.vessel?.fieldMap.hit(at, ahead)
         return { target: map ? { map } : null, range: map?.range ?? REACH }
@@ -141,7 +146,8 @@ export function hands(app: App, menu: Panel) {
     if ('button' in target) {
       if (throwing.source) throwing.end(throwing.source, false)
       menu.press(target.button)
-    } else if ('map' in target) app.ship?.walker?.map?.pick(target.map.u, target.map.v)
+    } else if ('station' in target) app.ship?.interior?.travel(target.station)
+    else if ('map' in target) app.ship?.walker?.map?.pick(target.map.u, target.map.v)
     else if ('world' in target) void app.visit(target.world)
   }
 
@@ -410,7 +416,7 @@ export function hands(app: App, menu: Panel) {
       const { target: on, range, spot } = casting || held.get(hand.source)?.turning
         ? { target: null, range: casting ? shot.range : REACH, spot: casting } : aim(hand)
       const contact = on && 'deck' in on ? on.deck : null
-      group.visible = !contact?.direct && (!app.ship || menu.open || !!app.ship.walker?.map || !!contact)
+      group.visible = !contact?.direct && (!app.ship || menu.open || !!app.ship.walker?.map || !!app.ship.interior?.inLift || !!contact)
       group.position.copy(hand.at)
       group.quaternion.setFromUnitVectors(AHEAD, hand.ahead)
       beam.scale.set(1, 1, range)
@@ -483,6 +489,7 @@ function same(a: NonNullable<Target>, b: Target) {
   if (!b) return false
   if ('deck' in a) return 'deck' in b && a.deck.control === b.deck.control
   if ('world' in a) return 'world' in b && a.world === b.world
+  if ('station' in a) return 'station' in b && a.station === b.station
   if ('map' in a) return 'map' in b
   return 'button' in b && a.button.text === b.button.text && a.button.y === b.button.y
 }

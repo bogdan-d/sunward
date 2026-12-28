@@ -264,7 +264,7 @@ export function bridge() {
   // Raised circular command deck, a surrounding gallery and recessed ceiling lights.
   box(ink, 0, 1.04, 0.88, 5.2, 0.12, 3.94)
   box(shadow, 0, -1.305, 0.77, 5.2, 0.1, 4.23)
-  box(graphite, 0, -0.1, 2.8, 5.2, 2.35, 0.15)
+  box(graphite, 0, 0.948, 2.8, 5.2, 0.18, 0.15)
   for (const [r, y, h, tint] of [[1.14, -1.23, 0.085, graphite], [1.035, -1.182, 0.024, bronze], [1.01, -1.165, 0.021, pad],
     [0.41, -1.13, 0.06, ink], [0.34, -1.088, 0.034, steel], [0.221, -0.911, 0.34, graphite],
     [0.25, -0.838, 0.08, ink], [0.244, -0.831, 0.019, ice], [1.06, 0.95, 0.14, graphite], [0.9, 0.87, 0.036, shadow]] as const) {
@@ -316,10 +316,9 @@ export function bridge() {
     }
     // Aft airlock, wall workstations and rails.
     box(ink, side * 2.475, -0.09, 1.37, 0.122, 2.24, 2.83)
-    box(pad, side * 0.423, -0.134, 2.63, 0.822, 2.18, 0.18)
-    box(ink, side * 0.392, -0.078, 2.52, 0.71, 1.979, 0.086)
-    box(steel, side * 0.39, -0.083, 2.47, 0.592, 1.866, 0.05)
-    box(ice, side * 0.032, -0.058, 2.448, 0.009, 1.803, 0.017)
+    box(graphite, side * 1.735, -0.1, 2.8, 1.73, 2.35, 0.15)
+    box(steel, side * 0.878, -0.147, 2.562, 0.085, 2.23, 0.336)
+    box(ice, side * 0.879, -0.142, 2.39, 0.008, 1.968, 0.016)
     box(ink, side * 1.47, 0.011, 2.515, 1.104, 0.989, 0.195, 0, 0, 0.18 * side)
     for (let i = 0; i < 8; i++) {
       const along = i * 0.128

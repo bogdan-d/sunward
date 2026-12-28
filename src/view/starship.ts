@@ -12,6 +12,8 @@ import { rocks } from './rocks.ts'
 import { Chart, engineering } from './chart.ts'
 import { lightsAt, starColor } from './lighting.ts'
 import { bridge, cruiser, exhaust, undercarriage } from './hull.ts'
+import { decks } from './decks.ts'
+import { DOOR } from '../sim/interior.ts'
 import type { Rig } from './camera.ts'
 import type { Headset } from './headset.ts'
 import { Helmet } from './helmet.ts'
@@ -168,6 +170,7 @@ export class Starship {
   private readonly last = new Quaternion()
   private readonly helm = bridge()
   private readonly cabin = new Group()
+  private readonly decks: ReturnType<typeof decks>
   private readonly ship = cruiser()
   private readonly jets = exhaust()
   private readonly legs = undercarriage()
@@ -207,7 +210,8 @@ export class Starship {
     mesh.rotation.x = 0.37
     this.jump.renderOrder = 20
     this.nose.position.z = -5
-    this.cabin.add(this.helm, mesh, this.arms.root)
+    this.decks = decks(renderer, this.helm.material)
+    this.cabin.add(this.helm, mesh, this.arms.root, this.decks.root)
     this.root.add(this.cabin, this.ship, this.nav, this.course, this.nose, this.jump)
   }
 
@@ -222,10 +226,13 @@ export class Starship {
     root.position.copy(eye)
     root.quaternion.copy(pilot.external || pilot.walker ? pilot.view : pilot.attitude)
     root.scale.setScalar(eye.length())
-    helm.visible = panel.mesh.visible = !pilot.external && !pilot.walker
+    ship.visible = pilot.external || !!pilot.walker
+    this.cabin.visible = !ship.visible
+    const visitor = pilot.interior
+    helm.visible = panel.mesh.visible = !ship.visible && (!visitor || visitor.deck === 'Bridge' && (visitor.position.z < DOOR || visitor.door > 0))
     if (pilot.interior) this.cabin.position.copy(pilot.interior.position).negate()
     else this.cabin.position.setScalar(0)
-    ship.visible = !helm.visible
+    if (this.cabin.visible) this.decks.update(visitor)
     this.globe.update(pilot.planner, vr)
     this.fieldMap.update(pilot.walker, vr, this.landscape)
     this.arms.root.visible = helm.visible && !pilot.planner

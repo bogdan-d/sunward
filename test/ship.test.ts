@@ -34,6 +34,37 @@ test('walking on the bridge cannot steer, interrupt or accelerate the flight pla
   expect(ship.view.angleTo(reference.attitude)).toBeLessThan(1e-6)
 })
 
+test('the lift only changes decks behind a closed gate and lets the visitor walk back', () => {
+  const ship = launch()
+  ship.changeSeat()
+  ship.paused = true
+  const v = ship.interior!
+  const walk = (direction: number, steps: number) => {
+    v.move.z = direction
+    for (let i = 0; i < steps; i++) ship.step(0.05)
+  }
+  v.angles.y = 0
+  v.position.x = 0
+  v.travel('Observation')
+  expect(v.destination).toBeUndefined()
+  walk(1, 108)
+  expect(v.inLift).toBe(true)
+  const at = v.position.clone()
+  v.travel('Observation')
+  v.travel('Bridge')
+  walk(-1, 18)
+  expect(v.gate).toBe(0)
+  expect(v.deck).toBe('Observation')
+  expect(v.position.equals(at)).toBe(true)
+  walk(-1, 133)
+  expect(v.location).toBe('Observation')
+  walk(1, 115)
+  v.travel('Bridge')
+  walk(-1, 165)
+  expect(v.location).toBe('Bridge')
+  expect(v.position.z).toBeCloseTo(0.55)
+})
+
 test('a coasting ship keeps its Earth orbit as Earth travels around the Sun', () => {
   const ship = launch(), earth = ship.reference
   const start = ship.position.clone().sub(earth.position)
