@@ -16,6 +16,7 @@ const surfaces = ['mercury', 'moon', 'ceres', 'strayplanet'] as const
 const spacing = [1.32, 2.6, 5, 10, 20, 42]
 export const seedIds: readonly BodyId[] = slots.map(b => b.id)
 export const firstSeed = seedIds[0]!
+export const stirringLevels = [0, 15, 45, 80, 110, 160] as const
 export const diskEdge = (count: number) => 0.4 + count * 0.09
 
 /** Each pair starts in a different patch of the disk. Its centre of mass is on a

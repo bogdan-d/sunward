@@ -7,6 +7,7 @@ import { isHole, SOLAR_GM, type Change } from './sim/experiment.ts'
 import { epoch, prepareScenario, SCENARIOS, skimOrbit, supernovaStar, type Scenario } from './sim/scenarios.ts'
 import { Sandbox, type Collision } from './sim/sandbox.ts'
 import { canOrbit, Ship } from './sim/ship.ts'
+import { firstSeed } from './sim/formation.ts'
 import { readFlight, resumeFlight } from './sim/flight-save.ts'
 import type { Recording } from './sim/history.ts'
 import { AU, World } from './sim/world.ts'
@@ -104,7 +105,8 @@ export class App {
     this.morph = null
     stage.scale.realism = 1
     stage.hovered = null
-    const from = rig.roam?.nearest ?? (this.wide ? 'earth' : this.focus)
+    const home = world.sandbox?.formation && world.get(firstSeed).exists ? firstSeed : 'earth'
+    const from = rig.roam?.nearest ?? (this.wide ? home : this.focus)
     rig.release(0, 0)
     rig.ship = new Ship(world, from)
     rig.ship.instruments = stage.headset.on || rig.camera.aspect >= 0.78

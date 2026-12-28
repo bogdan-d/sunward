@@ -4,6 +4,7 @@ import { collapsedSun, guest, horizon, isHole, PRESETS, SOLAR_GM } from './exper
 import { Sandbox } from './sandbox.ts'
 import { SCENARIOS } from './scenarios.ts'
 import { Flyby, FlybySetup } from './flyby.ts'
+import { firstSeed, seedIds, stirringLevels } from './formation.ts'
 import { LIGHT_SPEED, nextGravity } from './relativity.ts'
 import type { Frame } from './history.ts'
 import type { Ship } from './ship.ts'
@@ -11,7 +12,7 @@ import { AU, type State, World } from './world.ts'
 
 export const LAB = ['Hole mass', 'Replace Sun', 'Fire asteroid', 'Ride asteroid', 'Giant impact', 'Sun disruption',
   'Binary stars', 'Supernova', 'Follow Voyager 1', 'Gravity assist', 'Reset flight'] as const
-export type Trial = typeof LAB[number] | 'Relativistic pass' | 'Newtonian pass'
+export type Trial = typeof LAB[number] | 'Relativistic pass' | 'Newtonian pass' | 'Planet formation'
 export type ConsoleControl = Trial | State | 'Lab' | 'Back to chart'
 const masses = [1, 10, 100, 1000, 5000]
 const momentum = [2.2, 1.94, 2.01, 2.65] // specific angular momentum in units of c times the horizon radius
@@ -22,6 +23,7 @@ export class FlightLab {
   get departure() { return this.origin.frame }
   private mass = 3
   private approach = 0
+  private stirring = 1
   open = false
   message = ''
   private remaining = 0
@@ -33,6 +35,8 @@ export class FlightLab {
   get solarMasses() { return masses[this.mass]! }
   get sideSpeed() { return momentum[this.approach]! / 12 }
   cycleSpeed() { this.approach = (this.approach + 1) % momentum.length }
+  get diskSpeed() { return stirringLevels[this.stirring]! }
+  cycleDiskSpeed() { this.stirring = (this.stirring + 1) % stirringLevels.length }
 
   cycleGravity() {
     const { world, jumpTime } = this.ship
@@ -166,7 +170,7 @@ export class FlightLab {
     }
     const reset = key === 'Reset flight', voyager = key === 'Follow Voyager 1'
     if (voyager && !launch.get('voyager1').exists) return this.say('Voyager 1 has yet to launch')
-    const sim = new Sandbox(launch)
+    const sim = new Sandbox(launch, key === 'Planet formation' ? { ut: this.start, count: 10, stirring: this.diskSpeed } : undefined)
     if (reset && this.departure) sim.restore(this.departure)
     let target: BodyId = this.origin.home
     const at = new Vector3(), velocity = new Vector3(), face = new Vector3()
@@ -186,6 +190,16 @@ export class FlightLab {
       face.copy(p)
       target = stone.id
       tip = 'Follow the asteroid · Try 10×'
+    } else if (key === 'Planet formation') {
+      // Coast around the pair's barycentre on the sunlit side, inside scanner range.
+      const a = sim.find(firstSeed)!, b = sim.find(seedIds[1]!)!, total = a.gm + b.gm
+      target = a.id
+      face.copy(a.p).lerp(b.p, b.gm / total)
+      const offset = new Vector3(-11850, 6500, -9200)
+      at.copy(face).add(offset)
+      const tangent = new Vector3(offset.z, 0, -offset.x).setLength(Math.sqrt(total / offset.length()))
+      velocity.copy(a.v).lerp(b.v, b.gm / total).add(tangent)
+      tip = 'Ember and Flint · Try 100×'
     } else if (key === 'Relativistic pass' || key === 'Newtonian pass') {
       const gm = 500000 * SOLAR_GM, radius = horizon(gm)
       const object = { ...collapsedSun(launch)!, gm, radius }

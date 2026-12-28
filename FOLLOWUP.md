@@ -18,7 +18,7 @@ Phase 11 connects flight to the physics roadmap below. Resume with the first unc
 
 ## 6H — Planet formation and long-term evolution
 
-- [ ] Introduce protoplanetary disks and model how collisions and accretion grow larger bodies.
+- [x] Introduce protoplanetary disks and model how collisions and accretion grow larger bodies.
 - [ ] Extend the simulation to follow how planetary systems evolve over long periods. Check orbital drift, conservation and performance as the number of bodies grows.
 
 ## Open verification and performance work

@@ -3,7 +3,7 @@ import { body, type Body, type BodyId, type Template } from '../data/bodies.ts'
 import { dateToUt } from './clock.ts'
 import { collapsedSun, EARTH_GM, guest, horizon, openLongitude, orbitAround, PRESETS, SOLAR_GM, type Change } from './experiment.ts'
 import { Sandbox } from './sandbox.ts'
-import { diskEdge, type Formation } from './formation.ts'
+import { diskEdge, stirringLevels, type Formation } from './formation.ts'
 import { AU, World } from './world.ts'
 
 interface Parameter {
@@ -156,7 +156,7 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: 'Planet formation', icon: 'mercury', gear: 3,
     description: 'Start in a disk of rocky embryos. Lower side speeds favour mergers. Try faster passes and watch for pairs that stay in orbit.',
-    parameters: [parameter('Embryos', '', 10, 4, 6, 8, 10, 12), parameter('Side speed', '% escape', 15, 0, 15, 45, 80, 110, 160)],
+    parameters: [parameter('Embryos', '', 10, 4, 6, 8, 10, 12), parameter('Side speed', '% escape', 15, ...stirringLevels)],
     prepare(world, count, stirring) {
       return { focus: 'sun', span: diskEdge(count) * AU, formation: { ut: world.ut, count, stirring }, changes: [] }
     },

@@ -241,6 +241,12 @@ The flyby readout tracks speed relative to the Sun and the passing world. On dep
 
 **Reset flight** restores the sky and starting orbit from when you boarded. The lab keeps your chosen flight speed and pause state. Exit the ship to resume the original timeline and experiment.
 
+#### Flying through a young solar system
+
+Go to **Ops → Physics**. Press **Study · Black hole** to switch to **Formation**, then choose **Planet formation**. You start beside Ember and Flint, coasting with the pair. At the default 15% side speed, set flight time to 100× and open **Science → Scan Ember**. After the merger, scan again. The radius grows from about 3,094 to 3,519 km. Physics shows the total mass in rocky bodies and the largest body in the disk.
+
+Repeat at 80% to watch the pair swing past each other. Select **Face target** if Ember drifts out of view. **Reset flight** returns you to your original orbit.
+
 #### Comparing black hole passes
 
 Go to **Ops → Physics** and cycle **Side speed** to **0.162 c**. Choose **Newtonian pass** and try 10×. Use **Face hole** if you want the ship to turn with the encounter. The close approach clears the horizon. Repeat with **Relativistic pass** at the same setting to see the ship plunge. At **0.183 c** both passes clear the hole. The **Gravity** control switches the current flight between models in place, starting a private experiment if needed.

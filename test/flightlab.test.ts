@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { Vector3 } from 'three'
 import { SOLAR_GM } from '../src/sim/experiment.ts'
+import { readFlight, resumeFlight, saveFlight } from '../src/sim/flight-save.ts'
 import { Sandbox } from '../src/sim/sandbox.ts'
 import { Ship } from '../src/sim/ship.ts'
 import { World } from '../src/sim/world.ts'
@@ -48,6 +49,29 @@ test('opposite free flybys trade solar speed while conserving speed relative to 
     expect(Math.abs(pass.result!.relative)).toBeLessThan(0.002)
     expect(pass.result!.gain * (behind ? 1 : -1)).toBeGreaterThan(4)
   }
+})
+
+test('a saved flight stays in scanner range as the first embryos merge', () => {
+  const ship = new Ship(sky(), 'moon')
+  ship.rate = 100
+  ship.lab.run('Planet formation')
+  ship.survey.start()
+  for (let i = 0; i < 40; i++) ship.step(0.1)
+  const copy = resumeFlight(sky(), readFlight(JSON.parse(JSON.stringify(saveFlight(ship)))))
+  const id = copy.target.body.id, before = copy.survey.log.get(id)!
+  const mass = copy.world.sandbox!.growth!.gm
+  copy.paused = false
+  for (let i = 0; i < 100; i++) copy.step(0.1)
+  expect(copy.world.sandbox!.growth!.count).toBe(9)
+  expect(copy.world.sandbox!.growth!.gm).toBeCloseTo(mass, 7)
+  copy.survey.start()
+  for (let i = 0; i < 40; i++) copy.step(0.1)
+  const after = copy.survey.log.get(id)!
+  expect(after.radius).toBeGreaterThan(before.radius)
+  expect(after.gravity!).toBeGreaterThan(before.gravity!)
+  expect(copy.impact).toBeNull()
+  copy.lab.run('Reset flight')
+  expect(copy.target.body.id).toBe('moon')
 })
 
 test('the bridge follows the surviving body after a tracked projectile merges', () => {

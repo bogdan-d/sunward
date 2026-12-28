@@ -1,6 +1,6 @@
 import type { App } from '../app.ts'
 import { utToDate } from '../sim/clock.ts'
-import { isHole, SOLAR_GM } from '../sim/experiment.ts'
+import { isHole, massLabel, SOLAR_GM } from '../sim/experiment.ts'
 import { blastForecast } from '../sim/hazards.ts'
 import { EXPEDITIONS, FIELD_RADIUS, RESCUES } from '../sim/missions.ts'
 import { LIGHT_SPEED } from '../sim/relativity.ts'
@@ -88,12 +88,35 @@ function report(scan: Scan): Page['stats'] {
   ]
 }
 
-function physics(ship: Ship): Page {
+function physics(ship: Ship, study: Control, formation: boolean): Page {
   const { lab, world, reference } = ship
   const gravity = world.sandbox?.gravity ?? 'Newtonian'
   const entries: Control[] = [], actions: Control[] = []
   if (ship.jumpTime) return { title: 'Flight physics', readout: 'Arriving…', tip: '', entries, actions }
   entries.push({ text: 'Gravity · ' + gravity, press: () => lab.cycleGravity() })
+  actions.push(study)
+  if (formation) {
+    const disk = world.sandbox?.formation, growth = world.sandbox?.growth, target = ship.target.body
+    actions.push(
+      { text: 'Side speed · ' + lab.diskSpeed + '%', press: () => lab.cycleDiskSpeed() },
+      { text: 'Planet formation', press: () => lab.run('Planet formation') },
+    )
+    if (growth && ship.available('Face target')) entries.push({ text: 'Face target',
+      on: ship.autopilot?.command === 'Face target', press: () => ship.command('Face target') })
+    entries.push({ text: 'Reset flight', press: () => lab.run('Reset flight') })
+    if (!disk || !growth) return { title: 'Planet formation', readout: '10 rocky embryos · 5 close approaches',
+      entries, actions, tip: 'Start a fresh flight beside Ember and Flint. Try 15% of escape speed for a merger, then repeat at 80%.' }
+    return {
+      title: 'Planet formation · ' + growth.count + ' bodies', entries, actions,
+      readout: 'Initial side speed · ' + disk.stirring + '% of escape speed',
+      stats: [
+        ['Disk mass', massLabel(growth.gm)], ['Largest', growth.largest?.name ?? '—'],
+        ['Target', target.name], ['Radius', distance(target.radius)],
+        ['Mass', massLabel(target.gm ?? 0)], ['Gravity', number(1000 * (target.gm ?? 0) / target.radius ** 2) + ' m/s²'],
+      ],
+      tip: 'Try 100×. Open Science to scan Ember before and after the approach. Side speed applies to the next flight.',
+    }
+  }
   if (isHole(reference.body) && !ship.impact && !ship.secured && !ship.systems.offline) {
     entries.push({ text: 'Face hole', on: ship.target === reference && ship.autopilot?.command === 'Face target',
       press: () => { ship.target = reference; ship.command('Face target') } })
@@ -131,12 +154,18 @@ export class Operations {
   private page: typeof pages[number] = 'Traffic'
   private selected?: Scan
   private monitor = false
+  private formation?: boolean
 
   read(ship: Ship) {
     const tabs = pages.map(text => ({ text, on: this.page === text, press: () => { this.page = text; this.monitor = false } }))
     const content = this.page === 'Science' ? this.science(ship) : this.page === 'Missions' ? this.missions(ship)
-      : this.page === 'Physics' ? physics(ship) : traffic(ship)
+      : this.page === 'Physics' ? this.physics(ship) : traffic(ship)
     return { ...content, tabs, page: this.page }
+  }
+
+  private physics(ship: Ship) {
+    const formation = this.formation ?? !!ship.world.sandbox?.formation
+    return physics(ship, { text: 'Study · ' + (formation ? 'Formation' : 'Black hole'), press: () => { this.formation = !formation } }, formation)
   }
 
   private missions(ship: Ship): Page {

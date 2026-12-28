@@ -646,8 +646,9 @@ export function panel(app: App, saves: FlightSaves) {
           board.paragraph(app.ship.driving ? 'Click the left stick for headlights and the right for the chase camera.' : 'Click the left stick for light and the right to jump. Right trigger toggles binoculars with the menu hidden.', WIDTH / 2 + 20, 100 + 8.3 * ROW, 34, SOFT, 422)
         }
         if (ops) {
+          const statsRow = Math.max(3, ops.entries.length, ops.actions.length) + 1.8
           ops.stats?.forEach(([key, value], i) => {
-            const x = PAD + 22 + (i % 2) * (WIDTH / 2 - PAD), y = 100 + (4.8 + Math.floor(i / 2)) * ROW
+            const x = PAD + 22 + (i % 2) * (WIDTH / 2 - PAD), y = 100 + (statsRow + Math.floor(i / 2)) * ROW
             board.line(key, x, y, 34, SOFT, 178)
             board.line(value, x + 191, y, 36, INK, 236)
           })
