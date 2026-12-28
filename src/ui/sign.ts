@@ -37,10 +37,17 @@ export function sign(app: App) {
         'Landing needs dry ground and a slope of 12° or less. Find level ground searches within 25 km.',
         'Flight is on hold until you close the survey.',
       ]
+      else if (app.ship?.walker?.map) text = [
+        'The map faces north. The white arrow shows your heading. Asteria is marked in cyan.',
+        'Use the trigger or pinch to survey a point. Choose Save waypoint to follow the amber arrow.',
+        'Plant beacon places a signal mast one step ahead. Markers stay on this world during this flight.',
+        sticks ? 'Close the map or press B or Y to continue.' : 'Pinch Close map to continue.',
+      ]
       else if (app.ship?.walker) text = [
         sticks ? 'Walk with the left stick. Turn with the right. Hold the right grip to run.' : 'Pinch empty space to show or hide the menu. Use controllers to move.',
         sticks ? 'Click the left stick for the flashlight and the right to jump.' : 'Select Flashlight and look where you want the light to fall.',
-        'In low gravity, you can stay airborne for a long time. Try Steady footing for shorter hops.',
+        'Try Steady footing for shorter hops and more grip.',
+        sticks ? 'In binoculars, tilt the right stick up or down to zoom.' : 'In binoculars, pinch left to zoom and right to exit.',
         sticks ? 'A or X toggles the menu. B or Y returns to the bridge.' : 'Choose Board ship to return to the bridge.',
       ]
       else if (app.ship && (!sticks || app.ship.controls && app.ship.chartClose)) text = [

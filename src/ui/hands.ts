@@ -22,7 +22,7 @@ const TURN = 2.6
 /** How far a pinched hand has to pull before that means turning, metres at the far end of its ray. */
 const PULL = 0.12
 
-type Target = { button: Button } | { world: BodyId } | { deck: Contact } | null
+type Target = { button: Button } | { world: BodyId } | { deck: Contact } | { map: { u: number; v: number } } | null
 interface Held {
   /** what it was pointing at when it was pressed */
   target: Target
@@ -43,6 +43,7 @@ export function hands(app: App, menu: Panel) {
   const names = planetNames(app)
   const throwing = throwInVR(app)
   let pushed = false, down = new Set<string>(), lead = 0, apart = 0, across = 0
+  let zoomed = false
 
   const rays = [0, 1].map(() => {
     const beam = new Mesh(new CylinderGeometry(0.0009, 0.0009, 1, 6, 1, true).translate(0, 0.5, 0).rotateX(-Math.PI / 2), new MeshBasicMaterial({ vertexColors: true, blending: AdditiveBlending, transparent: true, depthWrite: false, depthTest: false }))
@@ -78,6 +79,10 @@ export function hands(app: App, menu: Panel) {
     const hit = menu.hit(at, ahead)
     if (hit) return { target: hit.button && { button: hit.button }, range: hit.range }
     if (app.ship) {
+      if (app.ship.walker?.map) {
+        const map = stage.vessel?.fieldMap.hit(at, ahead)
+        return { target: map ? { map } : null, range: map?.range ?? REACH }
+      }
       const touch = deck.grabs.get(hand.source) ?? deck.hit(hand)
       return touch ? { target: { deck: touch }, range: touch.range } : { target: null, range: REACH }
     }
@@ -101,7 +106,8 @@ export function hands(app: App, menu: Panel) {
     if ('button' in target) {
       if (throwing.source) throwing.end(throwing.source, false)
       menu.press(target.button)
-    } else if ('world' in target) void app.visit(target.world)
+    } else if ('map' in target) app.ship?.walker?.map?.pick(target.map.u, target.map.v)
+    else if ('world' in target) void app.visit(target.world)
   }
 
   xr.addEventListener('sessionstart', () => {
@@ -116,6 +122,11 @@ export function hands(app: App, menu: Panel) {
       const hand = find(e)
       if (!hand || throwing.source === hand.source || session.visibilityState !== 'visible') return
       const { target, range, spot } = aim(hand)
+      const { walker } = app.ship ?? {}
+      if (walker && !walker.map && !menu.open && !hand.source.hand && hand.source.handedness === 'right') {
+        walker.binoculars()
+        return
+      }
       if (target && 'deck' in target) return deck.begin(hand, target.deck, false)
       if (spot) {
         held.clear()
@@ -136,7 +147,11 @@ export function hands(app: App, menu: Panel) {
       }
       const h = e.inputSource.hand && held.get(e.inputSource)
       if (h && !h.turning) {
-        if (app.ship && !h.target) menu.show(!menu.open)
+        const walker = app.ship?.walker
+        if (walker && walker.magnification > 1) {
+          if (e.inputSource.handedness === 'left') walker.cycleZoom()
+          else walker.binoculars()
+        } else if (app.ship && !h.target) menu.show(!menu.open)
         else press(h.target)
       }
     })
@@ -241,7 +256,10 @@ export function hands(app: App, menu: Panel) {
     }
     if (ship && !headset.visible) { down = now; return ship.stop() }
     for (const key of now) if (!down.has(key)) {
-      if (ship?.planner) {
+      if (ship?.walker?.map) {
+        if (key.endsWith('4')) menu.show(!menu.open)
+        else if (key.endsWith('5')) { ship.toggleMap(); menu.show(false) }
+      } else if (ship?.planner) {
         if (key.endsWith('4')) menu.show(!menu.open)
         else if (key.endsWith('5')) ship.finishPlan('Cancel')
       } else if (key === 'left stick') {
@@ -249,12 +267,21 @@ export function hands(app: App, menu: Panel) {
         else ship?.toggleWarp()
       } else if (key === 'right stick') ship?.hop()
       else if (key.endsWith('4')) menu.show(!menu.open)
+      else if (ship?.walker && ship.walker.magnification > 1) ship.walker.binoculars()
       else if (ship?.walker) ship.walk()
       else if (ship) { void app.pilot(); menu.show(true) }
       else void app.overview()
     }
     down = now
     if (ship) {
+      if (ship.walker && (ship.walker.map || ship.walker.magnification > 1)) {
+        if (Math.abs(pitch) < 0.25) zoomed = false
+        if (!zoomed && Math.abs(pitch) > 0.65) {
+          ship.walker.zoom(pitch)
+          zoomed = true
+        }
+        if (ship.walker.map) return
+      } else zoomed = false
       if (ship.planner) {
         stage.vessel?.globe.rotate(-yaw * dt * 1.7, -pitch * dt * 1.7)
         deck.apply(ship)
@@ -299,12 +326,12 @@ export function hands(app: App, menu: Panel) {
     rays.forEach((ray, i) => {
       const { group, beam, dot } = ray, hand = headset.hands[i]
       group.visible = dot.visible = false
-      if (!hand) return void (ray.on = null)
+      if (!hand || (app.ship?.walker?.magnification ?? 1) > 1) return void (ray.on = null)
       const casting = shot?.source === hand.source
       const { target: on, range, spot } = casting || held.get(hand.source)?.turning
         ? { target: null, range: casting ? shot.range : REACH, spot: casting } : aim(hand)
       const contact = on && 'deck' in on ? on.deck : null
-      group.visible = !contact?.direct && (!app.ship || menu.open || !!contact)
+      group.visible = !contact?.direct && (!app.ship || menu.open || !!app.ship.walker?.map || !!contact)
       group.position.copy(hand.at)
       group.quaternion.setFromUnitVectors(AHEAD, hand.ahead)
       beam.scale.set(1, 1, range)
@@ -377,6 +404,7 @@ function same(a: NonNullable<Target>, b: Target) {
   if (!b) return false
   if ('deck' in a) return 'deck' in b && a.deck.control === b.deck.control
   if ('world' in a) return 'world' in b && a.world === b.world
+  if ('map' in a) return 'map' in b
   return 'button' in b && a.button.text === b.button.text && a.button.y === b.button.y
 }
 

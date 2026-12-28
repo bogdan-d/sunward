@@ -5,6 +5,7 @@ import { landable } from './elevation.ts'
 import { sourcesAt } from './light.ts'
 import { Site } from './site.ts'
 import { Surface, STAND } from './surface.ts'
+import { SurfaceLog, SurfaceMap } from './surface-nav.ts'
 import { Walker } from './walker.ts'
 import { accelerationAt, type Assist, circularVelocity, gravityAt, IMPULSE } from './propulsion.ts'
 import { SECONDS_PER_DAY, type State, type World } from './world.ts'
@@ -81,6 +82,8 @@ export class Ship {
 
   impact: State | null = null
   ground: Surface | null = null
+  private readonly logs = new Map<State, SurfaceLog>()
+  get surfaceLog() { return this.ground ? this.logs.get(this.ground.host) : undefined }
   gear = false
   headlights = true
   landingLights = true
@@ -274,7 +277,7 @@ export class Ship {
   }
 
   steer(pitch: number, yaw: number, roll = 0) {
-    if (this.paused || this.impact || this.jumpTime) return
+    if (this.paused || this.impact || this.jumpTime || this.walker?.map) return
     if (this.walker) return this.walker.look(pitch, yaw)
     if (this.landed) return this.look(yaw, pitch)
     if (this.autopilot && (pitch || yaw || roll)) this.command(null)
@@ -317,7 +320,15 @@ export class Ship {
   }
 
   hop() {
-    if (!this.paused) this.walker?.jump(this.suit.steady)
+    if (!this.paused && !this.walker?.map) this.walker?.jump(this.suit.steady)
+  }
+
+  toggleMap() {
+    const walker = this.walker
+    if (!walker) return
+    this.stop()
+    walker.magnification = 1
+    walker.map = walker.map ? undefined : new SurfaceMap(walker.log, walker.up, walker.ground)
   }
 
   walk(pitch = 0.14) {
@@ -326,7 +337,12 @@ export class Ship {
     this.stop()
     this.external = false
     this.paused = false
-    ground.walker = ground.walker ? null : new Walker(ground, ground.parked, pitch)
+    if (ground.walker) ground.walker = null
+    else {
+      const log = this.surfaceLog ?? new SurfaceLog(ground.host.body.id)
+      this.logs.set(ground.host, log)
+      ground.walker = new Walker(ground, ground.parked, pitch, log)
+    }
     this.centerView()
   }
 
@@ -501,7 +517,7 @@ export class Ship {
   }
 
   step(dt: number) {
-    if (!dt || this.paused || this.planner) return
+    if (!dt || this.paused || this.planner || this.walker?.map) return
     this.refresh -= dt
     this.lab.tick(dt)
     if (this.jumpTime) {

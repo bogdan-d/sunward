@@ -159,7 +159,7 @@ export class Headset {
    * Take the eyes to their places for this frame. `from` is where the app would look from, `radius` how large it draws the
    * world in focus. After a `cut` that is another world. It appears where the last one was, or before them if they have turned away from there.
    */
-  follow(from: Vector3, radius: number, cut: boolean, dt: number, helm?: Quaternion) {
+  follow(from: Vector3, radius: number, cut: boolean, dt: number, helm?: Quaternion, magnification = 1) {
     const { seat, pace, eyes } = this, { xr, capabilities } = this.renderer
     const dawn = this.dark > 0 && this.dark <= dt / DAWN
     this.dark = Math.max(0, this.dark - dt / DAWN)
@@ -196,7 +196,14 @@ export class Headset {
       // without end, and the way round that our own buffer has it
       projectionMatrix.elements[10] = capabilities.reversedDepthBuffer ? 0 : -1
       projectionMatrix.elements[14] = capabilities.reversedDepthBuffer ? near : -2 * near
+      // Narrow the fresh per-eye frusta about their own optical axes. Retain the headset's asymmetry.
+      projectionMatrix.elements[0] *= magnification
+      projectionMatrix.elements[5] *= magnification
       projectionMatrixInverse.copy(projectionMatrix).invert()
+    }
+    // Keep the disparity of nearby terrain and the head-locked reticle from multiplying with zoom.
+    if (magnification > 1) for (const { matrix } of eyes) {
+      matrix.setPosition(V.setFromMatrixPosition(matrix).lerp(this.eye, 1 - 1 / magnification))
     }
     xr.getCamera().matrix.copy(eyes[0].matrix)
     xr.updateCamera(this.camera)

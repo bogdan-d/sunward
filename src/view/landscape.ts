@@ -8,12 +8,14 @@ import { AU } from '../sim/world.ts'
 import type { Rig } from './camera.ts'
 import type { PlanetView } from './planet.ts'
 import type { Patch, Survey } from './ground.worker.ts'
+import type { MapSurvey, Relief } from './topography.ts'
 import groundFrag from './glsl/ground.frag?raw'
 import { lightsAt, starColor } from './lighting.ts'
 import { noiseGlsl } from './noise.ts'
 import { paint } from './paint.ts'
 import { UNITS_PER_AU } from './scale.ts'
 import { stones } from './stones.ts'
+import { beacons } from './beacons.ts'
 import { Weather } from './weather.ts'
 import { Downwash } from './downwash.ts'
 import lamps from './glsl/lamps.glsl?raw'
@@ -74,6 +76,7 @@ export class Landscape {
     fragmentShader: noiseGlsl + lamps + groundFrag, transparent: true, depthWrite: true,
   }))
   private readonly stones = stones(this.grid.material.uniforms)
+  private readonly beacons = beacons(this.grid.material.uniforms)
   private readonly dust = new Downwash(this.grid.material.uniforms)
   private worker?: Worker
   private pending = false
@@ -88,8 +91,20 @@ export class Landscape {
   constructor() {
     this.grid.frustumCulled = false
     this.grid.renderOrder = -4
-    this.root.add(this.grid, this.sky, this.stones.mesh, this.stones.shadows, this.dust.mesh)
+    this.root.add(this.grid, this.sky, this.stones.mesh, this.stones.shadows, this.dust.mesh, this.beacons.mesh)
     this.root.visible = false
+  }
+
+  /** One request at a time so a map never reads another world's grid or queues up stale zoom levels. */
+  relief(ground: Surface, up: Vector3, span: number, done: (data: Relief) => void) {
+    if (!this.worker || this.pending || this.patch !== ground || this.map !== ground.heights) return
+    const { id, kind, name, radius, flattening, template } = ground.host.body
+    this.pending = true
+    this.worker.onmessage = ({ data }: MessageEvent<Relief>) => {
+      this.pending = false
+      done(data)
+    }
+    this.worker.postMessage({ body: { id, kind, name, radius, flattening, template }, up: up.toArray(), span } satisfies MapSurvey)
   }
 
   private survey(ground: Surface, at: Vector3, altitude: number) {
@@ -216,6 +231,7 @@ export class Landscape {
     u.uLava!.value = body.id === 'io'
     u.uHeadlights!.value = ship.headlights && !ship.systems.lost && ground.height < 0.6
     u.uLandingLights!.value = ship.landingLights && ship.gear && !ship.systems.lost && ground.height < 0.6
+    this.beacons.update(ground, ship.surfaceLog, this.anchor)
     this.dust.update(ship, ground, this.anchor, dt)
     u.uShadow!.value = 1 - smoothstep(ground.height, 0.07, 0.2)
     u.uShip!.value.subVectors(ship.position, host.position).applyQuaternion(inverse).sub(this.anchor)

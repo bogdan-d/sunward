@@ -51,7 +51,10 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
         const unit = 3.4 / Math.min(stage.width, stage.height)
         if (moved > 5) stage.vessel?.globe.rotate(dx * unit, dy * unit)
       } else if (app.ship.external || (e.shiftKey && !app.ship.walker)) app.ship.look(-dx * grip(), -dy * grip())
-      else app.ship.steer(-dy * grip() / 2, -dx * grip() / 2)
+      else {
+        const sensitivity = grip() / (2 * (app.ship.walker?.magnification ?? 1))
+        app.ship.steer(-dy * sensitivity, -dx * sensitivity)
+      }
       return
     }
     if (down.size === 1) {
@@ -98,7 +101,8 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
     e.preventDefault()
     const pixels = e.deltaY * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? 400 : 1)
     const zoom = Math.exp(Math.max(-240, Math.min(240, pixels)) * (e.ctrlKey ? 0.009 : 0.0016))
-    if (app.ship?.external) app.ship.look(0, 0, zoom)
+    if (app.ship?.walker) app.ship.walker.zoom(-pixels)
+    else if (app.ship?.external) app.ship.look(0, 0, zoom)
     else if (!app.ship) rig.zoom(zoom)
   }, { passive: false })
 }
@@ -139,7 +143,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
     const axis = (plus: string, minus: string) => Number(held.has(plus)) - Number(held.has(minus))
     const ship = app.ship
     if (ship) {
-      if (ship.planner) { held.clear(); return }
+      if (ship.planner || ship.walker?.map) { held.clear(); return }
       ship.thrust.set(axis('d', 'a'), axis('e', 'q'), axis('s', 'w'))
       ship.turn.set(axis('arrowup', 'arrowdown'), axis('arrowleft', 'arrowright'), axis('z', 'x'))
       ship.boost = held.has('shift')
@@ -186,6 +190,15 @@ export function keyboard(app: App, hooks: KeyHooks) {
     if (el.matches('input[type=range]') && /^(arrow|home|end|page)/.test(key)) return // sliders have their own use for these
     const { ship } = app
     if (ship) {
+      if (ship.walker?.map) {
+        if (app.stage.headset.on) return
+        if (key === 'escape' || key === 'm' && !el.matches('input, select')) {
+          if (!e.repeat) ship.toggleMap()
+        } else if (el.matches('input, select')) return
+        else if (['=', '+', '-'].includes(key)) ship.walker.zoom(key === '-' ? -1 : 1)
+        else return
+        return e.preventDefault()
+      }
       if (ship.planner) {
         if (key === 'escape') ship.finishPlan('Cancel')
         else if (!el.matches('select, input') && key.startsWith('arrow')) {
@@ -199,7 +212,11 @@ export function keyboard(app: App, hooks: KeyHooks) {
       if (document.querySelector(':popover-open') || el.matches('select') || app.stage.headset.on) return
       if (key === ' ' && el.matches('button')) return
       if (e.repeat) return e.preventDefault()
-      if (ship.walker && key === ' ') ship.hop()
+      if (ship.walker && key === 'm') { held.clear(); ship.toggleMap() }
+      else if (ship.walker && (key === 'z' || key === 'escape' && ship.walker.magnification > 1)) ship.walker.binoculars()
+      else if (ship.walker && ['=', '+', '-'].includes(key)) ship.walker.zoom(key === '-' ? -1 : 1)
+      else if (ship.walker && key === 'e') ship.walker.plant()
+      else if (ship.walker && key === ' ') ship.hop()
       else if (ship.walker && key === 'f') ship.suit.lamp = !ship.suit.lamp
       else if (ship.walker && key === 'v') ship.suit.visor = !ship.suit.visor
       else if (ship.walker && key === 'r') ship.suit.reflections = !ship.suit.reflections

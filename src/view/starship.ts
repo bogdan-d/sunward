@@ -15,6 +15,7 @@ import { bridge, cruiser, exhaust, undercarriage } from './hull.ts'
 import type { Rig } from './camera.ts'
 import type { Headset } from './headset.ts'
 import { Helmet } from './helmet.ts'
+import { FieldMap } from './field-map.ts'
 import { Landscape } from './landscape.ts'
 import { Globe } from './globe.ts'
 import type { Textures } from './textures.ts'
@@ -158,6 +159,7 @@ export class Starship {
   readonly landscape = new Landscape()
   readonly chart = new Chart()
   readonly globe: Globe
+  readonly fieldMap: FieldMap
   private readonly swarm = rocks()
   readonly audio = new BridgeAudio()
   readonly arms: Armrests
@@ -181,7 +183,8 @@ export class Starship {
 
   constructor(renderer: WebGLRenderer, textures: Textures) {
     this.globe = new Globe(renderer, textures)
-    this.root.add(this.globe.root)
+    this.fieldMap = new FieldMap(renderer)
+    this.root.add(this.globe.root, this.fieldMap.board.mesh)
     this.arms = new Armrests(renderer)
     this.helmet = new Helmet(renderer)
     this.root.add(this.arms.root, this.shade, this.swarm.mesh, this.helmet.root)
@@ -219,6 +222,7 @@ export class Starship {
     helm.visible = panel.mesh.visible = !pilot.external && !pilot.walker
     ship.visible = !helm.visible
     this.globe.update(pilot.planner, vr)
+    this.fieldMap.update(pilot.walker, vr, this.landscape)
     this.arms.root.visible = helm.visible && !pilot.planner
     if (this.arms.root.visible) this.arms.update(pilot)
     const shade = this.shade.material.uniforms

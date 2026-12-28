@@ -1,33 +1,13 @@
 import { MathUtils, Vector3, type Quaternion } from 'three'
 import type { BodyId } from '../data/bodies.ts'
 import { datum, type Heights } from './elevation.ts'
+import { arc, coordinates, landmarks } from './surface-nav.ts'
 import { Surface } from './surface.ts'
 import type { State } from './world.ts'
 
-type Landmark = readonly [name: string, latitude: number, longitude: number]
-
-// Lunar module locations (NASA NSSDCA), feature centres (USGS Gazetteer). East is positive.
-const places: Partial<Record<BodyId, readonly Landmark[]>> = {
-  moon: [
-    ['Tycho', -43.3, -11.22],
-    ['Apollo 11', 0.67416, 23.47314],
-    ['Apollo 12', -3.0128, -23.4219],
-    ['Apollo 14', -3.64589, -17.47194],
-    ['Apollo 15', 26.13239, 3.6333],
-    ['Apollo 16', -8.9734, 15.5011],
-    ['Apollo 17', 20.1911, 30.7723],
-  ],
-  mars: [
-    ['Olympus Mons', 18.65, -133.8],
-    ['Valles Marineris', -14.01, -58.59],
-    ['Jezero crater', 18.41, 77.69],
-    ['Gale crater', -5.37, 137.81],
-  ],
-}
-
 export const hasGrid = (id: BodyId) => ['moon', 'mars', 'mercury', 'earth'].includes(id)
 
-const { DEG2RAD, RAD2DEG } = MathUtils
+const { RAD2DEG } = MathUtils
 const forward = new Vector3(), across = new Vector3(), tangent = new Vector3()
 
 function horizon(v: Vector3, up: Vector3) {
@@ -42,7 +22,7 @@ function horizon(v: Vector3, up: Vector3) {
 export class Site {
   readonly ground: Surface
   get local() { return this.ground.local }
-  readonly places: readonly Landmark[]
+  readonly places: ReturnType<typeof landmarks>
   name = ''
   elevation = 0
   slope = 0
@@ -52,7 +32,7 @@ export class Site {
   alternative?: { from: string; distance: number }
 
   constructor(readonly host: State, readonly sun: Vector3, start: Vector3, heights?: Heights, name = '') {
-    this.places = places[host.body.id] ?? []
+    this.places = landmarks(host.body.id)
     this.ground = new Surface(host)
     this.ground.heights = heights
     this.searching = !heights && hasGrid(host.body.id)
@@ -72,8 +52,7 @@ export class Site {
   get status() { return this.hazard ?? 'Clear to land' }
 
   locate(latitude: number, longitude: number, name = '') {
-    const lat = latitude * DEG2RAD, lon = longitude * DEG2RAD
-    this.pick(new Vector3(Math.cos(lat) * Math.cos(lon), Math.sin(lat), -Math.cos(lat) * Math.sin(lon)), name)
+    this.pick(coordinates(latitude, longitude), name)
   }
 
   pick(point: Vector3, name = '') {
@@ -134,6 +113,6 @@ export class Site {
 
   /** Great-circle range avoids measuring through the planet, including when a pin is beyond the horizon. */
   range(ground: Surface) {
-    return 2 * this.host.body.radius * Math.asin(Math.min(1, this.local.distanceTo(ground.local) / 2))
+    return arc(this.local, ground.local, this.host.body.radius)
   }
 }

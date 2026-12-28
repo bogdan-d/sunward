@@ -451,7 +451,8 @@ export class Rig {
       this.target.copy(this.observer).multiplyScalar(UNITS_PER_AU / AU).sub(this.eye)
       camera.position.copy(this.eye)
       camera.quaternion.copy(ship.view)
-      camera.fov = 68
+      camera.fov = walker && walker.magnification > 1
+        ? 360 / Math.PI * Math.atan(Math.tan(34 * Math.PI / 180) / walker.magnification) : 68
       camera.near = metre * 0.05
       camera.clearViewOffset()
       camera.updateMatrixWorld()

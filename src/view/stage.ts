@@ -330,7 +330,8 @@ export class Stage {
       } else if (this.vessel.audio.enabled) this.vessel.audio.close()
     }
     if (headset.on) {
-      headset.follow(rig.eye, rig.roam ? 0 : this.get(rig.focus).size, cut, dt, ship?.external || ship?.walker ? ship.view : ship?.attitude)
+      const pose = ship?.external || ship?.walker ? ship.view : ship?.attitude
+      headset.follow(rig.eye, rig.roam ? 0 : this.get(rig.focus).size, cut, dt, pose, ship?.walker?.magnification)
       this.fit(headset.full.x, headset.full.y, headset.share)
     }
     this.face.value = headset.on ? 0.2 * headset.seat.metre : 0

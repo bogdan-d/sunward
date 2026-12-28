@@ -1,6 +1,7 @@
 import { Matrix4, Vector3 } from 'three'
 import type { Body } from '../data/bodies.ts'
 import { groundRadius, Heights } from '../sim/elevation.ts'
+import { topography, type MapSurvey } from './topography.ts'
 
 export interface Survey {
   body: Body
@@ -66,7 +67,12 @@ function scatter(data: Survey, up: Vector3, east: Vector3, south: Vector3, posit
 
 /** Concentric spherical rings extend past the horizon. Keep metre-scale heights precise by
  * subtracting a nearby surface point in double precision before writing the vertex buffer. */
-addEventListener('message', ({ data }: MessageEvent<Survey>) => {
+addEventListener('message', ({ data }: MessageEvent<Survey | MapSurvey>) => {
+  if ('span' in data) {
+    const relief = topography(data, heights)
+    postMessage(relief, { transfer: [relief.pixels.buffer] })
+    return
+  }
   const { body, altitude, segments, rings, samples } = data
   if (samples !== undefined) heights = samples ? new Heights(samples) : undefined
   const up = new Vector3().fromArray(data.up)

@@ -6,6 +6,7 @@ import { Heights, landable } from '../src/sim/elevation.ts'
 import { surfaceMotion } from '../src/sim/hazards.ts'
 import { Ship } from '../src/sim/ship.ts'
 import { KEEL, STAND } from '../src/sim/surface.ts'
+import { LocalFrame } from '../src/sim/surface-nav.ts'
 import { World } from '../src/sim/world.ts'
 
 function map(id: string) {
@@ -140,6 +141,67 @@ test('ice loses grip on an incline that rock can hold, and steady footing arrest
   ice.hop()
   ice.walker!.walk(ice, 1.3)
   expect(ice.walker!.grounded).toBe(true)
+})
+
+test('the surface compass and map agree on east across the date line and round-trip near the poles', () => {
+  const earth = new LocalFrame(at(0, 179), 6371)
+  expect(earth.bearing(at(0, -179))).toBeCloseTo(90, 8)
+  expect(earth.range(at(0, -179))).toBeCloseTo(222.39, 2)
+  expect(earth.bearing(at(1, 179))).toBeCloseTo(0, 8)
+  for (const lat of [-90, -89.999, 89.999, 90]) {
+    const map = new LocalFrame(at(lat, 179.99), 252)
+    const p = map.point(-1.3, 0.09)
+    expect(p.length()).toBeCloseTo(1, 10)
+    const { x, y } = map.project(p)
+    expect(x).toBeCloseTo(-1.3, 9)
+    expect(y).toBeCloseTo(0.09, 9)
+  }
+})
+
+test('a surface map holds a flight and keeps beacons and waypoint guidance with the right world', () => {
+  const ship = onFoot('moon'), walker = ship.walker!, { log } = walker
+  ship.rate = 100
+  const time = ship.world.ut
+  walker.plant()
+  const beacon = log.target!
+  expect(beacon.kind).toBe('beacon')
+  ship.toggleMap()
+  ship.hop()
+  ship.step(1)
+  expect(ship.world.ut).toBe(time)
+  expect(walker.grounded).toBe(true)
+  const map = walker.map!
+  map.pick(0.75, 0.5)
+  map.save()
+  const pin = log.target!
+  expect(map.frame.range(pin.local)).toBeCloseTo(0.1, 8)
+  expect(map.frame.bearing(pin.local)).toBeCloseTo(90, 8)
+  map.zoom(1)
+  expect(map.frame.range(pin.local)).toBeCloseTo(0.1, 8)
+  const home = map.locate(map.home)
+  expect(home.outside).toBe(true)
+  map.pick(home.u, home.v)
+  expect(log.target).toBeUndefined()
+  expect(map.cursor).toBeUndefined()
+  map.select(pin)
+  ship.toggleMap()
+  ship.walk()
+  ship.step(1)
+  expect(ship.world.ut).toBeGreaterThan(time)
+  expect(ship.rate).toBe(100)
+  ship.walk()
+  expect(ship.walker!.log.target).toBe(pin)
+  ship.walk()
+  ship.arrive(ship.world.get('mars'))
+  expect(ship.surfaceLog).toBeUndefined()
+  ship.arrive(ship.world.get('moon'))
+  expect(ship.surfaceLog!.marks).toContain(beacon)
+  ship.surfaceLog!.remove()
+  expect(log.marks).not.toContain(pin)
+  map.select(log.marks.find(m => m.name === 'Tycho'))
+  expect(log.target!.local.distanceTo(at(-43.3, -11.22))).toBeLessThan(1e-10)
+  log.remove()
+  expect(log.target?.name).toBe('Tycho')
 })
 
 test('autoland transfers to a solid destination and waits above the terrain during a survey', () => {

@@ -1,11 +1,14 @@
-import { Group, Mesh, Quaternion, RingGeometry, SRGBColorSpace, Vector3, type WebGLRenderer } from 'three'
+import { Group, MathUtils, Mesh, PlaneGeometry, Quaternion, RingGeometry, SRGBColorSpace, Vector3, type WebGLRenderer } from 'three'
 import { pressureAt } from '../sim/hazards.ts'
 import type { Ship } from '../sim/ship.ts'
 import { initialTemperature } from '../sim/thermal.ts'
 import { Board } from '../ui/board.ts'
+import { FINGERS } from '../ui/dom.ts'
+import { compass } from './compass.ts'
 import type { Headset } from './headset.ts'
 import { develops, paint } from './paint.ts'
 import visor from './glsl/visor.frag?raw'
+import optics from './glsl/optics.frag?raw'
 
 const inverse = new Quaternion()
 const depth = 1.4
@@ -60,24 +63,42 @@ export class Helmet {
   }))
   private readonly motion: Board
   private readonly environment: Board
+  private readonly tape: Board
+  private readonly zoom: Board
+  private readonly lenses = new Mesh(new PlaneGeometry(2, 2), paint({
+    uniforms: { span: { value: 0 }, aspect: { value: 1 }, radius: { value: 1 } },
+    vertexShader: `varying vec2 p;
+      uniform float aspect, radius;
+      void main(){
+        p = position.xy * vec2(aspect,1.) / radius;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+      }`,
+    fragmentShader: optics,
+    transparent: true, depthTest: false, depthWrite: false,
+  }))
   private elapsed = 1
 
   constructor(renderer: WebGLRenderer) {
     this.rim.renderOrder = 91
     this.rim.position.z = -depth
+    this.lenses.renderOrder = 91
+    this.lenses.position.z = -depth
     this.motion = new Board(renderer, 588, 100, 1)
     this.environment = new Board(renderer, 588, 100, 1)
-    for (const { mesh } of [this.motion, this.environment]) {
+    this.tape = new Board(renderer, 1080, 164, 1)
+    this.zoom = new Board(renderer, 626, 86, 1)
+    for (const { mesh } of [this.motion, this.environment, this.tape, this.zoom]) {
       mesh.renderOrder = 92
       mesh.material.map!.colorSpace = SRGBColorSpace
       mesh.material.onBeforeCompile = develops
     }
-    this.root.add(this.rim, this.motion.mesh, this.environment.mesh)
+    this.root.add(this.rim, this.lenses, this.motion.mesh, this.environment.mesh, this.tape.mesh, this.zoom.mesh)
   }
 
   update(ship: Ship, headset: Headset, aspect: number, light: Vector3, dt: number) {
     const { root, rim, motion, environment } = this, { walker, suit } = ship
-    root.visible = !!walker && suit.visor
+    const power = walker?.magnification ?? 1, scope = power > 1
+    root.visible = !!walker && (suit.visor || scope) && !walker.map
     if (!walker || !root.visible) { this.elapsed = 1; return }
     const vr = headset.on
     if (vr) {
@@ -88,6 +109,29 @@ export class Helmet {
       root.quaternion.identity()
     }
     const half = depth * Math.tan(34 * Math.PI / 180)
+    root.scale.set(1 / power, 1 / power, 1)
+    rim.visible = motion.mesh.visible = environment.mesh.visible = !scope
+    this.lenses.visible = this.zoom.mesh.visible = scope
+    if (scope) {
+      const { lenses, zoom } = this, u = lenses.material.uniforms
+      u.span!.value = vr ? 0 : MathUtils.clamp((aspect - 1) * 0.58, 0, 0.53)
+      u.aspect!.value = vr ? 1 : aspect
+      u.radius!.value = vr ? 0.42 : Math.min(1, aspect) * 0.93
+      lenses.scale.set(vr ? depth * 2 : half * aspect, vr ? depth * 2 : half, 1)
+      zoom.mesh.position.set(0, vr ? -depth * 0.45 : -half * 0.79, -depth)
+      zoom.mesh.scale.setScalar(vr ? depth * 0.7 : Math.min(half * Math.max(0.8, 560 / innerHeight), 1.38 * half * aspect))
+      const hint = vr
+        ? headset.hands.some(h => h.source.hand) ? 'Pinch left to zoom · Right to exit' : 'Right stick ↕     ·     B to exit'
+        : FINGERS ? 'Tap − or + to zoom' : 'Zoom  ±     ·     Z to exit'
+      zoom.write(power + hint, c => {
+        c.fillStyle = '#041423ed'
+        c.beginPath()
+        c.roundRect(0, 0, zoom.width, zoom.height, 18)
+        c.fill()
+        zoom.line(power + '×', 27, 38, 52, amber, 85)
+        zoom.line(hint, 136, 40, 37, '#ebf7ff', 462)
+      })
+    }
     rim.scale.set(vr ? depth * 1.1 : aspect * half, vr ? depth * 1.1 : half, 1)
     const u = rim.material.uniforms
     u.reflections!.value = suit.reflections
@@ -101,10 +145,16 @@ export class Helmet {
     environment.mesh.scale.setScalar(width)
     motion.mesh.position.set(stack ? 0 : -width * 0.515, stack ? y + width * 0.186 : y, -depth)
     environment.mesh.position.set(stack ? 0 : width * 0.515, y, -depth)
+    const w = vr ? depth * 0.92 : half * Math.min(aspect * 1.76, Math.max(1.16, 850 / innerHeight))
+    const top = Math.max(innerHeight * 0.04, 12) + (innerWidth <= 580 ? 88 : 54)
+    this.tape.mesh.scale.setScalar(w)
+    this.tape.mesh.position.set(0, vr ? depth * 0.44 : half * (1 - 2 * top / innerHeight) - w * 0.076, -depth)
 
     this.elapsed += dt
     if (this.elapsed < 0.12) return
     this.elapsed = 0
+    compass(this.tape, walker, root.quaternion)
+    if (scope) return
     const body = walker.ground.host.body, kelvin = initialTemperature(body)
     const speed = walker.velocity.length() * 1000
     const state = ship.paused ? 'PAUSED' : !walker.grounded ? 'AIRBORNE' : walker.sliding ? 'SLIPPING'

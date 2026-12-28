@@ -1,0 +1,48 @@
+.suit-bar { position: absolute; top: max(4dvh, 12px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; padding: 0 10px; white-space: nowrap; color: #e4f3fc; background: #041423df; border: 1px solid #6facc064; border-radius: 9px; }
+.suit-bar > div:not(.sheet) { display: flex; align-items: center; }
+.suit-bar span { color: #92e5ff; padding: 0 15px 0 6px; border-right: 1px solid #6facc077; font-variant-numeric: tabular-nums; }
+.suit-bar > div:not(.sheet) button { padding: 10px clamp(7px, 1.1vw, 13px); }
+.suit-bar > div:nth-child(2) > button:last-child { color: var(--ember); }
+.suit-bar button[aria-pressed=true] { color: #82e3fd; }
+.suit-settings button[aria-pressed=true]::after { content: '✓'; float: right; }
+.suit-bar > div:not(.sheet) button[aria-pressed=true] { text-decoration: underline; text-underline-offset: 4px; }
+.sheet.suit-settings { inset: max(11dvh, 64px) auto auto 50%; transform: translateX(-50%); width: min(295px, 94vw); max-height: 78dvh; pointer-events: auto; white-space: normal; background: #071524f7; border: 1px solid #6facc064; }
+.suit-settings > button { display: block; width: 100%; padding: 9px 0; }
+.suit-settings p { margin: 6px 0 10px; font-size: 15px; color: #b7d0de; }
+@media (max-width: 580px) {
+  .suit-bar { flex-direction: column; font-size: 15px; padding: 0 4px; }
+  .suit-bar > div:not(.sheet) button { padding: 8px 2vw; }
+  .suit-bar > div:nth-child(2) { border-top: 1px solid #6facc044; }
+  .suit-bar span { padding-right: 8px; max-width: 24vw; text-overflow: ellipsis; overflow: hidden; }
+  .sheet.suit-settings { top: max(16dvh, 102px); max-height: calc(100dvh - 124px); }
+}
+
+.flight:has(.surface-map:not([hidden])) > :not(.surface-map) { display: none; }
+.surface-map { position: absolute; inset: 0; display: grid; place-items: center; background: #01071093; pointer-events: auto; text-shadow: none; overflow: auto; }
+.field-panel { display: grid; grid-template-columns: min(55vw, 74dvh, 730px) clamp(292px, 27vw, 350px); background: linear-gradient(140deg, #10243bf5, #07111efa 70%); border: 1px solid #6dc4ea55; border-radius: 12px; box-shadow: 0 16px 76px #0009; overflow: hidden; }
+.field-chart { align-self: center; }
+.field-chart canvas { display: block; width: 100%; cursor: crosshair; touch-action: manipulation; }
+.field-panel aside { padding: clamp(16px, 2.1vw, 32px); max-height: min(88dvh, 860px); overflow: auto; }
+.field-panel header, .field-span, .marker-edit div { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.field-panel header span, .field-panel label { font-size: 14px; letter-spacing: .1em; color: #a4cfe4; text-transform: uppercase; }
+.field-panel header button, .marker-edit button:last-child { color: var(--ember); font-size: 17px; }
+.field-panel h2 { font: 400 clamp(30px, 3.2vw, 52px)/1.12 'Ysabeau Variable', sans-serif; margin: 6px 0 20px; }
+.field-span { background: #03101bb3; padding: 0 4px; border-radius: 6px; margin-bottom: 20px; }
+.field-span output { font-size: 18px; font-variant-numeric: tabular-nums; }
+.field-span button { font-size: 24px; width: 44px; height: 44px; text-align: center; }
+.field-panel select, .field-panel input { font: 500 16px/1.45 'Ysabeau Office Variable', sans-serif; color: white; text-transform: none; background: #04111d; border: 1px solid #405f75; padding: 9px; width: 100%; max-width: none; border-radius: 6px; margin: 7px 0 4px; }
+.field-panel p { margin: 11px 0; color: #bad1de; }
+.field-panel aside > button, .marker-edit button:first-child { color: #95e9ff; font-size: 18px; padding: 7px 0; }
+@media (max-width: 740px) and (orientation: portrait) {
+  .field-panel { grid-template-columns: min(94vw, 52dvh); margin: 10px 0; }
+  .field-panel aside { max-height: none; padding: 12px 18px; }
+  .field-panel h2 { font-size: 23px; margin: 0 0 8px; }
+  .field-span { margin-bottom: 8px; }
+  .field-panel p { font-size: 14px; margin: 4px 0; }
+}
+@media (max-height: 570px) and (orientation: landscape) {
+  .field-panel { grid-template-columns: min(52vw, 77dvh) min(44vw, 312px); }
+  .field-panel aside { padding: 14px; max-height: 91dvh; }
+  .field-panel h2 { font-size: 24px; margin-bottom: 10px; }
+  .field-span { margin-bottom: 10px; }
+}

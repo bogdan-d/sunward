@@ -143,7 +143,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
   const surface = h('div', { class: 'flight-site', hidden: true }, site, walk, lift)
   const suit = suitControls(app)
   const element = h('section', { class: 'flight', hidden: true, attr: { 'aria-label': 'Flight deck' } },
-    bar, helm, orders, systems, lab, help, hint, status, surface, suit.bar, guidance, picker.element)
+    bar, helm, orders, systems, lab, help, hint, status, surface, suit.bar, suit.map, guidance, picker.element)
   let touch: HTMLButtonElement[] | undefined
   if (FINGERS) {
     const press = (label: string, drive: (on: boolean) => void) => {

@@ -75,6 +75,7 @@ export function panel(app: App) {
 
   const tabs = ['Flight', 'Helm', 'Autopilot', 'Systems', 'Lab', 'Seat'] as const
   let shipPage: typeof tabs[number] = 'Flight'
+  let markerPage = 0
 
   function lay(): Button[] {
     const pages = PAGES.filter((p) => p !== 'Replay' || app.history)
@@ -121,7 +122,28 @@ export function panel(app: App) {
         ship.target.body.id === 'mars' || ship.ground?.host.body.id === 'mars' ? { text: 'Mars dust', hint: ship.marsDust, press: () => ship.cycleDust() } : null,
       ]
       if (ship.walker) {
-        const { suit } = ship
+        const { suit, walker } = ship, { map, log } = walker
+        const plant = walker.grounded ? { text: 'Plant beacon', press: () => walker.plant() } : null
+        if (map) {
+          const count = 10
+          if (markerPage >= log.marks.length) markerPage = 0
+          column(left, half, [
+            { text: 'Close map', press: () => { ship.toggleMap(); board.mesh.visible = false } },
+            map.closest ? null : { text: 'Zoom in', press: () => map.zoom(1) },
+            map.widest ? null : { text: 'Zoom out', press: () => map.zoom(-1) },
+            map.cursor ? { text: 'Save waypoint', press: () => map.save() } : null,
+            plant,
+            map.cursor ? { text: 'Cancel pin', press: () => map.cursor = undefined }
+            : log.target && log.target.kind !== 'landmark'
+              ? { text: 'Remove marker', press: () => log.remove() } : null,
+            { text: 'Asteria · home', on: !log.target && !map.cursor, press: () => map.select() },
+            log.marks.length > count ? { text: 'More markers', press: () => markerPage += count } : null,
+          ])
+          column(right, half, log.marks.slice(markerPage, markerPage + count).map(mark => ({
+            text: mark.name, on: !map.cursor && log.target === mark, press: () => map.select(mark),
+          })))
+          return list
+        }
         column(left, half, [
           { text: 'Board ship', press: () => { ship.walk(); shipPage = 'Flight' } },
           ...lights,
@@ -138,6 +160,9 @@ export function panel(app: App) {
           { text: 'Helmet display', on: suit.visor, press: () => suit.visor = !suit.visor },
           { text: 'Visor reflections', on: suit.reflections, press: () => suit.reflections = !suit.reflections },
           { text: 'Steady footing', on: suit.steady, press: () => suit.steady = !suit.steady },
+          { text: 'Surface map', press: () => { markerPage = 0; ship.toggleMap() } },
+          plant,
+          { text: 'Binoculars', press: () => { walker.binoculars(); board.mesh.visible = false } },
         ])
         return list
       }
@@ -490,8 +515,14 @@ export function panel(app: App) {
           return board.ground()
         }
         if (app.ship.walker) {
-          board.line('Surface · ' + app.ship.reference.body.name, PAD + 22, 52, 40, EMBER)
-          board.paragraph('Click the left stick for light, the right to jump. Steady footing adds grip, shortens jumps and smooths landings.', WIDTH / 2 + 20, 100 + 5.4 * ROW, 36, SOFT, 422)
+          const { map } = app.ship.walker
+          board.line((map ? 'Map · ' : 'Surface · ') + app.ship.reference.body.name, PAD + 22, 52, 40, EMBER)
+          if (map) {
+            board.paragraph('Pick a point on the map to check its elevation and save a waypoint. Choose a marker to follow it.', PAD + 22, 100 + 8.3 * ROW, 34, SOFT, 406)
+            board.line('Flight on hold', PAD + 22, HEIGHT - ROW - 14, 36, SOFT)
+            return board.ground()
+          }
+          board.paragraph('Click the left stick for light and the right to jump. Right trigger toggles binoculars with the menu hidden.', WIDTH / 2 + 20, 100 + 8.3 * ROW, 34, SOFT, 422)
         }
         if (systems) {
           systems.forEach(([key, value], i) => {
@@ -528,6 +559,7 @@ export function panel(app: App) {
       return board.mesh.visible
     },
     show(on: boolean) {
+      if (on && app.ship?.walker) app.ship.walker.magnification = 1
       board.mesh.visible = on
     },
     /** Where a ray meets it, metres along, and what is there to press. */

@@ -59,6 +59,8 @@ Try a lunar orbit. Select **Moon** under Navigation and press **Jump**. Set flig
 | `B` | Walk outside after landing / board again |
 | `Space` / `F` on foot | Jump / toggle the helmet flashlight |
 | `V` / `R` on foot | Toggle the helmet display / visor reflections |
+| `M` / `E` on foot | Open or close the surface map / plant a beacon |
+| `Z`, then `+` / `−` on foot | Toggle binoculars, then change magnification |
 | `T` / `P` | Cycle flight time through 1×, 10× and 100× / pause |
 | `V` / `Esc` | Switch camera / exit ship |
 
@@ -106,6 +108,12 @@ After touchdown, press `B` to walk outside. Drag or use the arrow keys to look, 
 Your boots gain and lose speed according to the slope, gravity and grip underfoot. Ice slips more easily than rock. A running jump carries your momentum until you touch down. The same push gives a much longer arc on Enceladus than on Earth. Walking and jumping always run in real seconds, even at 100× flight time. Choose **Suit → Steady footing** for shorter hops, extra grip and a steady view on landing.
 
 The helmet shows your speed, gravity, slope or clearance, world mean temperature when available, estimated ambient pressure and elevation above the local datum. Press `F` to shine the flashlight where you look. Use **Suit** to switch off reflections or hide the visor and its readings.
+
+The compass shows your heading clockwise from north. Follow the cyan arrow back to Asteria and the amber arrow to your chosen destination. Each arrow points relative to where you look, so turn until it points up. The distances follow the surface around the world. Press `Z` for binoculars, then use the wheel or `+` and `−` to choose 2×, 4× or 8×. Press `Z` or `Esc` to lower them.
+
+Open **Map** (`M`) to see a north-up view centred on your position. The white arrow shows your direction. A cyan square marks Asteria, turning into an arrow at the map edge when the ship is farther away. The map holds the flight while you explore. Zoom from 100 m to 50 km across, tap the terrain to read the coordinates, elevation and slope, then choose **Save waypoint** to follow it. **Navigate to** also lists the landmarks on the Moon and Mars. Try landing near Tycho, then select **Tycho** on the map to find the crater’s centre. Select Asteria to clear the amber arrow.
+
+Choose **Beacon** (`E`) while standing on the ground to plant a lit mast a step ahead. You can rename or remove your markers on the map. Waypoints and beacons remain on their worlds through boarding, takeoff and return visits. Leaving ship mode ends the flight and clears them.
 
 Regional elevations come from [lunar laser altimetry](https://svs.gsfc.nasa.gov/4720), [Mars Orbiter Laser Altimeter data](https://pds-geosciences.wustl.edu/missions/mgs/megdr.html), [MESSENGER's Mercury model](https://astrogeology.usgs.gov/search/map/mercury_messenger_global_dem_665m) and [GEBCO land relief for Earth](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/topography-bathymetry-maps/). Maps load during the survey or on approach. Other worlds and offline flights without those maps use generated terrain. Earth’s sea-level mask is approximate. If it’s missing, the planner allows manual guidance only.
 
@@ -271,6 +279,8 @@ Under **Seat**, recenter at your current seated height and heading, change turn 
 | Toggle menu / exit ship | A or X / B or Y |
 
 In **Autopilot**, select **Land** for a round, solid world. After touchdown, choose **Walk outside**. The left stick moves relative to where you look, the right stick turns and the right grip lets you run. Click the left stick for the flashlight or the right stick to jump. The menu offers **Steady footing**, **Snap turns** and a **Motion vignette** during movement. Press B or Y to return to the bridge. **Lift off** climbs to a hover. With the menu hidden, use the left trigger to settle gently or the right to climb. Keep the controller clear of the armrest controls while using the triggers for flight.
+
+On foot, choose **Surface map** and use the trigger or a pinch to select a point. Choose **Save waypoint**, **Plant beacon** or a named destination on the left panel. With the menu hidden, the right trigger toggles binoculars. Tilt the right stick up or down to change the map scale or magnification. B or Y closes the map or binoculars first. Press it again to board. With hand tracking, choose **Binoculars**, pinch with the left hand to cycle magnification and pinch with the right to exit.
 
 Choose **View → Free roam** to fly where you look. Use the left stick to move forward, back or sideways and the right stick to rise or descend. With both grips held or both hands pinching, spread your hands to go forward or bring them together to back away. Change flight speed in **View**, select a world to orbit it or press B or Y to return to the whole system.
 

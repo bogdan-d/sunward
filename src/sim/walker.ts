@@ -3,6 +3,7 @@ import { datum, groundKind } from './elevation.ts'
 import { G } from './propulsion.ts'
 import type { Ship } from './ship.ts'
 import type { Surface } from './surface.ts'
+import { arc, type SurfaceLog, type SurfaceMap } from './surface-nav.ts'
 
 const zero = new Vector3(), basis = new Matrix4(), direction = new Vector3(), step = new Vector3()
 const want = new Vector3(), drive = new Vector3(), downhill = new Vector3()
@@ -24,8 +25,10 @@ export class Walker {
   grounded = true
   slope = 0
   sliding = false
+  map?: SurfaceMap
+  magnification = 1
 
-  constructor(readonly ground: Surface, pose: Quaternion, private pitch: number) {
+  constructor(readonly ground: Surface, pose: Quaternion, private pitch: number, readonly log: SurfaceLog) {
     const { local, host } = ground
     this.up.set(0.032, 0, 0.053).applyQuaternion(pose).addScaledVector(local, host.body.radius).normalize()
     this.forward.copy(local).projectOnPlane(this.up).normalize()
@@ -35,9 +38,32 @@ export class Walker {
     this.place()
   }
 
-  get distance() { return 2 * this.ground.host.body.radius * Math.asin(Math.min(1, this.up.distanceTo(this.ground.local) / 2)) }
+  get distance() { return arc(this.up, this.ground.local, this.ground.host.body.radius) }
   get elevation() { return this.floor + this.height - datum(this.ground.host.body, this.up) }
   get gravity() { return this.ground.host.body.gm! / (this.floor + this.height) ** 2 }
+
+  plant() {
+    if (!this.grounded) return
+    // Place the mast a step ahead so it clears the helmet.
+    const p = this.up.clone().addScaledVector(this.forward, 0.0016 / this.floor).normalize()
+    const nearby = this.log.marks.find(m => m.kind === 'beacon' && m.local.distanceTo(p) * this.floor < 0.001)
+    this.log.target = nearby ?? this.log.add('beacon', p)
+    if (this.map) this.map.cursor = undefined
+  }
+
+  binoculars() {
+    if (!this.map) this.magnification = this.magnification === 1 ? 4 : 1
+  }
+
+  zoom(change: number) {
+    if (this.map) this.map.zoom(change)
+    else if (this.magnification > 1) this.magnification = MathUtils.clamp(this.magnification * 2 ** Math.sign(change), 2, 8)
+  }
+
+  cycleZoom() {
+    if (this.magnification === 8) this.magnification = 2
+    else this.zoom(1)
+  }
 
   look(pitch: number, yaw: number) {
     this.forward.applyAxisAngle(this.up, yaw)
@@ -56,7 +82,7 @@ export class Walker {
 
   walk(ship: Ship, dt: number) {
     const { up, forward } = this
-    forward.applyAxisAngle(up, ship.turn.y * dt * 1.4)
+    forward.applyAxisAngle(up, ship.turn.y * dt * 1.4 / this.magnification)
     want.crossVectors(forward, up).multiplyScalar(ship.thrust.x).addScaledVector(forward, -ship.thrust.z).clampLength(0, 1)
     const stride = MathUtils.clamp((this.gravity / G) ** 0.25, 0.4, 1.2)
     want.multiplyScalar((ship.boost ? 0.0045 : 0.00165) * stride)
@@ -64,7 +90,7 @@ export class Walker {
     const count = Math.ceil(dt * 60)
     for (let i = 0; i < count; i++) this.advance(dt / count, ship.suit.steady)
     forward.projectOnPlane(up).normalize()
-    this.look(ship.turn.x * dt, 0)
+    this.look(ship.turn.x * dt / this.magnification, 0)
   }
 
   private contact() {
