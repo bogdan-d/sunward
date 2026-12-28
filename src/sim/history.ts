@@ -5,10 +5,12 @@ import type { Stream } from './debris.ts'
 import type { Disk } from './accretion.ts'
 import type { DebrisRing } from './rings.ts'
 import type { Gravity } from './relativity.ts'
+import type { Formation } from './formation.ts'
 
 /** All samples between physical changes share one layout. */
 export interface Layout {
   gravity?: Gravity
+  formation?: Formation
   bodies: Body[]
   centre: BodyId
   spin: (number | null)[]

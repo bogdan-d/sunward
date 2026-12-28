@@ -3,6 +3,7 @@ import { body, type Body, type BodyId, type Template } from '../data/bodies.ts'
 import { dateToUt } from './clock.ts'
 import { collapsedSun, EARTH_GM, guest, horizon, openLongitude, orbitAround, PRESETS, SOLAR_GM, type Change } from './experiment.ts'
 import { Sandbox } from './sandbox.ts'
+import type { Formation } from './formation.ts'
 import { AU, World } from './world.ts'
 
 interface Parameter {
@@ -14,6 +15,7 @@ interface Parameter {
 
 interface Setup {
   changes: Change[]
+  formation?: Formation
   focus: BodyId
   radii?: number
   pole?: Vector3
@@ -152,6 +154,14 @@ export const SCENARIOS: readonly Scenario[] = [
     },
   },
   {
+    name: 'Planet formation', icon: 'mercury', gear: 3,
+    description: 'Start in a disk of rocky embryos. Lower side speeds favour mergers. Try faster passes and watch for pairs that stay in orbit.',
+    parameters: [parameter('Embryos', '', 10, 4, 6, 8, 10, 12), parameter('Side speed', '% escape', 15, 0, 15, 45, 80, 110, 160)],
+    prepare(world, count, stirring) {
+      return { focus: 'sun', span: (0.4 + count * 0.09) * AU, formation: { ut: world.ut, count, stirring }, changes: [] }
+    },
+  },
+  {
     name: 'Planetary migration', icon: 'jupiter', gear: 6,
     description: 'Move Jupiter and its moons to a tighter orbit. Watch what happens to the inner planets.',
     parameters: [parameter('Orbit radius', 'AU', 1.5, 0.4, 0.75, 1, 1.5, 2, 3), parameter('Inclination', '°', 0, 0, 15, 30, 60, 90)],
@@ -185,8 +195,8 @@ export function prepareScenario(scenario: Scenario, values = defaults(scenario))
   const [year, first = 0, second = 0] = values
   const world = new World()
   world.update(epoch(year!), true)
-  const { changes, ...view } = scenario.prepare(world, first, second)
-  const sim = new Sandbox(world), recording = sim.record()
+  const { changes, formation, ...view } = scenario.prepare(world, first, second)
+  const sim = new Sandbox(world, formation), recording = sim.record()
   recording.recipe = { name: scenario.name, values: values.slice() }
   recording.frames[0]!.events.push({ kind: 'change', text: scenario.name, focus: 'sun' })
   for (const change of changes) sim.change(change)

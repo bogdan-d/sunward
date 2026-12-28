@@ -149,6 +149,11 @@ export function sign(app: App) {
       }
       else if (!app.wide) text = [note.line, ...note.facts.slice(0, 3)]
       else if (news) text = [news]
+      else if (app.world.sandbox?.formation) {
+        const { count, largest } = app.world.sandbox.growth!
+        text = ['Planet formation', `${count} ${count === 1 ? 'body' : 'bodies'} in the disk`]
+        if (largest) text.push('Largest · ' + largest.name + ' · ' + massLabel(largest.gm))
+      }
       const hints = sticks
         ? ['Trigger: go to what you point at', 'Grip: turn everything around', 'Both grips: larger, smaller', 'Stick: next planet, or size', 'A or X: hide or show the menu', 'B or Y: the whole system']
         : ['Pinch: go to what you point at', 'Pinch and pull: turn everything around', 'Pull with both hands: larger, smaller']

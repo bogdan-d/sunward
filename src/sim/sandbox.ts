@@ -16,6 +16,7 @@ import type { Request, Result } from './gravity.worker.ts'
 import { captureWind, END, massive, PEAK, phase, stellarState, trackFor } from './stellar.ts'
 import { collapse, flashFlux, shockWorld } from './supernova.ts'
 import { hierarchical, orbitFactor, type Gravity } from './relativity.ts'
+import { embryos, type Formation } from './formation.ts'
 
 function climateEvent(events: Event[], before: Body, after: Body, loss = 0) {
   if (loss >= 0.01) events.push({ kind: 'climate', focus: after.id,
@@ -110,15 +111,21 @@ export class Sandbox {
   private aging = 0
   private failed = false
 
-  constructor(world: World, private ut = world.ut) {
+  private ut: number
+  constructor(world: World, public formation?: Formation) {
+    this.ut = world.ut
     this.solarNorth.applyQuaternion(world.get('sun').spin)
     // The picture can lag at high speed. Start every body at the same physical instant.
     const exact = world.states.some((s) => s.lag) ? new World() : world
     if (exact !== world) exact.update(this.ut, true)
     for (const b of BODIES) {
       const state = exact.get(b.id)
-      if (!state.exists) continue
+      if (!state.exists || formation && b.id !== 'sun') continue
       this.masses.push({ ...b, gm: b.gm ?? 0, p: state.position.clone(), v: exact.velocity(b.id) })
+    }
+    if (formation) for (const m of embryos(formation)) {
+      this.masses.push(m)
+      this.spin.set(m.id, this.ut)
     }
     this.centre = this.find('sun')!
     this.temperatures()
@@ -229,6 +236,19 @@ export class Sandbox {
     return this.masses.find((m) => m.id === id)
   }
 
+  /** Count the resolved disk bodies, including fragments and later interventions. */
+  get growth() {
+    if (!this.formation) return
+    let count = 0, gm = 0, largest: Mass | undefined
+    for (const m of this.masses) {
+      if (!m.gm || isHole(m) || starTemperature(m) != null) continue
+      count++
+      gm += m.gm
+      if (!largest || m.gm > largest.gm) largest = m
+    }
+    return { count, gm, largest }
+  }
+
   record() {
     return this.recording = new Recording([this.snapshot()])
   }
@@ -240,7 +260,7 @@ export class Sandbox {
         pole: this.tide.pole.toArray(), spin: this.tide.spin, pull: this.tide.pull,
       } : undefined
       this.layout = {
-        gravity: this.model,
+        gravity: this.model, formation: this.formation,
         bodies: this.masses.map(({ p, v, environment, ...b }) => b), centre: this.centreId, north: this.solarNorth.toArray(),
         spin: this.masses.map((m) => this.spin.get(m.id) ?? null), disk,
         streams: this.streams, disks: this.disks, rings: this.rings,
@@ -271,6 +291,7 @@ export class Sandbox {
       this.revision++
       this.layout = layout
       this.model = layout.gravity ?? 'Newtonian'
+      this.formation = layout.formation
       this.streams = layout.streams ?? []
       this.disks = layout.disks ?? []
       this.rings = layout.rings ?? []

@@ -31,6 +31,31 @@ test('the black hole mass determines whether Earth is torn apart', () => {
   }
 })
 
+test('rocky embryos accrete under their own gravity, with slower encounters growing larger bodies', () => {
+  const setup = preset('Planet formation')
+  const { sim, start } = prepareScenario(setup)
+  expect(sim.has('earth')).toBeFalse()
+  const initial = sim.growth!, first = sim.find('guest0')!, second = sim.find('guest1')!
+  const radius = Math.cbrt(first.radius ** 3 + second.radius ** 3)
+  sim.advance(start + 3)
+  const final = sim.growth!
+  expect(final.count).toBeLessThan(initial.count)
+  expect(final.gm / initial.gm).toBeCloseTo(1, 12)
+  expect(sim.find(first.id)!.radius).toBeCloseTo(radius, 5)
+  expect(sim.find(first.id)!.gm).toBeCloseTo(first.gm + second.gm, 5)
+  const hot = prepareScenario(setup, [2027, 10, 80]).sim
+  hot.advance(start + 3)
+  expect(hot.growth!.count).toBeGreaterThan(final.count)
+  expect(hot.growth!.largest!.gm).toBeLessThan(final.largest!.gm)
+  const saved = unpack(JSON.parse(JSON.stringify(archive(sim, 0)))).history
+  const hit = saved.frames.findIndex(f => f.events.some(e => e.kind === 'impact'))
+  sim.restore(saved.frames[hit - 1]!)
+  expect(sim.has(second.id)).toBeTrue()
+  sim.restore(saved.frames[hit]!)
+  expect(sim.has(second.id)).toBeFalse()
+  expect(sim.growth!.count).toBe(initial.count - 1)
+})
+
 test('recorded irradiance follows the supernova flash without changing Earth’s orbit', () => {
   const { sim, start } = prepareScenario(preset('Nearby supernova'))
   for (const days of [0.1, 1]) {

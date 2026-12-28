@@ -88,6 +88,10 @@ export class Belts {
       this.worker = null
       this.uniforms.uFree.value = this.busy = false
     }
+    if (sandbox?.formation) {
+      this.points.visible = false
+      return
+    }
     if (sandbox && this.orbits) {
       this.uniforms.uCentre.value.copy(sandbox.origin).divideScalar(AU)
       if (!this.busy && performance.now() >= this.resume && (!this.worker || this.revision !== sandbox.revision || Math.abs(tt - this.sampled) > 0.1)) this.sample(tt, sandbox)

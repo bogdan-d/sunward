@@ -133,8 +133,10 @@ export function thrower(app: App) {
       banner.hidden = app.unrealSince === null || !!app.aiming
       if (app.unrealSince !== null) {
         const scenario = app.scenario
-        const title = scenario ? `${scenario.preset.name} · ${scenario.values[0]}` : day(utToDate(app.unrealSince))
-        since.textContent = app.history?.branches.size ? `${title} · Run ${app.history.run}` : scenario ? title : `Experiment started on ${title}.`
+        const growth = app.world.sandbox?.growth
+        const title = growth ? `Planet formation · ${growth.count} ${growth.count === 1 ? 'body' : 'bodies'}`
+          : scenario ? `${scenario.preset.name} · ${scenario.values[0]}` : day(utToDate(app.unrealSince))
+        since.textContent = app.history?.branches.size ? `${title} · Run ${app.history.run}` : scenario || growth ? title : `Experiment started on ${title}.`
       }
       else news.textContent = ''
     },

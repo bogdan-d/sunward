@@ -40,6 +40,11 @@ const short = (s: string) => typeof s === 'string' && s.length > 0 && s.length <
 function readLayout(raw: Layout): Layout {
   const { centre, bodies, spin, north, disk, disks, streams, rings, gravity } = raw
   check(gravity === undefined || GRAVITY.includes(gravity))
+  const { formation } = raw
+  if (formation !== undefined) {
+    check(formation && date(formation.ut) && Number.isInteger(formation.count) && formation.count >= 4 && formation.count <= 12 &&
+      formation.count % 2 === 0 && bounded(formation.stirring, 200) && formation.stirring >= 0)
+  }
   check(Array.isArray(bodies) && bodies.length <= BODIES.length && known(centre) && vector(north))
   check(Array.isArray(spin) && spin.length === bodies.length && spin.every((t) => t === null || date(t)))
   const ids = new Set<BodyId>()
@@ -118,7 +123,7 @@ function readLayout(raw: Layout): Layout {
       if (r.gap !== undefined) check(date(r.gap.ut) && bounded(r.gap.radius, 1e13) && r.gap.radius > 0 && bounded(r.gap.width, 1e13) && r.gap.width > 0)
     }
   }
-  return { centre, bodies: clean, spin, north, disk, disks, streams, rings, gravity }
+  return { centre, bodies: clean, spin, north, disk, disks, streams, rings, gravity, formation }
 }
 
 /** Unknown or retired scenario settings do not prevent replay of a valid physical recording. */
