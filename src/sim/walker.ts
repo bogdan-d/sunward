@@ -30,7 +30,8 @@ export class Walker {
   vehicle?: Rover
   magnification = 1
 
-  constructor(readonly ground: Surface, pose: Quaternion, private pitch: number, readonly log: SurfaceLog) {
+  constructor(readonly ground: Surface, pose: Quaternion, private pitch: number, readonly log: SurfaceLog,
+    private readonly onBeacon?: (local: Vector3) => void) {
     const { local, host } = ground
     log.park(ground.rover?.up)
     this.up.set(0.032, 0, 0.053).multiplyScalar(ground.scale).applyQuaternion(pose).addScaledVector(local, host.body.radius).normalize()
@@ -51,6 +52,7 @@ export class Walker {
     const p = this.up.clone().addScaledVector(this.forward, (this.vehicle ? 0.0032 : 0.0016) / this.floor).normalize()
     const nearby = this.log.marks.find(m => m.kind === 'beacon' && m.local.distanceTo(p) * this.floor < 0.001)
     this.log.target = nearby ?? this.log.add('beacon', p)
+    this.onBeacon?.(this.log.target.local)
     if (this.map) this.map.cursor = undefined
   }
 

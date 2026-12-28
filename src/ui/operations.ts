@@ -1,5 +1,6 @@
 import type { App } from '../app.ts'
 import { utToDate } from '../sim/clock.ts'
+import { EXPEDITIONS, FIELD_RADIUS } from '../sim/missions.ts'
 import type { Ship } from '../sim/ship.ts'
 import type { Scan } from '../sim/survey.ts'
 import { percent } from '../sim/systems.ts'
@@ -26,7 +27,7 @@ function traffic(ship: Ship): Page {
     ]
     return { title: 'Docked · ' + moored.name, entries: [], actions,
       readout: 'Fuel ' + percent(s.tank.fraction) + ' · Hull ' + percent(s.hull) + ' · Power ' + percent(s.energy),
-      tip: 'Undock to drift clear at 1.5 m/s. The station stays on your tracker.' }
+      tip: ship.missions.receipt || 'Undock to drift clear at 1.5 m/s. The station stays on your tracker.' }
   }
   const entries = ship.traffic.filter(c => !c.lost).map(c => ({
     text: c.name + ' · ' + c.host.body.name, on: c === contact, press: () => ship.track(c),
@@ -66,7 +67,7 @@ function report(scan: Scan): Page['stats'] {
   ]
 }
 
-const pages = ['Traffic', 'Science'] as const
+const pages = ['Traffic', 'Science', 'Missions'] as const
 
 export class Operations {
   private page: typeof pages[number] = 'Traffic'
@@ -74,8 +75,60 @@ export class Operations {
 
   read(ship: Ship) {
     const tabs = pages.map(text => ({ text, on: this.page === text, press: () => { this.page = text } }))
-    const content = this.page === 'Science' ? this.science(ship) : traffic(ship)
+    const content = this.page === 'Science' ? this.science(ship) : this.page === 'Missions' ? this.missions(ship) : traffic(ship)
     return { ...content, tabs, page: this.page }
+  }
+
+  private missions(ship: Ship): Page {
+    const { missions } = ship, { active, stage, completed } = missions
+    const actions: Control[] = [], entries: Control[] = []
+    if (!active) {
+      for (const job of EXPEDITIONS) {
+        if (ship.jumpTime || !missions.available(ship, job)) continue
+        entries.push({ text: job.name + ' · ' + ship.world.get(job.id).body.name, on: completed.has(job.name), press: () => missions.accept(ship, job) })
+      }
+      return { title: missions.receipt || 'Field expeditions', readout: completed.size + ' of ' + EXPEDITIONS.length + ' completed',
+        tip: ship.jumpTime ? 'Arriving…' : 'Choose a site. Scan its world, plant a beacon near the site and bring the data to the local station.',
+        entries, actions }
+    }
+
+    const { name, port, id, local } = active, world = ship.world.get(id)
+    const title = name + ' · ' + world.body.name
+    let readout = missions.objective, tip = ''
+    actions.push({ text: 'End mission', press: () => { missions.active = undefined } })
+    if (ship.jumpTime) tip = 'Arriving…'
+    else if (!missions.available(ship, active)) tip = 'The site or station is no longer available. End this mission to choose another.'
+    else if (ship.moored) {
+      entries.push({ text: 'Undock', press: () => ship.undock() })
+      tip = 'Undock to continue your flight.'
+    } else if (stage === 'Return') {
+      const base = ship.traffic.find(p => p.name === port)!
+      entries.push({ text: 'Track ' + port, press: () => { ship.track(base); this.page = 'Traffic' } })
+      tip = 'Beacon confirmed. ' + (ship.landed ? 'Lift off and dock' : 'Dock') + ' at ' + port + ' to deliver the data.'
+    } else {
+      if (ship.target !== world) entries.push({ text: 'Target ' + world.body.name, press: () => { ship.target = world } })
+      if (stage === 'Scan') {
+        entries.push({ text: 'Open scanner', press: () => {
+          ship.target = world
+          this.selected = undefined
+          this.page = 'Science'
+        } })
+        tip = 'Fly to ' + world.body.name + ' and make a fresh orbital scan. Return here for the landing site.'
+      } else {
+        if (ship.landed && ship.ground?.host === world) {
+          const gap = missions.range(world, ship.ground.local)
+          readout = distance(gap) + ' from ' + name
+          tip = gap <= FIELD_RADIUS ? 'Walk outside and plant a beacon.' : 'Move within ' + FIELD_RADIUS + ' km of the site before planting a beacon.'
+        } else {
+          if (ship.target === world && ship.canPlan) entries.push({ text: 'Plan landing', press: () => {
+            ship.planLanding()
+            ship.planner?.pick(local, name)
+          } })
+          tip = 'Land within ' + FIELD_RADIUS + ' km of ' + name + '. Find level ground if needed, then plant a beacon.'
+        }
+      }
+    }
+    return { title, readout, tip, entries, actions }
   }
 
   private science(ship: Ship): Page {
@@ -102,7 +155,9 @@ export class Operations {
     const title = active ? 'Scanning ' + name + ' · ' + Math.floor(survey.progress * 100) + '%'
       : scan ? scan.name + ' · ' + day(utToDate(scan.ut)) : 'Scanner · ' + name
     const readout = 'Target · ' + name + ' · ' + distance(ship.position.distanceTo(target.position)) + ' from centre'
-    const tip = ship.paused ? 'Flight on hold. Resume to scan.' : reason || (active ? 'Hold the target in the beam.' :
+    const field = ship.missions.active?.id === id && ship.missions.stage === 'Beacon'
+    if (field && !active) actions.unshift({ text: 'Mission site', press: () => { this.page = 'Missions' } })
+    const tip = ship.paused ? 'Flight on hold. Resume to scan.' : field && !active ? 'Scan complete. Open Mission site to plan the landing.' : reason || (active ? 'Hold the target in the beam.' :
       'Keep the bow aimed at the world for three seconds. A new scan replaces its last report.')
     return { title, readout, tip, entries, actions, stats: scan && !active ? report(scan) : undefined }
   }
@@ -148,8 +203,8 @@ export function operationsMenu(app: App, close: () => void) {
       stats.replaceChildren(...(menu.stats ?? []).flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]))
     }
     controls(tabs, '', menu.tabs)
-    controls(entries, menu.page === 'Science' ? 'Instrument' : 'Orbital traffic', menu.entries)
-    controls(actions, menu.page === 'Science' ? 'Science log' : app.ship.moored ? 'Station services' : 'Navigation', menu.actions)
+    controls(entries, menu.page === 'Science' ? 'Instrument' : menu.page === 'Missions' ? 'Expedition' : 'Orbital traffic', menu.entries)
+    controls(actions, menu.page === 'Science' ? 'Science log' : menu.page === 'Missions' ? 'Assignment' : app.ship.moored ? 'Station services' : 'Navigation', menu.actions)
   }
   return { element, tick }
 }

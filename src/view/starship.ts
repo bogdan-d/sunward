@@ -53,8 +53,8 @@ function instruments(board: Board, ship: Ship, throttle: number) {
   const power = Math.round(throttle * 16)
   const message = ship.impact ? ship.rockets ? 'Reset flight in Lab' : 'Jump to recover' : ship.jumpTime ? target.body.gm ? 'Orbit insertion' : 'Rendezvous'
     : ship.systems.warning || ship.systems.offline ? ship.systems.status
-    : ship.moored ? 'Station services · Ops'
-    : ship.landed ? 'Touchdown · Engines idle'
+    : ship.moored ? ship.missions.receipt || 'Station services · Ops'
+    : ship.landed ? ship.missions.objective || 'Touchdown · Engines idle'
     : ship.burn ? burnStatus(ship.burn)
     : ship.docking ? ship.docking.target.name + ' · ' + distance(ship.docking.target.range(ship)) + ' · ' + speed(ship.docking.target.speed(ship))
     : ground && ship.autopilot?.command === 'Land' ? 'Auto · ' + ship.autopilot.phase
@@ -63,6 +63,7 @@ function instruments(board: Board, ship: Ship, throttle: number) {
     : pin ? directions(ship)
     : ship.hovering ? 'Hover · Gear down'
     : ship.lab.pass && ship.lab.message ? ship.lab.message : ship.lab.message ? ship.lab.brief
+    : ship.missions.active ? ship.missions.objective
     : ship.autopilot ? 'Auto · ' + ship.autopilot.command
     : drive.active ? drive.limitedBy ? 'Limited · ' + drive.limitedBy.body.name : 'Manual warp'
     : drive.droppedAt ? 'Warp cut · ' + drive.droppedAt.body.name : speed(Math.abs(closing)) + (closing < -0.0005 ? ' receding' : ' closing')

@@ -141,6 +141,12 @@ Select a planet, moon or small body, then open **Ops → Science**. Fly within s
 
 The science log keeps the latest report for each world. Coordinates mark the point below the ship when the exposure ends. Gravity and escape speed use the simulated mass and radius. Air pressure is at the reference surface, temperature is a global estimate, and irradiance includes light from stellar explosions and disks in experiments. **Plan at scan** checks the recorded spot in the landing planner. Saving a flight preserves reports and partial scans.
 
+### Field expeditions
+
+Open **Ops → Missions** and choose Tycho on the Moon, Jezero crater on Mars or the fictional ice camp on Europa. Fly to the world, collect a fresh scan, then select **Mission site → Plan landing**. If the terrain is too steep, use the nearby search. Walk outside and plant a beacon within 30 km of the site. Your helmet confirms the reading.
+
+Lift off and return to **Missions** to track the receiving station. Dock there in either spacecraft to deliver the data. A check mark records each completed expedition. Saving your flight keeps the current objective and completed sites. A fresh Lab encounter starts a new mission log.
+
 ### Landing and exploring on foot
 
 **Land** works on 26 round, solid worlds in the original system, including Mercury, Venus, Earth, the Moon, Mars, Europa and Titan. From orbit, guidance seeks level ground with daylight and, on moons, a view of the parent planet. Its phase depends on the date. From low altitude the ship tries to settle close to the point beneath it. During **Survey**, the ship can wait for an elevation map. Flight time stays at your chosen setting. Try 100× for the trip and 1× to fly the final metres yourself.

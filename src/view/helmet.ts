@@ -1,9 +1,10 @@
 import { Group, MathUtils, Mesh, PlaneGeometry, Quaternion, RingGeometry, SRGBColorSpace, Vector3, type PerspectiveCamera, type WebGLRenderer } from 'three'
 import { pressureAt } from '../sim/hazards.ts'
+import { FIELD_RADIUS } from '../sim/missions.ts'
 import type { Ship } from '../sim/ship.ts'
 import { initialTemperature } from '../sim/thermal.ts'
 import { Board } from '../ui/board.ts'
-import { FINGERS } from '../ui/dom.ts'
+import { distance, FINGERS } from '../ui/dom.ts'
 import { compass } from './compass.ts'
 import type { Headset } from './headset.ts'
 import { develops, paint } from './paint.ts'
@@ -158,12 +159,16 @@ export class Helmet {
     this.elapsed = 0
     compass(this.tape, walker, root.quaternion)
     if (scope || !motion.mesh.visible) return
+    const gap = ship.missions.range(walker.ground.host, walker.up)
+    const objective: [string, string] | undefined = !Number.isFinite(gap) ? undefined
+      : ship.missions.stage === 'Return' ? ['BEACON', 'Logged']
+      : ship.missions.stage === 'Beacon' ? ['SITE', gap <= FIELD_RADIUS ? 'Plant beacon' : distance(gap)] : undefined
     if (rover) {
       const mode = ship.paused ? 'PAUSED' : rover.tipped ? 'RECOVER' : !rover.contacts ? 'AIRBORNE'
         : rover.braking ? 'BRAKING' : ship.boost ? 'HIGH' : 'LYNX'
       readings(motion, [
         [mode, (rover.speed * 3.6).toFixed(1) + ' km/h'],
-        ['CONTACT', rover.contacts + ' / 6'], ['TILT', Math.round(rover.tilt) + '°'],
+        ['CONTACT', rover.contacts + ' / 6'], objective && Math.abs(rover.tilt) < 15 ? objective : ['TILT', Math.round(rover.tilt) + '°'],
       ], rover.tipped || !rover.contacts ? amber : cyan)
       return
     }
@@ -177,7 +182,7 @@ export class Helmet {
       walker.grounded ? ['SLOPE', Math.round(walker.slope) + '°'] : ['CLEARANCE', (walker.height * 1000).toFixed(1) + ' m'],
     ], walker.sliding || !walker.grounded ? amber : cyan)
     readings(environment, [
-      ['MEAN TEMP', kelvin === undefined ? '—' : Math.round(kelvin - 273.15) + ' °C'],
+      objective ?? ['MEAN TEMP', kelvin === undefined ? '—' : Math.round(kelvin - 273.15) + ' °C'],
       ['PRESSURE', pressure(pressureAt(body, walker.elevation))],
       ['ELEVATION', Math.round(walker.elevation * 1000) + ' m'],
     ])

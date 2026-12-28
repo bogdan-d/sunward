@@ -16,6 +16,7 @@ import { Systems } from './systems.ts'
 import { Docking, Vessel } from './vessel.ts'
 import { network, Orbiter } from './traffic.ts'
 import { Survey } from './survey.ts'
+import { Missions } from './missions.ts'
 import { Burn, BurnPlan } from './burn.ts'
 import { arrivalRange, WarpDrive } from './warp.ts'
 import { flightReadings, type FlightReadings } from './navigation.ts'
@@ -172,6 +173,7 @@ export class Ship {
 
   readonly drive = new WarpDrive()
   readonly survey = new Survey()
+  missions = new Missions()
   readonly carrier = new Systems()
   readonly shuttle = new Systems(12)
   traffic: Orbiter[]
@@ -475,6 +477,7 @@ export class Ship {
   private capture(port: Vessel) {
     if (port instanceof Orbiter) {
       this.moored = this.contact = port
+      this.missions.docked(port.name)
       this.stop()
       this.gear = false
       this.output = this.lift = 0
@@ -496,6 +499,7 @@ export class Ship {
     if (!port || this.interior) return
     this.stop()
     this.moored = undefined
+    this.missions.receipt = ''
     port.place(this, port.captureRange(this), 0.0015)
     this.centerView()
   }
@@ -608,7 +612,7 @@ export class Ship {
     } else {
       const log = this.surfaceLog ?? new SurfaceLog(ground.host.body.id)
       this.logs.set(ground.host, log)
-      ground.walker = new Walker(ground, ground.parked, pitch, log)
+      ground.walker = new Walker(ground, ground.parked, pitch, log, local => this.missions.plant(ground.host, local))
     }
     this.centerView()
   }
@@ -644,6 +648,7 @@ export class Ship {
     this.traffic = network(this.world)
     this.survey.cancel()
     this.survey.log.clear()
+    this.missions = new Missions()
     this.moored = undefined
     this.planning = undefined
     this.mothership = this.jumpPort = undefined

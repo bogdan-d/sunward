@@ -63,6 +63,7 @@ export function saveFlight(ship: Ship) {
     traffic: ship.traffic.map(craft => ({ name: craft.name, ...pose(craft), lost: craft.lost })),
     contact: ship.contact?.name, port: docking?.target.name, moored: ship.moored?.name,
     survey: { log: [...ship.survey.log.values()], exposure: ship.survey.active ? ship.survey.progress : undefined },
+    missions: ship.missions.save(),
     command: ship.autopilot?.command, docking: docking?.mode,
     burn: burn && { delay: burn.delay, remaining: burn.remaining.toArray(), acceleration: burn.acceleration },
     ground: ground && { id: ground.host.body.id, grid: !!ground.heights, parked: ground.parked?.toArray(), local: ground.local.toArray() },
@@ -226,6 +227,7 @@ export function resumeFlight(world: World, file: ReturnType<typeof readFlight>, 
       }
     }
     if (d.exploration) restoreExploration(ship, d.exploration)
+    if (d.missions) ship.missions.restore(d.missions)
     if (d.survey) {
       const { log, exposure } = d.survey
       check(Array.isArray(log) && log.length <= world.states.length)

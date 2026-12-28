@@ -73,6 +73,7 @@ export class Survey {
     const scan = measure(ship)
     this.log.delete(scan.id)
     this.log.set(scan.id, scan)
+    ship.missions.scanned(scan.id)
     this.active = false
     this.display = 4
   }

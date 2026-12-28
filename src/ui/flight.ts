@@ -336,7 +336,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
     const landing = ship.autopilot?.command === 'Land'
     const recovery = ship.rockets ? 'Reset flight in Lab' : 'Jump to return to orbit'
     const state = ship.paused ? (ship.interior ? '' : 'Flight paused') : ship.jumpTime ? 'Jump   /   ' + ship.jumpingTo : ship.impact ? 'Contact with ' + ship.impact.body.name + ' · ' + recovery : s.warning || s.offline ? s.status : ship.lab.message ||
-      (ship.moored ? 'Docked · ' + ship.moored.name + ' · Ops for services' : '') ||
+      (ship.moored ? ship.missions.receipt || 'Docked · ' + ship.moored.name + ' · Ops for services' : '') ||
       (ship.docking?.manual ? portGuide(ship) : ship.docking ? ship.docking.phase + ' · ' + ship.docking.target.name + ' · ' + distance(ship.docking.target.range(ship)) : '') ||
       (ship.burn ? burnStatus(ship.burn) : '') ||
       (ship.mothership?.lost ? 'Asteria lost · Reset flight in Lab' : '') ||
