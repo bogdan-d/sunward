@@ -14,6 +14,7 @@ import { lightsAt, starColor } from './lighting.ts'
 import { bridge, cruiser, exhaust, kestrel, undercarriage } from './hull.ts'
 import { decks } from './decks.ts'
 import { DOOR } from '../sim/interior.ts'
+import { burnStatus } from '../ui/burn.ts'
 import type { Rig } from './camera.ts'
 import type { Headset } from './headset.ts'
 import { Helmet } from './helmet.ts'
@@ -41,7 +42,7 @@ function instruments(board: Board, ship: Ship, throttle: number) {
   const alert = danger && danger.seconds < 120
   const drag = ship.systems.simulation && ship.systems.space.density > 0
   const state = ship.planner ? 'SURVEY' : ship.paused ? 'PAUSED' : ship.systems.offline ? 'OFFLINE' : ship.jumpTime ? 'JUMP' : ship.impact ? 'CONTACT'
-    : ship.landed ? 'LANDED' : ship.docking ? ship.docking.phase.toUpperCase() : ship.autopilot ? ship.autopilot.phase.toUpperCase()
+    : ship.landed ? 'LANDED' : ship.burn ? ship.burn.delay ? 'ARMED' : 'BURN' : ship.docking ? ship.docking.phase.toUpperCase() : ship.autopilot ? ship.autopilot.phase.toUpperCase()
     : drive.active ? 'WARP' : ship.brake ? 'BRAKING' : ship.hovering ? 'HOVER'
     : ship.thrust.lengthSq() && throttle ? ship.boost ? 'IMPULSE' : 'THRUST' : ship.assist.toUpperCase()
   const warning = !!ship.alert || ship.brake || ship.paused
@@ -49,6 +50,7 @@ function instruments(board: Board, ship: Ship, throttle: number) {
   const message = ship.impact ? 'Jump to recover' : ship.jumpTime ? target.body.gm ? 'Orbit insertion' : 'Rendezvous'
     : ship.systems.warning || ship.systems.offline ? ship.systems.status
     : ship.landed ? 'Touchdown · Engines idle'
+    : ship.burn ? burnStatus(ship.burn)
     : ship.docking ? ship.docking.target.name + ' · ' + distance(ship.docking.target.range(ship)) + ' · ' + speed(ship.docking.target.speed(ship))
     : ground && ship.autopilot?.command === 'Land' ? 'Auto · ' + ship.autopilot.phase
     : alert && !ship.hovering ? (drag ? 'Vacuum impact · ' : 'Coast impact · ') + danger.body.body.name + ' in ' + countdown(danger.seconds)
@@ -273,7 +275,7 @@ export class Starship {
       ship.quaternion.copy(pilot.view).invert().multiply(pilot.attitude)
       this.legs.mesh.visible = pilot.gear
       if (pilot.gear) this.legs.settle(pilot.ground)
-      this.jets.visible = power > 0.02 && (pilot.thrust.z < 0 || !!cruise || !!pilot.autopilot)
+      this.jets.visible = power > 0.02 && (pilot.thrust.z < 0 || !!cruise || !!pilot.autopilot || !!pilot.burn)
       this.jets.scale.z = 0.09 + power * 0.62
       this.jets.material.uniforms.time!.value = this.time
       this.jets.material.uniforms.power!.value = power

@@ -121,6 +121,15 @@ export class Orbit {
     return this.pointAt(this.anomaly(t), out)
   }
 
+  /** Derivative of position for an osculating conic, in the same time units as fromState. */
+  velocity(t: number, out = new Vector3()): Vector3 {
+    const E = this.anomaly(t), { a, e, n } = this.el
+    const c = this.closed ? Math.cos(E) : Math.cosh(E)
+    const s = this.closed ? -Math.sin(E) : Math.sinh(E)
+    const rate = n * DEG / (this.closed ? 1 - e * c : e * c - 1)
+    return out.copy(this.p).multiplyScalar(a * s * rate).addScaledVector(this.q, this.b * c * rate)
+  }
+
   /** Unit angular momentum vector. */
   get normal(): Vector3 {
     return this.p.clone().cross(this.q)

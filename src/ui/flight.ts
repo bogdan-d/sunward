@@ -5,6 +5,7 @@ import { COMMANDS } from '../sim/autopilot.ts'
 import { G } from '../sim/propulsion.ts'
 import { warpSpeed } from '../sim/warp.ts'
 import { telemetry } from './systems.ts'
+import { burnEditor, burnStatus } from './burn.ts'
 import { landingPicker } from './sites.ts'
 import { suitControls } from './suit.ts'
 import { directions } from '../view/instruments.ts'
@@ -84,13 +85,19 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
   const gear = action('Landing gear', 'Extend or retract the landing gear · L', () => app.ship?.toggleGear())
   const hover = action('Hover', 'Use thrusters to match the surface below 30 km', () => app.ship?.hover())
   const picker = landingPicker(app)
+  const editor = burnEditor(app)
+  const plan = action('Plan burn', 'Preview and schedule a change of orbit', () => {
+    const ship = app.ship
+    if (ship?.burn) ship.takeControl()
+    else { ship?.planBurn(); show(orders) }
+  })
   const selectSite = action('Landing site', 'Pick a point on the globe', () => {
     app.ship?.planLanding()
     show(orders)
   })
   const approach = h('p')
   const orders = h('aside', { class: 'helm orders', hidden: true, attr: { 'aria-label': 'Autopilot' } },
-    progress, h('fieldset', {}, h('legend', {}, 'Flight plan'), ...commands.map(({ button }) => button)),
+    progress, h('fieldset', {}, h('legend', {}, 'Flight plan'), plan, ...commands.map(({ button }) => button)),
     cancel, h('p', {}, 'Long trips use warp. Steer, thrust or brake to take control.'),
     h('fieldset', {}, h('legend', {}, 'Surface'), selectSite, gear, hover), approach)
   const explore = action('Exploration', 'Unlimited reserves and hull', () => app.ship?.systems.mode(false))
@@ -166,7 +173,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
   const cabin = h('div', { class: 'suit-bar aboard-bar', hidden: true },
     h('div', {}, room, cabinPause, action('Take seat', 'Return to the helm · Enter', () => app.ship?.changeSeat())), stops)
   const element = h('section', { class: 'flight', hidden: true, attr: { 'aria-label': 'Flight deck' } },
-    bar, helm, orders, systems, lab, help, hint, status, surface, cabin, suit.bar, suit.drive, suit.map, guidance, picker.element)
+    bar, helm, orders, systems, lab, help, hint, status, surface, cabin, suit.bar, suit.drive, suit.map, guidance, picker.element, editor.element)
   let touch: HTMLButtonElement[] | undefined
   if (FINGERS) {
     const press = (label: string, drive: (on: boolean) => void) => {
@@ -214,7 +221,8 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
     const { ship } = app
     if (!ship) return
     picker.tick()
-    if (ship.planner) return
+    editor.tick()
+    if (ship.planner || ship.planning) return
     const walking = !!ship.walker || !!ship.interior
     if (cabin.hidden === !!ship.interior) cabin.hidden = !ship.interior
     if (ship.interior) {
@@ -283,12 +291,13 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
     const landing = ship.autopilot?.command === 'Land'
     const state = ship.paused ? (ship.interior ? '' : 'Flight paused') : ship.jumpTime ? 'Jump   /   ' + ship.jumpingTo : ship.impact ? 'Contact with ' + ship.impact.body.name + ' · Jump to return to orbit' : s.warning || s.offline ? s.status : ship.lab.message ||
       (ship.docking ? ship.docking.phase + ' · ' + ship.docking.target.name + ' · ' + distance(ship.docking.target.range(ship)) : '') ||
+      (ship.burn ? burnStatus(ship.burn) : '') ||
       (ship.mothership?.lost ? 'Asteria lost · Reset flight in Lab' : '') ||
       (landing && ship.rate === 1 && (ship.ground?.height ?? Infinity) > 100 ? 'Landing on ' + ship.target.body.name + ' · Try 10× or 100×' : '')
     const warpLabel = drive.active ? 'Drop warp' : 'Warp'
     if (warp.textContent !== warpLabel) warp.textContent = warpLabel
     if (status.textContent !== state) status.textContent = state
-    status.classList.toggle('event', !!ship.lab.message && state === ship.lab.message || state.startsWith('Landing on'))
+    status.classList.toggle('event', !!ship.docking || !!ship.burn || !!ship.lab.message && state === ship.lab.message || state.startsWith('Landing on'))
     const camera = ship.external ? 'Cockpit' : 'Chase', time = ship.paused ? 'Resume' : 'Pause'
     if (view.textContent !== camera) view.textContent = camera
     if (pause.textContent !== time) pause.textContent = time
@@ -316,7 +325,9 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
     }
     if (!orders.hidden && performance.now() >= nextDisplay) {
       nextDisplay = performance.now() + 100
-      const reading = ship.autopilot ? ship.autopilot.phase + ' · ' + ship.autopilot.goal.body.name
+      plan.disabled = !ship.canBurn && !ship.burn
+      plan.textContent = ship.burn ? 'Cancel burn' : 'Plan burn'
+      const reading = ship.burn ? burnStatus(ship.burn) : ship.autopilot ? ship.autopilot.phase + ' · ' + ship.autopilot.goal.body.name
         : ship.assist === 'hold' || ship.assist === 'orbit' ? (ship.assist === 'hold' ? 'Holding · ' : 'Orbit · ') + ship.reference.body.name : 'Target · ' + ship.target.body.name
       if (progress.value !== reading) progress.value = reading
       mark(gear, ship.gear)

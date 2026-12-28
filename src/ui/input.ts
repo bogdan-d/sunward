@@ -151,7 +151,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
     const axis = (plus: string, minus: string) => Number(held.has(plus)) - Number(held.has(minus))
     const ship = app.ship
     if (ship) {
-      if (ship.planner || ship.walker?.map) { held.clear(); return }
+      if (ship.planner || ship.planning || ship.walker?.map) { held.clear(); return }
       if (ship.interior) {
         ship.interior.move.set(axis('d', 'a'), 0, axis('s', 'w'))
         ship.interior.turn.set(axis('arrowup', 'arrowdown'), axis('arrowleft', 'arrowright'), 0)
@@ -173,7 +173,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
     steering = null
     rig.roam?.stop()
     if (app.ship?.interior) app.ship.interior.stop()
-    else if (!app.ship?.planner) app.ship?.stop()
+    else if (!app.ship?.planner && !app.ship?.planning) app.ship?.stop()
   }
   window.addEventListener('blur', stop)
   document.addEventListener('visibilitychange', stop)
@@ -206,6 +206,13 @@ export function keyboard(app: App, hooks: KeyHooks) {
     if (el.matches('input[type=range]') && /^(arrow|home|end|page)/.test(key)) return // sliders have their own use for these
     const { ship } = app
     if (ship) {
+      if (ship.planning) {
+        if (key === 'escape') {
+          ship.finishBurn(false)
+          e.preventDefault()
+        }
+        return
+      }
       if (ship.walker?.map) {
         if (app.stage.headset.on) return
         if (key === 'escape' || key === 'm' && !el.matches('input, select')) {

@@ -1,0 +1,44 @@
+.flight:has(.burn-editor:not([hidden])) > :not(.burn-editor) { display: none; }
+.burn-editor { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: auto; overflow: auto; background: #020712a8; text-shadow: none; }
+.burn-editor > div { display: grid; grid-template-columns: min(52vw, 76dvh, 550px) min(37vw, 365px); align-items: center; background: #06101e; border: 1px solid #78ccf44f; border-radius: 12px; box-shadow: 0 16px 76px #0009; overflow: hidden; }
+.burn-editor canvas { width: 100%; }
+.burn-editor aside { padding: clamp(14px, 2vw, 28px); background: linear-gradient(120deg, #10243b, #0a1626); align-self: stretch; display: flex; flex-direction: column; justify-content: center; }
+.burn-editor h2 { font: 400 30px/1.2 'Ysabeau Variable', sans-serif; margin: 0; }
+.burn-editor header, .burn-editor aside > div, .burn-editor footer { display: flex; align-items: center; justify-content: space-between; gap: 7px; }
+.burn-editor aside > div { padding: 5px 0; }
+.burn-editor span { flex: 1; }
+.burn-editor small { margin-left: .4em; color: #93adc9; font-size: 13px; }
+.burn-editor input, .burn-editor button { color: #eef9ff; background: #091422; padding: 7px; border: 1px solid #73b5de55; border-radius: 6px; font: inherit; text-align: center; }
+.burn-editor input { width: 78px; appearance: textfield; font-variant-numeric: tabular-nums; }
+.burn-editor input::-webkit-inner-spin-button { appearance: none; }
+.burn-editor button { color: #8bdffc; }
+.burn-editor button:active { background: #1b4763; }
+.burn-editor aside > div button { width: 38px; height: 38px; font: 20px/1 system-ui; }
+.burn-editor header button { border-color: transparent; background: none; }
+.burn-editor footer { margin-top: 12px; }
+.burn-editor footer button { flex: 1; }
+.burn-editor aside > button { color: #ffc287; background: #62391952; border-color: #faab644f; padding: 10px; }
+.burn-editor p { margin: 14px 0 18px; font-size: 16px; color: #bccee1; line-height: 1.33; }
+@media (max-width: 820px) {
+  .burn-editor > div { grid-template-columns: min(46vw, 79dvh) min(49vw, 345px); }
+  .burn-editor aside { padding: 14px; font-size: 16px; }
+  .burn-editor aside > div { padding: 3px 0; }
+  .burn-editor p { margin: 6px 0 9px; font-size: 15px; }
+}
+@media (max-width: 650px) {
+  .burn-editor > div { grid-template-columns: min(96vw, 390px); margin-block: 8px; }
+  .burn-editor canvas { max-width: min(41dvh, 336px); justify-self: center; }
+  .burn-editor aside { padding: 10px 14px; }
+  .burn-editor header button, .burn-editor footer button { padding: 4px; }
+  .burn-editor footer { margin-top: 5px; }
+  .burn-editor p { margin: 6px 0; font-size: 14px; }
+  .burn-editor h2 { font-size: 24px; }
+}
+@media (max-height: 520px) and (min-width: 651px) {
+  .burn-editor aside { padding: 6px 14px; }
+  .burn-editor footer button, .burn-editor aside > button { padding: 4px; }
+  .burn-editor aside > div button, .burn-editor input { height: 32px; padding: 3px; }
+  .burn-editor h2 { font-size: 23px; }
+  .burn-editor p { font-size: 14px; margin: 5px 0; }
+  .burn-editor footer { margin-top: 4px; }
+}

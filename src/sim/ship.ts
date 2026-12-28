@@ -14,13 +14,14 @@ import { Autopilot, type Command } from './autopilot.ts'
 import { Field } from './field.ts'
 import { Systems } from './systems.ts'
 import { Docking, Vessel } from './vessel.ts'
+import { Burn, BurnPlan } from './burn.ts'
 import { arrivalRange, WarpDrive } from './warp.ts'
 import { flightReadings, type FlightReadings } from './navigation.ts'
 
 const NORTH = new Vector3(0, 1, 0)
 const gravity = new Vector3(), relative = new Vector3(), desired = new Vector3(), ahead = new Vector3()
 const delta = new Vector3(), step = new Vector3(), burn = new Vector3(), turn = new Euler(), rotation = new Quaternion()
-const origin = new Vector3(), drift = new Vector3()
+const origin = new Vector3(), drift = new Vector3(), correction = new Vector3()
 export const canOrbit = ({ exists, body }: State) => exists && !!body.gm && body.radius > 0
 const destination = ({ exists, body }: State) => exists && body.radius > 0
 
@@ -164,11 +165,35 @@ export class Ship {
   readonly shuttle = new Systems()
   mothership?: Vessel
   docking?: Docking
+  burn?: Burn
+  planning?: BurnPlan
   private jumpPort?: Vessel
   get systems() { return this.mothership ? this.shuttle : this.carrier }
   get name() { return this.mothership ? 'Kestrel' : 'Asteria' }
   get hullMetres() { return this.mothership ? 2.65 : 17.5 }
   get jumpingTo() { return this.jumpPort?.name ?? this.target.body.name }
+
+  get canBurn() {
+    return !this.walker && !this.interior && !this.landed && !this.jumpTime && !this.impact && !this.drive.active &&
+      !this.systems.offline && !this.planner && !this.burn && this.acceleration > 0 && canOrbit(this.reference)
+  }
+
+  planBurn() {
+    if (!this.canBurn || this.planning) return
+    this.releaseControls()
+    this.refresh = 0
+    this.planning = new BurnPlan(this)
+  }
+
+  finishBurn(commit: boolean) {
+    const plan = this.planning
+    if (!plan || (commit && !plan.ready)) return
+    this.planning = undefined
+    if (!commit) return
+    this.takeControl()
+    this.gear = false
+    this.burn = new Burn(plan.values.Delay, plan.delta.clone(), plan.acceleration)
+  }
   readonly lab: FlightLab
   field: Field | null = null
   private training = false
@@ -188,6 +213,7 @@ export class Ship {
   command(order: Command | null) {
     if (!order) {
       this.docking = undefined
+      this.burn = undefined
       if (this.autopilot) this.drive.cut()
       this.autopilot = null
       return
@@ -309,7 +335,7 @@ export class Ship {
     if (this.drive.active || this.jumpTime) return 'Exit warp first'
     if (this.impact || this.systems.offline) return 'Systems offline'
     if (this.walker || this.planner || this.landed || this.clearance < 30) return 'Climb above 30 km'
-    if (this.autopilot || this.assist !== 'coast') return 'Set the helm to Coast'
+    if (this.autopilot || this.burn || this.assist !== 'coast') return 'Set the helm to Coast'
     if (this.alert === 'collision') return 'Unsafe trajectory'
     return ''
   }
@@ -366,7 +392,7 @@ export class Ship {
     if (this.paused || this.impact || this.jumpTime || this.walker?.map) return
     if (this.walker) return this.walker.look(pitch, yaw)
     if (this.landed) return this.look(yaw, pitch)
-    if ((this.autopilot || this.docking) && (pitch || yaw || roll)) this.command(null)
+    if ((this.autopilot || this.docking || this.burn) && (pitch || yaw || roll)) this.command(null)
     this.attitude.multiply(rotation.setFromEuler(turn.set(pitch, yaw, roll, 'YXZ'))).normalize()
   }
 
@@ -498,6 +524,7 @@ export class Ship {
 
   /** A prepared encounter starts with a fresh ship and keeps the pilot's controls, rate and mode. */
   arrive(target: State, at?: Vector3, velocity?: Vector3, face = target.position) {
+    this.planning = undefined
     this.mothership = this.jumpPort = undefined
     this.shuttle.restore()
     this.interior = undefined
@@ -670,7 +697,7 @@ export class Ship {
 
   step(dt: number) {
     this.interior?.step(dt)
-    if (!dt || this.paused || this.planner || this.walker?.map) return
+    if (!dt || this.paused || this.planner || this.planning || this.walker?.map) return
     this.refresh -= dt
     this.lab.tick(dt)
     if (this.jumpTime) {
@@ -705,6 +732,7 @@ export class Ship {
     }
 
     this.drive.tick(dt)
+    if (this.burn && (this.brake || this.turn.lengthSq() || this.thrust.lengthSq() || this.systems.offline)) this.command(null)
     if (this.docking && (this.brake || this.turn.lengthSq() || this.thrust.lengthSq() ||
       this.drive.active || this.docking.target.lost)) this.command(null)
     if (this.autopilot && (!this.autopilot.goal.exists || (this.autopilot.command !== 'Maintain altitude' && this.target !== this.autopilot.goal) ||
@@ -719,8 +747,14 @@ export class Ship {
     const guided = this.docking?.update(this, dt, gravity, burn) ?? this.autopilot?.update(this, dt, gravity, burn)
     const cruising = this.drive.active
     const seconds = cruising ? dt : dt * this.rate
-    const impulse = guided ?? (cruising ? burn.setScalar(0) : this.engines(seconds))
     const { systems } = this
+    const impulse = guided ?? (cruising || this.burn ? burn.setScalar(0) : this.engines(seconds))
+    correction.setScalar(0)
+    if (this.burn) {
+      const midpoint = this.burn.impulse(seconds, systems.thrust, impulse)
+      correction.copy(impulse).multiplyScalar(midpoint - seconds / 2)
+      if (this.burn.remaining.lengthSq() < 1e-20) this.burn = undefined
+    }
     systems.space.sample(this, seconds)
     if (systems.simulation && (this.hovering || this.autopilot?.command === 'Land' || this.autopilot?.command === 'Lift off'))
       impulse.sub(systems.space.drag)
@@ -739,7 +773,7 @@ export class Ship {
       this.position.addScaledVector(ahead, distance)
     }
     velocity.addScaledVector(gravity, seconds / 2)
-    this.position.addScaledVector(velocity, seconds).addScaledVector(impulse, seconds / 2)
+    this.position.addScaledVector(velocity, seconds).addScaledVector(impulse, seconds / 2).add(correction)
     velocity.add(impulse)
     this.advanceWorld(seconds, dt)
     if (this.hovering) this.ground!.rotateWithGround(this.attitude)

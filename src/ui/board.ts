@@ -3,6 +3,24 @@ import { h } from './dom.ts'
 
 export const INK = '#f5f2ee', SOFT = '#c9c4bd', EMBER = '#ffc287'
 
+/** Bring the pair together while adjusting an orbit so both eyes can compare inputs and results. */
+export function sidePanel(board: Board, angle: number) {
+  const mesh = board.mesh
+  let front = false
+  function place() {
+    const yaw = front ? Math.sign(angle) * (angle > 0 ? 0.335 : 0.30) : angle
+    const polar = front ? 1.63 : 1.72
+    mesh.position.setFromSphericalCoords(front && angle < 0 ? 0.73 : 0.85, polar, Math.PI + yaw)
+    mesh.rotation.set(Math.PI / 2 - polar, yaw, 0, 'YXZ')
+  }
+  place()
+  return (on: boolean) => {
+    if (on === front) return
+    front = on
+    place()
+  }
+}
+
 /** Something with writing on it that hangs in the scene of a headset, over everything else. */
 export class Board {
   readonly mesh: Mesh<PlaneGeometry, MeshBasicMaterial>

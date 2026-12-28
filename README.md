@@ -95,6 +95,12 @@ Turn on **Bridge sound** in **Helm** (in VR, **Seat**) to hear the engines behin
 
 **Jump** places you in a new orbit with the destination's motion plus circular orbital speed. For spacecraft and other targets with negligible gravity, it matches their motion nearby. Jump again to recover after an impact or hull loss. The ship has no effect on other bodies. The boost, braking jets, warp and onboard systems are fictional.
 
+### Planning a burn
+
+Choose **Autopilot → Plan burn** in space. Set engine power above zero and use a reference world with gravity. Time holds while you edit. Set a delay in flight seconds, then enter changes in speed in metres per second. **Prograde** points along the local horizontal in the direction of travel, **Radial** points away from the world and **Normal** points out of the orbital plane. Use negative values to reverse them. **Circularize** calculates the change for a circular orbit at the chosen point. **Step** cycles through 1, 10, 100 and 1,000 for the plus and minus buttons.
+
+The cyan dot marks your ship and the dashed line shows its current orbit. The amber diamond marks ignition. Compare the projected low and high points with the world’s surface. The preview assumes an instantaneous impulse and one source of gravity. **Schedule burn** commits the direction and engine setting. The engines take time to deliver the change in velocity, and other worlds still pull on you. Manual flight input, **Cancel burn** or a new order cancels the remaining burn. To discard an uncommitted draft, choose **Cancel**, press Esc or press B or Y in VR.
+
 ### Walking aboard
 
 Choose **Helm → Leave seat** or press `Enter`. Walk with `W A S D` and look around by dragging or using the arrows. On a phone, drag to look and hold **Walk** or **Back**. Choose **Take seat** or press `Enter` or `Esc` to return to the helm. Walking does not change your time rate, course or autopilot. **Pause flight** lets you explore while the ship and planets hold still.

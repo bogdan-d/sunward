@@ -5,10 +5,12 @@ import { INSIDES } from '../data/insides.ts'
 import { LOOKS } from '../data/looks.ts'
 import { MOMENTS } from '../data/moments.ts'
 import { GEARS, utToDate } from '../sim/clock.ts'
-import { Board, EMBER, INK, SOFT } from './board.ts'
+import { Board, EMBER, INK, sidePanel, SOFT } from './board.ts'
 import { day, distance } from './dom.ts'
 import { LAB } from '../sim/flightlab.ts'
 import { COMMANDS } from '../sim/autopilot.ts'
+import { AXES } from '../sim/burn.ts'
+import { burnStatus } from './burn.ts'
 import { G } from '../sim/propulsion.ts'
 import { warpSpeed } from '../sim/warp.ts'
 import { collapsedSun, guest, horizon, isHole, massLabel, openLongitude, orbitAround, PRESETS, relativeVelocity } from '../sim/experiment.ts'
@@ -46,8 +48,7 @@ const PAGES = ['Worlds', 'Moments', 'Experiment', 'Replay', 'View'] as const
 export function panel(app: App) {
   const { headset, renderer } = app.stage, { clock } = app
   const board = new Board(renderer, WIDTH, HEIGHT, WIDE)
-  board.mesh.position.setFromSphericalCoords(0.85, 1.72, Math.PI + 0.98)
-  board.mesh.lookAt(0, 0, 0)
+  const forward = sidePanel(board, 0.98)
   headset.seat.home.add(board.mesh)
   // the date changes all the time, so it has a small board of its own
   const date = new Board(renderer, WIDTH, ROW, WIDE)
@@ -95,6 +96,21 @@ export function panel(app: App) {
       const worlds = ship.destinations, audio = app.stage.vessel!.audio
       if (offset >= worlds.length) offset = 0
       list.length = 0
+      const plan = ship.planning
+      if (plan) {
+        const change = (sign: number) => AXES.map(axis => ({
+          text: (sign > 0 ? '+ ' : '− ') + axis,
+          hint: sign > 0 ? (+plan.values[axis].toFixed(2)) + (axis === 'Delay' ? ' s' : ' m/s') : '',
+          press: () => plan.set(axis, plan.values[axis] + sign * plan.step),
+        }))
+        column(left, half, [...change(-1), null,
+          { text: 'Step size', hint: String(plan.step), press: () => plan.cycle() },
+          null, { text: 'Cancel', press: () => ship.finishBurn(false) }])
+        column(right, half, [...change(1), null,
+          plan.blocked ? null : { text: 'Circularize', press: () => plan.circularize() },
+          null, plan.ready ? { text: 'Schedule burn', on: true, press: () => ship.finishBurn(true) } : null])
+        return list
+      }
       const seat = { text: ship.interior ? 'Take seat' : 'Leave seat', press: () => { ship.changeSeat(); board.mesh.visible = false } }
       if (ship.interior) {
         const visitor = ship.interior
@@ -242,13 +258,15 @@ export function panel(app: App) {
         { text: '+  Volume', hint: Math.round(audio.volume * 100) + '%', press: () => audio.volume = Math.min(1, audio.volume + 0.1) },
       ])
       else if (shipPage === 'Autopilot') column(left, half, ship.landed ? [walk, rover, lift] : [
+        ship.burn ? { text: 'Cancel burn', press: () => ship.takeControl() } :
+          ship.canBurn ? { text: 'Plan burn', press: () => ship.planBurn() } : null,
         ship.canPlan ? { text: 'Landing site', on: !!ship.site, press: () => ship.planLanding() } : null,
         ...COMMANDS.map((order) => ship.available(order) ? {
           text: order, on: ship.autopilot?.command === order || (order === 'Hold position' && ship.assist === 'hold'),
           press: () => ship.command(order),
         } : null),
         { text: 'Take control', press: () => ship.takeControl() },
-        hover ?? gear,
+        hover,
       ])
       else if (shipPage === 'Helm') column(left, half, [
         { text: '−  Power', press: () => ship.adjustPower(-5) },
@@ -518,6 +536,7 @@ export function panel(app: App) {
   }
 
   function draw() {
+    forward(!!app.ship?.planning)
     buttons = lay()
     const object = !app.ship && page === 'Experiment' ? (app.draft ?? (changing ? subject() : null)) : null
     const mass = object && massLabel(object.gm ?? 0)
@@ -528,6 +547,10 @@ export function panel(app: App) {
     const systems = app.ship && !app.ship.walker && !app.ship.interior && !site && shipPage === 'Systems' ? telemetry(app.ship) : null
     const room = app.ship?.interior?.location ?? ''
     board.write(room + location + (site?.status ?? '') + (app.ship?.lab.message ?? '') + (systems ? systems.join() + app.ship!.systems.status : '') + (app.ship?.reference.body.id ?? '') + (app.ship?.target.body.id ?? '') + (app.ship?.autopilot?.phase ?? '') + mass + '\n' + climate.join('\n') + '\n' + buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on} ${b.hint ?? ''}`).join('\n'), (ink) => {
+      if (app.ship?.planning) {
+        ink.fillStyle = '#071523'
+        ink.fillRect(0, 0, WIDTH, HEIGHT)
+      }
       ink.fillStyle = 'rgb(245 242 238 / 0.16)'
       for (const y of [14 + ROW + 5, HEIGHT - FOOT]) ink.fillRect(PAD, y, WIDTH - 2 * PAD, 2)
       for (const { x, y, w, text, lead, on, hint } of buttons) {
@@ -546,6 +569,11 @@ export function panel(app: App) {
         board.line(value, WIDTH / 2 + 236, y, 34, INK, 200)
       })
       if (app.ship) {
+        if (app.ship.planning) {
+          board.line('Plan a burn   /   ' + app.ship.reference.body.name, PAD + 22, 52, 40, EMBER)
+          board.paragraph('Prograde adds speed along the orbit, radial pushes out and normal tilts the orbit. Use minus to reverse direction. The preview assumes an instant burn and one gravity source. In flight, thrust takes time and other bodies pull too.', PAD + 22, 100 + 8.5 * ROW, 35, SOFT, 883)
+          return board.ground()
+        }
         if (app.ship.interior) {
           board.line('Asteria    /    ' + room, PAD + 22, 52, 40, EMBER)
           const v = app.ship.interior
@@ -579,7 +607,7 @@ export function panel(app: App) {
           })
           board.paragraph(app.ship.systems.simulation ? 'Power and cooling are finite. Coast to recharge. Jump to recover a lost ship.' : 'Unlimited power and protection. Try flying through the practice asteroid field at Vesta.', PAD + 22, 100 + 9.2 * ROW, 35, SOFT, 410)
         }
-        const note = app.ship.walker ? 'On foot' : systems ? app.ship.systems.status : app.ship.lab.message ||
+        const note = app.ship.walker ? 'On foot' : systems ? app.ship.systems.status : app.ship.burn ? burnStatus(app.ship.burn) : app.ship.lab.message ||
           (shipPage === 'Lab' ? 'Fire at target · Encounters start fresh' : shipPage === 'Helm' ? 'Frame · ' + app.ship.reference.body.name
           : app.ship.autopilot ? app.ship.autopilot.phase + ' · ' + app.ship.autopilot.goal.body.name : 'Target · ' + app.ship.target.body.name)
         board.line(note, PAD + 22, HEIGHT - ROW - 14, 36, SOFT, WIDTH - 2 * PAD - 38)
@@ -642,7 +670,7 @@ export function panel(app: App) {
       const speed = clock.travelling ? 'travelling' : clock.paused ? 'paused' : clock.gear < 0 ? `${name}, backwards` : name.toLowerCase()
       const dateText = page === 'Replay' && app.history ? elapsed(clock.ut - app.history.start) : day(utToDate(clock.ut))
       const when = app.ship ? app.ship.paused ? 'Paused' : app.ship.walker ? distance(app.ship.walker.distance) + ' from ' + app.ship.name
-        : app.ship.planner ? 'Flight on hold' : app.ship.landed ? 'Landed on ' + app.ship.reference.body.name : app.ship.systems.offline ? 'Drives offline' : app.ship.drive.active ? 'Warp   ' + warpSpeed(app.ship.drive.speed)
+        : app.ship.planner || app.ship.planning ? 'Flight on hold' : app.ship.landed ? 'Landed on ' + app.ship.reference.body.name : app.ship.systems.offline ? 'Drives offline' : app.ship.drive.active ? 'Warp   ' + warpSpeed(app.ship.drive.speed)
         : 'Flight   ' + app.ship.rate + '×  ·  Brake ≈ ' + distance(app.ship.stoppingDistance) : `${dateText}, ${speed}${app.slow ? ' · ¼×' : ''}`
       const how = `${headset.rate} fps, ${Math.round(headset.share * 100)}%, ${Math.round(headset.work)} ms`
       date.write(when + how + headset.recorder.active, () => {

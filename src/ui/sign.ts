@@ -1,4 +1,5 @@
 import type { App } from '../app.ts'
+import { plot } from './burn.ts'
 import { massLabel, relativeVelocity } from '../sim/experiment.ts'
 import { distance, number } from './dom.ts'
 import { readings, acceleration } from '../sim/observe.ts'
@@ -7,7 +8,7 @@ import { terrain } from '../view/terrain.ts'
 import { diskReadings } from './disk.ts'
 import { blastReadings, stellarReadings } from './stellar.ts'
 import { noteFor } from '../data/notes.ts'
-import { Board, EMBER, INK, SOFT } from './board.ts'
+import { Board, EMBER, INK, sidePanel, SOFT } from './board.ts'
 
 const MARGIN = 40
 
@@ -15,8 +16,7 @@ const MARGIN = 40
 export function sign(app: App) {
   const { headset, renderer } = app.stage
   const board = new Board(renderer, 800, 900, 0.4)
-  board.mesh.position.setFromSphericalCoords(0.85, 1.72, Math.PI - 0.91)
-  board.mesh.lookAt(0, 0, 0)
+  const forward = sidePanel(board, -0.91)
   headset.seat.home.add(board.mesh)
   let metrics: string[] = [], measured = -Infinity, last = app.focus
   let compared = -Infinity, comparisonKey = ''
@@ -25,6 +25,9 @@ export function sign(app: App) {
     tick(news: string, menu: boolean) {
       board.mesh.visible = !app.ship || menu
       if (!board.mesh.visible) return
+      const plan = app.ship?.planning
+      forward(!!plan)
+      if (plan) return board.write('burn ' + plan.host.body.id + plan.revision, c => plot(c, plan))
       const current = app.world.get(app.focus).body
       const sticks = [...renderer.xr.getSession()!.inputSources].some((s) => !s.hand)
       const { moment, aiming } = app, note = noteFor(app.focus, app.world)

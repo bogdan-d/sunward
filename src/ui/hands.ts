@@ -115,6 +115,7 @@ export function hands(app: App, menu: Panel) {
     const hit = menu.hit(at, ahead)
     if (hit) return { target: hit.button && { button: hit.button }, range: hit.range }
     if (app.ship) {
+      if (app.ship.planning) return { target: null, range: REACH }
       if (app.ship.interior && !menu.open) {
         const hit = app.ship.interior.pick(at, ahead)
         return { target: hit ?? null, range: hit?.range ?? REACH }
@@ -311,6 +312,9 @@ export function hands(app: App, menu: Panel) {
       } else if (ship?.walker?.map) {
         if (key.endsWith('4')) menu.show(!menu.open)
         else if (key.endsWith('5')) { ship.toggleMap(); menu.show(false) }
+      } else if (ship?.planning) {
+        if (key.endsWith('5')) ship.finishBurn(false)
+        else if (key.endsWith('4')) menu.show(true)
       } else if (ship?.planner) {
         if (key.endsWith('4')) menu.show(!menu.open)
         else if (key.endsWith('5')) ship.finishPlan('Cancel')
@@ -355,6 +359,7 @@ export function hands(app: App, menu: Panel) {
         }
         if (ship.walker.map) return
       } else zoomed = false
+      if (ship.planning) return
       if (ship.planner) {
         stage.vessel?.globe.rotate(-yaw * dt * 1.7, -pitch * dt * 1.7)
         deck.apply(ship)
