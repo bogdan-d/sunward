@@ -396,7 +396,9 @@ The world in focus floats before you, about an arm's length away. Walk around it
 
 With bare hands, a pinch does what the trigger does, and a pinch that pulls does what the grip does.
 
-The menu is to your left. **View → Names** switches the planet names in the whole-system view on and off. The sign to your right tells you about the world in view.
+The menu floats above your left controller or wrist. Move your left hand to position it and point with your right to select a button. It stays upright as you turn your wrist. Switch off **Follow left hand** in **View** or, aboard Asteria, in **Seat** to keep it in a fixed position. With one tracked hand or during a throw, the menu parks on the left so either hand can select a button. The burn planner keeps its controls beside the orbit preview.
+
+**View → Names** switches the planet names in the whole-system view on and off. The sign to your right tells you about the world in view.
 
 Choose **View → Pilot ship** to sit on Asteria's bridge. The menu folds away so you can look down at the controls. Open it again with **Menu** on the right armrest, A or X, or by pinching empty space. The left panel also switches cameras and changes flight time. In **Chase camera**, enable **Inspect hull** and use the right stick to orbit and the left to zoom. Select **Inspect hull** again to return to the flight controls.
 

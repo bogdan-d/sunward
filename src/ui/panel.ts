@@ -1,4 +1,4 @@
-import { Mesh, MeshBasicMaterial, PlaneGeometry, Vector3 } from 'three'
+import { Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, Vector3 } from 'three'
 import type { App } from '../app.ts'
 import { type Body, type BodyId } from '../data/bodies.ts'
 import { INSIDES } from '../data/insides.ts'
@@ -7,6 +7,7 @@ import { MOMENTS } from '../data/moments.ts'
 import { GEARS, utToDate } from '../sim/clock.ts'
 import { nextGravity } from '../sim/relativity.ts'
 import { Board, EMBER, INK, sidePanel, SOFT } from './board.ts'
+import { HandMenu } from './hand-menu.ts'
 import { day, distance } from './dom.ts'
 import { LAB } from '../sim/flightlab.ts'
 import { lessons } from './flight-guide.ts'
@@ -52,15 +53,18 @@ const PAGES = ['Worlds', 'Moments', 'Experiment', 'Replay', 'View'] as const
 /** The menu of a headset: the page's list of worlds, its moments, its switches and its clock, on a panel to the left. */
 export function panel(app: App, saves: FlightSaves) {
   const { headset, renderer } = app.stage, { clock } = app
-  const board = new Board(renderer, WIDTH, HEIGHT, WIDE)
+  // The hand can bring the menu directly over the instruments or the other sign.
+  const board = new Board(renderer, WIDTH, HEIGHT, WIDE, 'rgb(8 8 10 / 0.96)')
+  board.mesh.renderOrder = 102
   const forward = sidePanel(board, 0.98)
+  const mount = new HandMenu(board.mesh)
   headset.seat.home.add(board.mesh)
   // the date changes all the time, so it has a small board of its own
   const date = new Board(renderer, WIDTH, ROW, WIDE)
   date.mesh.position.set(0, (WIDE / WIDTH) * (FOOT - ROW / 2 - HEIGHT / 2), 0.001)
-  date.mesh.renderOrder = 101
+  date.mesh.renderOrder = board.mesh.renderOrder + 1
   const glow = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ transparent: true, opacity: 0.14, depthTest: false, depthWrite: false }))
-  glow.renderOrder = 101
+  glow.renderOrder = date.mesh.renderOrder
   board.mesh.add(date.mesh, glow)
 
   let page: (typeof PAGES)[number] = 'Worlds', open = '', here: BodyId | null | undefined, buttons: Button[] = [], ticks = 0
@@ -101,6 +105,7 @@ export function panel(app: App, saves: FlightSaves) {
     const ship = app.ship
     const { recorder } = headset
     const record = { text: recorder.label, on: recorder.active, press: () => recorder.toggle(headset.mixed) }
+    const follow = { text: 'Follow left hand', on: mount.enabled, press: () => mount.enabled = !mount.enabled }
     if (ship) {
       const worlds = ship.destinations, audio = app.stage.vessel!.audio
       if (offset >= worlds.length) offset = 0
@@ -317,6 +322,7 @@ export function panel(app: App, saves: FlightSaves) {
           { text: 'Flight tips', on: settings.tips, press: () => inputs.adjust({ tips: !settings.tips }) },
           { text: 'Invert pitch', on: settings.inverted, press: () => inputs.adjust({ inverted: !settings.inverted }) },
           { text: 'Swap sticks', on: settings.swapSticks, press: () => inputs.adjust({ swapSticks: !settings.swapSticks }) },
+          follow,
         ])
         return list
       } else if (shipPage === 'Autopilot') column(left, half, ship.landed ? [walk, rover, lift] : [
@@ -588,7 +594,7 @@ export function panel(app: App, saves: FlightSaves) {
         !app.wide && INSIDES[focus] && !app.world.get(focus).body.stellar ? { text: 'Look inside', on: app.opened, press: () => app.lookInside(!app.opened) } : null,
         !app.wide && under && planets.has(focus) && !app.opened ? { text: under.label, on: app.unveiled, press: () => app.unveil(!app.unveiled) } : null,
         app.world.sandbox ? { text: 'Back to the real courses', press: () => app.restore() } : null,
-        null,
+        follow,
         ...[0.5, 1, 2].map((speed) => {
           const roam = app.stage.rig.roam
           return roam && { text: `Fly at ${speed}×`, on: roam.speed === speed, press: () => (roam.speed = speed) }
@@ -607,7 +613,6 @@ export function panel(app: App, saves: FlightSaves) {
   }
 
   function draw() {
-    forward(!!app.ship?.planning)
     buttons = lay()
     const object = !app.ship && page === 'Experiment' ? (app.draft ?? (changing ? subject() : null)) : null
     const mass = object && massLabel(object.gm ?? 0)
@@ -691,7 +696,7 @@ export function panel(app: App, saves: FlightSaves) {
           const x = WIDTH / 2 + 22, { settings, saved } = app.stage.vessel!.inputs
           board.line('Flight lessons', x, 100 + ROW / 2, 36, EMBER)
           board.paragraph((settings.swapSticks ? 'Right stick moves. Left steers.' : 'Left stick moves. Right steers.') +
-            ' Lessons use your current flight.' + (saved ? '' : ' Settings last for this visit.'), x, 100 + ROW * 9.5, 34, SOFT, 415)
+            ' Lessons use your current flight.' + (saved ? '' : ' Settings last for this visit.'), x, 100 + ROW * 10.5, 34, SOFT, 415)
         }
         if (systems) {
           systems.forEach(([key, value], i) => {
@@ -719,7 +724,7 @@ export function panel(app: App, saves: FlightSaves) {
     })
   }
 
-  const at = new Vector3(), way = new Vector3()
+  const at = new Vector3(), way = new Vector3(), turn = new Quaternion()
   let piloting = false
   return {
     mesh: board.mesh,
@@ -733,15 +738,17 @@ export function panel(app: App, saves: FlightSaves) {
       board.mesh.visible = on
     },
     /** Where a ray meets it, metres along, and what is there to press. */
-    hit(from: Vector3, ahead: Vector3): { range: number; button: Button | null } | null {
-      if (!board.mesh.visible) return null
-      const m = board.mesh, turn = m.quaternion.clone().invert()
+    hit(from: Vector3, ahead: Vector3, source?: XRInputSource): { range: number; button: Button | null } | null {
+      const m = board.mesh
+      if (!m.visible || source && source === mount.holder) return null
+      turn.copy(m.quaternion).invert()
       at.copy(from).sub(m.position).applyQuaternion(turn)
       way.copy(ahead).applyQuaternion(turn)
+      if (at.z <= 0 || way.z >= 0) return null
       const range = -at.z / way.z
-      if (at.z <= 0 || range <= 0) return null
       at.addScaledVector(way, range)
-      const x = (at.x / WIDE + 0.5) * WIDTH, y = HEIGHT / 2 - (at.y / WIDE) * WIDTH
+      const pixels = WIDTH / (WIDE * m.scale.x)
+      const x = WIDTH / 2 + at.x * pixels, y = HEIGHT / 2 - at.y * pixels
       if (x < 0 || y < 0 || x > WIDTH || y > HEIGHT) return null
       return { range, button: buttons.find((b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + ROW) ?? null }
     },
@@ -757,7 +764,13 @@ export function panel(app: App, saves: FlightSaves) {
       b.press()
       draw()
     },
-    tick() {
+    tick(dt: number, casting: boolean) {
+      const held = !!mount.holder, planning = !!app.ship?.planning
+      // Park the menu during a throw so either hand can reach Cancel.
+      if (board.mesh.visible && mount.enabled && !planning && !casting && headset.visible && !headset.aligning)
+        mount.follow(headset.hands, headset.face, dt)
+      else mount.holder = undefined
+      if (!mount.holder) forward(planning, held)
       if (!board.mesh.visible || (piloting === !!app.ship && ticks++ % 8)) return
       piloting = !!app.ship
       draw()

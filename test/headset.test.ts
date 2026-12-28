@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { Euler, Group, Matrix4, Mesh, PerspectiveCamera, Quaternion, Vector3 } from 'three'
+import { HandMenu } from '../src/ui/hand-menu.ts'
 import { trackEye } from '../src/view/eye.ts'
+import type { Hand } from '../src/view/headset.ts'
 import { Pace } from '../src/view/pace.ts'
 import { Seat } from '../src/view/seat.ts'
 
@@ -61,6 +63,35 @@ describe('someone with a headset', () => {
       expect(world.x).toBeCloseTo(0, 6)
     }
   })
+})
+
+test('the menu follows the wrist through a pinch and stays readable as the wearer leans', () => {
+  const mesh = new Group(), menu = new HandMenu(mesh)
+  const face = new Vector3(), wrist = new Vector3(-0.25, -0.36, -0.42)
+  const hand = (handedness: XRHandedness): Hand => ({
+    source: { handedness } as XRInputSource, at: new Vector3(), ahead: new Vector3(0, 0, -1), touch: wrist.clone(),
+  })
+  const left = { ...hand('left'), wrist }, right = hand('right')
+  const hands = [right, left]
+  menu.follow(hands, face, 1 / 72)
+  const before = mesh.position.clone(), size = mesh.scale.x / before.length()
+  left.touch.y += 0.07
+  menu.follow(hands, face, 1 / 72)
+  expect(mesh.position.distanceTo(before)).toBeLessThan(1e-6)
+
+  wrist.add(new Vector3(0.1, 0.12, -0.26))
+  face.set(0.12, 0.06, -0.1)
+  menu.follow(hands, face, 1 / 72)
+  expect(mesh.position.y).toBeWithin(before.y, before.y + 0.06)
+  for (let i = 0; i < 36; i++) menu.follow(hands, face, 1 / 72)
+  expect(mesh.position.y - before.y).toBeCloseTo(0.12, 4)
+  const normal = new Vector3(0, 0, 1).applyQuaternion(mesh.quaternion)
+  expect(normal.dot(face.clone().sub(mesh.position).normalize())).toBeCloseTo(1, 6)
+  expect(mesh.scale.x / mesh.position.distanceTo(face)).toBeCloseTo(size, 6)
+  menu.follow([right], face, 0.08)
+  expect(menu.holder).toBe(left.source)
+  for (let i = 0; i < 8; i++) menu.follow([right], face, 0.05)
+  expect(menu.holder).toBeUndefined()
 })
 
 test('each eye sees a world from its own place, measured in the size of that world', () => {

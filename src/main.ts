@@ -190,7 +190,7 @@ function frame(t: number, headset?: XRFrame) {
     const { grip, list, board } = vr
     grip.tick(dt)
     board.tick(hurl.news, list.open)
-    list.tick() // before anything is drawn, or a Quest would have to put down the picture to take in what is written
+    list.tick(dt, grip.casting) // update menu textures before rendering into the headset
     app.step(dt, grip.show)
     const work = performance.now() - began
     stage.headset.work += (work - stage.headset.work) * 0.05

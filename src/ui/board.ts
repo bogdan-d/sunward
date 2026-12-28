@@ -12,10 +12,11 @@ export function sidePanel(board: Board, angle: number) {
     const polar = front ? 1.63 : 1.72
     mesh.position.setFromSphericalCoords(front && angle < 0 ? 0.73 : 0.85, polar, Math.PI + yaw)
     mesh.rotation.set(Math.PI / 2 - polar, yaw, 0, 'YXZ')
+    mesh.scale.setScalar(1)
   }
   place()
-  return (on: boolean) => {
-    if (on === front) return
+  return (on: boolean, restore = false) => {
+    if (on === front && !restore) return
     front = on
     place()
   }
@@ -29,7 +30,8 @@ export class Board {
   private shown = ''
 
   /** `width` and `height` in pixels, `wide` in metres. */
-  constructor(private readonly renderer: WebGLRenderer, readonly width: number, readonly height: number, wide: number) {
+  constructor(private readonly renderer: WebGLRenderer, readonly width: number, readonly height: number, wide: number,
+    private readonly background = 'rgb(8 8 10 / 0.82)') {
     const canvas = h('canvas', { width, height })
     this.ink = canvas.getContext('2d')!
     this.map = new CanvasTexture(canvas) // as it is: a headset gets the colours of a screen
@@ -54,7 +56,7 @@ export class Board {
   ground(width = this.width, height = this.height, radius = 36) {
     const { ink } = this
     ink.globalCompositeOperation = 'destination-over'
-    ink.fillStyle = 'rgb(8 8 10 / 0.82)'
+    ink.fillStyle = this.background
     ink.beginPath()
     ink.roundRect(0, 0, width, height, radius)
     ink.fill()

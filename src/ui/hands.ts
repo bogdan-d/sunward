@@ -54,8 +54,8 @@ export function hands(app: App, menu: Panel) {
     beam.geometry.setAttribute('color', new BufferAttribute(new Float32Array(Array.from({ length: position!.count }, (_, i) => [1, 1, 1].map((c) => c * (position!.getZ(i) < -0.5 ? 0.12 : 0.75))).flat()), 3))
     const grip = new Mesh(new SphereGeometry(0.008, 24, 16), new MeshBasicMaterial({ color: '#d9d4cc' }))
     const dot = new Mesh(new SphereGeometry(1, 12, 8), new MeshBasicMaterial({ depthTest: false, depthWrite: false, transparent: true }))
-    beam.renderOrder = 102
-    dot.renderOrder = 103
+    beam.renderOrder = menu.mesh.renderOrder + 2
+    dot.renderOrder = beam.renderOrder + 1
     const group = new Group()
     group.add(beam, grip)
     home.add(group, dot)
@@ -113,7 +113,7 @@ export function hands(app: App, menu: Panel) {
   /** What a hand points at, and how far away that is. */
   function aim(hand: Hand): { target: Target; range: number; spot?: boolean } {
     const { at, ahead } = hand
-    const hit = menu.hit(at, ahead)
+    const hit = menu.hit(at, ahead, hand.source)
     if (hit) return { target: hit.button && { button: hit.button }, range: hit.range }
     if (app.ship) {
       if (app.ship.planning) return { target: null, range: REACH }
@@ -507,6 +507,7 @@ export function hands(app: App, menu: Panel) {
 
   return {
     suspend,
+    get casting() { return !!throwing.source },
     tick(dt: number) {
       if (piloting !== !!app.ship) {
         piloting = !!app.ship
