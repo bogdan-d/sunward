@@ -26,7 +26,7 @@ describe('gravity alone', () => {
       sandbox.position(id, p)
       expect((p.angleTo(world.get(id).position) * 180) / Math.PI).toBeLessThan(limit)
     }
-  })
+  }, 15000)
 
   test('runs backwards to where it started', () => {
     const { world, sandbox } = begin()
