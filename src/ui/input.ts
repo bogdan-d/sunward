@@ -13,7 +13,7 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
   const origin = new Vector3(), ray = new Vector3(), inverse = new Quaternion()
   function targetAt(e: PointerEvent) {
     const { ship } = app, { camera } = rig
-    if (!ship || ship.external || ship.walker || !stage.vessel) return null
+    if (!ship || ship.external || ship.walker || ship.interior || !stage.vessel) return null
     ray.set(2 * e.clientX / stage.width - 1, 1 - 2 * e.clientY / stage.height, 0.5).unproject(camera)
     ray.sub(camera.position).normalize().applyQuaternion(inverse.copy(ship.attitude).invert())
     if (ship.planner) return stage.vessel.globe.hit(origin, ray)
@@ -50,7 +50,7 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
       if (app.ship.planner) {
         const unit = 3.4 / Math.min(stage.width, stage.height)
         if (moved > 5) stage.vessel?.globe.rotate(dx * unit, dy * unit)
-      } else if (app.ship.external || (e.shiftKey && !app.ship.walker)) app.ship.look(-dx * grip(), -dy * grip())
+      } else if (app.ship.interior || app.ship.external || (e.shiftKey && !app.ship.walker)) app.ship.look(-dx * grip(), -dy * grip())
       else {
         const sensitivity = grip() / (2 * (app.ship.walker?.magnification ?? 1))
         app.ship.steer(-dy * sensitivity, -dx * sensitivity)
@@ -138,12 +138,24 @@ export interface KeyHooks {
 export function keyboard(app: App, hooks: KeyHooks) {
   const { rig } = app.stage
   const held = new Set<string>()
+  let interior = app.ship?.interior
+  const checkSeat = () => {
+    if (interior === app.ship?.interior) return
+    interior = app.ship?.interior
+    held.clear()
+  }
   let steering = rig.roam
   const steer = () => {
     const axis = (plus: string, minus: string) => Number(held.has(plus)) - Number(held.has(minus))
     const ship = app.ship
     if (ship) {
       if (ship.planner || ship.walker?.map) { held.clear(); return }
+      if (ship.interior) {
+        ship.interior.move.set(axis('d', 'a'), 0, axis('s', 'w'))
+        ship.interior.turn.set(axis('arrowup', 'arrowdown'), axis('arrowleft', 'arrowright'), 0)
+        ship.interior.fast = held.has('shift')
+        return
+      }
       ship.thrust.set(axis('d', 'a'), axis('e', 'q'), axis('s', 'w'))
       ship.turn.set(axis('arrowup', 'arrowdown'), axis('arrowleft', 'arrowright'), axis('z', 'x'))
       ship.boost = held.has('shift')
@@ -158,7 +170,8 @@ export function keyboard(app: App, hooks: KeyHooks) {
     held.clear()
     steering = null
     rig.roam?.stop()
-    if (!app.ship?.planner) app.ship?.stop()
+    if (app.ship?.interior) app.ship.interior.stop()
+    else if (!app.ship?.planner) app.ship?.stop()
   }
   window.addEventListener('blur', stop)
   document.addEventListener('visibilitychange', stop)
@@ -173,6 +186,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
     if ((e.target as HTMLElement).matches('input')) stop()
   })
   document.addEventListener('keyup', (e) => {
+    checkSeat()
     if (held.delete(e.key.toLowerCase())) {
       steer()
       if (!held.size) steering = null
@@ -210,9 +224,17 @@ export function keyboard(app: App, hooks: KeyHooks) {
         return
       }
       if (document.querySelector(':popover-open') || el.matches('select') || app.stage.headset.on) return
-      if (key === ' ' && el.matches('button')) return
+      if ((key === ' ' || key === 'enter') && el.matches('button')) return
       if (e.repeat) return e.preventDefault()
-      if (ship.landed && key === 'g') {
+      checkSeat()
+      if (key === 'enter' && !ship.walker || key === 'escape' && ship.interior) {
+        held.clear()
+        ship.changeSeat()
+      } else if (ship.interior) {
+        if (key === 'p') ship.paused = !ship.paused
+        else if (/^(?:[wasd]|arrow(up|down|left|right)|shift)$/.test(key)) { held.add(key); steer() }
+        else return
+      } else if (ship.landed && key === 'g') {
         if (ship.roverAction) { held.clear(); ship.useRover() }
       }
       else if (ship.driving && key === 'v') ship.roverView()

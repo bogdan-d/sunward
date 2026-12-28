@@ -43,6 +43,11 @@ export function sign(app: App) {
         'Plant beacon places a signal mast one step ahead. Markers stay on this world during this flight.',
         sticks ? 'Close the map or press B or Y to continue.' : 'Pinch Close map to continue.',
       ]
+      else if (app.ship?.interior) text = [
+        'Use the left stick to walk and the right to turn. Hold the right grip to walk faster.',
+        'Your flight continues while you explore. Pause flight to hold your position in space.',
+        'Press B or Y to return to the helm. A or X opens the menu.',
+      ]
       else if (app.ship?.driving) text = [
         sticks ? 'Use the left stick to drive, reverse and steer. Squeeze the left grip to brake and the right for high speed.' : 'Use controllers to drive Lynx.',
         'In Grab wheel mode, squeeze near the rim and turn it. The left stick still drives. Left trigger brakes.',

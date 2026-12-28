@@ -57,6 +57,7 @@ Try a lunar orbit. Select **Moon** under Navigation and press **Jump**. Set flig
 | `H` | Toggle headlights, including on foot |
 | `L` / `U` | Toggle landing gear / lift off into a hover |
 | `B` | Walk outside after landing / board again |
+| `Enter` | Leave the captain’s chair / take the helm |
 | `Space` / `F` on foot | Jump / toggle the helmet flashlight |
 | `V` / `R` on foot | Toggle the helmet display / visor reflections |
 | `M` / `E` on foot | Open or close the surface map / plant a beacon |
@@ -93,6 +94,12 @@ Turn on **Bridge sound** in **Helm** (in VR, **Seat**) to hear the engines behin
 | Maintain altitude / Hold position | Maintain altitude preserves sideways travel. Hold position keeps your offset from the reference world. |
 
 **Jump** places you in a new orbit with the destination's motion plus circular orbital speed. For spacecraft and other targets with negligible gravity, it matches their motion nearby. Jump again to recover after an impact or hull loss. The ship has no effect on other bodies. The boost, braking jets, warp and onboard systems are fictional.
+
+### Walking aboard
+
+Choose **Helm → Leave seat** or press `Enter`. Walk with `W A S D` and look around by dragging or using the arrows. On a phone, drag to look and hold **Walk** or **Back**. Choose **Take seat** or press `Enter` or `Esc` to return to the helm. Walking does not change your time rate, course or autopilot. **Pause flight** lets you explore while the ship and planets hold still.
+
+In VR, choose **Leave seat** on **Flight** or **Seat**. Walk with the left stick in the direction you’re looking and turn with the right stick. **Snap turns** and **Motion vignette** also work here. Press B or Y to take the helm. Centre the sticks when you sit down to resume manual control.
 
 ### Landing and exploring on foot
 

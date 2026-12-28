@@ -7,6 +7,7 @@ import { Site } from './site.ts'
 import { Surface, STAND } from './surface.ts'
 import { SurfaceLog, SurfaceMap } from './surface-nav.ts'
 import { Walker } from './walker.ts'
+import { Interior } from './interior.ts'
 import { accelerationAt, type Assist, circularVelocity, gravityAt, IMPULSE } from './propulsion.ts'
 import { SECONDS_PER_DAY, type State, type World } from './world.ts'
 import { Autopilot, type Command } from './autopilot.ts'
@@ -49,6 +50,7 @@ export class Ship {
   sensitivity = 1
   snapTurns = false
   vignette = false
+  interior?: Interior
   private outside = false
   private readonly camera = new Quaternion()
   private readonly angles = new Euler(0, 0, 0, 'YXZ')
@@ -58,14 +60,14 @@ export class Ship {
   // The survey uses the bridge temporarily. Keep the pilot's chase distance and viewing angles.
   get external() { return this.outside && !this.planner }
   set external(on: boolean) {
-    if (this.walker) return
+    if (this.walker || this.interior) return
     this.outside = on
     this.centerView()
   }
 
   get view() {
     if (this.planner) return this.attitude
-    return this.walker?.attitude ?? this.camera.setFromEuler(this.angles).premultiply(this.attitude)
+    return this.walker?.attitude ?? this.camera.setFromEuler(this.interior?.angles ?? this.angles).premultiply(this.attitude)
   }
 
   centerView() {
@@ -75,6 +77,7 @@ export class Ship {
   }
 
   look(yaw: number, pitch: number, zoom = 1) {
+    if (this.interior) return this.interior.look(yaw, pitch)
     this.angles.y += yaw
     this.angles.x = Math.min(Math.PI / 2, Math.max(-Math.PI / 2, this.angles.x + pitch))
     this.viewDistance = Math.max(1.48, Math.min(7, this.viewDistance * zoom))
@@ -119,14 +122,12 @@ export class Ship {
   }
 
   get canPlan() {
-    return !this.landed && !this.impact && !this.jumpTime && !this.systems.offline && landable(this.target)
+    return !this.interior && !this.landed && !this.impact && !this.jumpTime && !this.systems.offline && landable(this.target)
   }
 
   planLanding() {
     if (!this.canPlan) return
-    this.thrust.setScalar(0)
-    this.turn.setScalar(0)
-    this.boost = this.brake = false
+    this.releaseControls()
     const host = this.target, ground = this.ground?.host === host ? this.ground : null
     const star = sourcesAt(this.world, host.position)[0]?.source
     const sun = new Vector3()
@@ -270,13 +271,27 @@ export class Ship {
     if (list.length) this.target = list[(list.indexOf(this.target) + amount + list.length) % list.length]!
   }
 
-  stop() {
-    this.command(null)
-    this.drive.cut()
+  private releaseControls() {
     this.thrust.setScalar(0)
     this.turn.setScalar(0)
     this.angular.setScalar(0)
     this.boost = this.brake = false
+  }
+
+  stop() {
+    this.command(null)
+    this.drive.cut()
+    this.releaseControls()
+    this.interior?.stop()
+  }
+
+  /** Leaving the controls keeps the ship's trajectory, time rate, assists and flight plan active. */
+  changeSeat() {
+    if (this.walker || this.jumpTime || this.planner) return
+    this.releaseControls()
+    this.outside = false
+    this.centerView()
+    this.interior = this.interior ? undefined : new Interior()
   }
 
   steer(pitch: number, yaw: number, roll = 0) {
@@ -313,7 +328,7 @@ export class Ship {
 
   liftOff() {
     const ground = this.ground
-    if (!ground?.parked || ground.walker || this.systems.offline || this.jumpTime) return
+    if (!ground?.parked || ground.walker || this.interior || this.systems.offline || this.jumpTime) return
     ground.rover = undefined
     ground.parked = null
     this.paused = false
@@ -329,7 +344,7 @@ export class Ship {
 
   get roverAction() {
     const { ground, walker } = this
-    if (!ground?.parked || this.jumpTime || walker?.map) return
+    if (!ground?.parked || this.jumpTime || this.interior || walker?.map) return
     if (!ground.rover) {
       if (!walker || walker.grounded && walker.distance >= 0.03 && walker.distance < 0.09) return 'Deploy rover'
       return
@@ -376,7 +391,7 @@ export class Ship {
 
   walk(pitch = 0.14) {
     const ground = this.ground
-    if (!ground?.parked || this.jumpTime) return
+    if (!ground?.parked || this.jumpTime || this.interior) return
     if (this.driving) return this.useRover()
     this.stop()
     this.external = false
@@ -404,7 +419,7 @@ export class Ship {
 
   /** A jump changes orbit at the midpoint. It never gives the ship a superluminal velocity. */
   jump() {
-    if (this.walker || this.jumpTime || !destination(this.target)) return
+    if (this.walker || this.interior || this.jumpTime || !destination(this.target)) return
     this.stop()
     this.assist = 'coast'
     this.output = this.lift = 0
@@ -414,6 +429,7 @@ export class Ship {
 
   /** A prepared encounter starts with a fresh ship and keeps the pilot's controls, rate and mode. */
   arrive(target: State, at?: Vector3, velocity?: Vector3, face = target.position) {
+    this.interior = undefined
     this.planner = this.site = null
     this.target = target
     this.systems.restore()
@@ -563,6 +579,7 @@ export class Ship {
   }
 
   step(dt: number) {
+    this.interior?.step(dt)
     if (!dt || this.paused || this.planner || this.walker?.map) return
     this.refresh -= dt
     this.lab.tick(dt)

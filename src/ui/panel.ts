@@ -95,6 +95,20 @@ export function panel(app: App) {
       const worlds = ship.destinations, audio = app.stage.vessel!.audio
       if (offset >= worlds.length) offset = 0
       list.length = 0
+      const seat = { text: ship.interior ? 'Take seat' : 'Leave seat', press: () => { ship.changeSeat(); board.mesh.visible = false } }
+      if (ship.interior) {
+        column(left, half, [
+          seat,
+          { text: 'Recenter', press: () => headset.recenter() },
+          { text: 'Snap turns  ·  30°', on: ship.snapTurns, press: () => ship.snapTurns = !ship.snapTurns },
+          { text: 'Motion vignette', on: ship.vignette, press: () => ship.vignette = !ship.vignette },
+          { text: ship.paused ? 'Resume flight' : 'Pause flight', press: () => ship.paused = !ship.paused },
+          { text: 'Bridge sound', on: audio.enabled, hint: audio.status, press: () => void audio.toggle() },
+          record,
+          { text: 'Leave VR', press: () => headset.leave() },
+        ])
+        return list
+      }
       const site = ship.planner
       if (site) {
         const facing = (side: number) => app.stage.vessel!.globe.rotate(side, 0)
@@ -207,7 +221,7 @@ export function panel(app: App) {
         { text: 'Recenter seat', press: () => { ship.centerView(); headset.recenter() } },
         { text: 'Armrest controls', on: ship.controls, press: () => ship.controls = !ship.controls },
         ship.controls ? { text: 'Chart in reach', on: ship.chartClose, press: () => { ship.chart = true; ship.chartClose = !ship.chartClose } } : null,
-        null,
+        ship.jumpTime ? null : seat,
         { text: 'Slower turns', press: () => ship.sensitivity = Math.max(0.25, ship.sensitivity - 0.25) },
         { text: 'Faster turns', hint: ship.sensitivity * 100 + '%', press: () => ship.sensitivity = Math.min(2, ship.sensitivity + 0.25) },
         { text: 'Snap turns  ·  30°', on: ship.snapTurns, press: () => ship.snapTurns = !ship.snapTurns },
@@ -257,6 +271,7 @@ export function panel(app: App) {
         { text: 'Exit ship', press: () => void app.pilot() },
         { text: headset.mixed ? 'Leave mixed reality' : 'Leave VR', press: () => headset.leave() },
         ship.landed ? lift : gear, ship.landed ? rover : hover,
+        ship.jumpTime ? null : seat,
       ])
       column(right, half, [
         ...worlds.slice(offset, offset + 12).map((s) => ({

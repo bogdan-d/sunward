@@ -50,7 +50,7 @@ export class SunView {
   private readonly surface: Mesh
   private readonly corona: Mesh
   private readonly loops: Mesh
-  private readonly glare: Mesh
+  readonly glare: Mesh<PlaneGeometry, ReturnType<typeof paint>>
 
   /** how far the star has been cut open, 0 to 1 */
   readonly cut: IUniform<number> = { value: 0 }

@@ -167,6 +167,7 @@ export class Starship {
   private readonly shade = blinders()
   private readonly last = new Quaternion()
   private readonly helm = bridge()
+  private readonly cabin = new Group()
   private readonly ship = cruiser()
   private readonly jets = exhaust()
   private readonly legs = undercarriage()
@@ -188,7 +189,7 @@ export class Starship {
     this.root.add(this.globe.root, this.fieldMap.board.mesh)
     this.arms = new Armrests(renderer)
     this.helmet = new Helmet(renderer)
-    this.root.add(this.arms.root, this.shade, this.swarm.mesh, this.helmet.root)
+    this.root.add(this.shade, this.swarm.mesh, this.helmet.root)
     this.legs.mesh.material = this.ship.material
     Object.assign(this.ship.material.uniforms, this.landscape.lamp)
     this.ship.add(this.jets, this.legs.mesh)
@@ -206,7 +207,8 @@ export class Starship {
     mesh.rotation.x = 0.37
     this.jump.renderOrder = 20
     this.nose.position.z = -5
-    this.root.add(this.helm, this.ship, mesh, this.nav, this.course, this.nose, this.jump)
+    this.cabin.add(this.helm, mesh, this.arms.root)
+    this.root.add(this.cabin, this.ship, this.nav, this.course, this.nose, this.jump)
   }
 
   chartHit(at: Vector3, ahead: Vector3, touch?: Vector3) {
@@ -221,6 +223,8 @@ export class Starship {
     root.quaternion.copy(pilot.external || pilot.walker ? pilot.view : pilot.attitude)
     root.scale.setScalar(eye.length())
     helm.visible = panel.mesh.visible = !pilot.external && !pilot.walker
+    if (pilot.interior) this.cabin.position.copy(pilot.interior.position).negate()
+    else this.cabin.position.setScalar(0)
     ship.visible = !helm.visible
     this.globe.update(pilot.planner, vr)
     this.fieldMap.update(pilot.walker, vr, this.landscape)
@@ -229,7 +233,8 @@ export class Starship {
     const shade = this.shade.material.uniforms
     const rate = this.last.angleTo(pilot.view) / Math.max(dt, 0.001)
     this.last.copy(pilot.view)
-    const stride = pilot.walker && !pilot.paused ? Math.min(0.65, pilot.walker.velocity.length() * 270) : 0
+    const stride = pilot.interior ? pilot.interior.move.length() * 0.56
+      : pilot.walker && !pilot.paused ? Math.min(0.65, pilot.walker.velocity.length() * 270) : 0
     const dim = vr && pilot.vignette ? Math.min(0.9, Math.max(stride, rate * 1.6)) : 0
     shade.amount!.value += (dim - shade.amount!.value) * (1 - Math.exp(-dt * 8))
     // The bow shock only glows during a fast, dense entry. Reuse the optional comfort overlay.
@@ -293,7 +298,7 @@ export class Starship {
     const vibration = pilot.output / IMPULSE * 0.0013 * Math.sin(this.time * 98) + air * 0.0016 * Math.sin(this.time * 44)
     helm.position.y = vibration
     panel.mesh.position.set(0, -0.529 + vibration, -0.989)
-    const compact = !vr && aspect < 1.52
+    const compact = !vr && !pilot.interior && aspect < 1.52
     const map = panel.mesh.material.map!
     map.offset.x = compact ? 0.21 : 0
     map.repeat.x = 1 - map.offset.x * 2
@@ -302,12 +307,12 @@ export class Starship {
     const ratio = vr ? 1 : Math.min(1, aspect / 1.6)
     const portrait = !vr && aspect < 0.78
     const size = portrait ? Math.min(1, aspect * 1.65) : ratio
-    display.mesh.visible = !pilot.planner && pilot.instruments && helm.visible && !(portrait && pilot.chart)
+    display.mesh.visible = !pilot.interior && !pilot.planner && pilot.instruments && helm.visible && !(portrait && pilot.chart)
     display.mesh.scale.setScalar(size)
     display.mesh.rotation.y = portrait ? 0 : 0.38
     display.mesh.position.set(portrait ? 0 : -0.716 * ratio, -0.024, -0.984)
     const { chart, systems } = this
-    systems.mesh.visible = !pilot.planner && pilot.chart && helm.visible
+    systems.mesh.visible = !pilot.interior && !pilot.planner && pilot.chart && helm.visible
     chart.lab = pilot.lab.open
     chart.root.visible = systems.mesh.visible && !chart.lab
     systems.mesh.scale.setScalar(size)
@@ -338,7 +343,7 @@ export class Starship {
     jump.material.uniforms.time!.value = pilot.jumpTime || this.travel
     jump.material.uniforms.cruise!.value = cruise
     jump.renderOrder = cruise ? -1 : 20
-    nav.visible = !pilot.planner && !pilot.jumpTime && !pilot.impact && !pilot.landed
+    nav.visible = !pilot.interior && !pilot.planner && !pilot.jumpTime && !pilot.impact && !pilot.landed
     this.nose.visible = nav.visible && !pilot.external
     const pin = pilot.waypoint
     nav.material.uniforms.pin!.value = !!pin

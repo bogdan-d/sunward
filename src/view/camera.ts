@@ -430,6 +430,7 @@ export class Rig {
       const metre = km * UNITS_PER_AU / AU
       this.eye.set(0, 0, metre).applyQuaternion(ship.view)
       this.observer.copy(walker?.position ?? ship.position)
+      if (ship.interior) this.observer.addScaledVector(this.pair.copy(ship.interior.position).applyQuaternion(ship.attitude), 0.001)
       if (ship.external || walker) {
         const width = calm.headset ? 1 : Math.min(1, camera.aspect)
         this.hullScale = Math.max(0.0175 / km, 0.78 * width)

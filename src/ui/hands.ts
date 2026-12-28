@@ -72,6 +72,11 @@ export function hands(app: App, menu: Panel) {
   home.add(ring, tag.mesh)
 
   const deck = deckInput(app, menu)
+  let seat = app.ship?.interior, neutral = false
+  const stop = () => {
+    if (app.ship?.interior) app.ship.interior.stop()
+    else app.ship?.stop()
+  }
   const wheel = new Map<XRInputSource, { angle: number; steer: number }>()
   function rim(hand: Hand) {
     const ship = app.ship, column = stage.vessel?.landscape.steeringColumn
@@ -208,7 +213,7 @@ export function hands(app: App, menu: Panel) {
     session.addEventListener('visibilitychange', () => {
       if (session.visibilityState === 'visible') return
       rig.roam?.stop()
-      app.ship?.stop()
+      stop()
       stage.vessel?.audio.silence(true)
       wheel.clear()
       deck.reset()
@@ -217,7 +222,7 @@ export function hands(app: App, menu: Panel) {
     })
     session.addEventListener('end', () => {
       wheel.clear()
-      app.ship?.stop()
+      stop()
       deck.reset()
       if (throwing.source) throwing.end(throwing.source, false)
       if (app.aiming) void app.aim(null)
@@ -292,9 +297,12 @@ export function hands(app: App, menu: Panel) {
       }
       for (const i of [4, 5]) if (gamepad.buttons[i]?.pressed) now.add(`${handedness} ${i}`)
     }
-    if (ship && !headset.visible) { down = now; return ship.stop() }
+    if (ship && !headset.visible) { down = now; return stop() }
     for (const key of now) if (!down.has(key)) {
-      if (ship?.walker?.map) {
+      if (ship?.interior) {
+        if (key.endsWith('4')) menu.show(!menu.open)
+        else if (key.endsWith('5')) { ship.changeSeat(); menu.show(false) }
+      } else if (ship?.walker?.map) {
         if (key.endsWith('4')) menu.show(!menu.open)
         else if (key.endsWith('5')) { ship.toggleMap(); menu.show(false) }
       } else if (ship?.planner) {
@@ -314,6 +322,25 @@ export function hands(app: App, menu: Panel) {
     }
     down = now
     if (ship) {
+      if (ship.interior !== seat) {
+        neutral = !!seat
+        seat = ship.interior
+        deck.reset()
+      }
+      if (neutral) {
+        if (x || y || lift || yaw || pitch || roll || brake || boost) return
+        neutral = false
+      }
+      if (ship.interior) {
+        if (menu.open) return ship.interior.stop()
+        const gaze = V.set(0, 0, -1).applyQuaternion(headset.orientation)
+        const angle = Math.atan2(-gaze.x, -gaze.z)
+        ship.interior.move.set(x * Math.cos(angle) + y * Math.sin(angle), 0, y * Math.cos(angle) - x * Math.sin(angle))
+        ship.interior.turn.set(0, yaw, 0)
+        ship.interior.fast = boost
+        deck.apply(ship)
+        return
+      }
       if (ship.walker && (ship.walker.map || ship.walker.magnification > 1)) {
         if (Math.abs(pitch) < 0.25) zoomed = false
         if (!zoomed && Math.abs(pitch) > 0.65) {

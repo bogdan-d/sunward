@@ -45,6 +45,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
   const cruise = h('output')
   const chart = action('Star chart', 'Toggle the holographic map · M', () => { if (app.ship) app.ship.chart = !app.ship.chart })
   const center = action('Center view', 'Reset the camera · C', () => app.ship?.centerView())
+  const leaveSeat = action('Leave seat', 'Explore Asteria · Enter', () => app.ship?.changeSeat())
   const instruments = action('Instruments', 'Show navigation instruments · N', () => { if (app.ship) app.ship.instruments = !app.ship.instruments })
   const rotation = action('Rotation assist', 'Stabilize turns · R', () => { if (app.ship) app.ship.rotationAssist = !app.ship.rotationAssist })
   const modes = (['coast', 'damp', 'hold', 'orbit'] as const).map((mode, i) => {
@@ -55,6 +56,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
   const pin = action('', 'Use the navigation target as a fixed reference', () => { if (app.ship) app.ship.setReference(app.ship.target) })
   const braking = h('output')
   const helm = h('aside', { class: 'helm', hidden: true, attr: { 'aria-label': 'Helm' } },
+    leaveSeat,
     h('label', {}, 'Engine power', setting, thrust),
     h('label', {}, 'Warp speed', cruise, limit),
     h('fieldset', {}, h('legend', {}, 'Flight assist'), rotation, ...modes.map(({ button }) => button)),
@@ -126,7 +128,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
       ['W S', 'Thrust forward / back'], ['A D', 'Strafe'], ['Q E', 'Descend / rise'], ['Drag or arrows', 'Steer'], ['Z X', 'Roll'],
       ['− +', 'Engine power'], ['Shift + drag', 'Look around the bridge'], ['Drag / scroll', 'Orbit / zoom in chase view'], ['C', 'Center view'], ['M', 'Star chart'], ['N', 'Navigation instruments'], ['R', 'Rotation assist'], ['I', 'Inertial dampeners'], ['K', 'Hold position'], ['O', 'Stabilize orbit'],
       ['Shift', 'Boost while thrusting'], ['Space', 'Cut warp and brake'], ['[ ]', 'Change target'], ['F', 'Manual warp · W / S for speed'], ['G', 'Jump into orbit'], ['V', 'Cockpit / chase'], ['T', 'Flight time · 1× / 10× / 100×'], ['P', 'Pause flight'], ['Esc', 'Exit ship'],
-      ['H', 'Headlights'], ['L', 'Lower / retract landing gear'], ['B', 'Walk outside / board ship'], ['U', 'Lift off into a hover'],
+      ['Enter', 'Leave seat / return to helm'], ['H', 'Headlights'], ['L', 'Lower / retract landing gear'], ['B', 'Walk outside / board ship'], ['U', 'Lift off into a hover'],
     ].flatMap(([key, label]) => [h('dt', {}, key!), h('dd', {}, label!)])),
     h('p', {}, 'Release thrust to coast. Amber marks your target. Cyan shows the direction of travel, a pink cross its opposite. Jump also recovers the ship after an impact.'),
     h('p', {}, 'Open Autopilot → Landing site to choose a waypoint, or Land for an automatic survey. In a hover, use Q / E to settle or rise. On foot use W A S D to walk, Shift to run, Space to jump and F for the flashlight.'),
@@ -144,8 +146,12 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
   const lift = action('Lift off', 'Lift off into a hover · U', () => app.ship?.liftOff())
   const surface = h('div', { class: 'flight-site', hidden: true }, site, walk, rover, lift)
   const suit = suitControls(app)
+  const room = h('span', {}, 'Bridge')
+  const cabinPause = action('Pause flight', 'Pause or resume the flight · P', () => { if (app.ship) app.ship.paused = !app.ship.paused })
+  const cabin = h('div', { class: 'suit-bar', hidden: true },
+    h('div', {}, room, cabinPause, action('Take seat', 'Return to the helm · Enter', () => app.ship?.changeSeat())))
   const element = h('section', { class: 'flight', hidden: true, attr: { 'aria-label': 'Flight deck' } },
-    bar, helm, orders, systems, lab, help, hint, status, surface, suit.bar, suit.drive, suit.map, guidance, picker.element)
+    bar, helm, orders, systems, lab, help, hint, status, surface, cabin, suit.bar, suit.drive, suit.map, guidance, picker.element)
   let touch: HTMLButtonElement[] | undefined
   if (FINGERS) {
     const press = (label: string, drive: (on: boolean) => void) => {
@@ -155,11 +161,18 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
       return button
     }
     touch = [
-      press('Thrust', (on) => { if (app.ship) app.ship.thrust.z = on ? -1 : 0 }),
-      press('Boost', (on) => { if (app.ship) app.ship.boost = on }),
+      press('Thrust', (on) => {
+        if (app.ship?.interior) app.ship.interior.move.z = on ? -1 : 0
+        else if (app.ship) app.ship.thrust.z = on ? -1 : 0
+      }),
+      press('Boost', (on) => {
+        if (app.ship?.interior) app.ship.interior.fast = on
+        else if (app.ship) app.ship.boost = on
+      }),
       press('Brake', (on) => {
         const ship = app.ship
-        if (ship?.walker) ship.thrust.z = on ? 1 : 0
+        if (ship?.interior) ship.interior.move.z = on ? 1 : 0
+        else if (ship?.walker) ship.thrust.z = on ? 1 : 0
         else if (ship) ship.brake = on
       }),
     ]
@@ -187,7 +200,13 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
     if (!ship) return
     picker.tick()
     if (ship.planner) return
-    const walking = !!ship.walker
+    const walking = !!ship.walker || !!ship.interior
+    if (cabin.hidden === !!ship.interior) cabin.hidden = !ship.interior
+    if (ship.interior) {
+      const state = ship.paused ? 'Resume flight' : 'Pause flight'
+      if (cabinPause.textContent !== state) cabinPause.textContent = state
+    }
+    if (leaveSeat.disabled !== !!ship.jumpTime) leaveSeat.disabled = !!ship.jumpTime
     suit.tick(ship)
     if (bar.hidden !== walking) {
       bar.hidden = walking
@@ -195,7 +214,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
       const labels = walking ? ['Walk', 'Run', 'Back'] : ['Thrust', 'Boost', 'Brake']
       touch?.forEach((b, i) => b.textContent = labels[i]!)
     }
-    const showGuide = !!ship.waypoint && !ship.autopilot && !ship.jumpTime && !ship.paused
+    const showGuide = !walking && !!ship.waypoint && !ship.autopilot && !ship.jumpTime && !ship.paused
     if (guidance.hidden === showGuide) guidance.hidden = !showGuide
     if (showGuide && performance.now() >= nextGuide) {
       nextGuide = performance.now() + 150
@@ -205,7 +224,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
       guidance.classList.toggle('caution', !!hazard)
       guidance.value = (hazard || name || 'Site') + '   ·   ' + directions(ship) + '\n' + distance(Math.max(0, height)) + ' above ground' + drift
     }
-    const hideHint = showGuide || ship.landed
+    const hideHint = showGuide || ship.landed || walking
     if (hint.hidden !== hideHint) hint.hidden = hideHint
     const aboard = ship.landed && !walking
     if (surface.hidden === aboard) surface.hidden = !aboard

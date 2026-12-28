@@ -120,10 +120,12 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
       return wheels.update(ship.driving, ship.thrust.z, t, volume)
     }
     if (wheels) { wheels.stop(); wheels = undefined }
-    if (headset.on) direction.copy(headset.orientation).invert()
+    if (headset.on && ship.interior) direction.multiplyQuaternions(ship.view, headset.orientation).invert().multiply(ship.attitude)
+    else if (headset.on) direction.copy(headset.orientation).invert()
     else direction.copy(ship.view).invert().multiply(ship.attitude)
     for (const { node, at } of speakers) {
       position.copy(at)
+      if (ship.interior) position.sub(ship.interior.position)
       if (headset.on) position.sub(headset.face)
       position.applyQuaternion(direction)
       if (node.positionX) {

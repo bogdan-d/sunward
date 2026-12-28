@@ -38,7 +38,7 @@ export function deckInput(app: App, menu: Panel) {
 
   function hit(hand: Hand) {
     const { vessel } = stage
-    if (!app.ship || app.ship.external || app.ship.walker || !vessel) return null
+    if (!app.ship || app.ship.external || app.ship.walker || app.ship.interior || !vessel) return null
     if (app.ship.planner) {
       const touch = vessel.globe.hit(hand.at, hand.ahead, hand.touch)
       return touch && { control: 'Globe' as const, ...touch }
@@ -89,7 +89,7 @@ export function deckInput(app: App, menu: Panel) {
 
   function apply(ship: Ship) {
     const { hands } = headset
-    if ((ship.external || !ship.controls && !ship.planner || ship.walker) && (grabs.size || touched.size)) reset()
+    if ((ship.external || !ship.controls && !ship.planner || ship.walker || ship.interior) && (grabs.size || touched.size)) reset()
     for (const [source, grab] of grabs) {
       if ((grab.control === 'Globe') !== !!ship.planner || !hands.some(h => h.source === source)) grabs.delete(source)
     }
@@ -123,15 +123,18 @@ export function deckInput(app: App, menu: Panel) {
         ship.turn.y = -deflection(offset.x)
       }
     }
+    const turn = ship.interior?.turn ?? ship.turn
     if (ship.snapTurns && !ship.inspecting) {
-      if (Math.abs(ship.turn.y) < 0.25) snapped = false
-      if (!snapped && Math.abs(ship.turn.y) > 0.65) {
-        ship.steer(0, Math.sign(ship.turn.y) * Math.PI / 6)
+      if (Math.abs(turn.y) < 0.25) snapped = false
+      if (!snapped && Math.abs(turn.y) > 0.65) {
+        const yaw = Math.sign(turn.y) * Math.PI / 6
+        if (ship.interior) ship.interior.look(yaw, 0)
+        else ship.steer(0, yaw)
         snapped = true
       }
-      ship.turn.y = 0
+      turn.y = 0
     }
-    ship.turn.multiplyScalar(0.64 * ship.sensitivity)
+    turn.multiplyScalar(0.64 * ship.sensitivity)
   }
   return { hit, begin, pinch, end, reset, apply, grabs }
 }

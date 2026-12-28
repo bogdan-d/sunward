@@ -319,7 +319,7 @@ export class Stage {
     this.textures.tick()
     this.place()
     const { rig, headset } = this, { ship } = rig
-    const seat = ship?.driving ? ship.driving.chase ? 'chase' : 'driver' : ship?.walker ? 'suit' : ''
+    const seat = ship?.driving ? ship.driving.chase ? 'chase' : 'driver' : ship?.walker ? 'suit' : ship?.interior ? 'aboard' : ''
     const cut = !!ship !== !!this.vessel?.root.visible || (!ship && rig.flying) || seat !== this.seat
     this.seat = seat
     if (headset.on && ship?.walker?.vehicle) {
@@ -335,7 +335,7 @@ export class Stage {
       } else if (this.vessel.audio.enabled) this.vessel.audio.close()
     }
     if (headset.on) {
-      const pose = ship?.external || ship?.walker ? ship.view : ship?.attitude
+      const pose = ship?.external || ship?.walker || ship?.interior ? ship.view : ship?.attitude
       headset.follow(rig.eye, rig.roam ? 0 : this.get(rig.focus).size, cut, dt, pose, ship?.walker?.magnification)
       this.fit(headset.full.x, headset.full.y, headset.share)
     }
@@ -646,6 +646,8 @@ export class Stage {
     const present = this.world.get('sun').exists
     const core = tide?.core ?? (present ? 1 : 0)
     const at = this.sun.group.position.copy(sun.rel)
+    // Inside a ship the near bulkheads and consoles can hide the Sun, too.
+    this.sun.glare.material.depthTest = !!this.rig.ship
     if (tide && !present) at.copy(hole.rel).addScaledVector(tide.radial, sun.size * (1 + 0.6 * (1 - core)))
     const range = this.eye.distanceTo(at), size = sun.size
     this.sun.group.visible = core > 0.001 && this.rig.telescope?.from !== 'sun' && this.sight.has(at, this.sun.reach(range, size))

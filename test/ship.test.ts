@@ -8,6 +8,32 @@ function launch() {
   return new Ship(world, 'earth')
 }
 
+test('walking on the bridge cannot steer, interrupt or accelerate the flight plan', () => {
+  const ship = launch(), reference = launch()
+  for (const s of [ship, reference]) {
+    s.rate = 100
+    s.target = s.world.get('moon')
+    s.command('Approach')
+  }
+  ship.changeSeat()
+  const visitor = ship.interior!
+  const start = visitor.position.clone()
+  visitor.move.set(0, 0, -1)
+  visitor.turn.y = 0.1
+  for (let i = 0; i < 40; i++) {
+    ship.step(0.05)
+    reference.step(0.05)
+  }
+  expect(visitor.position.distanceTo(start)).toBeGreaterThan(1)
+  expect(visitor.position.x).toBeGreaterThan(0.59)
+  expect(ship.view.angleTo(ship.attitude)).toBeGreaterThan(0.2)
+  ship.changeSeat()
+  expect(ship.autopilot?.command).toBe('Approach')
+  expect(ship.position.distanceTo(reference.position)).toBeLessThan(1e-6)
+  expect(ship.velocity.distanceTo(reference.velocity)).toBeLessThan(1e-8)
+  expect(ship.view.angleTo(reference.attitude)).toBeLessThan(1e-6)
+})
+
 test('a coasting ship keeps its Earth orbit as Earth travels around the Sun', () => {
   const ship = launch(), earth = ship.reference
   const start = ship.position.clone().sub(earth.position)
