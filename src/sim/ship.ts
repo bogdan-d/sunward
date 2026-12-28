@@ -451,6 +451,7 @@ export class Ship {
   }
 
   canDock(port: Vessel) {
+    if (port instanceof Orbiter && port.role !== 'Station') return false
     return this.canMeet(port) && port.range(this) <= 15 && port.speed(this) < 0.25
   }
 
@@ -824,7 +825,7 @@ export class Ship {
         this.jumpPort = undefined
         if (port && !port.lost) {
           if (this.impact || this.systems.lost) this.systems.restore()
-          port.place(this, 0.22)
+          port.place(this, port.standoff)
           this.transfer(port.host)
         } else this.orbit()
       }

@@ -76,3 +76,19 @@ test('both hulls stay latched under manual inputs, can be serviced and push clea
     expect(copy.thrust.lengthSq()).toBe(0)
   }
 })
+
+test('a courier in an eccentric orbit can be intercepted and followed without capturing it as a port', () => {
+  const ship = pilot()
+  ship.rockets = true
+  const courier = ship.traffic.find(p => p.role === 'Courier')!
+  const start = courier.position.distanceTo(courier.host.position)
+  ship.track(courier)
+  ship.rendezvous(courier)
+  for (let i = 0; i < 400; i++) ship.step(0.05)
+  expect(courier.position.distanceTo(courier.host.position)).toBeGreaterThan(start + 150)
+  expect(courier.range(ship)).toBeCloseTo(0.12, 3)
+  expect(courier.speed(ship)).toBeLessThan(0.0005)
+  ship.dock(courier)
+  expect(ship.docking?.phase).toBe('On station')
+  expect(ship.docking?.meet).toBe(true)
+})

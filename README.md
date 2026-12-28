@@ -125,13 +125,15 @@ Choose **Dock with Asteria** under **Helm** or on the VR **Flight** panel. Start
 
 For the last 500 m, approach from astern at under 10 m/s and choose **Helm → Manual docking**. Guidance holds your heading. Use **W/S** to advance or back away, **A/D** to slide and **Q/E** to move down or up. In VR use the left stick for approach and slide, the right stick vertically or the triggers for lift. Touch has six direction buttons. Release to match velocity. Centre the port before advancing through the last 12 m. The guide turns green when aligned and the shuttle slows for capture. **Abort docking** returns full control.
 
-### Orbital stations
+### Orbital traffic
 
 Open **Ops** to track **Aurora** at Earth, **Selene** at the Moon, **Meridian** at Mars or **Borealis** at Europa. These fictional stations start in inclined orbits and move under gravity throughout your flight, even while you’re on the ground. Each has a rotating habitat around a fixed docking spine. The amber marker points to the selected station. Ops shows distance and relative speed.
 
 Use **Rendezvous** near the station’s world to fly there under power. Allow fuel for braking. When the ship finishes turning toward the port and matches speed, **On station** holds you 220 m astern. **Jump to station** takes you straight to the approach point if warp travel is enabled. Choose **Stop tracking** to return to planetary navigation.
 
 Choose **Dock at station** within 15 km at less than 250 m/s relative speed, or **Manual docking** in the final 500 m behind the port. Both Asteria and Kestrel can dock. Once attached, **Ops → Refuel** fills the tanks and **Repair and recharge** restores hull, shields and power. The port carries your ship around the world without using propellant. Choose **Undock** to drift clear at 1.5 m/s.
+
+Three ships fly separate elliptical orbits under the same gravity as your ship. Look for **Osprey**, a survey ship with wide solar panels near Earth, **Tern**, a lunar courier, and **Kite**, a freighter hauling cargo at Mars. Track one in **Ops**, then use **Rendezvous** or **Jump to craft** to match its motion 120 m away. These ships have no docking ports.
 
 ### Landing and exploring on foot
 

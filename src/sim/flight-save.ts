@@ -186,7 +186,7 @@ export function resumeFlight(world: World, file: ReturnType<typeof readFlight>, 
       }
       ship.contact = ship.traffic.find(c => c.name === d.contact && !c.lost)
       if (d.moored) {
-        check(ship.contact && ship.contact.name === d.moored && !d.ground?.parked && !d.burn && !d.command && !d.docking)
+        check(ship.contact?.role === 'Station' && ship.contact.name === d.moored && !d.ground?.parked && !d.burn && !d.command && !d.docking)
         ship.moored = ship.contact
       }
     }

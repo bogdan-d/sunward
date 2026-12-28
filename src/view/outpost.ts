@@ -1,11 +1,12 @@
 import { CylinderGeometry, Group, TorusGeometry } from 'three'
+import type { Role } from '../sim/traffic.ts'
 import { parts } from './hull.ts'
 
 const shadow = 0x182637, graphite = 0x394857, steel = 0x728396, pearl = 0xc3cbd2, bronze = 0xae6332
 const ice = 0x48ceff, ember = 0xff9942, white = 0xfff0ce
 
 /** Metres. The docking spine stays fixed as the pressurised habitat turns around it. */
-export function outpost() {
+function outpost() {
   const hub = parts(), wheel = parts()
   const drum = (color: number, radius: number, z: number, depth: number) =>
     hub.add(new CylinderGeometry(radius, radius, depth, 32).rotateX(Math.PI / 2).translate(0, 0, z), color)
@@ -75,5 +76,66 @@ export function outpost() {
   }
   const root = new Group(), core = hub.mesh(true), ring = wheel.mesh(true)
   root.add(core, ring)
-  return { root, core, ring }
+  return { root, pieces: [core, ring], ring }
+}
+
+/** Free flyers have a common drive bus and a distinct silhouette for each role. */
+export function trafficModel(role: Role) {
+  if (role === 'Station') return outpost()
+  const { box, oval, add, mesh } = parts()
+  const root = new Group()
+  const cargo = role === 'Freighter', survey = role === 'Survey'
+  const span = cargo ? 6.8 : 4.9
+  box(graphite, 0, 0, 0, 4.4, 3.6, cargo ? 28 : 18)
+  oval(pearl, 0, 0.6, -6, 3.5, 2.4, 6)
+  oval(shadow, 0, 1.65, -7, 3.28, 1.65, 4.8)
+  box(steel, 0, -0.5, 5, span * 2, 1.6, 4)
+  box(bronze, 0, 0, 7.6, 5.2, 4.2, 2.8)
+  for (const sign of [-1, 1]) {
+    const x = sign * span
+    const drum = (tint: number, a: number, b: number, z: number, d: number) =>
+      add(new CylinderGeometry(a, b, d, 16).rotateX(Math.PI / 2).translate(x, -0.45, z), tint)
+    drum(pearl, 1.7, 1.3, 5, 8)
+    drum(graphite, 1.45, 1.2, 9.6, 1.9)
+    drum(ice, 1.05, 1.05, 10.6, 0.1)
+    for (let i = 0; i < 3; i++) drum(steel, 1.8, 1.8, 6.6 + i, 0.24)
+    box(white, sign * 2, 2.42, -7.4, 0.25, 0.32, 3)
+    if (cargo) {
+      for (let j = 0; j < 3; j++) for (const side of [-1, 1]) {
+        const z = -9.5 + j * 7, y = 2.5 * side
+        box(shadow, x, y, z, 7.6, 4.8, 6.6)
+        box(j === 1 ? pearl : bronze, x, y, z, 7.2, 4.4, 7)
+        box(j === 1 ? pearl : bronze, x + sign * 3.8, y, z, 0.1, 4.1, 5.9)
+        box(steel, x, y + side * 2.4, z, 6.7, 0.08, 5.8)
+        box(white, x + sign * 3.88, y + side * 1.7, z, 0.15, 0.18, 3.6)
+        for (let i = -2; i <= 2; i++) box(steel, x + i * 1.4, y, z + 3.54, 0.18, 4.4, 0.15)
+        box(ember, x + sign * 3.6, y + side * 2, z + 3.5, 0.5, 0.22, 0.25)
+      }
+    } else if (survey) {
+      box(bronze, sign * 11, 0, -2, 20, 0.7, 0.9)
+      for (let i = 0; i < 4; i++) {
+        const wing = sign * (8.5 + i * 3.8)
+        box(steel, wing, 0, -2, 3.7, 10, 0.4)
+        box(0x244674, wing, 0, -1.75, 3.5, 9.7, 0.2)
+        for (let j = -2; j <= 2; j++) box(0x91abbb, wing, j * 1.8, -1.6, 3.5, 0.09, 0.12)
+      }
+    } else {
+      box(steel, sign * 8, 0.24, 4, 12, 0.72, 4.8, sign * 0.24, 0, -sign * 0.53)
+      box(0x177f84, sign * 8, 0.4, 4.8, 12, 0.6, 3.5, sign * 0.24, 0, -sign * 0.53)
+      box(pearl, sign * 11, 2.8, 6, 1, 5.6, 4, -sign * 0.48, 0.46)
+      box(ember, sign * 12.2, 5.12, 7.3, 0.7, 0.28, 1.4)
+    }
+  }
+  if (survey) {
+    box(steel, 0, 5, 0, 0.6, 8, 0.8)
+    add(new CylinderGeometry(4.5, 0.9, 1.7, 24).rotateX(0.99).translate(0, 8.6, 1), pearl)
+    add(new TorusGeometry(4.5, 0.19, 6, 32).rotateX(-0.58).translate(0, 9.07, 1.71), bronze)
+    box(steel, 0, 9.65, 2.6, 0.28, 2.6, 0.28, 0, 0.99)
+    box(white, 0, 10.4, 3.75, 0.66, 0.65, 0.6)
+  }
+  const core = mesh(true)
+  core.rotation.y = cargo ? -0.82 : 0.52
+  core.rotation.x = 0.27
+  root.add(core)
+  return { root, pieces: [core], ring: undefined }
 }

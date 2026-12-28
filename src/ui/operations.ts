@@ -22,14 +22,14 @@ export function operations(ship: Ship) {
     text: c.name + ' · ' + c.host.body.name, on: c === contact, press: () => ship.track(c),
   }))
   const actions: Control[] = []
-  const title = contact?.name ?? 'Orbital stations'
-  let readout = 'Choose a station to track its orbit.'
-  let tip = 'The amber marker points to the selected port. Use Rendezvous near the same world.'
+  const title = contact ? contact.name + ' · ' + contact.role : 'Orbital traffic'
+  let readout = 'Track a station or spacecraft.'
+  let tip = 'The amber marker points to your selection. Use Rendezvous near the same world.'
   if (contact) {
     const v = contact.speed(ship)
     readout = distance(contact.range(ship)) + '  ·  ' + (v >= 1 ? v.toFixed(2) + ' km/s' : (v * 1000).toFixed(1) + ' m/s') + ' relative'
     tip = ship.landed ? 'Lift off to start a rendezvous.' : !ship.canMeet(contact)
-      ? 'Rendezvous requires both craft near the same world with engines online.' : 'Rendezvous approaches under thrust and holds 220 m astern.'
+      ? 'Rendezvous requires both craft near the same world with engines online.' : 'Rendezvous approaches under thrust and holds ' + distance(contact.standoff) + ' astern.'
     const active = docking?.target === contact
     if (active) {
       actions.push({ text: docking.meet ? 'Abort rendezvous' : 'Abort docking', press: () => ship.takeControl() })
@@ -39,7 +39,7 @@ export function operations(ship: Ship) {
       actions.push({ text: 'Dock at station', press: () => ship.dock(contact) })
       if (ship.canHandFly(contact)) actions.push({ text: 'Manual docking', press: () => ship.dock(contact, true) })
     }
-    if (!ship.rockets && !ship.jumpTime && !active) actions.push({ text: 'Jump to station', press: () => ship.jump(contact) })
+    if (!ship.rockets && !ship.jumpTime && !active) actions.push({ text: contact.role === 'Station' ? 'Jump to station' : 'Jump to craft', press: () => ship.jump(contact) })
     actions.push({ text: 'Stop tracking', press: () => ship.track() })
   }
   return { entries, actions, title, readout, tip }
@@ -63,6 +63,9 @@ export function operationsMenu(app: App, close: () => void) {
       row.onclick = () => {
         b.press()
         if (app.ship?.docking?.manual) close()
+        // A second click may come before the next telemetry refresh. Retarget the controls now.
+        next = 0
+        tick()
       }
       mark(row, !!b.on)
     })
@@ -74,7 +77,7 @@ export function operationsMenu(app: App, close: () => void) {
     if (heading.value !== menu.title) heading.value = menu.title
     if (readout.textContent !== menu.readout) readout.textContent = menu.readout
     if (tip.textContent !== menu.tip) tip.textContent = menu.tip
-    controls(entries, 'Stations', menu.entries)
+    controls(entries, 'Orbital traffic', menu.entries)
     controls(actions, app.ship.moored ? 'Station services' : 'Navigation', menu.actions)
   }
   return { element, tick }

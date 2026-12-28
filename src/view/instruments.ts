@@ -73,7 +73,8 @@ export function directions(ship: Ship) {
 }
 
 export function portGuide(ship: Ship) {
-  const { target, phase } = ship.docking!
+  const { target, phase, meet } = ship.docking!
+  if (meet) return phase + '\n' + distance(target.range(ship)) + ' apart · ' + (target.speed(ship) * 1000).toFixed(1) + ' m/s'
   const p = target.offset(ship)
   const horiz = Math.abs(p.x) < 0.25 ? '' : (p.x > 0 ? 'Left ' : 'Right ') + Math.abs(p.x).toFixed(1) + ' m'
   const vert = Math.abs(p.y) < 0.25 ? '' : (p.y > 0 ? 'Down ' : 'Up ') + Math.abs(p.y).toFixed(1) + ' m'
@@ -87,10 +88,11 @@ function dockingScope(board: Board, ship: Ship) {
   const v = ship.velocity.clone().sub(target.velocity).applyQuaternion(target.attitude.clone().invert())
   const rate = (Math.abs(v.z) < 0.000005 ? 0 : -v.z * 1000).toFixed(2), drift = (Math.hypot(v.x, v.y) * 1000).toFixed(2)
   const miss = Math.hypot(p.x, p.y)
-  board.write([hint, range, rate, drift, p.x.toFixed(2), p.y.toFixed(2)].join(), c => {
+  const title = (ship.docking!.meet ? 'TRACK' : 'DOCK') + '   /   ' + target.name.toUpperCase()
+  board.write([title, hint, range, rate, drift, p.x.toFixed(2), p.y.toFixed(2)].join(), c => {
     c.fillStyle = '#071523'
     c.fillRect(0, 0, board.width, board.height)
-    board.line('DOCK   /   ' + target.name.toUpperCase(), 30, 52, 42, cyan)
+    board.line(title, 30, 52, 42, cyan, 540)
     const scale = 185 / Math.max(2.4, miss)
     const near = miss < 0.45
     disc(c, 300, 324, 218, '#0f2c43')

@@ -52,6 +52,7 @@ export class Vessel {
     ship.velocity.set(0, 0, speed).applyQuaternion(this.attitude).add(this.velocity)
   }
 
+  get standoff() { return 0.22 }
   range(ship: Ship) { return this.position.distanceTo(ship.position) }
   speed(ship: Ship) { return this.velocity.distanceTo(ship.velocity) }
   captureRange(ship: Ship) { return this.port + (ship.mothership ? 0.0044 : 0.03) }
@@ -133,7 +134,7 @@ export class Docking {
     const p = relative.subVectors(ship.position, target.position).applyQuaternion(rotation.copy(target.attitude).invert())
     const width = Math.hypot(p.x, p.y - target.portY)
     const align = angle > 0.052 || width > 0.002
-    const aim = offset.set(0, target.portY, this.meet ? 0.22 : align ? target.port + 0.075 : target.captureRange(ship))
+    const aim = offset.set(0, target.portY, this.meet ? target.standoff : align ? target.port + 0.075 : target.captureRange(ship))
     if (p.z < target.port + 0.04 && (p.z < 0 || width > 0.038)) {
       // Detour around the main hull before crossing its docking axis.
       aim.x = Math.sign(p.x || 1) * (target.clearance + 0.02)

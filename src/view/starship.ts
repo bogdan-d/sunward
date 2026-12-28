@@ -12,7 +12,7 @@ import { rocks } from './rocks.ts'
 import { Chart, engineering } from './chart.ts'
 import { lightsAt, starColor } from './lighting.ts'
 import { bridge, cruiser, exhaust, kestrel, undercarriage } from './hull.ts'
-import { outpost } from './outpost.ts'
+import { trafficModel } from './outpost.ts'
 import { decks } from './decks.ts'
 import { DOOR } from '../sim/interior.ts'
 import { burnStatus } from '../ui/burn.ts'
@@ -184,7 +184,7 @@ export class Starship {
   private readonly decks: ReturnType<typeof decks>
   private readonly ship = cruiser()
   private shuttle?: ReturnType<typeof kestrel>
-  private station?: ReturnType<typeof outpost>
+  private readonly traffic = new Map<string, ReturnType<typeof trafficModel>>()
   private readonly jets = exhaust()
   private readonly legs = undercarriage()
   private readonly nav = locator('bearing')
@@ -337,27 +337,28 @@ export class Starship {
         u.power!.value = 0
       }
     }
-    if (this.station) this.station.root.visible = false
+    for (const model of this.traffic.values()) model.root.visible = false
     for (const port of pilot.traffic) {
-      if (port.lost || port.range(pilot) > 160) continue
-      if (!this.station) {
-        this.station = outpost()
-        root.add(this.station.root)
+      if (port.lost || port.range(pilot) > (port.role === 'Station' ? 160 : 50)) continue
+      let craft = this.traffic.get(port.name)
+      if (!craft) {
+        craft = trafficModel(port.role)
+        this.traffic.set(port.name, craft)
+        root.add(craft.root)
       }
-      const { root: model, core, ring } = this.station
+      const { root: model, pieces, ring } = craft
       model.visible = true
       inverse.copy(root.quaternion).invert()
       model.position.subVectors(port.position, rig.observer).applyQuaternion(inverse).divideScalar(rig.localKm)
       model.scale.setScalar(0.001 / rig.localKm)
       model.quaternion.multiplyQuaternions(inverse, port.attitude)
-      ring.rotation.z = (pilot.world.ut * 86400 % 72) * Math.PI / 36
-      for (const part of [core, ring]) {
+      if (ring) ring.rotation.z = (pilot.world.ut * 86400 % 72) * Math.PI / 36
+      for (const part of pieces) {
         const u = part.material.uniforms
         u.sun!.value.copy(light).applyQuaternion(inverse.copy(port.attitude).invert()).applyQuaternion(inverse.copy(part.quaternion).invert())
         u.tintSun!.value.copy(uniforms.tintSun!.value)
         u.time!.value = this.time
       }
-      break
     }
     this.swarm.update(pilot, eye.length(), light, this.time)
     this.helmet.update(pilot, headset, rig.camera, light, dt)
