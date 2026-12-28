@@ -1,6 +1,8 @@
 import { Vector3 } from 'three'
 import { Orbit } from './kepler.ts'
 import { apsides } from './observe.ts'
+import { compactCoast } from './compact.ts'
+import { isHole } from './experiment.ts'
 import type { Ship } from './ship.ts'
 import { SECONDS_PER_DAY, type State } from './world.ts'
 
@@ -56,19 +58,22 @@ export function flightReadings(ship: Ship) {
   if (ship.drive.active) relative.add(new Vector3(0, 0, -ship.drive.speed).applyQuaternion(ship.attitude))
   const closing = offset.normalize().dot(relative)
   const eta = closing > 0.001 ? Math.max(0, range - (target === host ? radius : target.body.radius)) / closing : Infinity
-  const course = mu && p.lengthSq() ? apsides(p, v, mu) : null
-  const orbit = course && Orbit.fromState(p, v.clone().multiplyScalar(SECONDS_PER_DAY), mu * SECONDS_PER_DAY ** 2, 0)
-  const hit = orbit && course.near < radius ? orbit.inwardCrossing(radius) * SECONDS_PER_DAY : Infinity
+  const compact = mu && p.lengthSq() && isHole(host.body) && world.sandbox?.gravity === 'Relativistic'
+    ? compactCoast(p, v, mu, radius) : null
+  const course = compact?.course ?? (mu && p.lengthSq() ? apsides(p, v, mu) : null)
+  const orbit = !compact && course ? Orbit.fromState(p, v.clone().multiplyScalar(SECONDS_PER_DAY), mu * SECONDS_PER_DAY ** 2, 0) : null
+  const hit = compact?.hit ?? (orbit && course && course.near < radius ? orbit.inwardCrossing(radius) * SECONDS_PER_DAY : Infinity)
   const threat = otherThreat(ship, host, hit)
   const danger = ship.impact || ship.landed || ship.drive.active || ship.jumpTime || !Number.isFinite(threat.seconds)
     ? null : { body: threat.body ?? host, seconds: threat.seconds }
-  return { host, target, radius, p, v, course, orbit, hit, danger, closing, eta, ...attitude(ship, host) }
+  return { host, target, radius, p, v, course, orbit, compact, hit, danger, closing, eta, ...attitude(ship, host) }
 }
 
 export type FlightReadings = ReturnType<typeof flightReadings>
 
 /** Project the coasting path in its orbital plane. Stop at contact or at the edge of the local plot. */
 export function trace(reading: FlightReadings) {
+  if (reading.compact) return reading.compact.points
   const { orbit, p, hit, radius } = reading
   const points: [number, number][] = []
   if (!orbit) return points

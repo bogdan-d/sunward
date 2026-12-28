@@ -181,7 +181,7 @@ export function drawNavigation(board: Board, ship: Ship) {
   const angles = ground && ground.host !== host ? attitude(ship, ground.host) : reading
   const { heading, roll, pitch } = angles
   const radius = reading.radius
-  const near = !course ? '—' : course.near < radius ? 'Below surface' : distance(course.near - radius)
+  const near = !course ? '—' : course.near < radius ? reading.compact ? 'Inside horizon' : 'Below surface' : distance(course.near - radius)
   const far = !course ? '—' : course.bound ? distance(course.far - radius) : 'Open'
   const note = danger ? (drag ? 'Vacuum · ' : 'Coast · ') + danger.body.body.name + ' impact in ' + countdown(danger.seconds)
     : 'ETA · ' + target.body.name + '   ' + (Number.isFinite(eta) ? '≈ ' + countdown(eta) : '—')
@@ -228,7 +228,7 @@ export function drawNavigation(board: Board, ship: Ship) {
       label(location!, 28, 833, 35, ship.waypoint ? '#87fbd5' : cyan)
       return
     }
-    label(warp ? 'AT IMPULSE   /   COAST' : drag ? 'VACUUM ESTIMATE' : 'COAST   /   ALTITUDES', 28, 380, 30, cyan)
+    label(warp ? 'AT IMPULSE   /   COAST' : drag ? 'VACUUM ESTIMATE' : reading.compact ? 'COAST   /   RELATIVISTIC' : 'COAST   /   ALTITUDES', 28, 380, 30, cyan)
     plot(c, reading)
     label('PERIAPSIS', 302, 441, 28, grey)
     label(near, 302, 490, 38, Number.isFinite(reading.hit) ? amber : chalk, 268)
@@ -236,7 +236,7 @@ export function drawNavigation(board: Board, ship: Ship) {
     label(far, 302, 600, 38, chalk, 268)
     label('CIRCULAR', 28, 698, 28, grey)
     label('ESCAPE', 302, 698, 28, grey)
-    label(course ? speed(course.escape / Math.SQRT2) : '—', 28, 749, 37, chalk, 242)
+    label(reading.compact ? reading.compact.circular ? speed(reading.compact.circular) : 'Unstable' : course ? speed(course.escape / Math.SQRT2) : '—', 28, 749, 37, chalk, 242)
     label(course ? speed(course.escape) : '—', 302, 749, 37, chalk, 268)
     c.fillStyle = danger ? '#502721' : '#102d40'
     c.fillRect(0, 780, 600, 80)

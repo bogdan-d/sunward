@@ -118,6 +118,10 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity,
       const circular2 = gm / r
       const inward = -(x * u + y * v + z * w) * direction / r
       const timescale = r / Math.sqrt(circular2)
+      // A near-critical approach can circle a hole before plunging. Check for horizon
+      // contact throughout the turn, even when instantaneous radial speed vanishes.
+      if (pair.corrected && input[pair.j]!.hole && r <= 32 * radius)
+        span = Math.min(span, 0.06 * r / Math.sqrt(circular2 + speed2))
       const ring = input[pair.j]!.ring
       if (ring && r < 4 * ring.source.radius) span = Math.min(span, 0.1 * timescale, 0.08 * r / Math.sqrt(speed2))
       if (pair.zone && r2 * r < 3 * pair.zone) {

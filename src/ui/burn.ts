@@ -36,7 +36,7 @@ export function plot(c: CanvasRenderingContext2D, p: BurnPlan) {
   }
   c.textBaseline = 'middle'
   c.textAlign = 'left'
-  line(p.host.body.name + '   /   Orbit preview', 33, 42, 34, light)
+  line(p.host.body.name + (p.model === 'Relativistic' ? '   /   Newtonian estimate' : '   /   Orbit preview'), 33, 42, 34, light)
   c.textAlign = 'right'
   line('Time held', 765, 42, 29, muted)
   c.strokeStyle = '#192f43'

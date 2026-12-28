@@ -1,9 +1,10 @@
 import { expect, test } from 'bun:test'
 import { Vector3 } from 'three'
 import { archive, unpack } from '../src/sim/archive.ts'
-import { SOLAR_GM } from '../src/sim/experiment.ts'
+import { compactCoast } from '../src/sim/compact.ts'
+import { horizon, SOLAR_GM } from '../src/sim/experiment.ts'
 import { integrate } from '../src/sim/gravity.ts'
-import type { Gravity } from '../src/sim/relativity.ts'
+import { LIGHT_SPEED as C, orbitSpeed, type Gravity } from '../src/sim/relativity.ts'
 import { Sandbox } from '../src/sim/sandbox.ts'
 import { World } from '../src/sim/world.ts'
 
@@ -49,4 +50,29 @@ test('changing gravity branches a replay and each run restores its own solver', 
   sim.restore(unpack(file).history.frames[0]!)
   expect(sim.gravity).toBe('Newtonian')
   expect(() => unpack({ ...file, layouts: [{ ...file.layouts[0], gravity: 'unknown' }, ...file.layouts.slice(1)] })).toThrow()
+})
+
+test('a marginally bound approach to a black hole plunges below the capture threshold and turns above it', () => {
+  const gm = 500000 * SOLAR_GM, radius = horizon(gm)
+  for (const j of [1.99, 2.01]) {
+    const r = 12, sideways = j / r
+    const p = new Vector3(r * radius, 0, 0)
+    const v = new Vector3(-Math.sqrt(1 / r - sideways ** 2 * (1 - 1 / r)), sideways, 0).multiplyScalar(C)
+    const reading = compactCoast(p, v, gm, radius)
+    const pair = [{ p: new Vector3(), v: new Vector3(), gm, radius, hole: true }, { p, v, gm: 0, radius: 0 }]
+    const result = integrate(pair, 450, Infinity, 'Relativistic')
+    if (j < 2) {
+      expect(result.hit).toBeDefined()
+      expect(Math.abs(reading.hit - result.seconds)).toBeLessThan(0.05)
+      expect(p.length() / radius).toBeCloseTo(1, 5)
+    } else {
+      expect(result.hit).toBeUndefined()
+      expect(reading.hit).toBe(Infinity)
+      expect(reading.course.near / radius).toBeCloseTo((j ** 2 + j * Math.sqrt(j ** 2 - 4)) / 2, 6)
+      expect(p.dot(v)).toBeGreaterThan(0)
+    }
+  }
+  const circle = compactCoast(new Vector3(3 * radius, 0, 0), new Vector3(0, orbitSpeed(gm, 3 * radius, 'Relativistic'), 0), gm, radius)
+  expect(circle.course.e).toBeCloseTo(0, 8)
+  expect(circle.hit).toBe(Infinity)
 })

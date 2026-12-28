@@ -1,6 +1,7 @@
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three'
 import type { BodyId } from '../data/bodies.ts'
 import { FlightLab } from './flightlab.ts'
+import { isHole } from './experiment.ts'
 import { landable } from './elevation.ts'
 import { sourcesAt } from './light.ts'
 import { Site } from './site.ts'
@@ -830,6 +831,24 @@ export class Ship {
   }
 
   step(dt: number) {
+    // Resolve tight passes without changing the pilot's speed setting. Bound the work
+    // on very small holes, whose horizon crossing time can be shorter than a frame.
+    if (dt && !this.paused && !this.secured && !this.jumpTime && !this.drive.active &&
+      isHole(this.primary.body) && this.world.sandbox?.gravity !== 'Newtonian') {
+      for (let remaining = 16; remaining > 1 && dt > 0 && !this.impact; remaining--) {
+        const host = this.primary, r = this.position.distanceTo(host.position)
+        const v2 = this.velocity.distanceToSquared(this.world.motion(host.body.id, relative))
+        const limit = 0.04 * r / Math.sqrt(v2 + host.body.gm! / r) / this.rate
+        if (!(limit < dt)) break
+        const h = Math.max(dt / remaining, limit)
+        this.tick(h)
+        dt -= h
+      }
+    }
+    this.tick(dt)
+  }
+
+  private tick(dt: number) {
     this.interior?.step(dt)
     if (!dt || this.paused || this.planner || this.planning || this.walker?.map) return
     this.refresh -= dt
