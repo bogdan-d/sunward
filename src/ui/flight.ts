@@ -47,6 +47,17 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
   const chart = action('Star chart', 'Toggle the holographic map · M', () => { if (app.ship) app.ship.chart = !app.ship.chart })
   const center = action('Center view', 'Reset the camera · C', () => app.ship?.centerView())
   const leaveSeat = action('Leave seat', 'Explore Asteria · Enter', () => app.ship?.changeSeat())
+  const launch = action('Launch Kestrel', 'Leave Asteria coasting and fly the survey shuttle', () => { app.ship?.launch(); show(helm) })
+  const homeJump = action('Jump near Asteria', 'Match the carrier 220 m aft', () => {
+    const ship = app.ship
+    if (ship?.mothership) ship.jump(ship.mothership)
+  })
+  const dock = action('Dock with Asteria', 'Automatic final approach within 15 km and below 250 m/s', () => {
+    if (app.ship?.docking) app.ship.takeControl()
+    else app.ship?.dock()
+  })
+  const shuttleInfo = h('output')
+  const hangar = h('fieldset', {}, h('legend', {}, 'Shuttle bay'), launch, dock, homeJump, shuttleInfo)
   const instruments = action('Instruments', 'Show navigation instruments · N', () => { if (app.ship) app.ship.instruments = !app.ship.instruments })
   const rotation = action('Rotation assist', 'Stabilize turns · R', () => { if (app.ship) app.ship.rotationAssist = !app.ship.rotationAssist })
   const modes = (['coast', 'damp', 'hold', 'orbit'] as const).map((mode, i) => {
@@ -57,7 +68,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
   const pin = action('', 'Use the navigation target as a fixed reference', () => { if (app.ship) app.ship.setReference(app.ship.target) })
   const braking = h('output')
   const helm = h('aside', { class: 'helm', hidden: true, attr: { 'aria-label': 'Helm' } },
-    leaveSeat,
+    leaveSeat, hangar,
     h('label', {}, 'Engine power', setting, thrust),
     h('label', {}, 'Warp speed', cruise, limit),
     h('fieldset', {}, h('legend', {}, 'Flight assist'), rotation, ...modes.map(({ button }) => button)),
@@ -137,8 +148,9 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
     h('p', {}, 'Flight starts in real time. Your original timeline resumes when you leave.'))
   const status = h('div', { class: 'flight-status', attr: { role: 'status' } })
   const hint = h('p', { class: 'flight-hint' }, FINGERS ? 'Drag to steer • Hold thrust to accelerate' : 'W A S D to thrust   ·   Drag to steer   ·   Shift to boost   ·   Space to brake')
+  const craft = h('span', {}, 'Asteria')
   const bar = h('div', { class: 'flight-bar' },
-      h('div', {}, h('span', {}, 'Navigation'), target, jump, warp, rate, auto, experiments),
+      h('div', {}, craft, target, jump, warp, rate, auto, experiments),
       h('div', {}, toggle, engineering, view, pause, h('button', { attr: { popovertarget: 'flight-help' } }, 'Controls'), wear, leave))
   const guidance = h('output', { class: 'site-guidance', hidden: true, attr: { 'aria-live': 'off' } })
   const site = h('span')
@@ -224,6 +236,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
       if (cabinPause.textContent !== state) cabinPause.textContent = state
     }
     if (leaveSeat.disabled !== !!ship.jumpTime) leaveSeat.disabled = !!ship.jumpTime
+    if (craft.textContent !== ship.name) craft.textContent = ship.name
     suit.tick(ship)
     if (bar.hidden !== walking) {
       bar.hidden = walking
@@ -249,6 +262,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
       const text = 'Landed on ' + ship.reference.body.name
       if (site.textContent !== text) site.textContent = text
       if (rover.textContent !== ship.roverAction) rover.textContent = ship.roverAction ?? ''
+      rover.hidden = !ship.roverAction
       if (lift.disabled !== ship.systems.offline) lift.disabled = ship.systems.offline
     }
     if (current !== app.world.sandbox || revision !== (current?.revision ?? 0)) listTargets()
@@ -267,7 +281,9 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
     if (rate.textContent !== pace) rate.textContent = pace
     if (rate.disabled !== drive.active) rate.disabled = drive.active
     const landing = ship.autopilot?.command === 'Land'
-    const state = ship.paused ? (ship.interior ? '' : 'Flight paused') : ship.jumpTime ? 'Jump   /   ' + ship.target.body.name : ship.impact ? 'Contact with ' + ship.impact.body.name + ' · Jump to return to orbit' : s.warning || s.offline ? s.status : ship.lab.message ||
+    const state = ship.paused ? (ship.interior ? '' : 'Flight paused') : ship.jumpTime ? 'Jump   /   ' + ship.jumpingTo : ship.impact ? 'Contact with ' + ship.impact.body.name + ' · Jump to return to orbit' : s.warning || s.offline ? s.status : ship.lab.message ||
+      (ship.docking ? ship.docking.phase + ' · ' + ship.docking.target.name + ' · ' + distance(ship.docking.target.range(ship)) : '') ||
+      (ship.mothership?.lost ? 'Asteria lost · Reset flight in Lab' : '') ||
       (landing && ship.rate === 1 && (ship.ground?.height ?? Infinity) > 100 ? 'Landing on ' + ship.target.body.name + ' · Try 10× or 100×' : '')
     const warpLabel = drive.active ? 'Drop warp' : 'Warp'
     if (warp.textContent !== warpLabel) warp.textContent = warpLabel
@@ -321,6 +337,19 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
     }
     if (!helm.hidden && performance.now() >= nextDisplay) {
       nextDisplay = performance.now() + 100
+      const home = ship.mothership
+      leaveSeat.hidden = launch.hidden = !!home
+      dock.hidden = homeJump.hidden = !home
+      launch.disabled = !!ship.launchBlock
+      if (home) {
+        homeJump.disabled = !!ship.jumpTime || home.lost
+        dock.disabled = !ship.docking && !ship.canDock(home)
+        const label = ship.docking ? 'Abort docking' : 'Dock with Asteria'
+        if (dock.textContent !== label) dock.textContent = label
+      }
+      const info = !home ? ship.launchBlock : home.lost ? 'Asteria lost · Reset flight in Lab' :
+        distance(home.range(ship)) + ' · ' + (home.speed(ship) * 1000).toFixed(1) + ' m/s relative'
+      if (shuttleInfo.value !== info) shuttleInfo.value = info
       if (thrust.valueAsNumber !== ship.power) thrust.valueAsNumber = ship.power
       limit.valueAsNumber = Math.round(drive.level)
       cruise.value = warpSpeed(drive.requested)

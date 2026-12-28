@@ -77,6 +77,7 @@ export class Rig {
   readonly observer = new Vector3()
   readonly hullOffset = new Vector3()
   hullScale = 1
+  localKm = 1
   /** seconds since the person last touched the camera */
   idle = 0
   room: Room = { right: 0, up: 0, back: 1, beside: 'left' }
@@ -426,24 +427,29 @@ export class Rig {
       // Keep the near plane useful for distant rings on headsets with fixed-point
       // depth. Close to a surface, bring the bridge down to its true scale.
       const { walker, ground } = ship
-      const km = walker ? 0.001 : clamp((ship.clearance - 0.18) / 10, 0.001, 1)
+      const traffic = ship.mothership && !ship.mothership.lost ? ship.mothership.range(ship) : Infinity
+      const km = this.localKm = walker ? 0.001 : clamp(Math.min(ship.clearance - 0.18, traffic - 0.5) / 10, 0.001, 1)
       const metre = km * UNITS_PER_AU / AU
       this.eye.set(0, 0, metre).applyQuaternion(ship.view)
       this.observer.copy(walker?.position ?? ship.position)
       if (ship.interior) this.observer.addScaledVector(this.pair.copy(ship.interior.position).applyQuaternion(ship.attitude), 0.001)
       if (ship.external || walker) {
         const width = calm.headset ? 1 : Math.min(1, camera.aspect)
-        this.hullScale = Math.max(0.0175 / km, 0.78 * width)
+        this.hullScale = Math.max(ship.hullMetres * 0.001 / km, 0.78 * width)
         if (walker) this.hullOffset.subVectors(ship.position, this.observer).applyQuaternion(ship.view.clone().invert()).divideScalar(km)
         else {
           const d = ship.viewDistance * this.hullScale / (0.78 * width)
           this.hullOffset.set(0, -0.09 * d, -d)
-          if (ground && ground.height < 0.6) {
+          const gap = Math.min(ground?.height ?? Infinity, traffic)
+          if (gap < 0.6) {
             // Ease from the distant chase model to an actual 60 m ship, then keep the lens above the ground.
-            this.pair.copy(this.hullOffset).applyQuaternion(ship.view).multiplyScalar(-km * (1 - smoothstep(ground.height, 0.36, 0.6)))
-            const lift = Math.max(0, -ground.height - 0.004 - this.pair.dot(ground.up))
-            this.observer.add(this.pair).addScaledVector(ground.up, lift)
-            if (lift) this.hullOffset.addScaledVector(this.pair.copy(ground.up).applyQuaternion(ship.view.clone().invert()), -lift / km)
+            this.pair.copy(this.hullOffset).applyQuaternion(ship.view).multiplyScalar(-km * (1 - smoothstep(gap, 0.36, 0.6)))
+            const lift = ground ? Math.max(0, -ground.height - ground.stand * 0.4 - this.pair.dot(ground.up)) : 0
+            this.observer.add(this.pair)
+            if (lift && ground) {
+              this.observer.addScaledVector(ground.up, lift)
+              this.hullOffset.addScaledVector(this.pair.copy(ground.up).applyQuaternion(ship.view.clone().invert()), -lift / km)
+            }
           }
         }
       }

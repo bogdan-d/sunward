@@ -37,7 +37,7 @@ float surfaceNoise(vec3 p, float frequency) {
 // Shadow of the forward deck, keel and twin engine booms cast onto the actual topography.
 float silhouette(vec3 p) {
   vec3 light = uToHull * uSun;
-  vec3 local = uToHull * (p - uShip) / .0175;
+  vec3 local = uToHull * (p - uShip) / (.0175 * uHullScale);
   vec2 q = local.xz - light.xz * (local.y / max(.06, light.y));
   float deck = length((q + vec2(0., .71)) * vec2(1., 1.14)) - .99;
   float keel = length(vec2(q.x, max(0., abs(q.y - .38) - .64))) - .28;
@@ -48,6 +48,10 @@ float silhouette(vec3 p) {
   vec2 stretch = footRay * vec2(sign(local.x),1.);
   leg = min(leg,length(pad - stretch * clamp(dot(pad,stretch)/max(.001,dot(stretch,stretch)), -.57, 0.))-.037);
   float boom = max(abs(q.y - .54 - .36*abs(q.x)) - .13, abs(q.x) - .96);
+  if (uHullScale < 1.) {
+    deck = length(q * vec2(1.,.4)) - .64;
+    boom = max(abs(q.y - .38 - .6*(abs(q.x)-.68)) - .52, abs(q.x) - 1.33);
+  }
   q += light.xz * .25 / max(.06, light.y);
   float pods = length(vec2(abs(q.x) - .88, max(0.,abs(q.y - .87) - .8))) - .16;
   float edge = min(min(boom,leg), min(deck, min(keel, pods)));

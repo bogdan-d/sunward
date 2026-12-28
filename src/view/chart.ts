@@ -155,7 +155,7 @@ export function engineering(board: Board, ship: Ship, power: number, alert: bool
     ['POWER', pct(sys.energy)], ['TEMP', Math.round(sys.kelvin) + ' K'],
   ] as const : null
   const status = ship.impact ? 'CONTACT' : ship.alert === 'collision' ? 'PROXIMITY ALERT' : ship.paused ? 'STANDBY' : sys.status.toUpperCase()
-  board.write([name, thrust, mode, percent, alert, status, hover === 'Lab', metrics, ship.rotationAssist].join('|'), (c) => {
+  board.write([ship.name, name, thrust, mode, percent, alert, status, hover === 'Lab', metrics, ship.rotationAssist].join('|'), (c) => {
     const aqua = '#77e6ff', amber = '#ffae5d', chalk = '#e2f5fc'
     c.fillStyle = '#071424'
     c.fillRect(0, 0, 600, 860)
@@ -173,7 +173,7 @@ export function engineering(board: Board, ship: Ship, power: number, alert: bool
     c.fillStyle = glow
     c.fillRect(0, 68, 600, 356)
     label('●  TARGET', 28, 449, 26, amber)
-    label('◆  ASTERIA', 386, 449, 26, aqua)
+    label('◆  ' + ship.name.toUpperCase(), 386, 449, 26, aqua)
     c.fillStyle = '#214358'
     c.fillRect(28, 472, 544, 2)
     label('ENGINEERING', 28, 534, 32, aqua)

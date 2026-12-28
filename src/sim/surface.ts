@@ -38,14 +38,17 @@ export class Surface {
   walker: Walker | null = null
   rover?: Rover
 
-  constructor(readonly host: State) {}
+  constructor(readonly host: State, readonly scale = 1) {}
+  get stand() { return STAND * this.scale }
+  get shipName() { return this.scale < 1 ? 'Kestrel' : 'Asteria' }
+  bottom(gear: boolean) { return (gear ? STAND : KEEL) * this.scale }
 
   radius(p: Vector3, spacing = 0) {
     return groundRadius(this.host.body, p, this.heights, spacing)
   }
 
   /** Fit a local plane across the pads (16 m) or a narrower footprint for boots. */
-  slopeAt(p: Vector3, normal = this.normal, halfWidth = 0.008) {
+  slopeAt(p: Vector3, normal = this.normal, halfWidth = 0.008 * this.scale) {
     const r = this.host.body.radius
     tangent(east.copy(NORTH), p)
     across.crossVectors(p, east)
@@ -62,7 +65,7 @@ export class Surface {
     surfaceMotion(ship.world, host, up, this.motion, this.centripetal)
     up.normalize()
     local.copy(up).applyQuaternion(this.toLocal.copy(host.spin).invert())
-    this.height = range - this.radius(local) - (ship.gear ? STAND : KEEL)
+    this.height = range - this.radius(local) - this.bottom(ship.gear)
     const relative = point.subVectors(ship.velocity, this.motion)
     this.vertical = up.dot(relative)
     this.lateral = relative.addScaledVector(up, -this.vertical).length()
@@ -80,7 +83,7 @@ export class Surface {
     x.copy(from).applyQuaternion(this.toLocal)
     z.copy(to).applyQuaternion(inverse.copy(this.host.spin).invert())
     const length = x.distanceTo(z)
-    const foot = gear ? STAND : KEEL
+    const foot = this.bottom(gear)
     const gap = (t: number) => {
       const r = point.lerpVectors(x, z, t).length()
       return r - this.radius(point.normalize()) - foot
@@ -125,14 +128,14 @@ export class Surface {
   follow(ship: Ship, dt: number) {
     const { host, local } = this
     this.up.copy(local).applyQuaternion(host.spin)
-    x.copy(this.up).multiplyScalar(this.radius(local) + STAND)
+    x.copy(this.up).multiplyScalar(this.radius(local) + this.stand)
     ship.position.addVectors(host.position, x)
     ship.attitude.multiplyQuaternions(host.spin, this.parked!)
     surfaceMotion(ship.world, host, x, ship.velocity)
     this.motion.copy(ship.velocity)
     this.height = this.vertical = this.lateral = 0
     this.tilt = this.slope
-    ship.clearance = STAND
+    ship.clearance = this.stand
     this.walker?.walk(ship, dt)
   }
 }

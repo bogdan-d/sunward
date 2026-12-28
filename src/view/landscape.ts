@@ -61,7 +61,7 @@ export class Landscape {
       uAnchor: { value: new Vector3() }, uViewer: { value: new Vector3() }, uTile: { value: new Vector4() },
       ...this.weather.uniforms, ...this.lamp, ...roverUniforms(), ...this.tracks.uniforms, uTint: { value: new Color() },
       uIce: { value: false }, uVolcanic: { value: false }, uLava: { value: false },
-      uShip: { value: new Vector3() }, uToHull: { value: new Matrix3() }, uShadow: { value: 0 },
+      uShip: { value: new Vector3() }, uToHull: { value: new Matrix3() }, uShadow: { value: 0 }, uHullScale: { value: 1 },
       uHeadlights: { value: false }, uLandingLights: { value: false },
       uMap: { value: null }, uFade: { value: 0 },
     },
@@ -249,6 +249,7 @@ export class Landscape {
     this.tracks.update(ground, eye, this.anchor, dt)
     this.dust.update(ship, ground, this.anchor, dt)
     u.uShadow!.value = 1 - smoothstep(ground.height, 0.07, 0.2)
+    u.uHullScale!.value = ground.scale
     u.uShip!.value.subVectors(ship.position, host.position).applyQuaternion(inverse).sub(this.anchor)
     u.uToHull!.value.setFromMatrix4(matrix.makeRotationFromQuaternion(rotation.copy(ship.attitude).invert().multiply(spin)))
   }

@@ -61,7 +61,7 @@ export class FieldMap {
     const { span, log, frame, cursor } = map, { ground } = walker
     const { target } = log
     const point = cursor ?? target?.local ?? map.home
-    const name = cursor ? 'New waypoint' : target?.name ?? 'Asteria'
+    const name = cursor ? 'New waypoint' : target?.name ?? ground.shipName
     const range = frame.range(point)
     const line = (x: number, y: number, x2: number, y2: number, color: string, thickness = 2) => {
       c.beginPath()
@@ -135,7 +135,7 @@ export class FieldMap {
       text(title, left + w / 2, ty + 21, w - 20, color, 26, 'center')
     }
     if (cursor || target) marker(point, name, !cursor && target?.kind === 'rover' ? mint : amber, cursor ? 'waypoint' : target!.kind, true)
-    marker(map.home, 'Asteria', cyan, 'ship', false)
+    marker(map.home, ground.shipName, cyan, 'ship', false)
     for (const mark of log.marks) if (mark !== target || cursor) marker(mark.local, mark.name, mark.kind === 'rover' ? mint : white, mark.kind, false)
     c.save()
     c.translate(centre, centre)

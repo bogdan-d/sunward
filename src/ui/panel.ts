@@ -99,8 +99,8 @@ export function panel(app: App) {
       if (ship.interior) {
         const visitor = ship.interior
         if (visitor.controls) column(right, half, visitor.controls.map(key => ({
-          text: key, on: visitor.active(key), hint: visitor.disabled(key) && !visitor.inLift ? 'Simulation only' : '',
-          press: () => { visitor.use(key); if (visitor.inLift) board.mesh.visible = false },
+          text: key, on: visitor.active(key), hint: key === 'Launch Kestrel' ? ship.launchBlock || (visitor.aperture < 1 ? 'Open doors' : '') : visitor.disabled(key) && !visitor.inLift ? 'Simulation only' : '',
+          press: () => { visitor.use(key); if (visitor.inLift || !ship.interior) board.mesh.visible = false },
         })))
         column(left, half, [
           seat,
@@ -156,7 +156,7 @@ export function panel(app: App) {
             map.cursor ? { text: 'Cancel pin', press: () => map.cursor = undefined }
             : log.editable
               ? { text: 'Remove marker', press: () => log.remove() } : null,
-            { text: 'Asteria · home', on: !log.target && !map.cursor, press: () => map.select() },
+            { text: ship.name + ' · home', on: !log.target && !map.cursor, press: () => map.select() },
             log.marks.length > count ? { text: 'More markers', press: () => markerPage += count } : null,
           ])
           column(right, half, log.marks.slice(markerPage, markerPage + count).map(mark => ({
@@ -200,6 +200,10 @@ export function panel(app: App) {
       }
       const walk = { text: 'Walk outside', press: () => { ship.walk(0); board.mesh.visible = false } }
       const lift = { text: 'Lift off', press: () => ship.liftOff() }
+      const carrier = ship.mothership
+      const shuttle = carrier ? carrier.lost ? null : ship.docking ? { text: 'Abort docking', press: () => ship.takeControl() }
+        : ship.canDock(carrier) ? { text: 'Dock with Asteria', hint: distance(carrier.range(ship)), press: () => ship.dock() }
+        : { text: 'Jump near Asteria', press: () => ship.jump(carrier) } : seat
       const gear = ship.jumpTime || ship.impact || ship.drive.active ? null : { text: 'Landing gear', on: ship.gear, press: () => ship.toggleGear() }
       const hover = ship.ground && ship.ground.height < 30 && !ship.systems.offline && gear ? { text: 'Hover', on: ship.hovering, press: () => ship.hover() } : null
       const w = (WIDTH - 2 * PAD) / tabs.length
@@ -226,7 +230,7 @@ export function panel(app: App) {
         { text: 'Recenter seat', press: () => { ship.centerView(); headset.recenter() } },
         { text: 'Armrest controls', on: ship.controls, press: () => ship.controls = !ship.controls },
         ship.controls ? { text: 'Chart in reach', on: ship.chartClose, press: () => { ship.chart = true; ship.chartClose = !ship.chartClose } } : null,
-        ship.jumpTime ? null : seat,
+        ship.jumpTime ? null : shuttle,
         { text: 'Slower turns', press: () => ship.sensitivity = Math.max(0.25, ship.sensitivity - 0.25) },
         { text: 'Faster turns', hint: ship.sensitivity * 100 + '%', press: () => ship.sensitivity = Math.min(2, ship.sensitivity + 0.25) },
         { text: 'Snap turns  ·  30°', on: ship.snapTurns, press: () => ship.snapTurns = !ship.snapTurns },
@@ -250,7 +254,7 @@ export function panel(app: App) {
         { text: '−  Power', press: () => ship.adjustPower(-5) },
         { text: '+  Power', hint: (ship.acceleration / G).toFixed(1) + ' g', press: () => ship.adjustPower(5) },
         { text: 'Rotation assist', on: ship.rotationAssist, press: () => ship.rotationAssist = !ship.rotationAssist },
-        null,
+        carrier ? shuttle : ship.launchBlock ? null : { text: 'Launch Kestrel', press: () => { ship.launch(); board.mesh.visible = false } },
         { text: 'Coast', on: ship.assist === 'coast', press: () => ship.setAssist('coast') },
         { text: 'Dampeners', on: ship.assist === 'damp', press: () => ship.setAssist('damp') },
         { text: 'Hold position', on: ship.assist === 'hold', press: () => ship.setAssist('hold') },
@@ -276,7 +280,7 @@ export function panel(app: App) {
         { text: 'Exit ship', press: () => void app.pilot() },
         { text: headset.mixed ? 'Leave mixed reality' : 'Leave VR', press: () => headset.leave() },
         ship.landed ? lift : gear, ship.landed ? rover : hover,
-        ship.jumpTime ? null : seat,
+        ship.jumpTime ? null : shuttle,
       ])
       column(right, half, [
         ...worlds.slice(offset, offset + 12).map((s) => ({
@@ -637,7 +641,7 @@ export function panel(app: App) {
       const { name } = GEARS[Math.abs(clock.gear)]!
       const speed = clock.travelling ? 'travelling' : clock.paused ? 'paused' : clock.gear < 0 ? `${name}, backwards` : name.toLowerCase()
       const dateText = page === 'Replay' && app.history ? elapsed(clock.ut - app.history.start) : day(utToDate(clock.ut))
-      const when = app.ship ? app.ship.paused ? 'Paused' : app.ship.walker ? distance(app.ship.walker.distance) + ' from Asteria'
+      const when = app.ship ? app.ship.paused ? 'Paused' : app.ship.walker ? distance(app.ship.walker.distance) + ' from ' + app.ship.name
         : app.ship.planner ? 'Flight on hold' : app.ship.landed ? 'Landed on ' + app.ship.reference.body.name : app.ship.systems.offline ? 'Drives offline' : app.ship.drive.active ? 'Warp   ' + warpSpeed(app.ship.drive.speed)
         : 'Flight   ' + app.ship.rate + '×  ·  Brake ≈ ' + distance(app.ship.stoppingDistance) : `${dateText}, ${speed}${app.slow ? ' · ¼×' : ''}`
       const how = `${headset.rate} fps, ${Math.round(headset.share * 100)}%, ${Math.round(headset.work)} ms`

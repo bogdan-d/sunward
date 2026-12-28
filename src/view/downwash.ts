@@ -107,7 +107,7 @@ export class Downwash {
         }
         const left = k % 2 ? 1 : -1, fore = k % 4 < 2
         launch.set(left * .009, 0, fore ? -.014 : .012).applyQuaternion(rotation).projectOnPlane(local)
-        launch.applyAxisAngle(local, (random()-.5)*1.5).multiplyScalar(.7+random()*.6)
+        launch.applyAxisAngle(local, (random()-.5)*1.5).multiplyScalar(ground.scale * (.7+random()*.6))
         mote.at.copy(local).addScaledVector(launch, 1 / body.radius).normalize()
         mote.at.multiplyScalar(ground.radius(mote.at) + .00018)
         const speed = (.008+.022*random()) * (.6+.4*power)

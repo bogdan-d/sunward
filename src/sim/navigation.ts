@@ -2,7 +2,6 @@ import { Vector3 } from 'three'
 import { Orbit } from './kepler.ts'
 import { apsides } from './observe.ts'
 import type { Ship } from './ship.ts'
-import { KEEL, STAND } from './surface.ts'
 import { SECONDS_PER_DAY, type State } from './world.ts'
 
 const DEG = 180 / Math.PI
@@ -48,7 +47,7 @@ export function flightReadings(ship: Ship) {
   const p = position.clone().sub(host.position)
   // Near a solid world the local datum can be kilometres below the equatorial radius.
   const radius = ship.ground?.host === host && p.length() < host.body.radius * 1.25
-    ? ship.ground.radius(p.clone().normalize().applyQuaternion(host.spin.clone().invert())) + (ship.gear ? STAND : KEEL)
+    ? ship.ground.radius(p.clone().normalize().applyQuaternion(host.spin.clone().invert())) + ship.ground.bottom(ship.gear)
     : host.body.radius
   const v = world.motion(host.body.id).sub(velocity).negate()
   const offset = target.position.clone().sub(position)

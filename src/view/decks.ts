@@ -236,7 +236,8 @@ function writeConsole(display: Board, v: Interior) {
   display.mesh.position.x = hangar ? HANGAR.x : 0
   const door = v.aperture === 1 ? 'Doors open' : v.aperture === 0 ? 'Doors closed' : v.open ? 'Opening' : 'Closing'
   const values = 'Power  ' + percent(s.energy) + '     ·     Hull  ' + percent(s.hull) + '     ·     ' + Math.round(s.kelvin) + ' K'
-  const state = hangar ? [door, v.open, v.lights] : [s.status, s.simulation, s.cooling, s.shields, values]
+  const ready = hangar ? v.ship.launchBlock || (v.aperture === 1 ? 'Ready to launch' : 'Open bay doors to launch') : ''
+  const state = hangar ? [door, v.open, v.lights, ready] : [s.status, s.simulation, s.cooling, s.shields, values]
   display.write(state.join(), c => {
     c.fillStyle = '#071523'
     c.fillRect(0, 0, 620, 520)
@@ -248,9 +249,9 @@ function writeConsole(display: Board, v: Interior) {
       c.fillStyle = active ? '#144158' : '#112538'
       c.fillRect(23, y, 574, 85)
       display.line(key, 51, y + 39, 39, v.disabled(key) ? '#74889b' : '#edfbff')
-      display.line(v.disabled(key) ? '—' : active ? 'On' : 'Off', 482, y + 39, 37, active ? '#9fe9c0' : '#ffba79')
+      display.line(v.disabled(key) ? '—' : key === 'Launch Kestrel' ? '→' : active ? 'On' : 'Off', 482, y + 39, 37, active ? '#9fe9c0' : '#ffba79')
     })
-    display.line(hangar ? 'Survey shuttle   /   Docked' : s.simulation ? values : 'Enable Simulation to manage reserves', 36, 448, 32, '#aecfdd', 558)
+    display.line(hangar ? ready : s.simulation ? values : 'Enable Simulation to manage reserves', 36, 448, 32, '#aecfdd', 558)
   })
 }
 

@@ -4,7 +4,7 @@ import { FlightLab } from './flightlab.ts'
 import { landable } from './elevation.ts'
 import { sourcesAt } from './light.ts'
 import { Site } from './site.ts'
-import { Surface, STAND } from './surface.ts'
+import { Surface } from './surface.ts'
 import { SurfaceLog, SurfaceMap } from './surface-nav.ts'
 import { Walker } from './walker.ts'
 import { Interior } from './interior.ts'
@@ -13,6 +13,7 @@ import { SECONDS_PER_DAY, type State, type World } from './world.ts'
 import { Autopilot, type Command } from './autopilot.ts'
 import { Field } from './field.ts'
 import { Systems } from './systems.ts'
+import { Docking, Vessel } from './vessel.ts'
 import { arrivalRange, WarpDrive } from './warp.ts'
 import { flightReadings, type FlightReadings } from './navigation.ts'
 
@@ -153,13 +154,21 @@ export class Ship {
   }
 
   private surface(host: State) {
-    const ground = new Surface(host)
+    const ground = new Surface(host, this.hullMetres / 17.5)
     if (this.site?.host === host) ground.heights = this.site.ground.heights
     return ground
   }
 
   readonly drive = new WarpDrive()
-  readonly systems = new Systems()
+  readonly carrier = new Systems()
+  readonly shuttle = new Systems()
+  mothership?: Vessel
+  docking?: Docking
+  private jumpPort?: Vessel
+  get systems() { return this.mothership ? this.shuttle : this.carrier }
+  get name() { return this.mothership ? 'Kestrel' : 'Asteria' }
+  get hullMetres() { return this.mothership ? 2.65 : 17.5 }
+  get jumpingTo() { return this.jumpPort?.name ?? this.target.body.name }
   readonly lab: FlightLab
   field: Field | null = null
   private training = false
@@ -178,6 +187,7 @@ export class Ship {
 
   command(order: Command | null) {
     if (!order) {
+      this.docking = undefined
       if (this.autopilot) this.drive.cut()
       this.autopilot = null
       return
@@ -287,18 +297,76 @@ export class Ship {
 
   /** Leaving the controls keeps the ship's trajectory, time rate, assists and flight plan active. */
   changeSeat() {
-    if (this.walker || this.jumpTime || this.planner) return
+    if (this.walker || this.jumpTime || this.planner || this.mothership) return
     this.releaseControls()
     this.outside = false
     this.centerView()
     this.interior = this.interior ? undefined : new Interior(this)
   }
 
+  get launchBlock() {
+    if (this.mothership) return 'Shuttle away'
+    if (this.drive.active || this.jumpTime) return 'Exit warp first'
+    if (this.impact || this.systems.offline) return 'Systems offline'
+    if (this.walker || this.planner || this.landed || this.clearance < 30) return 'Climb above 30 km'
+    if (this.autopilot || this.assist !== 'coast') return 'Set the helm to Coast'
+    if (this.alert === 'collision') return 'Unsafe trajectory'
+    return ''
+  }
+
+  launch() {
+    if (this.launchBlock) return
+    const ship = new Vessel('Asteria', this.primary)
+    ship.position.copy(this.position)
+    ship.velocity.copy(this.velocity)
+    ship.attitude.copy(this.attitude)
+    this.shuttle.mode(this.carrier.simulation)
+    this.mothership = ship
+    ship.place(this, 0.1, 0.0015)
+    this.transfer(ship.host)
+  }
+
+  private transfer(host: State) {
+    this.stop()
+    this.interior = undefined
+    this.assist = 'coast'
+    this.gear = false
+    this.output = this.lift = 0
+    this.pinned = this.field = this.impact = this.site = this.planner = null
+    this.primary = host
+    this.external = false
+    this.ground = landable(host) ? this.surface(host) : null
+    this.ground?.sample(this)
+    this.clearance = this.altitude
+    this.refresh = 0
+  }
+
+  canDock(port: Vessel) {
+    return !this.walker && !this.interior && !this.planner && !this.landed && !this.impact && !this.jumpTime &&
+      !this.drive.active && !this.systems.offline && !port.lost && port.range(this) <= 15 && port.speed(this) < 0.25
+  }
+
+  dock(port = this.mothership) {
+    if (!port || !this.canDock(port)) return
+    this.takeControl()
+    this.releaseControls()
+    this.docking = new Docking(port)
+  }
+
+  private capture(port: Vessel) {
+    if (port !== this.mothership) return
+    this.position.copy(port.position)
+    this.velocity.copy(port.velocity)
+    this.attitude.copy(port.attitude)
+    this.mothership = undefined
+    this.transfer(port.host)
+  }
+
   steer(pitch: number, yaw: number, roll = 0) {
     if (this.paused || this.impact || this.jumpTime || this.walker?.map) return
     if (this.walker) return this.walker.look(pitch, yaw)
     if (this.landed) return this.look(yaw, pitch)
-    if (this.autopilot && (pitch || yaw || roll)) this.command(null)
+    if ((this.autopilot || this.docking) && (pitch || yaw || roll)) this.command(null)
     this.attitude.multiply(rotation.setFromEuler(turn.set(pitch, yaw, roll, 'YXZ'))).normalize()
   }
 
@@ -344,7 +412,7 @@ export class Ship {
 
   get roverAction() {
     const { ground, walker } = this
-    if (!ground?.parked || this.jumpTime || this.interior || walker?.map) return
+    if (!ground?.parked || this.jumpTime || this.interior || walker?.map || this.mothership) return
     if (!ground.rover) {
       if (!walker || walker.grounded && walker.distance >= 0.03 && walker.distance < 0.09) return 'Deploy rover'
       return
@@ -418,9 +486,10 @@ export class Ship {
   }
 
   /** A jump changes orbit at the midpoint. It never gives the ship a superluminal velocity. */
-  jump() {
-    if (this.walker || this.interior || this.jumpTime || !destination(this.target)) return
+  jump(port?: Vessel) {
+    if (this.walker || this.interior || this.jumpTime || !destination(this.target) || port?.lost) return
     this.stop()
+    this.jumpPort = port
     this.assist = 'coast'
     this.output = this.lift = 0
     this.jumpTime = 0.001
@@ -429,6 +498,8 @@ export class Ship {
 
   /** A prepared encounter starts with a fresh ship and keeps the pilot's controls, rate and mode. */
   arrive(target: State, at?: Vector3, velocity?: Vector3, face = target.position) {
+    this.mothership = this.jumpPort = undefined
+    this.shuttle.restore()
     this.interior = undefined
     this.planner = this.site = null
     this.target = target
@@ -578,6 +649,25 @@ export class Ship {
     }
   }
 
+  /** One shared drift, including while exploring a surface. Captures can shift the experiment origin. */
+  private advanceWorld(seconds: number, dt: number) {
+    const { world, mothership } = this, sim = world.sandbox
+    mothership?.drift(world, seconds)
+    origin.setScalar(0)
+    drift.setScalar(0)
+    if (sim) {
+      drift.copy(sim.originVelocity)
+      origin.copy(sim.origin).addScaledVector(drift, seconds)
+    }
+    world.update(world.ut + seconds / SECONDS_PER_DAY, true, false, dt)
+    if (sim) {
+      this.position.add(origin.sub(sim.origin))
+      this.velocity.add(drift.sub(sim.originVelocity))
+      this.lab.events(sim)
+    }
+    mothership?.finish(world, seconds, origin, drift)
+  }
+
   step(dt: number) {
     this.interior?.step(dt)
     if (!dt || this.paused || this.planner || this.walker?.map) return
@@ -585,15 +675,22 @@ export class Ship {
     this.lab.tick(dt)
     if (this.jumpTime) {
       const elapsed = this.jumpTime + dt
-      if (this.jumpTime < 1 && elapsed >= 1) this.orbit()
+      if (this.jumpTime < 1 && elapsed >= 1) {
+        const port = this.jumpPort
+        this.jumpPort = undefined
+        if (port && !port.lost) {
+          if (this.impact || this.systems.lost) this.systems.restore()
+          port.place(this, 0.22)
+          this.transfer(port.host)
+        } else this.orbit()
+      }
       this.jumpTime = elapsed >= 2 ? 0 : elapsed
       return
     }
     if (this.impact || this.systems.lost) return
     if (this.ground?.parked) {
-      const { world, ground } = this, seconds = dt * this.rate
-      world.update(world.ut + seconds / SECONDS_PER_DAY, true, false, dt)
-      if (world.sandbox) this.lab.events(world.sandbox)
+      const { ground } = this, seconds = dt * this.rate
+      this.advanceWorld(seconds, dt)
       if (!landable(ground.host)) {
         this.ground = null
         this.pinned = null
@@ -608,6 +705,8 @@ export class Ship {
     }
 
     this.drive.tick(dt)
+    if (this.docking && (this.brake || this.turn.lengthSq() || this.thrust.lengthSq() ||
+      this.drive.active || this.docking.target.lost)) this.command(null)
     if (this.autopilot && (!this.autopilot.goal.exists || (this.autopilot.command !== 'Maintain altitude' && this.target !== this.autopilot.goal) ||
       this.brake || this.turn.lengthSq() || this.thrust.lengthSq())) this.command(null)
     if (this.rotationAssist) this.angular.lerp(this.turn, 1 - Math.exp(-8 * dt))
@@ -617,7 +716,7 @@ export class Ship {
     if (this.brake) this.drive.cut()
     const { world, velocity } = this
     gravityAt(world, this.position, gravity)
-    const guided = this.autopilot?.update(this, dt, gravity, burn)
+    const guided = this.docking?.update(this, dt, gravity, burn) ?? this.autopilot?.update(this, dt, gravity, burn)
     const cruising = this.drive.active
     const seconds = cruising ? dt : dt * this.rate
     const impulse = guided ?? (cruising ? burn.setScalar(0) : this.engines(seconds))
@@ -642,19 +741,8 @@ export class Ship {
     velocity.addScaledVector(gravity, seconds / 2)
     this.position.addScaledVector(velocity, seconds).addScaledVector(impulse, seconds / 2)
     velocity.add(impulse)
-    // Do the drift in an inertial frame. Captures can replace the origin or change its momentum mid-step.
-    const sim = world.sandbox
-    if (sim) {
-      drift.copy(sim.originVelocity)
-      origin.copy(sim.origin).addScaledVector(drift, seconds)
-    }
-    world.update(world.ut + seconds / SECONDS_PER_DAY, true, false, dt)
+    this.advanceWorld(seconds, dt)
     if (this.hovering) this.ground!.rotateWithGround(this.attitude)
-    if (sim) {
-      this.position.add(origin.sub(sim.origin))
-      velocity.add(drift.sub(sim.originVelocity))
-      this.lab.events(sim)
-    }
     this.checkPath(seconds)
     let strike = 0
     if (this.field && !this.field.host.exists) this.field = null
@@ -674,10 +762,11 @@ export class Ship {
       velocity.addScaledVector(gravityAt(world, this.position, gravity), seconds / 2)
       if (this.ground) {
         this.ground.sample(this)
-        this.clearance = this.ground.height + STAND
+        this.clearance = this.ground.height + this.ground.stand
       }
     }
     if (this.pinned && !this.pinned.exists) this.setReference(null)
+    if (this.docking?.captured(this)) this.capture(this.docking.target)
     if (!destination(this.target)) this.select(1)
   }
 }

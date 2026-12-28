@@ -20,7 +20,7 @@ export function compass(board: Board, walker: Walker, head: Quaternion) {
     const range = frame.range(p)
     return { name, angle: Math.round(frame.bearing(p)) - bearing, range: range < 0.001 ? 'Here' : distance(range) }
   }
-  const home = to('Asteria', ground.local)
+  const home = to(ground.shipName, ground.local)
   const parked = ground.rover && !walker.vehicle ? to('Lynx', ground.rover.up) : undefined
   const goal = target && target.kind !== 'rover' ? to(target.name, target.local) : undefined
   board.write([bearing, home.angle, home.range, parked?.angle, parked?.range, goal?.name, goal?.angle, goal?.range].join('|'), c => {

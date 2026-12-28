@@ -38,7 +38,7 @@ export function sign(app: App) {
         'Flight is on hold until you close the survey.',
       ]
       else if (app.ship?.walker?.map) text = [
-        'The map faces north. The white arrow shows your heading. Asteria is marked in cyan.',
+        'The map faces north. The white arrow shows your heading. Your ship is marked in cyan.',
         'Use the trigger or pinch to survey a point. Choose Save waypoint to follow the amber arrow.',
         'Plant beacon places a signal mast one step ahead. Markers stay on this world during this flight.',
         sticks ? 'Close the map or press B or Y to continue.' : 'Pinch Close map to continue.',

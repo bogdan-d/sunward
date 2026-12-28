@@ -7,7 +7,7 @@ const { clamp, smoothstep } = MathUtils
 export const DECKS = ['Bridge', 'Observation', 'Engineering', 'Shuttle bay'] as const
 export type Deck = typeof DECKS[number]
 export const POWER = ['Simulation', 'Shields', 'Active cooling'] as const
-export const BAY = ['Bay doors', 'Work lights'] as const
+export const BAY = ['Bay doors', 'Work lights', 'Launch Kestrel'] as const
 export type Control = Deck | typeof POWER[number] | typeof BAY[number]
 export const DOOR = 2.62, LIFT = 6.4
 export const LIFT_PANEL = { x: 0, z: 8.82, y: 0.1, width: 1.24, height: 1.04, top: 0.22, row: 0.19 }
@@ -50,11 +50,13 @@ export class Interior {
       case 'Active cooling': return s.simulation && s.cooling
       case 'Bay doors': return this.open
       case 'Work lights': return this.lights
+      case 'Launch Kestrel': return false
       default: return this.deck === control
     }
   }
 
   disabled(control: Control) {
+    if (control === 'Launch Kestrel') return this.aperture !== 1 || !this.open || !!this.ship.launchBlock
     return !!this.destination || control === this.deck ||
       ((control === 'Shields' || control === 'Active cooling') && !this.ship.systems.simulation)
   }
@@ -68,6 +70,7 @@ export class Interior {
       case 'Active cooling': s.cooling = !s.cooling; break
       case 'Bay doors': this.open = !this.open; break
       case 'Work lights': this.lights = !this.lights; break
+      case 'Launch Kestrel': this.ship.launch(); break
       default: this.travel(control)
     }
   }

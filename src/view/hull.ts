@@ -30,7 +30,7 @@ export function parts() {
   const mesh = (exterior: boolean) => new Mesh(geometry(), paint({
     uniforms: {
       sun: { value: new Vector3() }, tintSun: { value: new Color() }, exterior: { value: exterior },
-      power: { value: 0 }, time: { value: 0 }, alert: { value: 0 },
+      power: { value: 0 }, time: { value: 0 }, alert: { value: 0 }, metres: { value: 17.5 },
       headlights: { value: false }, landingLights: { value: false },
     },
     vertexShader: `
@@ -48,13 +48,13 @@ export function parts() {
       varying vec3 at, n;
       uniform vec3 sun, tintSun;
       uniform bool exterior, headlights, landingLights;
-      uniform float power, time, alert;
+      uniform float power, time, alert, metres;
       void main() {
         vec3 N = normalize(n);
         float key = max(0., dot(N, sun));
         float fill = dot(N, vec3(-0.45,0.68,0.5)) * .5 + .5;
         vec3 light = vec3(.46,.69,1.) * (.08 + .52 * fill) + vec3(1.,.86,.68) * key * tintSun;
-        if (exterior && uFlashlight) light += flashlight(at*17.5, N);
+        if (exterior && uFlashlight) light += flashlight(at*metres, N);
         float gloss = pow(max(0., dot(N, normalize(sun + vec3(0.,0.,1.)))), 24.);
         vec3 hull = coat.rgb * light + .18 * tintSun * gloss;
         float pulse = alert * (.72 + .25 * sin(time * 4.));
@@ -275,9 +275,9 @@ export function undercarriage() {
     parked = pose
     const strokes = pads.map((pad) => {
       if (!ground || !pose) return 0
-      const p = pad.clone().applyQuaternion(pose).addScaledVector(ground.local, ground.radius(ground.local) + STAND)
+      const p = pad.clone().multiplyScalar(ground.scale).applyQuaternion(pose).addScaledVector(ground.local, ground.radius(ground.local) + ground.stand)
       const r = p.length()
-      return (ground.radius(p.normalize()) - r - 0.00006) / 0.0175
+      return (ground.radius(p.normalize()) - r - 0.00006) / (0.0175 * ground.scale)
     })
     for (let i = 0; i < position.count; i++) {
       const foot = (position.getX(i) > 0 ? 1 : 0) + (position.getZ(i) > 0 ? 2 : 0)

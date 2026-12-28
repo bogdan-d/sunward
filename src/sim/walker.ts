@@ -33,7 +33,7 @@ export class Walker {
   constructor(readonly ground: Surface, pose: Quaternion, private pitch: number, readonly log: SurfaceLog) {
     const { local, host } = ground
     log.park(ground.rover?.up)
-    this.up.set(0.032, 0, 0.053).applyQuaternion(pose).addScaledVector(local, host.body.radius).normalize()
+    this.up.set(0.032, 0, 0.053).multiplyScalar(ground.scale).applyQuaternion(pose).addScaledVector(local, host.body.radius).normalize()
     this.forward.copy(local).projectOnPlane(this.up).normalize()
     this.grip = groundKind(host.body.template ?? host.body.id) === 'ice' ? 0.42 : 0.85
     this.floor = ground.radius(this.up)

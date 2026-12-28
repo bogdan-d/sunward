@@ -107,6 +107,14 @@ In **Engineering**, walk up to the reactor console. **Simulation** enables finit
 
 In the **Shuttle bay**, turn left at the rail for the Kestrel console. Use **Work lights** to illuminate the shuttle and **Bay doors** to open the outer shutter. Follow the side walkways for a closer look at the shuttle.
 
+### Flying Kestrel
+
+In orbit, choose **Coast** on the helm and stay at least 30 km clear of the surface. Open the **Bay doors** and choose **Launch Kestrel** on the shuttle bay console. **Helm → Launch Kestrel** is a shortcut from the chair. You’ll be looking back at Asteria from 100 m astern and drifting apart at 1.5 m/s.
+
+Kestrel uses the same flight controls, landing survey and spacesuit as Asteria. It has its own power, temperature, shields and hull. Its landing footprint is much smaller. Lynx and the walkable decks stay aboard Asteria. The carrier coasts under gravity even while you’re on the ground. Its heading and system reserves stay fixed. Leave it on a safe trajectory. If it hits a world, **Lab → Reset flight** starts over.
+
+To return, choose **Dock with Asteria** under **Helm** or on the VR **Flight** panel. Start in space within 15 km at less than 250 m/s relative speed. The guidance system moves around the hull, aligns with the aft port and closes to within 70 cm at 0.5 m/s or less. Steering, thrust or braking interrupts the approach. For a distant return, **Jump near Asteria** first matches the carrier’s velocity 220 m behind it. Docking puts you back at the helm at your chosen flight rate.
+
 ### Landing and exploring on foot
 
 **Land** works on 26 round, solid worlds in the original system, including Mercury, Venus, Earth, the Moon, Mars, Europa and Titan. From orbit, guidance seeks level ground with daylight and, on moons, a view of the parent planet. Its phase depends on the date. From low altitude the ship tries to settle close to the point beneath it. During **Survey**, the ship can wait for an elevation map. Flight time stays at your chosen setting. Try 100× for the trip and 1× to fly the final metres yourself.

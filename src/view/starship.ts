@@ -11,7 +11,7 @@ import { Armrests, blinders } from './armrests.ts'
 import { rocks } from './rocks.ts'
 import { Chart, engineering } from './chart.ts'
 import { lightsAt, starColor } from './lighting.ts'
-import { bridge, cruiser, exhaust, undercarriage } from './hull.ts'
+import { bridge, cruiser, exhaust, kestrel, undercarriage } from './hull.ts'
 import { decks } from './decks.ts'
 import { DOOR } from '../sim/interior.ts'
 import type { Rig } from './camera.ts'
@@ -41,7 +41,7 @@ function instruments(board: Board, ship: Ship, throttle: number) {
   const alert = danger && danger.seconds < 120
   const drag = ship.systems.simulation && ship.systems.space.density > 0
   const state = ship.planner ? 'SURVEY' : ship.paused ? 'PAUSED' : ship.systems.offline ? 'OFFLINE' : ship.jumpTime ? 'JUMP' : ship.impact ? 'CONTACT'
-    : ship.landed ? 'LANDED' : ship.autopilot ? ship.autopilot.phase.toUpperCase()
+    : ship.landed ? 'LANDED' : ship.docking ? ship.docking.phase.toUpperCase() : ship.autopilot ? ship.autopilot.phase.toUpperCase()
     : drive.active ? 'WARP' : ship.brake ? 'BRAKING' : ship.hovering ? 'HOVER'
     : ship.thrust.lengthSq() && throttle ? ship.boost ? 'IMPULSE' : 'THRUST' : ship.assist.toUpperCase()
   const warning = !!ship.alert || ship.brake || ship.paused
@@ -49,6 +49,7 @@ function instruments(board: Board, ship: Ship, throttle: number) {
   const message = ship.impact ? 'Jump to recover' : ship.jumpTime ? target.body.gm ? 'Orbit insertion' : 'Rendezvous'
     : ship.systems.warning || ship.systems.offline ? ship.systems.status
     : ship.landed ? 'Touchdown · Engines idle'
+    : ship.docking ? ship.docking.target.name + ' · ' + distance(ship.docking.target.range(ship)) + ' · ' + speed(ship.docking.target.speed(ship))
     : ground && ship.autopilot?.command === 'Land' ? 'Auto · ' + ship.autopilot.phase
     : alert && !ship.hovering ? (drag ? 'Vacuum impact · ' : 'Coast impact · ') + danger.body.body.name + ' in ' + countdown(danger.seconds)
     : pin ? directions(ship)
@@ -61,7 +62,7 @@ function instruments(board: Board, ship: Ship, throttle: number) {
   const stop = ship.systems.offline ? 'Drives offline' : drive.active ? 'Impulse · ' + speed(v)
     : ground ? 'Landing gear · ' + (ship.gear ? 'Down' : 'Up') : 'Brake ≈ ' + distance(ship.stoppingDistance)
   const reading = drive.active ? warpSpeed(drive.speed) : speed(v)
-  board.write([destination, state, ship.rate, target.body.id, reference.body.id, range, reading, distance(alt), message, power, engine, stop].join('|'), (c) => {
+  board.write([ship.name, destination, state, ship.rate, target.body.id, reference.body.id, range, reading, distance(alt), message, power, engine, stop].join('|'), (c) => {
     const rect = (x: number, y: number, w: number, h: number, color: string) => {
       c.fillStyle = color
       c.fillRect(x, y, w, h)
@@ -77,7 +78,7 @@ function instruments(board: Board, ship: Ship, throttle: number) {
       rect(x, 0, w, 5, color)
       rect(x, 208, w, 2, '#395465')
     }
-    label('A S T E R I A', 38, 77, 44, chalk)
+    label(ship.name.toUpperCase().split('').join(' '), 38, 77, 44, chalk)
     label('SURVEY   07     /     ' + (drive.active ? 1 : ship.rate) + '×', 40, 130, 27, cyan)
     label(stop, 40, 175, 27, grey, 342)
     label(ship.impact ? 'IMPACT SPEED' : drive.active ? 'WARP SPEED' : 'SPEED', 439, 49, 25, cyan)
@@ -172,6 +173,7 @@ export class Starship {
   private readonly cabin = new Group()
   private readonly decks: ReturnType<typeof decks>
   private readonly ship = cruiser()
+  private shuttle?: ReturnType<typeof kestrel>
   private readonly jets = exhaust()
   private readonly legs = undercarriage()
   private readonly nav = locator('bearing')
@@ -222,7 +224,19 @@ export class Starship {
   update(pilot: Ship, rig: Rig, headset: Headset, dt: number) {
     const vr = headset.on
     const { eye, camera: { aspect } } = rig
-    const { root, ship, helm, nav, course, jump, panel } = this
+    const { root, helm, nav, course, jump, panel } = this
+    const home = pilot.mothership
+    if (home && !this.shuttle) {
+      this.shuttle = kestrel()
+      Object.assign(this.shuttle.material.uniforms, this.landscape.lamp)
+      root.add(this.shuttle)
+    }
+    if (this.shuttle) this.shuttle.visible = false
+    const ship = home ? this.shuttle! : this.ship
+    if (this.jets.parent !== ship) {
+      ship.add(this.jets, this.legs.mesh)
+      this.legs.mesh.material = ship.material
+    }
     root.position.copy(eye)
     root.quaternion.copy(pilot.external || pilot.walker ? pilot.view : pilot.attitude)
     root.scale.setScalar(eye.length())
@@ -280,6 +294,7 @@ export class Starship {
     }
     const alert = !!pilot.alert
     const uniforms = (ship.visible ? ship : helm).material.uniforms
+    uniforms.metres!.value = pilot.hullMetres
     uniforms.time!.value = this.time
     uniforms.power!.value = power
     uniforms.alert!.value = alert ? 1 : 0
@@ -295,6 +310,21 @@ export class Starship {
     } else {
       uniforms.tintSun!.value.setScalar(0)
       light.setScalar(0)
+    }
+    if (home) {
+      const hull = this.ship
+      hull.visible = !home.lost && home.range(pilot) < 70
+      if (hull.visible) {
+        inverse.copy(root.quaternion).invert()
+        hull.position.subVectors(home.position, rig.observer).applyQuaternion(inverse).divideScalar(rig.localKm)
+        hull.scale.setScalar(0.0175 / rig.localKm)
+        hull.quaternion.multiplyQuaternions(inverse, home.attitude)
+        const u = hull.material.uniforms
+        u.sun!.value.copy(light).applyQuaternion(inverse.copy(home.attitude).invert())
+        u.tintSun!.value.copy(uniforms.tintSun!.value)
+        u.time!.value = this.time
+        u.power!.value = 0
+      }
     }
     this.swarm.update(pilot, eye.length(), light, this.time)
     this.helmet.update(pilot, headset, rig.camera, light, dt)

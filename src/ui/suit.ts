@@ -22,7 +22,7 @@ export function suitControls(app: App) {
   const menu = h('div', { class: 'sheet suit-settings', attr: { id: 'suit-settings', popover: 'auto' } },
     visor, reflections, steady,
     h('p', {}, 'Steady footing adds grip, shortens jumps and smooths landings.'),
-    h('p', {}, 'Deploy Lynx from the bridge or 30–90 m from Asteria. Enter within 6 m. Board the ship to retrieve it.'),
+    h('p', {}, 'Asteria carries Lynx. Deploy it from the bridge or 30–90 m from Asteria. Enter within 6 m. Board Asteria to retrieve it.'),
     h('p', {}, FINGERS ? 'Drag to look. Hold Walk or Back to move. Hold Run with either to go faster.'
       : 'Drag or use arrows to look. Walk with W A S D, hold Shift to run. Space jumps and F switches the light.'), pause)
   const map = surfaceMap(app)
