@@ -1,9 +1,10 @@
+import { Vector3 } from 'three'
 import type { Body } from '../data/bodies.ts'
 import FACTS from '../data/facts.json'
 import type { Particle } from './gravity.ts'
 import { diskAt, horizon, SIGMA } from './accretion.ts'
 import { ringAt, ringEvent, ringShade, type RingState, type RingEvent } from './rings.ts'
-import { flashFlux } from './supernova.ts'
+import { flashFlux, shellCentre } from './supernova.ts'
 import { environmentState, evolveEnvironment, type Environment } from './environment.ts'
 
 export const SOLAR_TEMPERATURE = 5772
@@ -71,6 +72,7 @@ export function evolve(s: Heat, flux: number, seconds: number) {
 }
 
 export type LightSource = Pick<Particle, 'p' | 'radius' | 'power' | 'disk' | 'flash'>
+const flashPosition = new Vector3()
 
 export function incoming(target: Pick<Particle, 'p' | 'radius'>, stars: LightSource[], ring?: RingState, seconds = 0) {
   let flux = 0
@@ -79,7 +81,16 @@ export function incoming(target: Pick<Particle, 'p' | 'radius'>, stars: LightSou
     const light = ring ? 1 - ringShade(ring, target.radius, x, y, z) : 1
     const d2 = x * x + y * y + z * z
     flux += light * (star.power ?? 0) / Math.max((star.disk ? 3 * star.radius : star.radius) ** 2, d2)
-    if (star.flash) flux += light * flashFlux(star.flash.source, star.flash.ut + seconds / 86400, d2)
+    if (star.flash) {
+      const { source } = star.flash, ut = star.flash.ut + seconds / 86400
+      const p = shellCentre(source, ut, flashPosition)
+      if (!p) flux += light * flashFlux(source, ut, d2)
+      else {
+        const dx = target.p.x - p.x, dy = target.p.y - p.y, dz = target.p.z - p.z
+        const through = ring ? 1 - ringShade(ring, target.radius, dx, dy, dz) : 1
+        flux += through * flashFlux(source, ut, dx * dx + dy * dy + dz * dz)
+      }
+    }
   }
   return flux
 }

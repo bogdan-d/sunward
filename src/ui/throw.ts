@@ -93,7 +93,7 @@ export function thrower(app: App) {
   const since = h('span')
   const replay = timeline(app)
   const monitor = orbitMonitor()
-  const drift = h('p', { class: 'drift', hidden: true, attr: { title: 'Fractional changes since the start, including any interventions' } })
+  const drift = h('p', { class: 'orbit-report', hidden: true })
   const banner = h('div', { class: 'banner', hidden: true }, h('p', {}, since), drift, replay.toggle, h('button', { on: { click: () => app.restore() } }, 'Put everything back'), news)
   let quiet = 0, torn = false
   let run = app.history
@@ -112,9 +112,11 @@ export function thrower(app: App) {
     sheet,
     tick() {
       replay.tick()
-      if (!app.world.sandbox?.baseline && drift.hidden) return
-      const text = monitor(app.world.sandbox).join(' · ')
+      const sim = app.world.sandbox
+      if (!sim?.baseline && !sim?.blasts.length && drift.hidden) return
+      const text = monitor(app.world).join(' · ')
       if (drift.textContent !== text) {
+        drift.title = sim?.baseline ? 'Fractional changes since the start, including any interventions' : 'Relative speed and escape speed of the pair'
         drift.textContent = text
         drift.hidden = !text
       }

@@ -1,6 +1,8 @@
 import type { App } from '../app.ts'
 import type { Recording } from '../sim/history.ts'
 import type { Sandbox } from '../sim/sandbox.ts'
+import type { World } from '../sim/world.ts'
+import { recoilReport } from './stellar.ts'
 import { OVERLAYS } from '../view/observations.ts'
 import { duration, h, mark } from './dom.ts'
 import { comparison } from './comparison.ts'
@@ -18,10 +20,13 @@ export function elapsed(days: number) {
 export function orbitMonitor() {
   let last: Sandbox | null = null, next = 0, lines: string[] = []
   const fraction = (value: number) => value === 0 ? '0' : value.toExponential(1).replace('-', '−')
-  return (sim: Sandbox | null) => {
+  return (world: World) => {
+    const sim = world.sandbox
     if (sim === last && performance.now() < next) return lines
     last = sim
     next = performance.now() + 250
+    const pair = recoilReport(world)
+    if (pair) return lines = [pair.status, pair.speed.toFixed(1) + ' km/s', 'Escape at ' + pair.orbit.escape.toFixed(1) + ' km/s']
     const drift = sim?.drift
     return lines = drift ? [
       drift.years.toFixed(2) + ' yr',

@@ -2,6 +2,8 @@ import type { Body } from '../data/bodies.ts'
 import type { Change } from '../sim/experiment.ts'
 import { isHole, massLabel } from '../sim/experiment.ts'
 import { explosionAt } from '../sim/supernova.ts'
+import type { World } from '../sim/world.ts'
+import { readings } from '../sim/observe.ts'
 import { distance, number } from './dom.ts'
 import { ageLabel, DWARF, END, expands, luminosity, massive, PEAK, phase, rateName, RATES, type StellarTrack } from '../sim/stellar.ts'
 
@@ -16,7 +18,7 @@ export function stellarReadings(b: Body, s: StellarTrack): [string, string][] {
 
 export function blastReadings(b: Body, ut: number): [string, string][] {
   const blast = b.blast!, { days, brightness, radius } = explosionAt(blast, ut)
-  return [
+  const rows: [string, string][] = [
     ['Remnant', isHole(b) ? 'Black hole' : 'Neutron star'],
     ['Since collapse', days < 1 ? `${number(days * 24)} h` : `${number(days)} days`],
     ['Ejected mass', massLabel(blast.ejecta)],
@@ -24,6 +26,18 @@ export function blastReadings(b: Body, ut: number): [string, string][] {
     ['Expansion', `${number(blast.speed)} km/s`],
     ['Flash', `${number(brightness)} L☉`],
   ]
+  if (blast.launch) rows.push(['Kick along orbit', number(blast.launch.kick) + ' km/s'])
+  return rows
+}
+
+export function recoilReport(world: World) {
+  const core = world.sandbox?.blasts.find(b => b.blast?.launch)
+  const launch = core?.blast?.launch
+  if (!core || !launch) return
+  const orbit = readings(world, core)
+  if (!orbit) return
+  const speed = world.velocity(core.id).distanceTo(world.velocity(orbit.host.id))
+  return { core, orbit, kick: launch.kick, speed, status: orbit.bound ? 'Bound pair' : 'Unbound pair' }
 }
 
 /** The headset and the desktop issue identical, recordable changes. */

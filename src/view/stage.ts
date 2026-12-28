@@ -4,6 +4,7 @@ import { BODIES, body, type Body, type BodyId } from '../data/bodies.ts'
 import { LOOKS } from '../data/looks.ts'
 import { isHole, templateOf } from '../sim/experiment.ts'
 import { AU, TRACKS, type World } from '../sim/world.ts'
+import { shellCentre } from '../sim/supernova.ts'
 import { Accretion } from './accretion.ts'
 import { Sight } from './ball.ts'
 import { Belts } from './belts.ts'
@@ -670,9 +671,13 @@ export class Stage {
 
   private updateShells() {
     let active = 0
-    for (const star of this.world.sandbox?.blasts ?? []) {
+    const sim = this.world.sandbox
+    if (sim) for (const star of sim.blasts) {
       const state = this.scale.shell(star), d = this.get(star.id)
-      if (!state || !this.sight.has(d.rel, 1.25 * state.size) || d.pixels * state.size / d.size < 0.5) continue
+      if (!state) continue
+      const centre = shellCentre(star.blast!, this.world.ut, V)
+      const at = centre ? this.scale.apply(body('sun'), centre.sub(sim.origin)).sub(this.rig.target) : d.rel
+      if (!this.sight.has(at, 1.25 * state.size) || !centre && d.pixels * state.size / d.size < 0.5) continue
       let shell = this.shells[active++]
       if (!shell) {
         shell = new Ejecta()
@@ -680,7 +685,7 @@ export class Stage {
         this.shells.push(shell)
         this.scene.add(shell.group)
       }
-      shell.update(d.rel, state.size, state.days, state.brightness)
+      shell.update(at, state.size, state.days, state.brightness)
     }
     for (let i = active; i < this.shells.length; i++) this.shells[i]!.group.visible = false
   }

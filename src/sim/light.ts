@@ -2,7 +2,7 @@ import type { Vector3 } from 'three'
 import { body } from '../data/bodies.ts'
 import { radiation, SOLAR_TEMPERATURE, starTemperature } from './thermal.ts'
 import { SOLAR_FLUX, type State, type World } from './world.ts'
-import { flashFlux } from './supernova.ts'
+import { flashFlux, shellCentre } from './supernova.ts'
 
 const SUN = body('sun')
 
@@ -26,7 +26,9 @@ export function sourcesAt(world: World, position: Vector3) {
     lights.push({ source, intensity, kelvin: d.kelvin, radius: d.inner })
   }
   for (const m of sim.blasts) {
-    const source = world.get(m.id), blast = m.blast!
+    const core = world.get(m.id), blast = m.blast!
+    const positionAtFlash = shellCentre(blast, world.ut)
+    const source = positionAtFlash ? { ...core, position: positionAtFlash.sub(sim.origin) } : core
     const r2 = source.position.distanceToSquared(position)
     if (!r2) continue
     const intensity = flashFlux(blast, world.ut, r2) / SOLAR_FLUX

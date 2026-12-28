@@ -869,6 +869,8 @@ export class Ship {
       return
     }
     if (this.impact || this.systems.lost) return
+    const sim = this.world.sandbox
+    if (sim?.blasts.length) this.systems.space.inertialStart.addVectors(this.position, sim.origin)
     if (this.moored || this.ground?.parked) {
       const { moored, ground, world, systems } = this, seconds = dt * this.rate
       // The station or ground carries the hull, but a passing shell can still strike it.

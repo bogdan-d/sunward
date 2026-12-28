@@ -8,7 +8,7 @@ Phase 11 connects flight to the physics roadmap below. Resume with the first unc
 
 - [x] Track when the ejecta reach each moving world, separately from the earlier flash. Record shock arrival on the timeline.
 - [x] Model the effects of ejecta impacts on motion, heat and atmospheric loss. Use the same starting conditions at several explosion distances to compare outcomes.
-- [ ] Add recoil to neutron stars and black holes at core collapse. Check how a kick changes a binary companion’s orbit or ejects it.
+- [x] Add recoil to neutron stars and black holes at core collapse. Check how a kick changes a binary companion’s orbit or ejects it.
 - [ ] Extend the existing stellar wind capture model to handle mass transfer in close binaries, including Roche-lobe overflow and the resulting orbital changes.
 
 ## 6G — Relativistic gravity

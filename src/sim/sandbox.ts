@@ -14,7 +14,7 @@ import { canHostRing, formRing, ringAt, ringShade, type DebrisRing, type RingEve
 import { Recording, intervention, type Event, type Frame, type Layout } from './history.ts'
 import type { Request, Result } from './gravity.worker.ts'
 import { captureWind, END, massive, PEAK, phase, stellarState, trackFor } from './stellar.ts'
-import { collapse, flashFlux, shockWorld } from './supernova.ts'
+import { collapse, flashFlux, recoil, shellCentre, shockWorld } from './supernova.ts'
 import { hierarchical, orbitFactor, type Gravity } from './relativity.ts'
 import { embryos, type Formation } from './formation.ts'
 import { balance, changeSince, planetSystems, type Balance } from './long-orbits.ts'
@@ -166,8 +166,10 @@ export class Sandbox {
     const light = (p: Vector3) => ring ? 1 - ringShade(ring, surface!.radius, p.x - at.x, p.y - at.y, p.z - at.z) : 1
     for (const star of this.stars)
       flux += light(star.p) * radiation(star.radius, starTemperature(star)!) / Math.max(star.radius ** 2, star.p.distanceToSquared(at))
-    for (const source of this.blasts)
-      flux += light(source.p) * flashFlux(source.blast!, this.ut, source.p.distanceToSquared(at))
+    for (const source of this.blasts) {
+      const p = shellCentre(source.blast!, this.ut) ?? source.p
+      flux += light(p) * flashFlux(source.blast!, this.ut, p.distanceToSquared(at))
+    }
     for (const d of this.accretion) {
       const p = this.find(d.disk.host)!.p
       flux += light(p) * d.power / Math.max(d.inner ** 2, p.distanceToSquared(at))
@@ -381,7 +383,7 @@ export class Sandbox {
       if (!m) throw new Error('That object is gone')
       switch (action.kind) {
         case 'supernova':
-          this.explode(m, extra)
+          this.explode(m, extra, action.kick)
           break
         case 'evolve': {
           const track = trackFor(m)
@@ -631,7 +633,7 @@ export class Sandbox {
         const star = this.masses[source]!, world = this.masses[target]!, blast = star.blast!
         star.blast = { ...blast, reached: [...(blast.reached ?? []), world.id] }
         const before = { ...world }
-        const { dv, rise, loss } = shockWorld(star, world, direction)
+        const { dv, rise, loss } = shockWorld(star, world, direction, this.ut)
         const air = loss ? ` · ${+(100 * loss).toPrecision(3)}% air stripped` : ''
         arrivals.push({ kind: 'impact', focus: world.id,
           text: `Supernova ejecta reached ${world.name} · Δv ${+(1000 * dv).toPrecision(3)} m/s · +${+rise.toPrecision(3)} K${air}` })
@@ -797,7 +799,7 @@ export class Sandbox {
     this.sample(events, true)
   }
 
-  private explode(star: Mass, events: Event[]) {
+  private explode(star: Mass, events: Event[], kick?: number) {
     const remnant = collapse(star, this.ut)
     if (!remnant) throw new Error('Core collapse requires a massive star')
     // The catalogue Sun has a permanent surface mesh. Its successor needs a guest identity.
@@ -808,6 +810,7 @@ export class Sandbox {
       return
     }
     const core: Mass = { ...body(id), ...remnant, p: star.p, v: star.v }
+    if (kick != null) recoil(core, this.centre, kick)
     this.masses[this.masses.indexOf(star)] = core
     if (this.centre === star) this.centre = core
     if (star.id !== id) this.bound.delete(star.id)
@@ -815,6 +818,12 @@ export class Sandbox {
     const text = `${star.name} went supernova, leaving a ${isHole(core) ? 'black hole' : 'neutron star'}`
     this.collisions.push({ lost: star.id, into: id, message: text })
     events.push({ kind: 'impact', focus: id, text })
+    if (kick != null && core !== this.centre) {
+      const speed = core.v.distanceTo(this.centre.v)
+      const escape = Math.sqrt(2 * (core.gm + this.centre.gm) / core.p.distanceTo(this.centre.p))
+      const outcome = speed < escape ? 'Bound pair' : 'Unbound pair'
+      events.push({ kind: 'orbit', focus: id, text: `${outcome} · ${kick} km/s kick · ${speed.toFixed(1)} km/s relative · escape at ${escape.toFixed(1)} km/s` })
+    }
   }
 
   /** An instantaneous age jump still sweeps everything between the old and new photosphere. */

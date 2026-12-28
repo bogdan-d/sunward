@@ -6,6 +6,8 @@ import { defaults, prepareScenario, SCENARIOS } from '../src/sim/scenarios.ts'
 import { AU } from '../src/sim/world.ts'
 import { recordedReading } from '../src/sim/compare.ts'
 import { sampleAt } from '../src/sim/history.ts'
+import { shellCentre } from '../src/sim/supernova.ts'
+import { Vector3 } from 'three'
 
 const preset = (name: string) => SCENARIOS.find((s) => s.name === name)!
 
@@ -124,6 +126,28 @@ test('a fast run stops at the moving Earth once, including across saved shock bo
   const saved = file.layouts.at(-1)!.bodies.find(b => b.id === star.id)!.blast!
   saved.reached = ['earth', 'earth']
   expect(() => unpack(file)).toThrow()
+})
+
+test('a retrograde kick can hold either remnant in orbit, with the opposite momentum in the gas', () => {
+  for (const mass of [12, 30]) for (const kick of [-150, 0, 150]) {
+    const { sim, start } = prepareScenario(preset('Binary recoil'), [2027, mass, kick])
+    const core = sim.blasts[0]!, sun = sim.find('sun')!, blast = core.blast!
+    const initial = sim.recording!.frames.at(-2)!
+    const k = 6 * (1 + initial.layout.bodies.findIndex(b => b.id === core.id))
+    const before = new Vector3().fromArray(initial.state, k + 3).multiplyScalar(mass * SOLAR_GM)
+    const after = new Vector3().fromArray(blast.launch!.v).multiplyScalar(blast.ejecta).addScaledVector(core.v, core.gm)
+    expect(after.distanceTo(before) / before.length()).toBeLessThan(1e-14)
+    sim.advance(start + 1.5)
+    const escape2 = 2 * (sun.gm + core.gm) / sun.p.distanceTo(core.p)
+    expect(core.v.distanceToSquared(sun.v) < escape2).toBe(kick < 0)
+    const { history } = unpack(JSON.parse(JSON.stringify(archive(sim, 4))))
+    const hit = history.frames.find(f => f.events.some(e => e.focus === 'earth' && e.text.includes('ejecta')))!
+    sim.restore(hit)
+    const earth = sim.find('earth')!, saved = sim.blasts[0]!.blast!
+    const range = earth.p.distanceTo(shellCentre(saved, hit.ut)!) - earth.radius - saved.radius
+    expect(Math.abs(range / saved.speed - (hit.ut - start) * 86400)).toBeLessThan(0.002)
+    expect(recordedReading(hit, 'earth')!.flux).toBeCloseTo(sim.climate('earth')!.flux, 1)
+  }
 })
 
 test('a closer shell delivers a stronger outward impulse, more heating and more atmospheric loss', () => {

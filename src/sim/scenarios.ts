@@ -41,6 +41,8 @@ function parameter(label: string, unit: string, initial: number, ...options: num
 export const YEAR = parameter('Start year', '', 2027, 1900, 2000, 2027, 2050, 2100, 2200)
 const separation = parameter('Separation', 'AU', 3, 0.5, 1, 2, 3, 5, 10, 30)
 const starMass = parameter('Star mass', 'Suns', 1, 0.25, 0.5, 1, 2, 5, 10)
+export const kicks = [-150, 0, 150, 300, -300, -225, -75]
+export const binaryDistance = 0.12 * AU
 const star = (world: World, mass: number) => ({
   ...guest(world, PRESETS.find((p) => p.name === 'Star')!)!,
   gm: mass * SOLAR_GM, radius: 695700 * mass ** 0.7, temperature: 5772 * mass ** 0.42,
@@ -169,6 +171,18 @@ export const SCENARIOS: readonly Scenario[] = [
     prepare(world, planets) {
       const last = world.states.filter(s => s.body.kind === 'planet')[planets - 1]!
       return { focus: 'sun', span: last.position.length(), planets, changes: [] }
+    },
+  },
+  {
+    name: 'Binary recoil', icon: 'reddwarf', gear: 4,
+    description: 'A companion collapses beside the Sun. A negative kick opposes its motion. Compare −150 km/s and zero to see whether the pair stays bound.',
+    parameters: [parameter('Star mass', 'Suns', 12, 8, 12, 20, 25, 30, 35), parameter('Kick along orbit', 'km/s', -150, ...kicks)],
+    prepare(world, mass, kick) {
+      const object = { ...star(world, mass), name: 'Vesper' }
+      return { focus: 'sun', span: 1.4 * binaryDistance, changes: [
+        { kind: 'add', object, ...orbitAround(world, 'sun', object, binaryDistance, 0, 0) },
+        { kind: 'supernova', id: object.id, kick },
+      ] }
     },
   },
   {

@@ -1,4 +1,4 @@
-import type { Vector3 } from 'three'
+import { Vector3 } from 'three'
 import type { Body, BodyId } from '../data/bodies.ts'
 import type { Mass } from './debris.ts'
 import { conditions } from './environment.ts'
@@ -7,14 +7,35 @@ import { horizon, SOLAR_GM } from './experiment.ts'
 import { LIGHT_SPEED } from './relativity.ts'
 import { massive, trackFor } from './stellar.ts'
 
-/** One free-expanding shell, anchored to the remnant. No gravitational mass is assigned to the escaping gas. */
+/** One expanding shell. Its escaping gas is outside the gravitational system. */
 export interface Blast {
   ut: number
   radius: number
   ejecta: number
   speed: number
+  /** Signed kick in km/s and the resulting ballistic shell in inertial coordinates. */
+  launch?: { kick: number; p: number[]; v: number[] }
   /** Shared with earlier layouts. Always replace this list when the shell reaches a world. */
   reached?: readonly BodyId[]
+}
+
+/** A positive impulse adds to the progenitor's motion relative to the primary.
+ * The escaping mass takes the opposite impulse. */
+export function recoil(core: Mass, primary: Mass, kick: number) {
+  const blast = core.blast!
+  const direction = core.v.clone().sub(primary.v).normalize()
+  if (!direction.lengthSq()) direction.x = 1
+  const gas = core.v.clone().addScaledVector(direction, -kick * core.gm / blast.ejecta)
+  blast.launch = { kick, p: core.p.toArray(), v: gas.toArray() }
+  core.v = core.v.clone().addScaledVector(direction, kick)
+}
+
+/** Unkicked legacy shells follow the remnant. A kick, including a zero-kick
+ * control in the same experiment, gives the gas its own trajectory. */
+export function shellCentre(blast: Blast, ut: number, out?: Vector3) {
+  if (!blast.launch) return
+  const { p, v } = blast.launch, t = (ut - blast.ut) * 86400
+  return (out ?? new Vector3()).set(p[0]! + t * v[0]!, p[1]! + t * v[1]!, p[2]! + t * v[2]!)
 }
 
 /** Split the next drift at a moving shell. Approach conservatively, refining down to a millisecond. */
@@ -22,14 +43,21 @@ export function shellWatches(input: Particle[], direction: number) {
   const watches: { source: number; target: number; gap: (t: number) => number; limit: (t: number) => number }[] = []
   input.forEach(({ flash, p, v }, source) => {
     if (!flash || (flash.ut - flash.source.ut) * direction < 0) return
-    const { speed, reached } = flash.source
+    const { speed, reached, launch } = flash.source
     const start = explosionAt(flash.source, flash.ut).radius
+    const centre = shellCentre(flash.source, flash.ut)
+    const drift = launch && new Vector3().fromArray(launch.v)
+    const velocity = drift ?? v
+    const at = new Vector3()
     input.forEach((b, target) => {
       if (!b.id || !b.gm || !b.heat || reached?.includes(b.id)) return
-      const gap = (t: number) => Math.hypot(b.p.x - p.x, b.p.y - p.y, b.p.z - p.z) - b.radius - start - Math.abs(t) * speed
+      const gap = (t: number) => {
+        const c = centre && drift ? at.copy(centre).addScaledVector(drift, t) : p
+        return Math.hypot(b.p.x - c.x, b.p.y - c.y, b.p.z - c.z) - b.radius - start - Math.abs(t) * speed
+      }
       // Older recordings and late additions can start behind the shell. Allow an exact pre-impact branch.
       if (gap(0) < -0.002 * speed) return
-      const limit = (t: number) => Math.max(0.001, gap(t) / (speed + Math.hypot(b.v.x - v.x, b.v.y - v.y, b.v.z - v.z)))
+      const limit = (t: number) => Math.max(0.001, gap(t) / (speed + Math.hypot(b.v.x - velocity.x, b.v.y - velocity.y, b.v.z - velocity.z)))
       watches.push({ source, target, gap, limit })
     })
   })
@@ -37,11 +65,11 @@ export function shellWatches(input: Particle[], direction: number) {
 }
 
 /** Project a spherical shell onto the world's disk. The escaping material is outside the gravity model. */
-export function shockWorld(star: Mass, world: Mass, direction: number) {
-  const { ejecta, speed } = star.blast!
-  const radial = world.p.clone().sub(star.p)
+export function shockWorld(star: Mass, world: Mass, direction: number, ut: number) {
+  const { ejecta, speed, launch } = star.blast!
+  const radial = world.p.clone().sub(shellCentre(star.blast!, ut) ?? star.p)
   const r = Math.max(world.radius, radial.length())
-  const relative = radial.setLength(direction * speed).add(star.v).sub(world.v)
+  const relative = radial.setLength(direction * speed).add(launch ? new Vector3().fromArray(launch.v) : star.v).sub(world.v)
   const v = relative.length()
   const intercepted = ejecta * (world.radius / (2 * r)) ** 2
   const fraction = intercepted / (world.gm + intercepted)

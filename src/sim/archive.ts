@@ -79,6 +79,11 @@ function readLayout(raw: Layout): Layout {
       check(!stellar && (template === 'sun' || template === 'blackhole') && date(blast.ut))
       check(bounded(blast.radius, 1e11) && blast.radius > 0 && bounded(blast.ejecta, 1e17) && blast.ejecta > 0)
       check(bounded(blast.speed, 30000) && blast.speed > 0)
+      if (blast.launch !== undefined) {
+        const launch = blast.launch
+        check(launch && bounded(launch.kick, 3000))
+        for (const a of [launch.p, launch.v]) check(Array.isArray(a) && a.length === 3 && a.every(x => bounded(x, 1e28)))
+      }
       const ids = blast.reached
       if (ids !== undefined) check(Array.isArray(ids) && ids.length <= BODIES.length && ids.every(known) && new Set(ids).size === ids.length)
     }

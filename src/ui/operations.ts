@@ -242,7 +242,7 @@ export class Operations {
       const { blast, range, shock, flash, flux } = forecast
       return {
         title: 'Blast monitor · ' + forecast.name,
-        readout: 'Range · ' + distance(range) + ' from the remnant',
+        readout: 'Range · ' + distance(range) + (blast.launch ? ' from shell centre' : ' from the remnant'),
         tip: 'Flight time at your current relative velocity. The flash heats the hull first. Gas can hit later, even while docked.',
         stats: [
           ['Flash', ship.drive.active ? 'In warp' : arrival(flash)], ['Shock', ship.drive.active ? 'In warp' : arrival(shock)],

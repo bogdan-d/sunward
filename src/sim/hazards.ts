@@ -7,7 +7,7 @@ import { templateOf } from './experiment.ts'
 import { G } from './propulsion.ts'
 import type { RingState } from './rings.ts'
 import type { Ship } from './ship.ts'
-import { blastTiming, explosionAt, flashFlux } from './supernova.ts'
+import { blastTiming, explosionAt, flashFlux, shellCentre } from './supernova.ts'
 import { AU, SECONDS_PER_DAY, SOLAR_FLUX, type State, type World } from './world.ts'
 
 const pole = new Vector3(), radial = new Vector3(), air = new Vector3(), side = new Vector3()
@@ -94,14 +94,15 @@ function ringStrike(start: Vector3, end: Vector3, seconds: number, gm: number, r
 
 /** Follow the next incoming shell, then keep the most recent blast available for inspection. */
 export function blastForecast({ world, position, velocity }: Ship) {
-  const sources = world.sandbox?.blasts
-  if (!sources?.length) return
+  const sim = world.sandbox
+  if (!sim?.blasts.length) return
   let best
-  for (const source of sources) {
+  for (const source of sim.blasts) {
     const blast = source.blast!
     if (world.ut < blast.ut) continue
-    radial.subVectors(position, world.get(source.id).position)
-    world.motion(source.id, relative).negate().add(velocity)
+    const centre = shellCentre(blast, world.ut, axis)
+    radial.addVectors(position, sim.origin).sub(centre ?? source.p)
+    relative.addVectors(velocity, sim.originVelocity).sub(blast.launch ? axis.fromArray(blast.launch.v) : source.v)
     const times = blastTiming(blast, world.ut, radial, relative)
     const eta = times.shock || Infinity
     if (best && (eta > best.eta || eta === best.eta && blast.ut <= best.blast.ut)) continue
@@ -112,6 +113,7 @@ export function blastForecast({ world, position, velocity }: Ship) {
 
 /** External conditions are measured even with damage disabled. Accelerations are km/s². */
 export class Exposure {
+  readonly inertialStart = new Vector3()
   readonly drag = new Vector3()
   density = 0
   airspeed = 0
@@ -165,8 +167,12 @@ export class Exposure {
     }
     if (b.blast) {
       const shell = explosionAt(b.blast, world.ut)
-      const before = start.length() - (shell.radius - b.blast.speed * seconds)
-      if ((before > 0) !== (end.length() > shell.radius)) this.ejecta += (AU / shell.radius) ** 2 * (b.blast.speed / 2000) ** 2
+      const previous = shellCentre(b.blast, world.ut - seconds / SECONDS_PER_DAY, axis)
+      const before = previous ? previous.distanceTo(this.inertialStart) : start.length()
+      const centre = shellCentre(b.blast, world.ut, axis)
+      const after = centre ? radial.addVectors(end, s.position).add(world.sandbox!.origin).distanceTo(centre) : end.length()
+      if ((before > shell.radius - b.blast.speed * seconds) !== (after > shell.radius))
+        this.ejecta += (AU / shell.radius) ** 2 * (b.blast.speed / 2000) ** 2
     }
   }
 }
