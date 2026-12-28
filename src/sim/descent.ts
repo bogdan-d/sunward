@@ -77,8 +77,10 @@ export class Descent {
     const cap = Math.min(15, 0.32 / Math.sqrt(air))
     // Climb clear before traversing from a hover. Converge sideways faster than we descend to centre the pads.
     const clearance = Math.max(0.002, height) * 0.62
-    const traverse = Math.min(clearance, cap, Math.sqrt(arc * 0.14), arc / Math.max(2, 2.5 * seconds), Math.sqrt(body.radius * 0.06))
-    const speed = lift ? 0.012 : Math.min(cap, Math.sqrt(Math.abs(error) * 0.16), Math.abs(error) / interval + 0.0007)
+    // Keep margin for gravity, braking and the bend of the flight path under a lower thrust ceiling.
+    const thrust = Math.min(DESCENT_THRUST, ship.systems.thrust)
+    const traverse = Math.min(clearance, cap, Math.sqrt(arc * thrust * 0.39), arc / Math.max(2, 2.5 * seconds), Math.sqrt(body.radius * thrust / 6))
+    const speed = lift ? 0.012 : Math.min(cap, Math.sqrt(Math.abs(error) * thrust * 0.44), Math.abs(error) / interval + 0.0007)
     // Flare before entering dense air. Keep the final descent under a metre per second.
     const terminal = 0.0007 + 0.16 * Math.max(0, height) ** 0.78
     let vertical = -Math.sign(error) * Math.min(speed, terminal)

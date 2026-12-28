@@ -78,7 +78,7 @@ export function sign(app: App) {
       else if (app.ship) text = [
         app.ship.inspecting ? 'Inspect hull uses the right stick to orbit and the left to zoom. Select it again to fly.' : 'Use controllers for manual flight. Look freely around the bridge.',
         'Left stick to thrust and strafe. Right stick to steer. Click and hold it while tilting sideways to roll.',
-        'Right grip to boost. Left grip to brake. Click the left stick for warp and tilt to change speed.',
+        app.ship.rockets ? 'Right grip for full thrust. Left grip to brake. Watch your fuel and use Plan burn for transfers.' : 'Right grip to boost. Left grip to brake. Click the left stick for warp and tilt to change speed.',
         'A or X hides the menu. With it hidden, left trigger lowers the ship and right raises it.',
         'Hold a trigger on a lever to grab it. Seat adjusts comfort. B or Y exits the ship.',
       ]

@@ -220,7 +220,7 @@ export function panel(app: App) {
       const carrier = ship.mothership
       const shuttle = carrier ? carrier.lost ? null : ship.docking && !ship.docking.meet ? { text: 'Abort docking', press: () => ship.takeControl() }
         : ship.canDock(carrier) ? { text: 'Dock with Asteria', hint: distance(carrier.range(ship)), press: () => ship.dock() }
-        : { text: 'Jump near Asteria', press: () => ship.jump(carrier) } : seat
+        : ship.rockets ? null : { text: 'Jump near Asteria', press: () => ship.jump(carrier) } : seat
       const gear = ship.jumpTime || ship.impact || ship.drive.active ? null : { text: 'Landing gear', on: ship.gear, press: () => ship.toggleGear() }
       const hover = ship.ground && ship.ground.height < 30 && !ship.systems.offline && gear ? { text: 'Hover', on: ship.hovering, press: () => ship.hover() } : null
       const w = (WIDTH - 2 * PAD) / tabs.length
@@ -230,14 +230,15 @@ export function panel(app: App) {
         column(left, half, [
           { text: 'Exploration', on: !s.simulation, press: () => s.mode(false) },
           { text: 'Simulation', on: s.simulation, press: () => s.mode(true) },
-          { text: 'Finite fuel', on: ship.finiteFuel, press: () => ship.finiteFuel = !ship.finiteFuel },
+          ship.rockets ? null : { text: 'Finite fuel', on: ship.finiteFuel, press: () => ship.finiteFuel = !ship.finiteFuel },
+          ship.jumpTime ? null : { text: 'Rocket only', on: ship.rockets, press: () => ship.rockets = !ship.rockets },
           ship.finiteFuel && ship.landed ? { text: 'Refuel', press: () => ship.refuel() }
             : ship.canTransferFuel ? { text: 'Refuel Kestrel', press: () => ship.refuelShuttle() } : null,
           ...lights,
           s.simulation ? { text: 'Shields', on: s.shields, press: () => s.shields = !s.shields } : null,
           s.simulation ? { text: 'Active cooling', on: s.cooling, press: () => s.cooling = !s.cooling } : null,
-          ship.world.get('vesta').exists ? { text: ship.field ? 'Clear practice field' : 'Vesta fly-through', press: () => ship.flyField() } : null,
-          s.lost ? { text: 'Recover in orbit', press: () => ship.jump() } : null,
+          ship.world.get('vesta').exists && (!ship.rockets || ship.field) ? { text: ship.field ? 'Clear practice field' : 'Vesta fly-through', press: () => ship.flyField() } : null,
+          s.lost && !ship.rockets ? { text: 'Recover in orbit', press: () => ship.jump() } : null,
         ])
         return list
       }
@@ -288,15 +289,15 @@ export function panel(app: App) {
           : carrier && ship.canMeet(carrier) ? { text: 'Rendezvous', press: () => ship.rendezvous() } : null,
         { text: 'Auto reference', on: !ship.pinned, press: () => ship.setReference(null) },
         { text: 'Pin ' + ship.target.body.name, on: ship.pinned === ship.target, press: () => ship.setReference(ship.target) },
-        { text: '−  Warp speed', press: () => ship.drive.adjust(-5) },
-        { text: '+  Warp speed', hint: warpSpeed(ship.drive.requested), press: () => ship.drive.adjust(5) },
+        ship.rockets ? null : { text: '−  Warp speed', press: () => ship.drive.adjust(-5) },
+        ship.rockets ? null : { text: '+  Warp speed', hint: warpSpeed(ship.drive.requested), press: () => ship.drive.adjust(5) },
         !ship.docking?.manual && carrier && ship.canHandFly(carrier) ? { text: 'Manual docking', press: () => {
           ship.dock(carrier, true); board.mesh.visible = false
         } } : null,
       ])
       else column(left, half, [
-        { text: ship.impact || ship.systems.lost ? 'Recover in orbit' : 'Jump to target', on: !!ship.jumpTime, press: () => ship.jump() },
-        ship.landed ? walk : { text: ship.drive.active ? 'Drop warp' : 'Manual warp', on: ship.drive.active, press: () => ship.toggleWarp() },
+        ship.rockets ? null : { text: ship.impact || ship.systems.lost ? 'Recover in orbit' : 'Jump to target', on: !!ship.jumpTime, press: () => ship.jump() },
+        ship.landed ? walk : ship.rockets ? null : { text: ship.drive.active ? 'Drop warp' : 'Manual warp', on: ship.drive.active, press: () => ship.toggleWarp() },
         { text: ship.external ? 'Cockpit' : 'Chase camera', press: () => ship.external = !ship.external },
         { text: ship.paused ? 'Resume flight' : 'Pause flight', press: () => ship.paused = !ship.paused },
         ship.drive.active ? null : { text: 'Flight time   ' + ship.rate + '×  ›', press: () => ship.cycleRate() },

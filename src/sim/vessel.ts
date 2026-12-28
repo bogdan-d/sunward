@@ -1,5 +1,5 @@
 import { MathUtils, Quaternion, Vector3 } from 'three'
-import { gravityAt } from './propulsion.ts'
+import { gravityAt, influence } from './propulsion.ts'
 import { point } from './autopilot.ts'
 import type { Ship } from './ship.ts'
 import type { State, World } from './world.ts'
@@ -39,7 +39,7 @@ export class Vessel {
       if (!s.exists || !s.body.gm) continue
       const d2 = s.position.distanceToSquared(this.position)
       if (d2 < s.body.radius ** 2) this.lost = true
-      const pull = s.body.gm / d2
+      const pull = influence(s, Math.sqrt(d2))
       if (pull > best) { best = pull; this.host = s }
     }
   }
@@ -79,11 +79,11 @@ export class Docking {
     const r = goal.subVectors(target.position, host.position).length()
     const margin = Math.min(host.body.radius * 1.12 + 15, (r + host.body.radius) / 2)
     const gap = offset.subVectors(target.position, ship.position).length()
-    const speed = Math.min(Math.sqrt(0.09 * gap), gap / Math.max(4, seconds * 2.5), 95)
+    const thrust = Math.min(0.25, ship.systems.thrust)
+    const speed = Math.min(Math.sqrt(0.36 * thrust * gap), gap / Math.max(4, seconds * 2.5), 95)
     const radial = offset.normalize().dot(up)
     const closest = MathUtils.clamp(-radial * d, 0, gap)
     const obstructed = d * d + closest * (2 * radial * d + closest) < margin * margin
-    const thrust = Math.min(0.25, ship.systems.thrust)
     if (obstructed) {
       this.phase = d < margin ? 'Climb' : 'Skirt ' + host.body.name
       tangent.copy(goal).projectOnPlane(up)

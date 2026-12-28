@@ -57,12 +57,13 @@ export class Armrests {
     this.throttle.rotation.x = ship.thrust.z * 0.65
     this.stick.rotation.set(-0.49 * ship.turn.x, 0, 0.49 * ship.turn.y)
     const board = this.captions
-    board.write([this.hover, ship.drive.active, ship.chartClose, ship.autopilot?.command, ship.controls].join('|'), (c) => {
+    board.write([this.hover, ship.drive.active, ship.chartClose, ship.autopilot?.command, ship.controls, ship.rockets].join('|'), (c) => {
       c.textAlign = 'center'
       for (const [i, key] of keys.entries()) {
         const x = 860 + (i < 3 ? -710 : 710) + (i % 3 - 1) * 92
         const lit = (key === 'Warp' && ship.drive.active) || (key === 'Chart' && ship.chartClose) || (key === 'Orbit' && ship.autopilot?.command === 'Enter orbit')
-        board.line(key, x, 56, key.length === 1 ? 53 : 36, !ship.controls ? '#556a7a' : this.hover === key ? '#ffb054' : lit ? '#62eaff' : '#f0f8ff', 76)
+        const disabled = !ship.controls || key === 'Warp' && ship.rockets
+        board.line(key, x, 56, key.length === 1 ? 53 : 36, disabled ? '#556a7a' : this.hover === key ? '#ffb054' : lit ? '#62eaff' : '#f0f8ff', 76)
       }
     })
   }

@@ -48,7 +48,7 @@ function instruments(board: Board, ship: Ship, throttle: number) {
     : ship.thrust.lengthSq() && throttle ? ship.boost ? 'IMPULSE' : 'THRUST' : ship.assist.toUpperCase()
   const warning = !!ship.alert || ship.brake || ship.paused
   const power = Math.round(throttle * 16)
-  const message = ship.impact ? 'Jump to recover' : ship.jumpTime ? target.body.gm ? 'Orbit insertion' : 'Rendezvous'
+  const message = ship.impact ? ship.rockets ? 'Reset flight in Lab' : 'Jump to recover' : ship.jumpTime ? target.body.gm ? 'Orbit insertion' : 'Rendezvous'
     : ship.systems.warning || ship.systems.offline ? ship.systems.status
     : ship.landed ? 'Touchdown · Engines idle'
     : ship.burn ? burnStatus(ship.burn)

@@ -9,6 +9,7 @@ const EXHAUST = 120
 
 export class Tank {
   limited = false
+  rockets = false
   readonly capacity: number
   fuel: number
 
@@ -19,6 +20,8 @@ export class Tank {
   get fraction() { return this.fuel / this.capacity }
   get empty() { return this.limited && !this.fuel }
   get budget() { return this.limited ? EXHAUST * Math.log1p(this.fuel / this.dry) : Infinity }
+  // Constant maximum force, sized for three g with a full load.
+  get acceleration() { return this.rockets ? 3 * G * (this.dry + this.capacity) / (this.dry + this.fuel) : IMPULSE }
 
   /** Charge the magnitude of the powered change in velocity, before drag or gravity. */
   spend(dv: number) {
@@ -34,11 +37,15 @@ export class Tank {
 }
 
 /** One quarter of the dial is one g. Most of the travel is logarithmic so trim burns stay possible. */
-export function accelerationAt(power: number) {
-  return power <= 25 ? G * power / 25 : G * (IMPULSE / G) ** ((power - 25) / 75)
+export function accelerationAt(power: number, ceiling = IMPULSE) {
+  return power <= 25 ? G * power / 25 : G * (ceiling / G) ** ((power - 25) / 75)
 }
 
 const delta = new Vector3(), radial = new Vector3()
+
+/** Rank local orbital frames by gravity gradient. A moon and its orbiter share the planet's bulk acceleration. */
+export const influence = (s: State, range: number) => (s.body.gm ?? 0) / range ** 3
+
 /** The ephemeris is Sun-relative. In experiments we integrate inertially and subtract the actual motion of the origin. */
 export function gravityAt(world: World, at: Vector3, out: Vector3) {
   out.setScalar(0)

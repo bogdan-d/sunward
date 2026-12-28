@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { Ship } from '../src/sim/ship.ts'
+import { G } from '../src/sim/propulsion.ts'
 import { World } from '../src/sim/world.ts'
 
 function pilot() {
@@ -10,6 +11,52 @@ function pilot() {
   ship.rate = 100
   return ship
 }
+
+test('rockets cut warp, prevent shortcuts and accelerate harder as propellant is spent', () => {
+  const ship = pilot()
+  ship.toggleWarp()
+  expect(ship.drive.active).toBe(true)
+  ship.rockets = true
+  ship.finiteFuel = false
+  expect(ship.finiteFuel).toBe(true)
+  ship.target = ship.world.get('mars')
+  ship.toggleWarp()
+  ship.jump()
+  ship.flyField()
+  ship.command('Return to Earth')
+  ship.command('Approach')
+  expect(ship.target.body.id).toBe('mars')
+  expect(ship.jumpTime).toBe(0)
+  expect(ship.autopilot).toBeNull()
+  expect(ship.drive.active).toBe(false)
+  ship.power = 100
+  expect(ship.acceleration).toBeCloseTo(3 * G, 9)
+  ship.thrust.z = -1
+  ship.step(0.1)
+  expect(ship.acceleration).toBeGreaterThan(3 * G)
+  ship.rockets = false
+  ship.jump()
+  expect(ship.jumpTime).toBeGreaterThan(0)
+})
+
+test('rocket flight keeps a moon and its orbiter in the same frame through landing and recovery', () => {
+  const ship = pilot()
+  ship.arrive(ship.world.get('europa'))
+  ship.rockets = true
+  ship.launch()
+  ship.step(0.05)
+  expect(ship.reference.body.id).toBe('europa')
+  ship.command('Land')
+  for (let i = 0; i < 500 && ship.autopilot; i++) ship.step(0.05)
+  expect(ship.landed).toBe(true)
+  ship.liftOff()
+  for (let i = 0; i < 100 && ship.autopilot; i++) ship.step(0.05)
+  ship.rendezvous()
+  for (let i = 0; i < 500 && ship.docking?.phase !== 'On station'; i++) ship.step(0.05)
+  expect(ship.docking?.phase).toBe('On station')
+  expect(ship.drive.active).toBe(false)
+  expect(ship.systems.tank.fraction).toBeLessThan(0.9)
+})
 
 test('depletion caps the last impulse, blocks impossible burns and leaves gravity active', () => {
   const ship = pilot(), { tank } = ship.systems

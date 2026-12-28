@@ -8,7 +8,7 @@ import { Surface } from './surface.ts'
 import { SurfaceLog, SurfaceMap } from './surface-nav.ts'
 import { Walker } from './walker.ts'
 import { Interior } from './interior.ts'
-import { accelerationAt, type Assist, circularVelocity, gravityAt, IMPULSE } from './propulsion.ts'
+import { accelerationAt, type Assist, circularVelocity, gravityAt, IMPULSE, influence } from './propulsion.ts'
 import { SECONDS_PER_DAY, type State, type World } from './world.ts'
 import { Autopilot, type Command } from './autopilot.ts'
 import { Field } from './field.ts'
@@ -124,7 +124,8 @@ export class Ship {
   }
 
   get canPlan() {
-    return !this.interior && !this.landed && !this.impact && !this.jumpTime && !this.systems.offline && landable(this.target)
+    return !this.interior && !this.landed && !this.impact && !this.jumpTime && !this.systems.offline &&
+      (!this.rockets || this.target === this.primary) && landable(this.target)
   }
 
   planLanding() {
@@ -175,8 +176,20 @@ export class Ship {
 
   get finiteFuel() { return this.carrier.tank.limited }
   set finiteFuel(on: boolean) {
+    if (this.rockets && !on) return
     this.carrier.tank.limited = this.shuttle.tank.limited = on
     if (this.systems.tank.empty) this.stop()
+  }
+
+  get rockets() { return this.carrier.tank.rockets }
+  set rockets(on: boolean) {
+    if (this.jumpTime || on === this.rockets) return
+    this.carrier.tank.rockets = this.shuttle.tank.rockets = on
+    if (on) {
+      this.drive.cut()
+      this.finiteFuel = true
+      if (this.autopilot && !this.available(this.autopilot.command) || this.burn) this.command(null)
+    }
   }
 
   get canTransferFuel() {
@@ -223,6 +236,9 @@ export class Ship {
   available(order: Command) {
     if (this.landed || (order === 'Land' && (!this.canPlan || this.site?.hazard))) return false
     if (order === 'Enter orbit' && !canOrbit(this.target)) return false
+    // Interplanetary transfers need a pilot-planned trajectory without warp.
+    if (this.rockets && (order === 'Return to Earth' || this.target !== this.primary &&
+      !['Face target', 'Hold position', 'Maintain altitude', 'Match velocity'].includes(order))) return false
     return !this.jumpTime && !this.impact && !this.systems.offline && (order !== 'Return to Earth' || canOrbit(this.world.get('earth')))
   }
 
@@ -285,7 +301,7 @@ export class Ship {
   }
 
   get reference() { return this.pinned ?? this.primary }
-  get acceleration() { return Math.min(this.systems.thrust, this.boost ? IMPULSE : accelerationAt(this.power)) }
+  get acceleration() { return this.boost ? this.systems.thrust : Math.min(this.systems.thrust, accelerationAt(this.power, this.systems.tank.acceleration)) }
 
   /** Ideal full-brake distance in km, neglecting changes in external gravity. */
   get stoppingDistance() {
@@ -436,7 +452,7 @@ export class Ship {
   }
 
   toggleWarp() {
-    if (this.landed || this.impact || this.jumpTime || this.paused || this.systems.offline) return
+    if (this.rockets || this.landed || this.impact || this.jumpTime || this.paused || this.systems.offline) return
     if (this.autopilot && this.drive.active) return this.command(null)
     this.setAssist('coast')
     this.gear = false
@@ -543,6 +559,7 @@ export class Ship {
   flyField() {
     if (this.jumpTime) return
     if (this.field) { this.field = null; return }
+    if (this.rockets) return
     const host = this.world.get('vesta')
     if (!canOrbit(host)) return
     this.target = host
@@ -552,7 +569,7 @@ export class Ship {
 
   /** A jump changes orbit at the midpoint. It never gives the ship a superluminal velocity. */
   jump(port?: Vessel) {
-    if (this.walker || this.interior || this.jumpTime || !destination(this.target) || port?.lost) return
+    if (this.rockets || this.walker || this.interior || this.jumpTime || !destination(this.target) || port?.lost) return
     this.lab.endPass()
     this.stop()
     this.jumpPort = port
@@ -643,7 +660,7 @@ export class Ship {
       gravityAt(this.world, host.position, desired).sub(gravity).multiplyScalar(seconds)
       if (this.assist === 'hold') {
         const offset = delta.subVectors(this.position, host.position).sub(this.station)
-        const speed = Math.min(offset.length() / Math.max(4, 2 * seconds), Math.sqrt(IMPULSE * offset.length()))
+        const speed = Math.min(offset.length() / Math.max(4, 2 * seconds), Math.sqrt(this.systems.thrust * offset.length()))
         desired.sub(offset.setLength(speed))
       }
     }
@@ -667,7 +684,7 @@ export class Ship {
         nearest = range / r
         nearby = s
       }
-      const pull = (s.body.gm ?? 0) / range ** 2
+      const pull = influence(s, range)
       if (pull > strongest) {
         strongest = pull
         this.primary = s
@@ -774,6 +791,7 @@ export class Ship {
       return
     }
 
+    if (this.rockets && this.drive.active) this.drive.cut()
     this.drive.tick(dt)
     if (this.burn && (this.brake || this.turn.lengthSq() || this.thrust.lengthSq() || this.systems.offline)) this.command(null)
     if (this.docking && (!this.docking.manual && (this.brake || this.turn.lengthSq() || this.thrust.lengthSq()) ||

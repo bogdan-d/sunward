@@ -28,7 +28,7 @@ export class Systems {
 
   get offline() { return this.cutout || this.tank.empty }
   get lost() { return this.hull <= 0 }
-  get thrust() { return this.offline ? 0 : IMPULSE * Math.min(1, this.hull * 2, this.energy * 6) }
+  get thrust() { return this.offline ? 0 : this.tank.acceleration * Math.min(1, this.hull * 2, this.energy * 6) }
   get protected() { return this.shields && this.energy > 0.02 && this.shield > 0 }
   get radiation() { return this.space.belts + this.space.flux / SOLAR_FLUX / 3500 }
   get warning() {
@@ -43,7 +43,7 @@ export class Systems {
   }
 
   get status() {
-    if (this.lost) return 'Hull lost · Jump to recover'
+    if (this.lost) return this.tank.rockets ? 'Hull lost · Reset flight in Lab' : 'Hull lost · Jump to recover'
     if (this.tank.empty) return 'Fuel empty · Check Systems'
     if (this.offline) return this.kelvin > 780 ? 'Engine cooldown' : 'Recharging drives'
     if (this.remaining > 0) return this.event

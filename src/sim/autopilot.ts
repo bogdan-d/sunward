@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three'
 import { Descent, DESCENT_THRUST } from './descent.ts'
-import { gravityAt, IMPULSE } from './propulsion.ts'
+import { gravityAt } from './propulsion.ts'
 import type { Ship } from './ship.ts'
 import { approachRadius, arrivalRange } from './warp.ts'
 import type { State } from './world.ts'
@@ -71,7 +71,7 @@ export class Autopilot {
     const orbit = command === 'Enter orbit' || command === 'Return to Earth'
     // A transfer must bleed off speed and build orbital velocity on finite thrust.
     // Deep gravity wells can exceed even the ship's maximum acceleration.
-    const safe = Math.sqrt((goal.body.gm ?? 0) / (0.25 * IMPULSE))
+    const safe = Math.sqrt((goal.body.gm ?? 0) / (0.25 * ship.systems.tank.acceleration))
     const offset = arrivalRange(goal, orbit ? 3.05 : command === 'Intercept' ? 1.7 : 2.2)
     const formation = command === 'Follow object' && range >= offset && range < 3 * offset
     this.radius = local || formation ? range : Math.max(safe, offset)
@@ -108,7 +108,7 @@ export class Autopilot {
     const capture = 60 + relative.lengthSq() / thrust + 3 * relative.length()
     // Once under impulse, shrinking brake distance must not keep re-engaging warp.
     if (error <= capture) this.captured = true
-    if (transfer && !this.captured) {
+    if (transfer && !this.captured && !ship.rockets) {
       if (ship.systems.simulation && (ship.systems.energy < 0.13 || this.charging && ship.systems.energy < 0.85)) {
         this.charging = true
         this.phase = 'Recharge'

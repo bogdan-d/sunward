@@ -104,13 +104,16 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
     app.ship?.planLanding()
     show(orders)
   })
-  const approach = h('p')
+  const approach = h('p'), travel = h('p')
   const orders = h('aside', { class: 'helm orders', hidden: true, attr: { 'aria-label': 'Autopilot' } },
     progress, h('fieldset', {}, h('legend', {}, 'Flight plan'), plan, ...commands.map(({ button }) => button)),
-    cancel, h('p', {}, 'Long trips use warp. Steer, thrust or brake to take control.'),
+    cancel, travel,
     h('fieldset', {}, h('legend', {}, 'Surface'), selectSite, gear, hover), approach)
   const explore = action('Exploration', 'Unlimited power and hull', () => app.ship?.systems.mode(false))
   const simulate = action('Simulation', 'Enable heat, power drain and damage', () => app.ship?.systems.mode(true))
+  const rocket = action('Rocket only', 'Use finite propellant and mass-dependent thrust. Disable warp and jumps.', () => {
+    if (app.ship) app.ship.rockets = !app.ship.rockets
+  })
   const fuel = action('Finite fuel', 'Use propellant for thrust and braking', () => {
     if (app.ship) app.ship.finiteFuel = !app.ship.finiteFuel
   })
@@ -130,7 +133,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
   const field = action('Vesta fly-through', 'Jump into a practice asteroid field', () => app.ship?.flyField())
   const summary = h('output'), sensors = h('dl'), description = h('p')
   const systems = h('aside', { class: 'helm orders engineering', hidden: true, attr: { 'aria-label': 'Ship systems' } },
-    summary, h('fieldset', {}, h('legend', {}, 'Flight mode'), explore, simulate, fuel, refill, transfer), description, sensors,
+    summary, h('fieldset', {}, h('legend', {}, 'Flight mode'), explore, simulate, fuel, rocket, refill, transfer), description, sensors,
     h('fieldset', {}, h('legend', {}, 'Surface'), headlights, landingLights, dust),
     h('fieldset', {}, h('legend', {}, 'Engineering'), shields, cooling, field))
   const trials = LAB.map((key) => action(key, key, () => {
@@ -313,14 +316,17 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
     }
     if (wear.hidden !== vr.hidden) wear.hidden = vr.hidden
     if (target.value !== ship.target.body.id) target.value = ship.target.body.id
-    if (target.disabled !== !!ship.jumpTime) target.disabled = jump.disabled = !!ship.jumpTime
+    if (target.disabled !== !!ship.jumpTime) target.disabled = !!ship.jumpTime
     const { drive, systems: s } = ship
+    if (jump.hidden !== ship.rockets) jump.hidden = warp.hidden = ship.rockets
+    if (jump.disabled !== !!ship.jumpTime) jump.disabled = !!ship.jumpTime
     if (warp.disabled !== (s.offline || ship.landed)) warp.disabled = s.offline || ship.landed
     const pace = drive.active ? '1×' : ship.rate + '×'
     if (rate.textContent !== pace) rate.textContent = pace
     if (rate.disabled !== drive.active) rate.disabled = drive.active
     const landing = ship.autopilot?.command === 'Land'
-    const state = ship.paused ? (ship.interior ? '' : 'Flight paused') : ship.jumpTime ? 'Jump   /   ' + ship.jumpingTo : ship.impact ? 'Contact with ' + ship.impact.body.name + ' · Jump to return to orbit' : s.warning || s.offline ? s.status : ship.lab.message ||
+    const recovery = ship.rockets ? 'Reset flight in Lab' : 'Jump to return to orbit'
+    const state = ship.paused ? (ship.interior ? '' : 'Flight paused') : ship.jumpTime ? 'Jump   /   ' + ship.jumpingTo : ship.impact ? 'Contact with ' + ship.impact.body.name + ' · ' + recovery : s.warning || s.offline ? s.status : ship.lab.message ||
       (ship.docking?.manual ? portGuide(ship) : ship.docking ? ship.docking.phase + ' · ' + ship.docking.target.name + ' · ' + distance(ship.docking.target.range(ship)) : '') ||
       (ship.burn ? burnStatus(ship.burn) : '') ||
       (ship.mothership?.lost ? 'Asteria lost · Reset flight in Lab' : '') ||
@@ -337,6 +343,9 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
       mark(explore, !s.simulation)
       mark(simulate, s.simulation)
       mark(fuel, ship.finiteFuel)
+      mark(rocket, ship.rockets)
+      rocket.disabled = !!ship.jumpTime
+      fuel.disabled = ship.rockets
       refill.hidden = !ship.finiteFuel || !ship.landed
       transfer.hidden = !ship.canTransferFuel || ship.landed
       mark(headlights, ship.headlights)
@@ -347,6 +356,8 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
       mark(cooling, s.cooling)
       shields.hidden = cooling.hidden = !s.simulation
       field.disabled = !!ship.jumpTime || !ship.world.get('vesta').exists
+      field.hidden = ship.rockets && !ship.field
+      field.parentElement!.hidden = !s.simulation && field.hidden
       field.textContent = ship.field ? 'Clear practice field' : 'Vesta fly-through'
       summary.value = s.status
       description.textContent = systemHint(ship)
@@ -360,6 +371,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
     if (!orders.hidden && performance.now() >= nextDisplay) {
       nextDisplay = performance.now() + 100
       plan.disabled = !ship.canBurn && !ship.burn
+      travel.textContent = ship.rockets ? 'Rocket only. Automatic transfers stay local. Plan burns for distant worlds.' : 'Long trips use warp. Steer, thrust or brake to take control.'
       plan.textContent = ship.burn ? 'Cancel burn' : 'Plan burn'
       const reading = ship.burn ? burnStatus(ship.burn) : ship.autopilot ? ship.autopilot.phase + ' · ' + ship.autopilot.goal.body.name
         : ship.assist === 'hold' || ship.assist === 'orbit' ? (ship.assist === 'hold' ? 'Holding · ' : 'Orbit · ') + ship.reference.body.name : 'Target · ' + ship.target.body.name
@@ -384,7 +396,9 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
       nextDisplay = performance.now() + 100
       const home = ship.mothership
       leaveSeat.hidden = launch.hidden = !!home
-      meet.hidden = dock.hidden = homeJump.hidden = !home
+      meet.hidden = dock.hidden = !home
+      homeJump.hidden = !home || ship.rockets
+      limit.parentElement!.hidden = ship.rockets
       manual.hidden = !home || !!ship.docking?.manual
       launch.disabled = !!ship.launchBlock
       if (home) {

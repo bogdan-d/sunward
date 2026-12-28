@@ -12,6 +12,7 @@ export function braking(ship: Ship) {
 }
 
 export function systemHint(ship: Ship) {
+  if (ship.rockets) return 'No warp or jumps. Use burns for transfers. Land to refuel.'
   if (ship.finiteFuel) return ship.mothership ? 'Refuel on the ground or dock to transfer fuel.' : 'Land to refuel. Coasting uses no fuel.'
   return ship.systems.simulation ? 'Power and cooling are finite. Coast to recharge.' : 'Unlimited power and protection. Try the practice field at Vesta.'
 }
