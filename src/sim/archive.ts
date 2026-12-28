@@ -66,6 +66,8 @@ function readLayout(raw: Layout): Layout {
       check(!stellar && (template === 'sun' || template === 'blackhole') && date(blast.ut))
       check(bounded(blast.radius, 1e11) && blast.radius > 0 && bounded(blast.ejecta, 1e17) && blast.ejecta > 0)
       check(bounded(blast.speed, 30000) && blast.speed > 0)
+      const ids = blast.reached
+      if (ids !== undefined) check(Array.isArray(ids) && ids.length <= BODIES.length && ids.every(known) && new Set(ids).size === ids.length)
     }
     const { scar } = b
     if (scar !== undefined) check(scar && vector(scar.site) && bounded(scar.radius, 1) && scar.radius > 0)

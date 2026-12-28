@@ -562,7 +562,7 @@ export class Sandbox {
     return ut
   }
 
-  private accept({ seconds, hit, approach, tide, ring, stages }: Progress, to: number, events: Event[]) {
+  private accept({ seconds, hit, approach, tide, ring, stages, shocks }: Progress, to: number, events: Event[]) {
     const direction = Math.sign(to - this.ut)
     if (!this.has(this.centre.id)) this.centre.p.addScaledVector(this.centre.v, seconds)
     this.ut = seconds === (to - this.ut) * SECONDS_PER_DAY ? to : this.ut + seconds / SECONDS_PER_DAY
@@ -579,7 +579,17 @@ export class Sandbox {
         events.push({ kind: 'tide', focus: m.id, text })
       }
       this.refresh(events)
-      this.sample(events, !!hit || !!tide || !!ring || !!stages)
+      this.sample(events, !!hit || !!tide || !!ring || !!stages || !!shocks)
+    }
+    if (shocks) {
+      const arrivals: Event[] = []
+      for (const [source, target] of shocks) {
+        const star = this.masses[source]!, world = this.masses[target]!, blast = star.blast!
+        star.blast = { ...blast, reached: [...(blast.reached ?? []), world.id] }
+        arrivals.push({ kind: 'impact', focus: world.id, text: `Supernova ejecta reached ${world.name}` })
+      }
+      this.layout = undefined
+      this.sample(arrivals, true)
     }
     if (stages) {
       const events: Event[] = []

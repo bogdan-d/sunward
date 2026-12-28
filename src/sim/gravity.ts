@@ -3,7 +3,7 @@ import { captureWind, END, massive, nextPhase, PEAK, phase, stellarState, type S
 import type { Disk } from './accretion.ts'
 import type { DebrisRing, RingEvent } from './rings.ts'
 import type { BodyId } from '../data/bodies.ts'
-import type { Blast } from './supernova.ts'
+import { type Blast, shellWatches } from './supernova.ts'
 
 /** Kilometres, seconds and GM in km³/s². Plain coordinates also cross the worker boundary. */
 export interface Particle {
@@ -35,6 +35,7 @@ interface Pair {
 
 export interface Progress {
   seconds: number
+  shocks?: [source: number, target: number][]
   ring?: RingEvent
   stages?: number[]
   hit?: [number, number]
@@ -74,6 +75,7 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity)
   let elapsed = 0
   const direction = Math.sign(seconds)
   const warm = heatStep(input, all)
+  const fronts = input.some(m => m.flash) ? shellWatches(input, direction) : []
   const stars = input.flatMap((b, i) => b.star?.pace ? [{ i, b, ...b.star }] : [])
   const companions = stars.length ? input.filter((b) => b.star) : []
   // A fast pass can enter and leave the tidal zone between two rendered frames.
@@ -87,6 +89,7 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity)
   do {
     // Reassess the hierarchy at least four times a day, sooner for a fast approach.
     let span = Math.min(21600, Math.abs(seconds - elapsed))
+    for (const front of fronts) span = Math.min(span, front.limit(elapsed))
     for (const { track, pace } of stars) if (track.rate) {
       // Resolve the peak even when the requested interval spans the entire envelope loss.
       const step = Math.min(track.age >= 1.2 ? 0.0005 : 0.003, nextPhase(track) - track.age)
@@ -181,7 +184,9 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity)
       if (before !== phase(track)) (stages ??= []).push(i)
     }
     const ring = warm?.(span, elapsed)
-    if (ring || stages) return { seconds: elapsed, ring, stages }
+    let shocks: Progress['shocks']
+    for (const front of fronts) if (front.gap(elapsed) <= 0) (shocks ??= []).push([front.source, front.target])
+    if (ring || stages || shocks) return { seconds: elapsed, ring, stages, shocks }
     for (const w of watches) {
       const r = w.range(), inbound = w.closing()
       if (r <= w.limit && (w.r > w.limit || (w.inbound && !inbound)))

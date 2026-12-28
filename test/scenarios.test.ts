@@ -42,6 +42,32 @@ test('recorded irradiance follows the supernova flash without changing Earth’s
   }
 })
 
+test('a fast run stops at the moving Earth once, including across saved shock boundaries', () => {
+  const { sim, start } = prepareScenario(preset('Nearby supernova'))
+  const star = sim.blasts[0]!, blast = star.blast!, earth = sim.find('earth')!
+  const fixed = (star.p.distanceTo(earth.p) - blast.radius - earth.radius) / blast.speed
+  sim.advance(start + 36)
+  const file = archive(sim, 6), history = unpack(JSON.parse(JSON.stringify(file))).history
+  const arrivals = history.frames.filter(f => f.events.some(e => e.focus === 'earth' && e.text.includes('ejecta')))
+  expect(arrivals).toHaveLength(1)
+  const at = history.frames.indexOf(arrivals[0]!)
+  sim.recording = null
+  sim.restore(history.select(at - 1))
+  expect(sim.snapshot().ut).toBe(arrivals[0]!.ut)
+  const seconds = (arrivals[0]!.ut - start) * 86400
+  const gap = sim.find(star.id)!.p.distanceTo(sim.find('earth')!.p) - blast.radius - earth.radius
+  expect(Math.abs(gap / blast.speed - seconds)).toBeLessThan(0.002)
+  expect(Math.abs(fixed - seconds)).toBeGreaterThan(3600)
+  expect(sim.blasts[0]!.blast!.reached).not.toContain('earth')
+  sim.restore(history.select(at))
+  expect(sim.blasts[0]!.blast!.reached).toContain('earth')
+  sim.advance(start + 38)
+  expect(sim.blasts[0]!.blast!.reached!.filter(id => id === 'earth')).toHaveLength(1)
+  const saved = file.layouts.at(-1)!.bodies.find(b => b.id === star.id)!.blast!
+  saved.reached = ['earth', 'earth']
+  expect(() => unpack(file)).toThrow()
+})
+
 test('same-date variants retain their parameters and evolved solar masses after export', () => {
   const scenario = preset('The dying Sun')
   const { sim, start } = prepareScenario(scenario)

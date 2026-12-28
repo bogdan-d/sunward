@@ -144,7 +144,7 @@ export const SCENARIOS: readonly Scenario[] = [
   },
   {
     name: 'Nearby supernova', icon: 'sun', gear: 4,
-    description: 'Collapse a massive star, then visit Earth. The flash arrives ahead of the gas and heats the surface.',
+    description: 'Collapse a massive star, then visit Earth. Compare the early flash with the arrival of the ejecta on the timeline.',
     parameters: [parameter('Star mass', 'Suns', 12, 8, 12, 20, 25, 35, 60, 120), parameter('Distance', 'AU', 60, 10, 30, 60, 100, 600, 6000)],
     prepare(world, mass, distance) {
       const launch = supernovaStar(star(world, mass), mass, distance)

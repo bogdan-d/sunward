@@ -304,6 +304,8 @@ Choose **Experiment → Add an object → Throw** beside **Star**, then **Nearby
 
 Try **6 hours per second**. Select the remnant to follow the expanding shell, then visit Earth. After roughly eight simulated hours the flash reaches Earth and the temperature climbs. The time lever stays where you put it. **Real** scale shows the physical shell radius across the whole system. The model compresses orbital distances and the shell separately.
 
+On the timeline, **Supernova ejecta reached Earth** marks the later arrival of the gas. It takes about 34 simulated days at the default settings. The solver follows both the remnant and the moving planet to first contact with its near side. Rewinding restores the state on either side of the crossing.
+
 You can also select a massive star and choose **Stellar evolution → Trigger core collapse**. With automatic aging it collapses at the end of its supergiant phase. A manual jump to **Maximum expansion** lets you inspect the star before triggering collapse yourself.
 
 #### Timeline and replay

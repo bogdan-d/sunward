@@ -1,4 +1,5 @@
-import type { Body } from '../data/bodies.ts'
+import type { Body, BodyId } from '../data/bodies.ts'
+import type { Particle } from './gravity.ts'
 import { horizon, SOLAR_GM } from './experiment.ts'
 import { massive, trackFor } from './stellar.ts'
 
@@ -8,6 +9,27 @@ export interface Blast {
   radius: number
   ejecta: number
   speed: number
+  /** Shared with earlier layouts. Always replace this list when the shell reaches a world. */
+  reached?: readonly BodyId[]
+}
+
+/** Split the next drift at a moving shell. Approach conservatively, refining down to a millisecond. */
+export function shellWatches(input: Particle[], direction: number) {
+  const watches: { source: number; target: number; gap: (t: number) => number; limit: (t: number) => number }[] = []
+  input.forEach(({ flash, p, v }, source) => {
+    if (!flash || (flash.ut - flash.source.ut) * direction < 0) return
+    const { speed, reached } = flash.source
+    const start = explosionAt(flash.source, flash.ut).radius
+    input.forEach((b, target) => {
+      if (!b.id || !b.gm || !b.heat || reached?.includes(b.id)) return
+      const gap = (t: number) => Math.hypot(b.p.x - p.x, b.p.y - p.y, b.p.z - p.z) - b.radius - start - Math.abs(t) * speed
+      // Older recordings and late additions can start behind the shell. Allow an exact pre-impact branch.
+      if (gap(0) < -0.002 * speed) return
+      const limit = (t: number) => Math.max(0.001, gap(t) / (speed + Math.hypot(b.v.x - v.x, b.v.y - v.y, b.v.z - v.z)))
+      watches.push({ source, target, gap, limit })
+    })
+  })
+  return watches
 }
 
 export function collapse(b: Body, ut: number) {
