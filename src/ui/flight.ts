@@ -260,6 +260,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
     if (ship.planner || ship.planning) return
     element.classList.toggle('docking', !!ship.docking?.manual)
     const walking = !!ship.walker || !!ship.interior
+    if (touch) element.classList.toggle('wide-cockpit', !walking && app.stage.rig.camera.fov > 69)
     if (cabin.hidden === !!ship.interior) cabin.hidden = !ship.interior
     if (ship.interior) {
       const visitor = ship.interior

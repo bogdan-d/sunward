@@ -2,7 +2,7 @@ import { Vector3 } from 'three'
 import type { BodyId } from '../data/bodies.ts'
 import { collapsedSun, guest, horizon, isHole, PRESETS, SOLAR_GM } from './experiment.ts'
 import { Sandbox } from './sandbox.ts'
-import { binaryDistance, kicks, SCENARIOS } from './scenarios.ts'
+import { kicks, lobeFills, SCENARIOS } from './scenarios.ts'
 import { Flyby, FlybySetup } from './flyby.ts'
 import { firstSeed, seedIds, stirringLevels } from './formation.ts'
 import { LIGHT_SPEED, nextGravity } from './relativity.ts'
@@ -12,7 +12,7 @@ import { AU, type State, World } from './world.ts'
 
 export const LAB = ['Hole mass', 'Replace Sun', 'Fire asteroid', 'Ride asteroid', 'Giant impact', 'Sun disruption',
   'Binary stars', 'Supernova', 'Follow Voyager 1', 'Gravity assist', 'Reset flight'] as const
-export type Trial = typeof LAB[number] | 'Relativistic pass' | 'Newtonian pass' | 'Planet formation' | 'Binary recoil'
+export type Trial = typeof LAB[number] | 'Relativistic pass' | 'Newtonian pass' | 'Planet formation' | 'Binary recoil' | 'Mass transfer'
 export type ConsoleControl = Trial | State | 'Lab' | 'Back to chart'
 const masses = [1, 10, 100, 1000, 5000]
 const momentum = [2.2, 1.94, 2.01, 2.65] // specific angular momentum in units of c times the horizon radius
@@ -25,6 +25,8 @@ export class FlightLab {
   private approach = 0
   private stirring = 1
   private impulse = 0
+  private fill = 0
+  donor: 1.25 | 0.8 = 1.25
   progenitor: 12 | 30 = 12
   open = false
   message = ''
@@ -41,6 +43,8 @@ export class FlightLab {
   cycleDiskSpeed() { this.stirring = (this.stirring + 1) % stirringLevels.length }
   get kick() { return kicks[this.impulse]! }
   cycleKick() { this.impulse = (this.impulse + 1) % kicks.length }
+  get lobeFill() { return lobeFills[this.fill]! }
+  cycleFill() { this.fill = (this.fill + 1) % lobeFills.length }
 
   cycleGravity() {
     const { world, jumpTime } = this.ship
@@ -222,6 +226,7 @@ export class FlightLab {
         'Giant impact': ['The giant impact', 15, 3], 'Sun disruption': ['Feeding the void', 10, 74],
         'Binary stars': ['Two Suns', 1, 0.055], 'Supernova': ['Nearby supernova', 12, 60],
         'Binary recoil': ['Binary recoil', this.progenitor, this.kick],
+        'Mass transfer': ['Mass transfer', this.donor, this.lobeFill],
       } as const)[key]
       const setup = SCENARIOS.find((s) => s.name === name)!.prepare(launch, first, second)
       for (const change of setup.changes) sim.change(change)
@@ -234,15 +239,15 @@ export class FlightLab {
         face.addScaledVector(new Vector3(sun.z, 0, -sun.x), 4100)
         velocity.copy(launch.motion('earth'))
         tip = 'Impactor closing · Try 10×'
-      } else if (key === 'Binary recoil') {
-        const core = sim.blasts[0]!
-        target = core.id
-        face.copy(core.p).multiplyScalar(0.5)
+      } else if (key === 'Binary recoil' || key === 'Mass transfer') {
+        const other = key === 'Binary recoil' ? sim.blasts[0]! : sim.binary!.donor
+        target = other.id
+        face.copy(other.p).multiplyScalar(key === 'Binary recoil' ? 0.5 : 0.62)
         // Look across the pair from above its plane. Match its centre-of-mass motion.
-        at.copy(face).addScaledVector(new Vector3(0, 1.65, 1), binaryDistance)
-        velocity.copy(core.v).multiplyScalar(core.gm / (SOLAR_GM + core.gm))
-        velocity.x = Math.sqrt((core.gm + SOLAR_GM) / at.distanceTo(face))
-        tip = 'Binary recoil · Try 100×'
+        at.copy(face).addScaledVector(new Vector3(0, 1.65, 1), other.p.length())
+        velocity.copy(other.v).multiplyScalar(other.gm / (SOLAR_GM + other.gm))
+        velocity.x = Math.sqrt((other.gm + SOLAR_GM) / at.distanceTo(face))
+        tip = key + ' · Try 100×'
       } else if (key === 'Supernova') {
         const source = sim.find(target)!
         face.copy(source.p)

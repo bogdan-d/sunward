@@ -471,9 +471,10 @@ export class Rig {
       this.target.copy(this.observer).multiplyScalar(UNITS_PER_AU / AU).sub(this.eye)
       camera.position.copy(this.eye)
       camera.quaternion.copy(ship.view)
-      // Retain enough horizontal room to see the buggy on a portrait screen.
-      const lens = walker ? clamp(0.5 / camera.aspect, Math.tan(34 * Math.PI / 180), 1.12) : 0
-      camera.fov = walker ? 360 / Math.PI * Math.atan(lens / walker.magnification) : 68
+      // Retain enough horizontal room for the buggy or a close pair of stars in portrait.
+      const wide = walker || (!ship.external && !ship.interior && this.world.sandbox?.binary)
+      const lens = wide ? clamp(0.5 / camera.aspect, Math.tan(34 * Math.PI / 180), 1.12) : 0
+      camera.fov = wide ? 360 / Math.PI * Math.atan(lens / (walker?.magnification ?? 1)) : 68
       camera.near = metre * 0.05
       camera.clearViewOffset()
       camera.updateMatrixWorld()

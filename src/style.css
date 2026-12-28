@@ -545,7 +545,7 @@ body[data-pilot] > :not(canvas, .flight, .curtain, .loading, .diagnostics), body
 .flight-touch button { padding: 10px 16px; border: 1px solid #93dcff60; background: #0e223ac9; border-radius: 6px; }
 .flight:not(.docking) .docking-pad, .flight.docking .flight-touch:not(.docking-pad) { display: none; }
 .flight.docking .flight-status.event { white-space: pre-line; max-width: 94vw; font-variant-numeric: tabular-nums; }
-.flight-touch.docking-pad { bottom: max(8%, 20px); }
+.wide-cockpit .flight-touch, .flight-touch.docking-pad { bottom: max(8%, 20px); }
 .docking-pad > div { display: grid; gap: 6px; }
 .docking-pad > div:first-child { grid-template-columns: repeat(2, 1fr); }
 .docking-pad > div:first-child button:is(:first-child, :last-child) { grid-column: span 2; }

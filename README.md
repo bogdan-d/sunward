@@ -251,6 +251,12 @@ Repeat at 80% to watch the pair swing past each other. Select **Face target** if
 
 In **Ops → Physics**, cycle **Study** to **Recoil**. Choose a star of 12 or 30 Suns, set the kick and press **Binary recoil**. **Face remnant** tracks the neutron star or black hole. Watch the pair’s relative speed and escape speed, then switch to **Blast monitor** for the separate shell. At 100× the flash reaches the ship in about a second of play. Use Exploration to watch the shock pass safely.
 
+#### Watching gas flow between stars
+
+In **Ops → Physics**, cycle **Study** to **Exchange**, then choose **Mass transfer**. You start above Lyra and the Sun. Follow the glowing stream toward the smaller star and watch the orbital period change at 100×. **Face Lyra** and **Face Sun** keep either star in view. The stream traces the transfer in the orbital plane. The individual particles are a visual guide.
+
+Change **Donor** or **Fill** and launch **Mass transfer** again to compare a fresh pair. Try 92% for a detached binary. The mass readouts use solar masses (M☉). **Reset flight** returns you to the original orbit.
+
 #### Comparing black hole passes
 
 Go to **Ops → Physics** and cycle **Side speed** to **0.162 c**. Choose **Newtonian pass** and try 10×. Use **Face hole** if you want the ship to turn with the encounter. The close approach clears the horizon. Repeat with **Relativistic pass** at the same setting to see the ship plunge. At **0.183 c** both passes clear the hole. The **Gravity** control switches the current flight between models in place, starting a private experiment if needed.

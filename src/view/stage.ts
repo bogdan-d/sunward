@@ -23,6 +23,7 @@ import { Markers } from './markers.ts'
 import { Observations } from './observations.ts'
 import { loadNoise } from './noise.ts'
 import { Nursery } from './nursery.ts'
+import { GasTransfer } from './transfer.ts'
 import { blend, exposure, room } from './paint.ts'
 import { Path } from './paths.ts'
 import { PlanetView } from './planet.ts'
@@ -115,6 +116,7 @@ export class Stage {
   private readonly paths: Path[]
   private readonly belts: Belts
   private nursery?: Nursery
+  private transfer?: GasTransfer
   private readonly gas = new Accretion()
   private readonly disks: Accretion[] = []
   private readonly shells: Ejecta[] = []
@@ -516,6 +518,20 @@ export class Stage {
 
     const sun = this.get('sun')
     this.updateSun(dt)
+    if (this.transfer) this.transfer.points.visible = false
+    const pair = world.sandbox?.binary
+    if (pair?.flowing) {
+      const a = this.get(pair.donor.id), b = this.get(pair.receiver.id)
+      const gap = a.rel.distanceTo(b.rel)
+      if (Math.max(a.pixels, b.pixels) > 2 && gap > a.size + b.size && this.sight.has(b.rel, gap)) {
+        if (!this.transfer) {
+          this.transfer = new GasTransfer(this.pixelScale)
+          this.scene.add(this.transfer.points)
+          blend(this.transfer.points.material, this.headset.on)
+        }
+        this.transfer.update(a, b, V.subVectors(pair.donor.v, pair.receiver.v), pair.fill, world.ut, this.headset.on)
+      }
+    }
     for (const [id, star] of this.stars) {
       const d = this.get(id)
       star.group.visible = this.exists(d) && this.sight.has(d.rel, star.reach(eye.distanceTo(d.rel), d.size))

@@ -43,9 +43,9 @@ export const YEAR = parameter('Start year', '', 2027, 1900, 2000, 2027, 2050, 21
 const separation = parameter('Separation', 'AU', 3, 0.5, 1, 2, 3, 5, 10, 30)
 const starMass = parameter('Star mass', 'Suns', 1, 0.25, 0.5, 1, 2, 5, 10)
 export const kicks = [-150, 0, 150, 300, -300, -225, -75]
-export const binaryDistance = 0.12 * AU
+const binaryDistance = 0.12 * AU
 export const lobeFills = [112, 120, 92, 100, 105]
-export const transferDistance = 0.03 * AU
+const transferDistance = 0.03 * AU
 const star = (world: World, mass: number) => ({
   ...guest(world, PRESETS.find((p) => p.name === 'Star')!)!,
   gm: mass * SOLAR_GM, radius: 695700 * mass ** 0.7, temperature: 5772 * mass ** 0.42,
