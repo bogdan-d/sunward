@@ -131,6 +131,8 @@ Open **Ops** to track **Aurora** at Earth, **Selene** at the Moon, **Meridian** 
 
 Use **Rendezvous** near the station’s world to fly there under power. Allow fuel for braking. When the ship finishes turning toward the port and matches speed, **On station** holds you 220 m astern. **Jump to station** takes you straight to the approach point if warp travel is enabled. Choose **Stop tracking** to return to planetary navigation.
 
+Choose **Dock at station** within 15 km at less than 250 m/s relative speed, or **Manual docking** in the final 500 m behind the port. Both Asteria and Kestrel can dock. Once attached, **Ops → Refuel** fills the tanks and **Repair and recharge** restores hull, shields and power. The port carries your ship around the world without using propellant. Choose **Undock** to drift clear at 1.5 m/s.
+
 ### Landing and exploring on foot
 
 **Land** works on 26 round, solid worlds in the original system, including Mercury, Venus, Earth, the Moon, Mars, Europa and Titan. From orbit, guidance seeks level ground with daylight and, on moons, a view of the parent planet. Its phase depends on the date. From low altitude the ship tries to settle close to the point beneath it. During **Survey**, the ship can wait for an elevation map. Flight time stays at your chosen setting. Try 100× for the trip and 1× to fly the final metres yourself.

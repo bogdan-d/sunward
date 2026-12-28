@@ -12,7 +12,7 @@ const ports = [
 
 export class Orbiter extends Vessel {
   constructor(name: string, host: State, world: World, altitude: number, phase: number, tilt: number) {
-    super(name, host, 0.058)
+    super(name, host, 0.058, 0, 0.16)
     const r = host.body.radius + altitude
     const node = new Vector3(1, 0, 0)
     const normal = new Vector3(0, 1, 0).applyAxisAngle(node, tilt)

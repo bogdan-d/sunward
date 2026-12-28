@@ -61,7 +61,7 @@ export function saveFlight(ship: Ship) {
     level: ship.drive.level, carrier: reserves(ship.carrier), shuttle: reserves(ship.shuttle),
     mother: mothership && { ...pose(mothership), lost: mothership.lost },
     traffic: ship.traffic.map(craft => ({ name: craft.name, ...pose(craft), lost: craft.lost })),
-    contact: ship.contact?.name, port: docking?.target.name,
+    contact: ship.contact?.name, port: docking?.target.name, moored: ship.moored?.name,
     command: ship.autopilot?.command, docking: docking?.mode,
     burn: burn && { delay: burn.delay, remaining: burn.remaining.toArray(), acceleration: burn.acceleration },
     ground: ground && { id: ground.host.body.id, grid: !!ground.heights, parked: ground.parked?.toArray(), local: ground.local.toArray() },
@@ -185,9 +185,14 @@ export function resumeFlight(world: World, file: ReturnType<typeof readFlight>, 
         position(craft, item)
       }
       ship.contact = ship.traffic.find(c => c.name === d.contact && !c.lost)
+      if (d.moored) {
+        check(ship.contact && ship.contact.name === d.moored && !d.ground?.parked && !d.burn && !d.command && !d.docking)
+        ship.moored = ship.contact
+      }
     }
     ship.pinned = d.pinned ? at(d.pinned) : null
     position(ship, d)
+    if (ship.moored) check(ship.moored.offset(ship).length() < 0.01 && ship.moored.speed(ship) < 1e-6)
     ship.holdOffset.fromArray(d.hold)
     ship.power = d.power
     ship.rate = d.rate

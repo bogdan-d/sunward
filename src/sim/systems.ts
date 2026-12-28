@@ -63,8 +63,8 @@ export class Systems {
     this.restore()
   }
 
-  restore() {
-    this.shields = this.cooling = true
+  restore(keepSwitches = false) {
+    if (!keepSwitches) this.shields = this.cooling = true
     this.cutout = false
     this.energy = this.shield = this.hull = 1
     this.kelvin = 295

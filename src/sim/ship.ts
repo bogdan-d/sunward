@@ -14,7 +14,7 @@ import { Autopilot, type Command } from './autopilot.ts'
 import { Field } from './field.ts'
 import { Systems } from './systems.ts'
 import { Docking, Vessel } from './vessel.ts'
-import { network, type Orbiter } from './traffic.ts'
+import { network, Orbiter } from './traffic.ts'
 import { Burn, BurnPlan } from './burn.ts'
 import { arrivalRange, WarpDrive } from './warp.ts'
 import { flightReadings, type FlightReadings } from './navigation.ts'
@@ -101,6 +101,7 @@ export class Ship {
     this.marsDust = this.marsDust === 'Local' ? 'Clear' : this.marsDust === 'Clear' ? 'Storm' : 'Local'
   }
   get landed() { return !!this.ground?.parked }
+  get secured() { return this.landed || !!this.moored }
   get walker() { return this.ground?.walker }
   get driving() { return this.walker?.vehicle }
   get radar() {
@@ -122,12 +123,13 @@ export class Ship {
   get target() { return this.destination }
   set target(next: State) {
     if (this.destination !== next) this.planner = this.site = null
-    this.contact = undefined
+    if (this.contact && this.docking?.target === this.contact) this.command(null)
+    this.contact = this.moored
     this.destination = next
   }
 
   get canPlan() {
-    return !this.interior && !this.landed && !this.impact && !this.jumpTime && !this.systems.offline &&
+    return !this.interior && !this.secured && !this.impact && !this.jumpTime && !this.systems.offline &&
       (!this.rockets || this.target === this.primary) && landable(this.target)
   }
 
@@ -169,6 +171,7 @@ export class Ship {
   readonly shuttle = new Systems(12)
   traffic: Orbiter[]
   contact?: Orbiter
+  moored?: Orbiter
   mothership?: Vessel
   docking?: Docking
   burn?: Burn
@@ -186,7 +189,7 @@ export class Ship {
   }
 
   track(craft?: Orbiter) {
-    if (this.jumpTime || craft?.lost) return
+    if (this.moored || this.jumpTime || craft?.lost) return
     if (this.docking && this.docking.target !== craft) this.takeControl()
     if (craft) this.target = craft.host
     this.contact = craft
@@ -216,7 +219,7 @@ export class Ship {
   }
 
   refuel() {
-    if (!this.landed || this.jumpTime || this.walker) return
+    if (!this.secured || this.jumpTime || this.walker) return
     this.systems.tank.fill()
     if (!this.mothership) this.shuttle.tank.fill()
   }
@@ -225,8 +228,14 @@ export class Ship {
     if (this.canTransferFuel) this.shuttle.tank.fill(this.carrier.tank)
   }
 
+  service() {
+    if (!this.moored) return
+    this.systems.restore(true)
+    if (!this.mothership) this.shuttle.restore(true)
+  }
+
   get canBurn() {
-    return !this.walker && !this.interior && !this.landed && !this.jumpTime && !this.impact && !this.drive.active &&
+    return !this.walker && !this.interior && !this.secured && !this.jumpTime && !this.impact && !this.drive.active &&
       !this.systems.offline && !this.planner && !this.burn && this.acceleration > 0 && canOrbit(this.reference)
   }
 
@@ -252,7 +261,7 @@ export class Ship {
   autopilot: Autopilot | null = null
 
   available(order: Command) {
-    if (this.landed || (order === 'Land' && (!this.canPlan || this.site?.hazard))) return false
+    if (this.secured || (order === 'Land' && (!this.canPlan || this.site?.hazard))) return false
     if (order === 'Enter orbit' && !canOrbit(this.target)) return false
     // Interplanetary transfers need a pilot-planned trajectory without warp.
     if (this.rockets && (order === 'Return to Earth' || this.target !== this.primary &&
@@ -296,7 +305,7 @@ export class Ship {
 
   get alert() {
     if (this.impact) return 'impact' as const
-    if (this.landed || this.hovering && this.ground!.vertical >= -0.003) return this.systems.warning
+    if (this.secured || this.hovering && this.ground!.vertical >= -0.003) return this.systems.warning
     const { danger } = this.navigation
     if (danger && danger.seconds < 60 && this.assist === 'coast' && !this.autopilot && !this.docking) return 'collision' as const
     return this.systems.warning
@@ -330,13 +339,13 @@ export class Ship {
   }
 
   setReference(frame: State | null) {
-    if (this.jumpTime || this.impact || this.landed || (frame && !frame.exists)) return
+    if (this.jumpTime || this.impact || this.secured || (frame && !frame.exists)) return
     this.pinned = frame
     this.setAssist('coast')
   }
 
   setAssist(mode: Assist) {
-    if (this.jumpTime || this.impact || this.landed || (mode !== 'coast' && this.systems.offline) || (mode === 'orbit' && !canOrbit(this.reference))) return
+    if (this.jumpTime || this.impact || this.secured || (mode !== 'coast' && this.systems.offline) || (mode === 'orbit' && !canOrbit(this.reference))) return
     this.command(null)
     if (mode !== 'coast') this.drive.cut()
     this.assist = mode
@@ -390,6 +399,7 @@ export class Ship {
 
   get launchBlock() {
     if (this.mothership) return 'Shuttle away'
+    if (this.moored) return 'Undock first'
     if (this.drive.active || this.jumpTime) return 'Exit warp first'
     if (this.impact || this.systems.offline) return 'Systems offline'
     if (this.walker || this.planner || this.landed || this.clearance < 30) return 'Climb above 30 km'
@@ -427,7 +437,7 @@ export class Ship {
   }
 
   canMeet(port: Vessel) {
-    return !this.walker && !this.interior && !this.planner && !this.landed && !this.impact && !this.jumpTime &&
+    return !this.walker && !this.interior && !this.planner && !this.secured && !this.impact && !this.jumpTime &&
       !this.drive.active && !this.systems.offline && !port.lost && port.host.exists &&
       (this.primary === port.host || port.range(this) < 15)
   }
@@ -450,12 +460,23 @@ export class Ship {
 
   dock(port = this.mothership, manual = false) {
     if (!port || !(manual ? this.canHandFly(port) : this.canDock(port))) return
+    if (this.contact !== port) this.contact = undefined
     this.takeControl()
     this.releaseControls()
     this.docking = new Docking(port, manual ? 'Manual' : 'Dock')
   }
 
   private capture(port: Vessel) {
+    if (port instanceof Orbiter) {
+      this.moored = this.contact = port
+      this.stop()
+      this.gear = false
+      this.output = this.lift = 0
+      this.pinned = null
+      this.primary = port.host
+      port.place(this, port.captureRange(this))
+      return
+    }
     if (port !== this.mothership) return
     this.position.copy(port.position)
     this.velocity.copy(port.velocity)
@@ -464,16 +485,25 @@ export class Ship {
     this.transfer(port.host)
   }
 
+  undock() {
+    const port = this.moored
+    if (!port || this.interior) return
+    this.stop()
+    this.moored = undefined
+    port.place(this, port.captureRange(this), 0.0015)
+    this.centerView()
+  }
+
   steer(pitch: number, yaw: number, roll = 0) {
     if (this.paused || this.impact || this.jumpTime || this.walker?.map || this.docking?.manual) return
     if (this.walker) return this.walker.look(pitch, yaw)
-    if (this.landed) return this.look(yaw, pitch)
+    if (this.secured) return this.look(yaw, pitch)
     if ((this.autopilot || this.docking || this.burn) && (pitch || yaw || roll)) this.command(null)
     this.attitude.multiply(rotation.setFromEuler(turn.set(pitch, yaw, roll, 'YXZ'))).normalize()
   }
 
   toggleWarp() {
-    if (this.rockets || this.landed || this.impact || this.jumpTime || this.paused || this.systems.offline) return
+    if (this.rockets || this.secured || this.impact || this.jumpTime || this.paused || this.systems.offline) return
     if (this.autopilot && this.drive.active) return this.command(null)
     this.setAssist('coast')
     this.gear = false
@@ -481,7 +511,7 @@ export class Ship {
   }
 
   toggleGear() {
-    if (this.impact || this.landed || this.jumpTime || this.drive.active) return
+    if (this.impact || this.secured || this.jumpTime || this.drive.active) return
     if (this.autopilot?.command === 'Land' || this.autopilot?.command === 'Lift off') this.command(null)
     this.gear = !this.gear
     this.ground?.sample(this)
@@ -489,7 +519,7 @@ export class Ship {
 
   hover() {
     const ground = this.ground
-    if (!ground || this.landed || ground.height >= 30 || this.impact || this.jumpTime || this.systems.offline) return
+    if (!ground || this.secured || ground.height >= 30 || this.impact || this.jumpTime || this.systems.offline) return
     this.gear = true
     this.pinned = ground.host
     this.setAssist('damp')
@@ -580,7 +610,7 @@ export class Ship {
   flyField() {
     if (this.jumpTime) return
     if (this.field) { this.field = null; return }
-    if (this.rockets) return
+    if (this.rockets || this.moored) return
     const host = this.world.get('vesta')
     if (!canOrbit(host)) return
     this.target = host
@@ -590,7 +620,7 @@ export class Ship {
 
   /** A jump changes orbit at the midpoint. It never gives the ship a superluminal velocity. */
   jump(port?: Vessel) {
-    if (this.rockets || this.walker || this.interior || this.jumpTime || !destination(this.target) || port?.lost) return
+    if (this.rockets || this.moored || this.walker || this.interior || this.jumpTime || !destination(this.target) || port?.lost) return
     if (port !== this.contact) this.contact = undefined
     this.lab.endPass()
     this.stop()
@@ -605,6 +635,7 @@ export class Ship {
   arrive(target: State, at?: Vector3, velocity?: Vector3, face = target.position) {
     this.lab.endPass()
     this.traffic = network(this.world)
+    this.moored = undefined
     this.planning = undefined
     this.mothership = this.jumpPort = undefined
     this.shuttle.restore()
@@ -801,6 +832,18 @@ export class Ship {
       return
     }
     if (this.impact || this.systems.lost) return
+    if (this.moored) {
+      const port = this.moored, seconds = dt * this.rate
+      this.advanceWorld(seconds, dt)
+      port.place(this, port.captureRange(this))
+      this.primary = port.host
+      if (port.lost) this.moored = undefined
+      this.clearance = this.altitude
+      this.ground?.sample(this)
+      this.systems.space.sample(this, seconds)
+      this.systems.update(seconds, 0, false)
+      return
+    }
     if (this.ground?.parked) {
       const { ground } = this, seconds = dt * this.rate
       this.advanceWorld(seconds, dt)

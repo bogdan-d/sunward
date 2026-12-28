@@ -46,13 +46,14 @@ function instruments(board: Board, ship: Ship, throttle: number) {
   const alert = danger && danger.seconds < 120
   const drag = ship.systems.simulation && ship.systems.space.density > 0
   const state = ship.planner ? 'SURVEY' : ship.paused ? 'PAUSED' : ship.systems.offline ? 'OFFLINE' : ship.jumpTime ? 'JUMP' : ship.impact ? 'CONTACT'
-    : ship.landed ? 'LANDED' : ship.burn ? ship.burn.delay ? 'ARMED' : 'BURN' : ship.docking ? ship.docking.phase.toUpperCase() : ship.autopilot ? ship.autopilot.phase.toUpperCase()
+    : ship.moored ? 'DOCKED' : ship.landed ? 'LANDED' : ship.burn ? ship.burn.delay ? 'ARMED' : 'BURN' : ship.docking ? ship.docking.phase.toUpperCase() : ship.autopilot ? ship.autopilot.phase.toUpperCase()
     : drive.active ? 'WARP' : ship.brake ? 'BRAKING' : ship.hovering ? 'HOVER'
     : ship.thrust.lengthSq() && throttle ? ship.boost ? 'IMPULSE' : 'THRUST' : ship.assist.toUpperCase()
   const warning = !!ship.alert || ship.brake || ship.paused
   const power = Math.round(throttle * 16)
   const message = ship.impact ? ship.rockets ? 'Reset flight in Lab' : 'Jump to recover' : ship.jumpTime ? target.body.gm ? 'Orbit insertion' : 'Rendezvous'
     : ship.systems.warning || ship.systems.offline ? ship.systems.status
+    : ship.moored ? 'Station services · Ops'
     : ship.landed ? 'Touchdown · Engines idle'
     : ship.burn ? burnStatus(ship.burn)
     : ship.docking ? ship.docking.target.name + ' · ' + distance(ship.docking.target.range(ship)) + ' · ' + speed(ship.docking.target.speed(ship))
@@ -412,7 +413,7 @@ export class Starship {
     jump.material.uniforms.time!.value = pilot.jumpTime || this.travel
     jump.material.uniforms.cruise!.value = cruise
     jump.renderOrder = cruise ? -1 : 20
-    nav.visible = !pilot.interior && !pilot.planner && !pilot.jumpTime && !pilot.impact && !pilot.landed
+    nav.visible = !pilot.interior && !pilot.planner && !pilot.jumpTime && !pilot.impact && !pilot.secured
     this.nose.visible = nav.visible && !pilot.external
     const tracked = pilot.docking?.target ?? pilot.contact
     const pin = tracked ? null : pilot.waypoint

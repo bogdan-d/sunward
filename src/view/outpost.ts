@@ -18,6 +18,14 @@ export function outpost() {
   for (let i = 0; i < 6; i++) drum(i % 2 ? pearl : graphite, 6, 25 + i * 5, 3)
   drum(bronze, 8.3, 54, 4)
   drum(shadow, 7.6, 56.9, 2)
+  drum(steel, 1.65, 58, 0.3)
+  drum(graphite, 1.4, 58.2, 0.18)
+  for (const sign of [-1, 1]) {
+    hub.box(shadow, sign * 0.46, 0, 58.33, 0.88, 1.8, 0.12)
+    hub.box(ice, sign * 0.53, 0.48, 58.4, 0.38, 0.07, 0.04)
+    hub.box(bronze, sign * 0.76, 0, 58.4, 0.09, 1.8, 0.06)
+    hub.box(steel, sign * 0.19, -0.15, 58.42, 0.06, 0.35, 0.12)
+  }
   for (const [radius, tint] of [[7.2, white], [5.4, steel], [4.6, ice], [2, graphite]] as const) {
     hub.add(new TorusGeometry(radius, 0.26, 6, 48).translate(0, 0, 58), tint)
   }

@@ -152,7 +152,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
       h('p', {}, 'Starts a new pass at the selected world. Compare speeds at equal distances before and after the turn.')),
     h('fieldset', {}, h('legend', {}, 'New encounter'), ...trials.slice(3, -2)),
     h('p', {}, 'Each encounter starts fresh. Reset returns to your departure.'), trials.at(-1)!)
-  const files = saveMenu(saves), ops = operationsMenu(app)
+  const files = saveMenu(saves), ops = operationsMenu(app, () => show(ops.element))
   function show(panel: HTMLElement) {
     const open = panel.hidden
     if (open && panel === files.element) saves.open()
@@ -298,7 +298,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
       guidance.classList.toggle('caution', !!hazard)
       guidance.value = (hazard || name || 'Site') + '   ·   ' + directions(ship) + '\n' + distance(Math.max(0, height)) + ' above ground' + drift
     }
-    const hideHint = showGuide || ship.landed || walking || !!ship.docking
+    const hideHint = showGuide || ship.secured || walking || !!ship.docking
     if (hint.hidden !== hideHint) hint.hidden = hideHint
     const aboard = ship.landed && !walking
     if (surface.hidden === aboard) surface.hidden = !aboard
@@ -326,7 +326,8 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
     if (target.value !== ship.target.body.id) target.value = ship.target.body.id
     if (target.disabled !== !!ship.jumpTime) target.disabled = !!ship.jumpTime
     const { drive, systems: s } = ship
-    if (jump.hidden !== ship.rockets) jump.hidden = warp.hidden = ship.rockets
+    const lock = ship.rockets || !!ship.moored
+    if (jump.hidden !== lock) jump.hidden = warp.hidden = lock
     if (jump.disabled !== !!ship.jumpTime) jump.disabled = !!ship.jumpTime
     if (warp.disabled !== (s.offline || ship.landed)) warp.disabled = s.offline || ship.landed
     const pace = drive.active ? '1×' : ship.rate + '×'
@@ -335,6 +336,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
     const landing = ship.autopilot?.command === 'Land'
     const recovery = ship.rockets ? 'Reset flight in Lab' : 'Jump to return to orbit'
     const state = ship.paused ? (ship.interior ? '' : 'Flight paused') : ship.jumpTime ? 'Jump   /   ' + ship.jumpingTo : ship.impact ? 'Contact with ' + ship.impact.body.name + ' · ' + recovery : s.warning || s.offline ? s.status : ship.lab.message ||
+      (ship.moored ? 'Docked · ' + ship.moored.name + ' · Ops for services' : '') ||
       (ship.docking?.manual ? portGuide(ship) : ship.docking ? ship.docking.phase + ' · ' + ship.docking.target.name + ' · ' + distance(ship.docking.target.range(ship)) : '') ||
       (ship.burn ? burnStatus(ship.burn) : '') ||
       (ship.mothership?.lost ? 'Asteria lost · Reset flight in Lab' : '') ||
@@ -342,7 +344,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
     const warpLabel = drive.active ? 'Drop warp' : 'Warp'
     if (warp.textContent !== warpLabel) warp.textContent = warpLabel
     if (status.textContent !== state) status.textContent = state
-    status.classList.toggle('event', !!ship.docking || !!ship.burn || !!ship.lab.message && state === ship.lab.message || state.startsWith('Landing on'))
+    status.classList.toggle('event', !!ship.moored || !!ship.docking || !!ship.burn || !!ship.lab.message && state === ship.lab.message || state.startsWith('Landing on'))
     const camera = ship.external ? 'Cockpit' : 'Chase', time = ship.paused ? 'Resume' : 'Pause'
     if (view.textContent !== camera) view.textContent = camera
     if (pause.textContent !== time) pause.textContent = time
@@ -354,8 +356,8 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
       mark(rocket, ship.rockets)
       rocket.disabled = !!ship.jumpTime
       fuel.disabled = ship.rockets
-      refill.hidden = !ship.finiteFuel || !ship.landed
-      transfer.hidden = !ship.canTransferFuel || ship.landed
+      refill.hidden = !ship.finiteFuel || !ship.secured
+      transfer.hidden = !ship.canTransferFuel || ship.secured
       mark(headlights, ship.headlights)
       mark(landingLights, ship.landingLights)
       dust.hidden = ship.target.body.id !== 'mars' && ship.ground?.host.body.id !== 'mars'
@@ -364,7 +366,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
       mark(cooling, s.cooling)
       shields.hidden = cooling.hidden = !s.simulation
       field.disabled = !!ship.jumpTime || !ship.world.get('vesta').exists
-      field.hidden = ship.rockets && !ship.field
+      field.hidden = lock && !ship.field
       field.parentElement!.hidden = !s.simulation && field.hidden
       field.textContent = ship.field ? 'Clear practice field' : 'Vesta fly-through'
       summary.value = s.status
@@ -379,14 +381,14 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
     if (!orders.hidden && performance.now() >= nextDisplay) {
       nextDisplay = performance.now() + 100
       plan.disabled = !ship.canBurn && !ship.burn
-      travel.textContent = ship.rockets ? 'Rocket only. Automatic transfers stay local. Plan burns for distant worlds.' : 'Long trips use warp. Steer, thrust or brake to take control.'
+      travel.textContent = ship.moored ? 'Undock in Ops to fly.' : ship.rockets ? 'Rocket only. Automatic transfers stay local. Plan burns for distant worlds.' : 'Long trips use warp. Steer, thrust or brake to take control.'
       plan.textContent = ship.burn ? 'Cancel burn' : 'Plan burn'
       const reading = ship.burn ? burnStatus(ship.burn) : ship.autopilot ? ship.autopilot.phase + ' · ' + ship.autopilot.goal.body.name
         : ship.assist === 'hold' || ship.assist === 'orbit' ? (ship.assist === 'hold' ? 'Holding · ' : 'Orbit · ') + ship.reference.body.name : 'Target · ' + ship.target.body.name
       if (progress.value !== reading) progress.value = reading
       mark(gear, ship.gear)
       mark(hover, ship.hovering)
-      gear.disabled = !!ship.impact || !!ship.jumpTime || ship.landed || drive.active
+      gear.disabled = !!ship.impact || !!ship.jumpTime || ship.secured || drive.active
       hover.disabled = gear.disabled || s.offline || !ship.ground || ship.ground.height >= 30
       selectSite.disabled = !ship.canPlan
       const tip = ship.landed ? 'Walk outside or lift off to resume flight.'
@@ -405,8 +407,8 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
       const home = ship.mothership
       leaveSeat.hidden = launch.hidden = !!home
       meet.hidden = dock.hidden = !home
-      homeJump.hidden = !home || ship.rockets
-      limit.parentElement!.hidden = ship.rockets
+      homeJump.hidden = !home || lock
+      limit.parentElement!.hidden = lock
       manual.hidden = !home || !!ship.docking?.manual
       launch.disabled = !!ship.launchBlock
       if (home) {

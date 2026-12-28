@@ -16,7 +16,8 @@ export class Vessel {
   lost = false
   private readonly start = new Vector3()
 
-  constructor(readonly name: string, public host: State, readonly port = 0.023) {}
+  constructor(readonly name: string, public host: State, readonly port = 0.023, readonly portY = -0.00166,
+    readonly clearance = 0.065) {}
 
   drift(world: World, seconds: number) {
     if (this.lost) return
@@ -47,18 +48,19 @@ export class Vessel {
   /** Positive local Z points away from the aft docking collar. */
   place(ship: Ship, range: number, speed = 0) {
     ship.attitude.copy(this.attitude)
-    ship.position.set(0, -0.00166, range).applyQuaternion(this.attitude).add(this.position)
+    ship.position.set(0, this.portY, range).applyQuaternion(this.attitude).add(this.position)
     ship.velocity.set(0, 0, speed).applyQuaternion(this.attitude).add(this.velocity)
   }
 
   range(ship: Ship) { return this.position.distanceTo(ship.position) }
   speed(ship: Ship) { return this.velocity.distanceTo(ship.velocity) }
+  captureRange(ship: Ship) { return this.port + (ship.mothership ? 0.0044 : 0.03) }
 
   /** Metres from capture in the port frame. Positive Z means there is still room to advance. */
   offset(ship: Ship, out = new Vector3()) {
     out.subVectors(ship.position, this.position).applyQuaternion(rotation.copy(this.attitude).invert())
-    out.y += 0.00166
-    out.z -= this.port + 0.0044
+    out.y -= this.portY
+    out.z -= this.captureRange(ship)
     return out.multiplyScalar(1000)
   }
 }
@@ -129,13 +131,13 @@ export class Docking {
       return out.copy(target.velocity).sub(ship.velocity).add(axis).addScaledVector(force, seconds)
     }
     const p = relative.subVectors(ship.position, target.position).applyQuaternion(rotation.copy(target.attitude).invert())
-    const width = Math.hypot(p.x, p.y + 0.00166)
+    const width = Math.hypot(p.x, p.y - target.portY)
     const align = angle > 0.052 || width > 0.002
-    const aim = offset.set(0, -0.00166, this.meet ? 0.22 : target.port + (align ? 0.061 : 0.0044))
-    if (p.z < 0.045 && (p.z < 0 || width > 0.038)) {
+    const aim = offset.set(0, target.portY, this.meet ? 0.22 : align ? target.port + 0.075 : target.captureRange(ship))
+    if (p.z < target.port + 0.04 && (p.z < 0 || width > 0.038)) {
       // Detour around the main hull before crossing its docking axis.
-      aim.x = p.x < 0 ? -0.082 : 0.082
-      if (width < 0.065) aim.z = p.z
+      aim.x = Math.sign(p.x || 1) * (target.clearance + 0.02)
+      if (width < target.clearance) aim.z = p.z
     }
     const error = aim.sub(p).applyQuaternion(target.attitude)
     const range = error.length()

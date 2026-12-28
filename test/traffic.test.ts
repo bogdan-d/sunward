@@ -35,3 +35,44 @@ test('stations orbit independently and a restored approach holds the same moving
   expect(other.docking).toBeUndefined()
   expect(other.contact).toBeUndefined()
 })
+
+test('both hulls stay latched under manual inputs, can be serviced and push clear on release', () => {
+  for (const shuttle of [false, true]) {
+    const ship = pilot()
+    ship.systems.mode(true)
+    if (shuttle) ship.launch()
+    const port = ship.traffic.find(p => p.host === ship.host)!
+    ship.track(port)
+    port.place(ship, 0.22)
+    ship.finiteFuel = true
+    ship.systems.hull = 0.4
+    ship.systems.tank.fuel *= 0.5
+    ship.dock(port, shuttle)
+    if (shuttle) ship.thrust.z = -1
+    for (let i = 0; i < 80 && ship.docking; i++) ship.step(0.1)
+    expect(ship.moored).toBe(port)
+    expect(ship.systems.tank.fraction).toBeLessThan(0.5)
+    ship.thrust.x = 1
+    ship.jump()
+    ship.toggleWarp()
+    ship.command('Land')
+    for (let i = 0; i < 50; i++) ship.step(0.1)
+    expect(ship.jumpTime).toBe(0)
+    expect(ship.drive.active).toBe(false)
+    expect(ship.autopilot).toBeNull()
+    expect(port.speed(ship)).toBe(0)
+    expect(port.offset(ship).length()).toBeLessThan(0.001)
+    ship.service()
+    ship.refuel()
+    expect(ship.systems.hull).toBe(1)
+    expect(ship.systems.tank.fraction).toBe(1)
+    const copy = resumeFlight(new World(), readFlight(JSON.parse(JSON.stringify(saveFlight(ship)))))
+    expect(copy.moored?.name).toBe(port.name)
+    copy.undock()
+    expect(copy.contact!.speed(copy)).toBeCloseTo(0.0015, 6)
+    copy.paused = false
+    copy.step(0.02)
+    expect(copy.contact!.offset(copy).z).toBeGreaterThan(2.9)
+    expect(copy.thrust.lengthSq()).toBe(0)
+  }
+})
