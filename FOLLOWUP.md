@@ -1,13 +1,13 @@
 # Sunward follow-up
 
-Completed through Phase 6E.2 on `main` at `ca6d237`. Resume with Phase 6F.
+Phase 11 connects flight to the physics roadmap below. Resume with the first unchecked item.
 
 ## 6F — Supernovae and binary stars
 
 The existing **Nearby supernova** scenario models the radiation flash and draws the expanding ejecta. The shell currently passes through planets without affecting them.
 
-- [ ] Track when the ejecta reach each moving world, separately from the earlier flash. Record shock arrival on the timeline.
-- [ ] Model the effects of ejecta impacts on motion, heat and atmospheric loss. Use the same starting conditions at several explosion distances to compare outcomes.
+- [x] Track when the ejecta reach each moving world, separately from the earlier flash. Record shock arrival on the timeline.
+- [x] Model the effects of ejecta impacts on motion, heat and atmospheric loss. Use the same starting conditions at several explosion distances to compare outcomes.
 - [ ] Add recoil to neutron stars and black holes at core collapse. Check how a kick changes a binary companion’s orbit or ejects it.
 - [ ] Extend the existing stellar wind capture model to handle mass transfer in close binaries, including Roche-lobe overflow and the resulting orbital changes.
 

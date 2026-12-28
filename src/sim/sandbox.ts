@@ -14,7 +14,7 @@ import { canHostRing, formRing, ringAt, ringShade, type DebrisRing, type RingEve
 import { Recording, intervention, type Event, type Frame, type Layout } from './history.ts'
 import type { Request, Result } from './gravity.worker.ts'
 import { captureWind, END, massive, PEAK, phase, stellarState, trackFor } from './stellar.ts'
-import { collapse, flashFlux } from './supernova.ts'
+import { collapse, flashFlux, shockWorld } from './supernova.ts'
 
 function climateEvent(events: Event[], before: Body, after: Body, loss = 0) {
   if (loss >= 0.01) events.push({ kind: 'climate', focus: after.id,
@@ -586,9 +586,14 @@ export class Sandbox {
       for (const [source, target] of shocks) {
         const star = this.masses[source]!, world = this.masses[target]!, blast = star.blast!
         star.blast = { ...blast, reached: [...(blast.reached ?? []), world.id] }
-        arrivals.push({ kind: 'impact', focus: world.id, text: `Supernova ejecta reached ${world.name}` })
+        const before = { ...world }
+        const { dv, rise, loss } = shockWorld(star, world, direction)
+        const air = loss ? ` · ${+(100 * loss).toPrecision(3)}% air stripped` : ''
+        arrivals.push({ kind: 'impact', focus: world.id,
+          text: `Supernova ejecta reached ${world.name} · Δv ${+(1000 * dv).toPrecision(3)} m/s · +${+rise.toPrecision(3)} K${air}` })
+        climateEvent(arrivals, before, world)
       }
-      this.layout = undefined
+      this.prepare(arrivals)
       this.sample(arrivals, true)
     }
     if (stages) {

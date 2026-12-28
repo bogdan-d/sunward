@@ -1,4 +1,6 @@
 import type { Body, BodyId } from '../data/bodies.ts'
+import type { Mass } from './debris.ts'
+import { conditions } from './environment.ts'
 import type { Particle } from './gravity.ts'
 import { horizon, SOLAR_GM } from './experiment.ts'
 import { massive, trackFor } from './stellar.ts'
@@ -30,6 +32,33 @@ export function shellWatches(input: Particle[], direction: number) {
     })
   })
   return watches
+}
+
+/** Project a spherical shell onto the world's disk. The escaping material is outside the gravity model. */
+export function shockWorld(star: Mass, world: Mass, direction: number) {
+  const { ejecta, speed } = star.blast!
+  const radial = world.p.clone().sub(star.p)
+  const r = Math.max(world.radius, radial.length())
+  const relative = radial.setLength(direction * speed).add(star.v).sub(world.v)
+  const v = relative.length()
+  const intercepted = ejecta * (world.radius / (2 * r)) ** 2
+  const fraction = intercepted / (world.gm + intercepted)
+  // Half of the inelastic momentum change, with the same bulk heating scale as solid impacts.
+  const dv = 0.5 * fraction * v
+  world.v.addScaledVector(relative, 0.5 * fraction)
+  const kelvin = world.temperature!
+  const rise = Math.min(1e9 - kelvin, 120 * 0.5 * fraction * v ** 2)
+  let loss = 0
+  const env = world.environment, vapour = conditions(world)?.vapour ?? 0
+  if (env && env.gas + vapour > 0) {
+    // Intercepted mass spread over the global area in kg/m². Only exposed gas and steam escape.
+    const column = intercepted / (6.6743e-20 * 4 * Math.PI * (world.radius * 1000) ** 2)
+    const escape = Math.sqrt(2 * world.gm / world.radius)
+    loss = -Math.expm1(-0.1 * column * v / ((env.gas + vapour) * escape))
+    world.environment = { ...env, gas: env.gas * (1 - loss), water: Math.max(0, env.water - vapour * loss) }
+  }
+  world.temperature = kelvin + rise
+  return { dv, rise, loss }
 }
 
 export function collapse(b: Body, ut: number) {

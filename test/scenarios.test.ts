@@ -68,6 +68,28 @@ test('a fast run stops at the moving Earth once, including across saved shock bo
   expect(() => unpack(file)).toThrow()
 })
 
+test('a closer shell delivers a stronger outward impulse, more heating and more atmospheric loss', () => {
+  function response(au: number) {
+    const { sim, start } = prepareScenario(preset('Nearby supernova'), [2027, 12, au])
+    sim.advance(start + 36)
+    const { history } = unpack(JSON.parse(JSON.stringify(archive(sim, 6))))
+    const at = history.frames.findIndex(f => f.events.some(e => e.focus === 'earth' && e.text.includes('ejecta')))
+    sim.restore(history.select(at - 1))
+    const before = sim.find('earth')!, radial = before.p.clone().sub(sim.blasts[0]!.p).normalize()
+    sim.restore(history.select(at))
+    const after = sim.find('earth')!, push = after.v.clone().sub(before.v).dot(radial)
+    return { push, rise: after.temperature! - before.temperature!, loss: 1 - after.environment!.gas / before.environment!.gas }
+  }
+  const near = response(30), far = response(60)
+  expect(far.push).toBeGreaterThan(0)
+  expect(far.rise).toBeGreaterThan(0)
+  expect(far.loss).toBeGreaterThan(0)
+  expect(near.push / far.push).toBeCloseTo(4, 0)
+  expect(near.rise).toBeGreaterThan(far.rise)
+  expect(near.loss).toBeGreaterThan(far.loss)
+  expect(near.loss).toBeLessThan(1)
+})
+
 test('same-date variants retain their parameters and evolved solar masses after export', () => {
   const scenario = preset('The dying Sun')
   const { sim, start } = prepareScenario(scenario)
