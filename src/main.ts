@@ -5,18 +5,15 @@ import { App } from './app.ts'
 import { exposure } from './view/paint.ts'
 import type { Room } from './view/camera.ts'
 import { h } from './ui/dom.ts'
-import { flight } from './ui/flight.ts'
-import { FlightSaves } from './ui/flight-saves.ts'
+import type { flight } from './ui/flight.ts'
+import type { FlightSaves } from './ui/flight-saves.ts'
 import { isBodyId } from './data/bodies.ts'
-import { hands } from './ui/hands.ts'
 import { keyboard, pointer } from './ui/input.ts'
 import { label } from './ui/label.ts'
 import { menu } from './ui/menu.ts'
 import { names } from './ui/names.ts'
-import { panel } from './ui/panel.ts'
 import { roamControls } from './ui/roam.ts'
 import { scale } from './ui/scale.ts'
-import { sign } from './ui/sign.ts'
 import { openSnapshot } from './ui/saved.ts'
 import { thrower } from './ui/throw.ts'
 import { time } from './ui/time.ts'
@@ -55,9 +52,20 @@ const clockwork = time(app)
 const ruler = scale(app)
 const hurl = thrower(app)
 const bar = menu(app, quiet, hurl.sheet)
-const saves = new FlightSaves(app)
-const cockpit = flight(app, bar.vr, bar.diagnostics, saves)
-document.body.append(cockpit.element)
+let slots: FlightSaves | undefined
+async function saves() {
+  const { FlightSaves } = await import('./ui/flight-saves.ts')
+  return slots ??= new FlightSaves(app)
+}
+
+let cockpit: ReturnType<typeof flight> | undefined
+app.prepareFlight = async () => {
+  if (cockpit) return
+  const [{ flight }, files] = await Promise.all([import('./ui/flight.ts'), saves()])
+  if (cockpit) return
+  cockpit = flight(app, bar.vr, bar.diagnostics, files)
+  document.body.append(cockpit.element)
+}
 const roam = roamControls(app)
 const curtain = h('div', { class: 'curtain' })
 document.body.append(tags.element, index.element, wall.element, wall.spoken, h('div', { class: 'foot' }, clockwork.element, ruler.element), hurl.element, bar.element, roam.element, h('button', { class: 'reveal', on: { click: quiet } }, 'Show the controls'), curtain)
@@ -67,7 +75,7 @@ app.onChange = () => {
   if (flying !== document.body.hasAttribute('data-pilot')) {
     stopKeys()
     document.body.toggleAttribute('data-pilot', flying)
-    cockpit.update()
+    cockpit?.update()
   }
   if (flying) {
     document.title = 'Asteria | Sunward'
@@ -142,8 +150,6 @@ await stage.load(start, (share) => loading.style.setProperty('--share', String(s
   fail('Some of the maps did not load. Check your connection, then reload the page.')
   throw e
 })
-void stage.loadRest()
-
 app.start(start)
 if (hash.startsWith('snapshot=')) {
   try { await openSnapshot(app, hash.slice(9)) }
@@ -153,6 +159,9 @@ if (hash.startsWith('snapshot=')) {
     issue.showPopover()
   }
 }
+await stage.warm()
+void stage.loadRest()
+loading.style.setProperty('--share', '1')
 document.body.toggleAttribute('data-ready', true)
 
 /** What the text leaves free. On a phone it covers the lower part of the picture, or the left when held sideways, as in style.css. */
@@ -163,7 +172,13 @@ function room(): Room {
   return { right: 0, up: 0, back: 1, beside: 'left' }
 }
 
-const board = sign(app), list = panel(app, saves), grip = hands(app, list) // only now, so that nobody waits for them
+async function immersive() {
+  const [{ sign }, { panel }, { hands }, files] = await Promise.all([import('./ui/sign.ts'), import('./ui/panel.ts'), import('./ui/hands.ts'), saves()])
+  const list = panel(app, files)
+  return { list, board: sign(app), grip: hands(app, list) }
+}
+let vr: Awaited<ReturnType<typeof immersive>>
+stage.headset.prepare = async () => { vr ??= await immersive() }
 let last = performance.now(), ticks = 0, manual = false
 /** While a headset is on, it sets the pace, and every frame comes with word of where the head is. */
 function frame(t: number, headset?: XRFrame) {
@@ -172,6 +187,7 @@ function frame(t: number, headset?: XRFrame) {
   if (manual) return
   if (headset) {
     if (!stage.headset.begin(headset, seconds)) return
+    const { grip, list, board } = vr
     grip.tick(dt)
     board.tick(hurl.news, list.open)
     list.tick() // before anything is drawn, or a Quest would have to put down the picture to take in what is written
@@ -183,7 +199,7 @@ function frame(t: number, headset?: XRFrame) {
   } else {
     govern(dt)
     app.step(dt)
-    if (app.ship) return cockpit.tick()
+    if (app.ship) return cockpit?.tick()
     tags.tick()
     ruler.tick()
     clockwork.tick()
@@ -197,4 +213,4 @@ document.addEventListener('visibilitychange', () => {
 })
 stage.renderer.setAnimationLoop(frame)
 
-if (import.meta.env.DEV) Object.assign(window, { exposed: exposure, app, ui: { tags, ruler, clockwork, wall, list }, manual: (on: boolean) => (manual = on) })
+if (import.meta.env.DEV) Object.assign(window, { exposed: exposure, app, ui: { tags, ruler, clockwork, wall, get list() { return vr?.list } }, manual: (on: boolean) => (manual = on) })

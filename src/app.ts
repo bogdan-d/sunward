@@ -6,9 +6,8 @@ import { Clock, dateToUt } from './sim/clock.ts'
 import { isHole, SOLAR_GM, type Change } from './sim/experiment.ts'
 import { epoch, prepareScenario, SCENARIOS, skimOrbit, supernovaStar, type Scenario } from './sim/scenarios.ts'
 import { Sandbox, type Collision } from './sim/sandbox.ts'
-import { canOrbit, Ship } from './sim/ship.ts'
+import { canOrbit } from './sim/propulsion.ts'
 import { firstSeed } from './sim/formation.ts'
-import { readFlight, resumeFlight } from './sim/flight-save.ts'
 import type { Recording } from './sim/history.ts'
 import { AU, World } from './sim/world.ts'
 import { calm, type Shot } from './view/camera.ts'
@@ -47,6 +46,7 @@ export class App {
   onChange: () => void = () => {}
   /** darkens the picture for a cut; provided by the interface */
   curtain: (closed: boolean) => Promise<void> = async () => {}
+  prepareFlight?: () => Promise<void>
 
   /** counts trips, so that one which had to wait can tell when it has been overtaken */
   private trip = 0
@@ -90,7 +90,7 @@ export class App {
     this.touring = false
     const trip = this.setOut()
     if (!(await this.stepBack(trip)) || trip !== this.trip) return
-    await stage.prepareShip()
+    const [{ Ship }] = await Promise.all([import('./sim/ship.ts'), stage.prepareShip(), this.prepareFlight?.()])
     if (trip !== this.trip) return
     if (clock.travelling) clock.set(world.ut)
     this.dock = { realism: stage.scale.realism, ut: world.ut, sandbox: world.sandbox }
@@ -119,6 +119,7 @@ export class App {
     const { stage, ship } = this
     if (!ship || !this.dock || !stage.vessel) return false
     const { landscape } = stage.vessel
+    const { readFlight, resumeFlight } = await import('./sim/flight-save.ts')
     const file = readFlight(raw)
     const maps = new Map(await Promise.all([...file.grids].map(async id => {
       const current = ship.ground?.host.body.id === id ? ship.ground.heights : undefined

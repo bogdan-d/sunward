@@ -3,7 +3,7 @@ import { ACROSS, DOWN } from './shape.ts'
 
 /** A sphere, or a world pushed out of one, made of as many triangles as its size on screen asks for. */
 export class Ball {
-  /** the same points every time, but only every first, second, fourth or eighth of them */
+  /** The same grid at every distance, with wider strides between points as it recedes. */
   private readonly levels: readonly BufferGeometry[]
 
   constructor(points: BufferGeometry = new SphereGeometry(1, ACROSS, DOWN), private readonly rugged = false) {
@@ -26,7 +26,7 @@ export class Ball {
   at(pixels: number): BufferGeometry {
     // straight edges may cut a third of a pixel off a round rim; the hills of a rugged one need a corner every six pixels
     const step = this.rugged ? 244 / pixels : 63 / Math.sqrt(pixels)
-    return this.levels[step >= 8 ? 3 : step >= 4 ? 2 : step >= 2 ? 1 : 0]!
+    return this.levels[pixels <= 2 ? 5 : step >= 16 ? 4 : step >= 8 ? 3 : step >= 4 ? 2 : step >= 2 ? 1 : 0]!
   }
 }
 
@@ -43,7 +43,7 @@ function faces(step: number) {
 }
 
 const ABOUT = new Sphere(new Vector3(), 2)
-const FACES = [1, 2, 4, 8].map((step) => [step, faces(step)] as const)
+const FACES = [1, 2, 4, 8, 16, 32].map((step) => [step, faces(step)] as const)
 export const ROUND = new Ball()
 
 /** Tells what can be seen at all, by one eye or by several. */

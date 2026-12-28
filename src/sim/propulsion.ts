@@ -46,7 +46,9 @@ const delta = new Vector3(), radial = new Vector3()
 const origin = new Vector3(), source = new Vector3()
 
 /** Rank local orbital frames by gravity gradient. A moon and its orbiter share the planet's bulk acceleration. */
-export const influence = (s: State, range: number) => (s.body.gm ?? 0) / range ** 3
+export const influence = (s: State, range: number) => (s.body.gm ?? 0) / (range * range * range)
+
+export const canOrbit = ({ exists, body }: State) => exists && !!body.gm && body.radius > 0
 
 /** The ephemeris is Sun-relative. In experiments we integrate inertially and subtract the actual motion of the origin. */
 export function gravityAt(world: World, target: State | { position: Vector3; velocity: Vector3 }, out: Vector3) {
@@ -56,13 +58,15 @@ export function gravityAt(world: World, target: State | { position: Vector3; vel
   out.setScalar(0)
   for (const { body, exists, position } of world.states) {
     if (!exists || !body.gm) continue
-    const r = delta.subVectors(position, target.position).length()
-    if (r) {
-      const factor = motion && hierarchical(gm, body.gm) ? orbitFactor(delta.x, delta.y, delta.z, r * r, motion, world.motion(body.id, source)) : 1
-      out.addScaledVector(delta, factor * body.gm / r ** 3)
+    const r2 = delta.subVectors(position, target.position).lengthSq()
+    if (r2) {
+      const factor = motion && hierarchical(gm, body.gm) ? orbitFactor(delta.x, delta.y, delta.z, r2, motion, world.motion(body.id, source)) : 1
+      out.addScaledVector(delta, factor * body.gm / (r2 * Math.sqrt(r2)))
     }
-    const d = position.length()
-    if (d && !world.sandbox) out.addScaledVector(position, -body.gm / d ** 3)
+    if (!world.sandbox) {
+      const d2 = position.lengthSq()
+      if (d2) out.addScaledVector(position, -body.gm / (d2 * Math.sqrt(d2)))
+    }
   }
   return out
 }

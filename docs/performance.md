@@ -1,0 +1,37 @@
+# Flight performance audit
+
+Phase 12A compares the same local build settings and camera poses with revision `5711e48`. These measurements use Chromium on a desktop GPU. The headset columns use IWER with two 1680 × 1760 eyes at fixed resolution. A headset recording is still needed for frame pacing, thermals and battery use.
+
+## Starting Sunward
+
+| Cold overview | Before | 12A |
+| --- | ---: | ---: |
+| Ready flag | 1,811 ms | 727 ms |
+| First frame estimate | 1,977 ms | 785 ms |
+| Compressed page JavaScript | 411 kB | 342 kB |
+| Live JavaScript heap | 10.25 MB | 9.66 MB |
+| Backing storage | 22.42 MB | 6.96 MB |
+
+Medians of five fresh browser launches against `bun run preview` at 1280 × 800. The first frame estimate uses the second animation callback after `data-ready`. JavaScript bytes come from the page’s resource timing entries. Memory comes from Chrome’s `Runtime.getHeapUsage` after garbage collection 4.5 seconds later. Worker downloads, graphics memory and the cost of a physical display are outside these numbers.
+
+Flight and headset controls load on entry. The opening shot waits for visible materials only. On browsers with parallel shader compilation, close-up materials warm up after the first frames. Check a first visit to Earth, the Moon, Mars and Phobos for stalls as maps and measured shapes arrive. On this run no frame in those transitions took 70 ms or longer.
+
+## Continuous work
+
+| Triangles per frame | Before | 12A | Draw calls in both |
+| --- | ---: | ---: | ---: |
+| Desktop overview | 51,632 | 27,312 | 65 |
+| Desktop bridge | 32,562 | 23,468 | 31 |
+| Stereo overview | 137,688 | 78,744 | 132 |
+| Stereo bridge | 116,200 | 73,692 | 38 |
+
+Use the development build with the overview paused at 9856.5 days since J2000, then enter Asteria from that overview and look straight ahead. Read `app.stage.renderer.info.render` after each camera settles. Both versions submit 85,229 points per eye, including the star catalogue and asteroid belt. Turning or leaning past the chair restores the aft geometry. The savings depend on where you look.
+
+| CPU time per step | Before | 12A |
+| --- | ---: | ---: |
+| Paused overview | 38 µs | 1 µs |
+| Running overview at 1× | 34 µs | 38 µs |
+| Earth orbit at 1× | 89 µs | 74 µs |
+| Earth orbit at 100× | 79 µs | 63 µs |
+
+For CPU timing, pause automatic frames with `manual(true)`. Measure `app.advance(1 / 72)` in the overview and `app.ship.step(1 / 72)` in flight. Discard two warm-up batches and use the median of eleven batches of 140 steps. Resume with `manual(false)`. Small differences vary between runs. The paused shortcut applies only after visual lag has settled and never skips experiment updates. Flight still integrates all traffic and checks each swept path for collisions.

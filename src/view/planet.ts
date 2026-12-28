@@ -48,6 +48,7 @@ export class PlanetView {
   readonly body: Body
   private readonly look: Look
   private readonly surface: Mesh<BufferGeometry, ShaderMaterial>
+  private readonly distant: Mesh
   private readonly shell?: Mesh<BufferGeometry, ShaderMaterial>
   private readonly ringMesh?: Mesh<BufferGeometry, ShaderMaterial>
   private debris?: Mesh<BufferGeometry, ShaderMaterial>
@@ -137,6 +138,21 @@ export class PlanetView {
     this.surface = new Mesh(ROUND.at(1), paint({ uniforms: this.uniforms, defines, vertexShader: (veiled ? lightGlsl + airGlsl + scatterGlsl : '') + bodyVert, fragmentShader: noiseGlsl + lightGlsl + cutGlsl + (needsAir ? airGlsl : '') + frag }))
     this.surface.scale.copy(axes)
     this.group.add(this.surface)
+    this.distant = new Mesh(this.surface.geometry, paint({
+      uniforms: this.uniforms,
+      vertexShader: bodyVert,
+      fragmentShader: `
+        varying vec2 vUv;
+        varying vec3 vNormal;
+        uniform sampler2D uMap;
+        uniform vec3 uSunDir, uTint;
+        void main() {
+          float day = max(dot(normalize(vNormal), uSunDir), 0.);
+          gl_FragColor = vec4(texture2D(uMap, vUv).rgb * uTint * (.002 + day), 1.);
+        }`,
+    }))
+    this.distant.scale.copy(axes)
+    this.group.add(this.distant)
 
     if (profile) {
       this.shell = new Mesh(
@@ -234,7 +250,7 @@ export class PlanetView {
     return this.beneath ?? this.uniforms.uMap!.value
   }
   coverGround() {
-    this.surface.visible = false
+    this.surface.visible = this.distant.visible = false
     if (this.shell) this.shell.visible = false
   }
 
@@ -264,7 +280,10 @@ export class PlanetView {
   }
 
   /** `size` is its drawn radius, `pixels` its radius on screen. */
-  update(state: State, size: number, pixels: number, embers = 0, ring?: RingState) {
+  update(state: State, size: number, pixels: number, embers = 0, ring?: RingState, experiment = false) {
+    if (!this.first) void this.load().catch(() => {})
+    // At a few pixels keep the mapped colour and phase. Eclipses and experiments still need the full lighting model.
+    const simple = !experiment && pixels < 6 && !this.cut.value && !this.lighting.uniforms.uOccluderCount.value[0]
     const { ice, dry, melt, steam, clouds, air } = terrain(state.body)
     const scar = state.body.scar
     if (scar) this.scar.set(scar.site[0]!, scar.site[1]!, scar.site[2]!, scar.radius)
@@ -282,13 +301,16 @@ export class PlanetView {
     this.surface.quaternion.copy(state.spin)
     this.shell?.quaternion.copy(state.spin)
     this.ringMesh?.quaternion.copy(state.spin)
-    this.surface.geometry = this.ball.at(pixels)
-    this.surface.visible = pixels > 0.4
+    this.surface.geometry = this.distant.geometry = this.ball.at(pixels)
+    this.surface.visible = !simple
+    this.distant.visible = simple
+    if (simple) this.distant.quaternion.copy(state.spin)
     if (this.shell) {
       this.uniforms.uAirScale!.value = air
       this.shell.visible = air > 0.001 && pixels > 3 && !this.bare && this.strain.w < 0.01
-      this.shell.geometry = ROUND.at(pixels)
-      this.shell.material.uniforms.uGap!.value = this.shell.geometry.userData.gap
+      // The transparent outer edge is diffuse. The inner edge must still fit the actual ground.
+      this.shell.geometry = ROUND.at(Math.max(4, pixels * 0.5))
+      this.shell.material.uniforms.uGap!.value = this.surface.geometry.userData.gap
       this.uniforms.uVeil!.value = this.shell.visible ? 1 : 0
     }
     if (this.look.surface) {

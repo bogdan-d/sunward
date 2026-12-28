@@ -3,7 +3,14 @@ import { defineConfig } from 'vite'
 
 export default defineConfig(({ mode }) => ({
   base: './', // relative paths, so the build works from any folder
-  build: { target: 'esnext' },
+  build: {
+    target: 'esnext',
+    // Let browsers keep the renderer across releases and share the core maths with lazy modules.
+    rolldownOptions: { output: { codeSplitting: { groups: [
+      { name: 'three-core', test: /\/three\/build\/three\.core\.js$/ },
+      { name: 'three-renderer', test: /\/three\/build\/three\.module\.js$/ },
+    ] } } },
+  },
   // browsers only show things in a headset that come over https, so make a certificate for it here
   plugins: mode === 'vr' ? [basicSsl()] : [],
 }))

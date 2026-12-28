@@ -6,6 +6,21 @@ import { dateToUt } from '../src/sim/clock.ts'
 import { eclipticToScene } from '../src/sim/kepler.ts'
 import { AU, World } from '../src/sim/world.ts'
 
+test('pausing after fast travel lets the moons and their spins catch up to the exact date', () => {
+  const world = new World(), exact = new World()
+  world.update(0, false, true)
+  expect(world.get('earth').position.length()).toBeGreaterThan(0.9 * AU)
+  world.update(60, false, true)
+  exact.update(60, true)
+  expect(world.get('io').lag).not.toBe(0)
+  for (let frame = 0; frame < 30; frame++) world.update(60, false, true)
+  for (const s of world.states) if (s.exists) {
+    const target = exact.get(s.body.id)
+    expect(s.position.distanceTo(target.position)).toBeLessThan(0.001)
+    expect(s.spin.angleTo(target.spin)).toBeLessThan(1e-6)
+  }
+})
+
 /** JPL Horizons positions (km, J2000 ecliptic) at dates that were not used to fit any orbit. */
 const HORIZONS: [BodyId, string, [number, number, number], maxDegrees: number][] = [
   ['earth', '2027-08-02T10:07:00Z', [96646163, -117095849, 6874], 0.01],

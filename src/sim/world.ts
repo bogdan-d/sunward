@@ -65,6 +65,7 @@ export class World {
   sandbox: Sandbox | null = null
   /** days since J2000, universal time */
   ut = 0
+  private settled = false
 
   get(id: BodyId): State {
     return this.index.get(id)!
@@ -72,7 +73,10 @@ export class World {
 
   /** Pass `exact` to put every moon in its true place at once, instead of letting fast ones catch up. */
   update(ut: number, exact = false, frame = false, elapsed = 0) {
+    // At rest the camera can still move. Let lagging moons catch up and always poll a running experiment.
+    if (frame && !exact && !this.sandbox && this.settled && ut === this.ut) return
     if (this.sandbox) ut = frame ? this.sandbox.tick(ut, elapsed) : this.sandbox.advance(ut, Infinity, elapsed)
+    this.settled = !this.sandbox
     const step = exact ? Infinity : ut - this.ut
     this.ut = ut
     const now = MakeTime(ut)
@@ -97,6 +101,7 @@ export class World {
         if (kind !== 'guest') truePosition(id, now, s.position)
       }
       s.turnLag = day ? holdBack(s.turnLag, step, Math.abs(day)) : 0
+      if (s.lag || s.turnLag) this.settled = false
       World.orient(s, before(s.turnLag), this.sandbox?.spinSince(id), parent && this.get(parent).position)
     }
   }

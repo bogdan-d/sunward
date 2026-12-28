@@ -1,4 +1,4 @@
-import { AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, Group, InterleavedBuffer, InterleavedBufferAttribute, LineSegments, Mesh, Points, type ShaderMaterial, SphereGeometry, type IUniform, type Texture, type WebGLCubeRenderTarget } from 'three'
+import { AdditiveBlending, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, Group, InterleavedBuffer, InterleavedBufferAttribute, LineSegments, Mesh, Points, type ShaderMaterial, type IUniform, type Texture, type WebGLCubeRenderTarget } from 'three'
 import { paint } from './paint.ts'
 import type { Textures } from './textures.ts'
 
@@ -51,7 +51,7 @@ export class Sky {
 
   constructor(private readonly textures: Textures, private readonly scale: IUniform<number>) {
     this.milkyWay = new Mesh(
-      new SphereGeometry(1, 64, 32),
+      new BoxGeometry(2, 2, 2), // the fragment shader needs only a direction
       paint({
         uniforms: { uMap: this.map, uGlow: this.glow },
         vertexShader: `varying vec3 vDir; ${FAR} void main() { vDir = position; gl_Position = far(position); }`,

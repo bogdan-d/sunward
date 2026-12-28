@@ -18,14 +18,14 @@ function measure(g: BufferGeometry) {
 describe('a ball', () => {
   test('is whole however few triangles it is made of, and has fewer the smaller it is on screen', () => {
     let last = Infinity
-    for (const [pixels, short] of [[2000, 0.001], [500, 0.004], [100, 0.015], [5, 0.06]] as const) {
+    for (const [pixels, short] of [[2000, 0.001], [500, 0.004], [100, 0.015], [30, 0.06], [5, 0.06], [1, 0.15]] as const) {
       const { area, outwards, triangles } = measure(ROUND.at(pixels))
       expect(area).toBeWithin(4 * Math.PI * (1 - short), 4 * Math.PI)
       expect(outwards).toBeTrue()
       expect(triangles).toBeLessThan(last)
       last = triangles
     }
-    expect(last).toBeLessThan(1100)
+    expect(last).toBeLessThan(100)
   })
 
   test('keeps its corners close enough together to show the hills of a rugged one', () => {

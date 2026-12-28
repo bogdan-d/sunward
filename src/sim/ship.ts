@@ -9,7 +9,7 @@ import { Surface } from './surface.ts'
 import { SurfaceLog, SurfaceMap } from './surface-nav.ts'
 import { Walker } from './walker.ts'
 import { Interior } from './interior.ts'
-import { accelerationAt, type Assist, circularVelocity, gravityAt, IMPULSE, influence } from './propulsion.ts'
+import { accelerationAt, type Assist, canOrbit, circularVelocity, gravityAt, IMPULSE, influence } from './propulsion.ts'
 import { orbitSpeed } from './relativity.ts'
 import { SECONDS_PER_DAY, type State, type World } from './world.ts'
 import { Autopilot, type Command } from './autopilot.ts'
@@ -27,7 +27,6 @@ const NORTH = new Vector3(0, 1, 0)
 const gravity = new Vector3(), relative = new Vector3(), desired = new Vector3(), ahead = new Vector3()
 const delta = new Vector3(), step = new Vector3(), burn = new Vector3(), turn = new Euler(), rotation = new Quaternion()
 const origin = new Vector3(), drift = new Vector3(), correction = new Vector3()
-export const canOrbit = ({ exists, body }: State) => exists && !!body.gm && body.radius > 0
 const destination = ({ exists, body }: State) => exists && body.radius > 0
 
 /** A negligible mass in the world's translating frame. Distances are km, velocities km/s, local forward is −Z. */

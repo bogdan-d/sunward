@@ -113,14 +113,14 @@ export class Stage {
   private readonly crafts = new Map<BodyId, CraftView>()
   /** only the spacecraft use three's own lights; every world works out its sunlight itself */
   private readonly lamps = [new DirectionalLight(0xfff4e8, LAMP), new DirectionalLight(0xffffff, 0)]
-  private readonly paths: Path[]
+  private readonly paths = new Map<BodyId, Path>()
   private readonly belts: Belts
   private nursery?: Nursery
   private transfer?: GasTransfer
-  private readonly gas = new Accretion()
+  private gas?: Accretion
   private readonly disks: Accretion[] = []
   private readonly shells: Ejecta[] = []
-  private readonly dust = new Dust(this.pixelScale)
+  private dust?: Dust
   private readonly markers: Markers
   private readonly textures: Textures
   private readonly sight = new Sight()
@@ -148,11 +148,19 @@ export class Stage {
     this.sun = new SunView(this.solarTime, this.cutaway.uniforms)
     this.belts = new Belts(this.pixelScale, this.scale, this.rig.target)
     this.markers = new Markers(this.pixelScale)
-    this.paths = BODIES.filter((b) => b.id !== 'sun').map((b) => new Path(b.id, this.viewport, this.face))
-    this.scene.add(this.sky.group, this.sun.group, this.belts.points, this.markers.points, this.gas.group, this.dust.points, this.observations.lines, ...this.paths.map((p) => p.mesh))
+    this.scene.add(this.sky.group, this.sun.group, this.belts.points, this.markers.points, this.observations.lines)
+    for (const b of BODIES) if (b.kind === 'planet') this.addPath(b.id)
     for (const lamp of this.lamps) this.scene.add(lamp, lamp.target)
     this.scene.add(new AmbientLight(0x8fa6d0, 0.10), this.headset.seat.home)
     for (const b of BODIES) if (b.kind !== 'guest' && b.id !== 'sun') this.build(b)
+  }
+
+  private addPath(id: BodyId) {
+    const path = new Path(id, this.viewport, this.face)
+    this.paths.set(id, path)
+    this.scene.add(path.mesh)
+    blend(path.mesh.material, this.headset.on)
+    return path
   }
 
   private build(b: Body) {
@@ -177,7 +185,6 @@ export class Stage {
       const view = new PlanetView(template, this.textures, new Lighting(b), this.time, this.cutaway.uniforms)
       this.planets.set(id, view)
       add(view.group)
-      if (b.kind === 'guest') void view.load().catch(() => {})
       if (VIGOUR[template]) {
         const comet = new CometView(this.time, VIGOUR[template]!)
         this.comets.set(id, comet)
@@ -274,21 +281,23 @@ export class Stage {
     this.textures.onArrival = () => progress(++done / (this.textures.asked + 1))
     await jobs
     this.textures.onArrival = () => {}
-    this.renderer.setRenderTarget(this.post.sceneTarget)
-    if (this.renderer.extensions.has('KHR_parallel_shader_compile')) await this.renderer.compileAsync(this.scene, this.rig.camera)
-    else this.renderer.compile(this.scene, this.rig.camera)
-    progress(1)
   }
 
-  /** Load the rest while people look around: the belt, the moons and the smaller worlds, then the sky in full. */
+  /** Three compiles even hidden objects. Only wait for materials the opening shot will use. */
+  async warm() {
+    this.update(1 / 72)
+    const first = new Scene()
+    this.scene.traverseVisible(o => {
+      if (o instanceof Mesh || o instanceof Points || o instanceof LineSegments) first.children.push(o)
+    })
+    this.renderer.setRenderTarget(this.post.sceneTarget)
+    if (this.renderer.extensions.has('KHR_parallel_shader_compile')) await this.renderer.compileAsync(first, this.rig.camera, this.scene)
+    else this.renderer.compile(first, this.rig.camera, this.scene)
+  }
+
+  /** Smaller worlds ask for their own maps and terrain on first sight. */
   async loadRest() {
-    const rest = [...this.planets.values()].filter((view) => !view.isLoaded)
-    // a few at a time, so that the maps of a world someone visits meanwhile need not wait for all the others
-    const some = async () => {
-      for (let view; (view = rest.shift()); ) await view.load().catch(() => {})
-    }
-    await Promise.allSettled([this.belts.load(), some(), some(), some()])
-    await this.sky.sharpen()
+    await Promise.allSettled([this.belts.load(), this.sky.sharpen()])
   }
 
   /** Fill a window. A headset keeps its own size. */
@@ -352,6 +361,11 @@ export class Stage {
   render() {
     this.renderer.info.reset()
     this.frame++
+    // Let the first picture reach the screen before precompiling the close-ups in the background.
+    if (this.frame === 3 && !this.headset.on && this.renderer.extensions.has('KHR_parallel_shader_compile')) {
+      this.renderer.setRenderTarget(this.post.sceneTarget)
+      void this.renderer.compileAsync(this.scene, this.rig.camera)
+    }
     if (!this.headset.on) return this.post.render(this.scene, this.camera, this.frame)
     // straight into the headset's own buffer, and only once: its chip saves work at the edges of the view and smooths edges for
     // next to nothing, as long as nothing else is drawn in between
@@ -562,7 +576,7 @@ export class Stage {
       const strain = world.sandbox?.stretch.get(id)
       const ring = world.sandbox?.ringAt(id)
       const reach = Math.max(view.reach, strain ? 2.6 : 0, ring ? ring.outer / d.body.radius : 0)
-      view.group.visible = d.pixels > 0.3 && this.exists(d) && this.sight.has(d.rel, d.size * reach)
+      view.group.visible = d.pixels > 0.4 && this.exists(d) && this.sight.has(d.rel, d.size * reach)
       if (!view.group.visible) continue
       if (strain) {
         const axis = V.subVectors(this.get(strain.host).at, d.at).normalize()
@@ -579,7 +593,7 @@ export class Stage {
         const radius = scale * (1 - smoothstep(Math.abs(world.ut - s.ut), 0, 0.04 + 2 * scale))
         if (radius > view.impact.w) view.impact.set(s.site[0]!, s.site[1]!, s.site[2]!, radius)
       }
-      view.update(world.get(id), d.size, d.pixels, embers, ring)
+      view.update(world.get(id), d.size, d.pixels, embers, ring, !!world.sandbox)
     }
     if (rig.ship) this.vessel?.landscape.update(rig, rig.ship.ground ? this.planets.get(rig.ship.ground.host.body.id) : undefined, dt)
     const earth = this.planets.get('earth')!
@@ -616,23 +630,35 @@ export class Stage {
 
     const width = eye.length()
     const near = 1 - smoothstep(width / this.get(nearby).size, 12, 60)
-    for (const p of this.paths) {
-      const d = this.get(p.body.id)
+    const overview = !rig.roam && rig.focus === 'sun' && width > 200
+    for (const d of this.drawn) {
       const { kind, parent, id } = d.body
-      const span = Math.hypot(d.at.x - (parent ? this.get(parent).at.x : 0), d.at.z - (parent ? this.get(parent).at.z : 0)) / width
+      if (id === 'sun') continue
+      let p = this.paths.get(id)
+      if (rig.ship) {
+        if (p?.opacity) { p.opacity = 0; p.mesh.visible = false }
+        continue
+      }
       let want = 0
-      if (show.orbits && !rig.ship) {
+      if (show.orbits && !rig.telescope && world.get(id).exists) {
         if (kind === 'planet' || (kind === 'moon' && !parent)) want = 0.62 * (1 - 0.72 * near)
-        else if (kind === 'moon') want = parent === focusSystem || (parent && this.get(parent).pixels > 30) ? 0.42 * smoothstep(span, 0.05, 0.2) * (1 - 0.35 * near) : 0
-        else want = (kind === 'craft' ? 0.16 : 0.20) * (1 - 0.8 * near)
+        else if (kind === 'moon' && parent) {
+          const host = this.get(parent)
+          if (parent === focusSystem || host.pixels > 30) {
+            const span = Math.hypot(d.at.x - host.at.x, d.at.z - host.at.z) / width
+            want = 0.42 * smoothstep(span, 0.05, 0.2) * (1 - 0.35 * near)
+          }
+        } else want = (kind === 'craft' ? 0.16 : 0.20) * (1 - 0.8 * near)
         if (id === this.hovered || (!rig.roam && id === rig.focus)) want = Math.max(want * 1.6, kind === 'moon' ? 0.5 : 0.45 * (1 - 0.55 * near))
         if (kind === 'guest') want = world.sandbox?.formation && id !== this.hovered && id !== rig.focus ? 0.24 : 0.8
         // a line that passes its body by would only confuse; those of spacecraft go astray with them
-        if (!world.get(id).exists || rig.telescope || (kind === 'craft' ? world.sandbox : d.astray)) want = 0
+        if (kind === 'craft' ? world.sandbox : d.astray) want = 0
       }
-      p.opacity = rig.ship ? 0 : damp(p.opacity, want, 6, dt)
+      if (!want && !p?.mesh.visible) continue
+      p ??= this.addPath(id)
+      p.opacity = damp(p.opacity, want, 6, dt)
       const centre = parent ? this.get(parent).rel : this.get(world.sandbox?.centreId ?? sun.body.id).rel
-      p.update(world, tt, this.scale, V.subVectors(d.rel, centre), d.rel, d.size, (id === this.hovered ? 2.4 : 1.5) * this.pixelScale.value)
+      p.update(world, tt, this.scale, V.subVectors(d.rel, centre), d.rel, d.size, (id === this.hovered ? 2.4 : 1.5) * this.pixelScale.value, overview)
     }
 
     this.belts.opacity.value = damp(this.belts.opacity.value, show.asteroids ? 0.10 + 0.90 * smoothstep(width, 10, 110) : 0, 5, dt)
@@ -645,7 +671,12 @@ export class Stage {
       }
       this.nursery.update(world, world.sandbox.formation, this.scale, this.headset.on)
     } else if (this.nursery) this.nursery.points.visible = false
-    this.dust.update(this, world)
+    if (!this.dust && world.sandbox?.streams.length) {
+      this.dust = new Dust(this.pixelScale)
+      blend(this.dust.points.material, this.headset.on)
+      this.scene.add(this.dust.points)
+    }
+    this.dust?.update(this, world)
     this.updateDisks()
     this.updateShells()
     this.observations.update(this, world)
@@ -680,9 +711,17 @@ export class Stage {
     this.sun.group.visible = core > 0.001 && this.rig.telescope?.from !== 'sun' && this.sight.has(at, this.sun.reach(range, size))
     this.sun.exposed = damp(this.sun.exposed, this.sunExposure(this.sun.showing), 18, dt)
     if (this.sun.group.visible) this.sun.update(this.world.get('sun'), range, size, sun.pixels, tide)
-    if (tide?.visible && (present || !this.world.sandbox?.accreting(hole.body.id)) && tide.pull > 0.19 && this.sight.has(hole.rel, 10 * sun.size))
+    if (tide?.visible && (present || !this.world.sandbox?.accreting(hole.body.id)) && tide.pull > 0.19 && this.sight.has(hole.rel, 10 * sun.size)) {
+      this.gas ??= this.addDisk()
       this.gas.update(tide, hole.rel, sun.size, present ? hole.rel.distanceTo(sun.rel) / sun.size : 1)
-    else this.gas.group.visible = false
+    } else if (this.gas) this.gas.group.visible = false
+  }
+
+  private addDisk() {
+    const gas = new Accretion()
+    if (this.headset.on) gas.group.traverse((o) => { if (o instanceof Mesh) blend(o.material, true) })
+    this.scene.add(gas.group)
+    return gas
   }
 
   private updateShells() {
@@ -716,13 +755,7 @@ export class Stage {
       if (!this.sight.has(hole.rel, 6 * size) || hole.pixels * size / hole.size < 0.5) continue
       const light = Math.min(2.4, (state.luminosity / 3.828e26) ** 0.18)
       if (light < 0.005) continue
-      let gas = this.disks[active++]
-      if (!gas) {
-        gas = new Accretion()
-        if (this.headset.on) gas.group.traverse((o) => { if (o instanceof Mesh) blend(o.material, true) })
-        this.disks.push(gas)
-        this.scene.add(gas.group)
-      }
+      const gas = this.disks[active++] ??= this.addDisk()
       gas.update({ radial: V.fromArray(disk.radial), pole: W.fromArray(disk.pole),
         spin: disk.spin, pull: 1, hours, light }, hole.rel, size, 1, state)
     }

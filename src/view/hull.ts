@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferAttribute, type BufferGeometry, Color, CylinderGeometry, Mesh, SphereGeometry, TorusGeometry, Vector3 } from 'three'
+import { BoxGeometry, BufferAttribute, type BufferGeometry, Color, CylinderGeometry, Matrix4, Mesh, SphereGeometry, TorusGeometry, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Surface } from '../sim/surface.ts'
 import { STAND } from '../sim/surface.ts'
@@ -406,5 +406,22 @@ export function bridge() {
     for (let i = 0; i < 13; i++)
       box(i < 4 ? ember : steel, side * (0.544 + 0.038 * i), -0.404 + i * 0.0028, -1.093, 0.024, 0.01, 0.04)
   }
-  return mesh(false)
+  const cabin = mesh(false)
+  // Keep the gallery at the end of the same draw. A forward-looking eye can skip it entirely.
+  const g = cabin.geometry, points = g.getAttribute('position'), faces = g.index!
+  const behind = 0.08, front: number[] = [], aft: number[] = []
+  for (let i = 0; i < faces.count; i += 3) {
+    const a = faces.getX(i), b = faces.getX(i + 1), c = faces.getX(i + 2)
+    const group = Math.min(points.getZ(a), points.getZ(b), points.getZ(c)) > behind ? aft : front
+    group.push(a, b, c)
+  }
+  g.setIndex(front.concat(aft))
+  const local = new Matrix4(), forward = front.length
+  cabin.onBeforeRender = (_, __, eye) => {
+    // Largest Z of the four corner rays in cabin coordinates, including asymmetric headset projections.
+    const m = local.copy(cabin.matrixWorld).invert().multiply(eye.matrixWorld).elements, p = eye.projectionMatrix.elements
+    const back = (Math.abs(m[2]) + m[2] * p[8]) / p[0] + (Math.abs(m[6]) + m[6] * p[9]) / p[5] - m[10]
+    g.setDrawRange(0, m[14] < behind && back <= 0 ? forward : Infinity)
+  }
+  return cabin
 }

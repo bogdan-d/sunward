@@ -84,12 +84,16 @@ export class Headset {
     return this.renderer.xr.getCamera().cameras
   }
 
+  /** Install controls before the first sessionstart, without delaying the browser's permission request. */
+  prepare?: () => Promise<void>
+
   /** Put it on. Browsers only allow this right after a click. */
   async enter(mode: HeadsetMode) {
     // some browsers leave out bare hands unless asked for them
     const session = await navigator.xr!.requestSession(mode, { optionalFeatures: ['layers', 'hand-tracking'] })
     try {
       if (mode === 'immersive-ar' && session.environmentBlendMode === 'opaque') throw new Error('The headset did not provide a view of the room.')
+      await this.prepare?.()
       await this.renderer.xr.setSession(session)
     } catch (e) {
       void session.end()

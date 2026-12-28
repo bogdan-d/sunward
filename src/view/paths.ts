@@ -62,13 +62,15 @@ export class Path {
   /** the same as the GPU gets it: seven numbers for each, and one more point that marks the extra piece */
   private readonly points: Float32Array
   private readonly buffer: InstancedInterleavedBuffer
-  private readonly count: number
+  private count: number
   private orbit: Orbit | null = null
   private madeAt = NaN
   private madeFor = NaN
   /** spacecraft: the years JPL covers, and the places its line is drawn through */
   private readonly span: { from: number; to: number } | null = null
   private readonly way: { tt: number; place: Waypoint }[] = []
+  private overview?: Path['way']
+  private reduced = false
   /** drawn as an arc with two ends instead of a closed loop, `reach` anomaly to either side */
   private open = false
   private reach = 1
@@ -117,11 +119,12 @@ export class Path {
       }),
     )
     this.mesh.frustumCulled = false
+    this.mesh.visible = false
     this.mesh.renderOrder = 1
   }
 
   /** `at` is the body's drawn position relative to its parent, `rel` the same relative to the camera target. */
-  update(world: World, tt: number, scale: Scale, at: Vector3, rel: Vector3, size: number, width: number) {
+  update(world: World, tt: number, scale: Scale, at: Vector3, rel: Vector3, size: number, width: number, wide: boolean) {
     // something thrown in leaves no orbit behind when it goes
     const state = world.get(this.body.id)
     if (!state.exists || world.sandbox?.centreId === this.body.id || (this.span && world.sandbox)) this.opacity = 0
@@ -133,7 +136,7 @@ export class Path {
       this.parent = host
     }
     const then = tt - state.lag
-    if (this.span) this.lead(scale)
+    if (this.span) this.lead(scale, wide && scale.realism === 0)
     const orbit = this.span ? null : this.rebuild(world, then, scale)
     if (!this.span && !orbit) { this.mesh.visible = false; return }
     const phase = !orbit ? this.along(tt) : this.open ? orbit.anomaly(tt) / this.reach / 2 : MathUtils.euclideanModulo(orbit.anomaly(then) / (2 * Math.PI), 1)
@@ -152,12 +155,37 @@ export class Path {
     return Math.sign(tt - from) * Math.sqrt(Math.abs(tt - from) / (to - from))
   }
 
-  /** The line of a spacecraft. */
-  private lead(scale: Scale) {
-    if (this.madeFor === scale.realism) return
+  /** Skip straight stretches in the overview. Bound the error at the actual time of every sample, including flybys. */
+  private simplify(scale: Scale) {
+    const points = this.way.map(({ place }) => drawWaypoint(scale, place, new Vector3()))
+    const phases = this.way.map(({ tt }) => this.along(tt))
+    const keep = [this.way[0]!], line = new Vector3()
+    const section = (start: number, end: number) => {
+      const span = phases[end]! - phases[start]!
+      let worst = 0.02 ** 2, bend = 0 // 0.2 px at 100 scene units and 1000 px/radian
+      for (let i = start + 1; span && i < end; i++) {
+        line.lerpVectors(points[start]!, points[end]!, (phases[i]! - phases[start]!) / span)
+        const error = line.distanceToSquared(points[i]!)
+        if (error > worst) { bend = i; worst = error }
+      }
+      if (!bend) return void keep.push(this.way[end]!)
+      section(start, bend)
+      section(bend, end)
+    }
+    section(0, points.length - 1)
+    return keep
+  }
+
+  private lead(scale: Scale, reduced: boolean) {
+    if (this.madeFor === scale.realism && this.reduced === reduced) return
     this.madeFor = scale.realism
+    this.reduced = reduced
+    const samples = reduced ? this.overview ??= this.simplify(scale) : this.way
     const p = new Vector3()
-    this.way.forEach(({ tt, place }, i) => this.put(i, drawWaypoint(scale, place, p), this.along(tt)))
+    samples.forEach(({ tt, place }, i) => this.put(i, drawWaypoint(scale, place, p), this.along(tt)))
+    this.count = samples.length - 1
+    this.points[samples.length * STRIDE + 3] = 10
+    this.mesh.geometry.instanceCount = samples.length
     this.buffer.needsUpdate = true
   }
 
@@ -208,8 +236,12 @@ export class Path {
   /** Let the line run right through the body, which is `at` this place, however close we look. */
   private place(at: Vector3, phase: number) {
     const { line, count } = this, u = this.mesh.material.uniforms
-    let own = 0
-    while (own <= count && line[own * 4 + 3]! <= phase) own++
+    let own = 0, end = count + 1
+    while (own < end) {
+      const mid = (own + end) >> 1
+      if (line[mid * 4 + 3]! <= phase) own = mid + 1
+      else end = mid
+    }
     u.uOwn!.value = own
     u.uPlace!.value.copy(at).toArray(ROUNDED)
     u.uPlaceRest!.value.set(at.x - ROUNDED[0]!, at.y - ROUNDED[1]!, at.z - ROUNDED[2]!)

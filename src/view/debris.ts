@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Points, Vector3, type IUniform } from 'three'
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Points, Vector3, type IUniform, type ShaderMaterial } from 'three'
 import { body } from '../data/bodies.ts'
 import { type Stream, STREAM_LIMIT } from '../sim/debris.ts'
 import { isHole } from '../sim/experiment.ts'
@@ -44,7 +44,7 @@ export class Dust {
   private readonly p = new Vector3()
   private readonly delta = new Vector3()
   private last = ''
-  readonly points: Points
+  readonly points: Points<BufferGeometry, ShaderMaterial>
 
   constructor(scale: IUniform<number>) {
     const geometry = new BufferGeometry()
