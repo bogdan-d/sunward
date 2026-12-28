@@ -81,7 +81,7 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
     if (down.size) return
     if (app.ship) {
       const hit = moved <= 5 && e.type === 'pointerup' && targetAt(e)
-      if (hit && 'station' in hit) app.ship.interior?.travel(hit.station)
+      if (hit && 'station' in hit) app.ship.interior?.use(hit.station)
       else if (hit && app.ship.planner) stage.vessel?.globe.pick(app.ship.planner, hit.point)
       else if (hit && 'control' in hit) app.ship.lab.press(hit.control)
       return

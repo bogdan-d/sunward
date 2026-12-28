@@ -1,6 +1,6 @@
 import type { App } from '../app.ts'
 import { LAB } from '../sim/flightlab.ts'
-import { DECKS } from '../sim/interior.ts'
+import type { Control } from '../sim/interior.ts'
 import { COMMANDS } from '../sim/autopilot.ts'
 import { G } from '../sim/propulsion.ts'
 import { warpSpeed } from '../sim/warp.ts'
@@ -149,8 +149,8 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
   const suit = suitControls(app)
   const room = h('span', {}, 'Bridge')
   const cabinPause = action('Pause flight', 'Pause or resume the flight · P', () => { if (app.ship) app.ship.paused = !app.ship.paused })
-  const floors = DECKS.map(deck => action(deck, 'Lift to ' + deck, () => app.ship?.interior?.travel(deck)))
-  const stops = h('div', { hidden: true }, ...floors)
+  let controls: readonly Control[] | undefined
+  const stops = h('div', { hidden: true })
   const cabin = h('div', { class: 'suit-bar aboard-bar', hidden: true },
     h('div', {}, room, cabinPause, action('Take seat', 'Return to the helm · Enter', () => app.ship?.changeSeat())), stops)
   const element = h('section', { class: 'flight', hidden: true, attr: { 'aria-label': 'Flight deck' } },
@@ -206,13 +206,19 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void)
     const walking = !!ship.walker || !!ship.interior
     if (cabin.hidden === !!ship.interior) cabin.hidden = !ship.interior
     if (ship.interior) {
-      const { deck, location, destination, inLift } = ship.interior
+      const visitor = ship.interior
+      const { location, destination, inLift } = visitor
       const label = destination ? 'To ' + destination : location === 'Bridge' ? 'Bridge · Lift aft' : location
       if (room.textContent !== label) room.textContent = label
-      if (stops.hidden === inLift) stops.hidden = !inLift
-      if (inLift) floors.forEach((b, i) => {
-        const blocked = !!destination || deck === DECKS[i]
+      if (controls !== visitor.controls) {
+        controls = visitor.controls
+        stops.hidden = !controls
+        stops.replaceChildren(...(controls ?? []).map(key => action(key, inLift ? 'Lift to ' + key : key, () => app.ship?.interior?.use(key))))
+      }
+      controls?.forEach((key, i) => {
+        const b = stops.children[i] as HTMLButtonElement, blocked = visitor.disabled(key)
         if (b.disabled !== blocked) b.disabled = blocked
+        mark(b, visitor.active(key))
       })
       const state = ship.paused ? 'Resume flight' : 'Pause flight'
       if (cabinPause.textContent !== state) cabinPause.textContent = state

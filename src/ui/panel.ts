@@ -9,7 +9,6 @@ import { Board, EMBER, INK, SOFT } from './board.ts'
 import { day, distance } from './dom.ts'
 import { LAB } from '../sim/flightlab.ts'
 import { COMMANDS } from '../sim/autopilot.ts'
-import { DECKS } from '../sim/interior.ts'
 import { G } from '../sim/propulsion.ts'
 import { warpSpeed } from '../sim/warp.ts'
 import { collapsedSun, guest, horizon, isHole, massLabel, openLongitude, orbitAround, PRESETS, relativeVelocity } from '../sim/experiment.ts'
@@ -99,9 +98,9 @@ export function panel(app: App) {
       const seat = { text: ship.interior ? 'Take seat' : 'Leave seat', press: () => { ship.changeSeat(); board.mesh.visible = false } }
       if (ship.interior) {
         const visitor = ship.interior
-        if (visitor.inLift) column(right, half, DECKS.map(deck => ({
-          text: deck, on: visitor.deck === deck,
-          press: () => { visitor.travel(deck); board.mesh.visible = false },
+        if (visitor.controls) column(right, half, visitor.controls.map(key => ({
+          text: key, on: visitor.active(key), hint: visitor.disabled(key) && !visitor.inLift ? 'Simulation only' : '',
+          press: () => { visitor.use(key); if (visitor.inLift) board.mesh.visible = false },
         })))
         column(left, half, [
           seat,
@@ -545,7 +544,9 @@ export function panel(app: App) {
       if (app.ship) {
         if (app.ship.interior) {
           board.line('Asteria    /    ' + room, PAD + 22, 52, 40, EMBER)
-          board.paragraph(app.ship.interior.inLift ? 'Choose a deck and turn around when the doors open.' : 'Follow the blue floor lights through the aft doors to the lift.', WIDTH / 2 + 22, 100 + 6 * ROW, 35, SOFT, 413)
+          const v = app.ship.interior
+          const tip = v.inLift ? 'Choose a deck and turn around when the doors open.' : v.controls ? 'Simulation enables heat, damage and power limits. Switching modes restores reserves.' : 'Follow the blue floor lights through the aft doors to the lift.'
+          board.paragraph(tip, WIDTH / 2 + 22, 100 + 6 * ROW, 35, SOFT, 413)
           return board.ground()
         }
         if (site) {

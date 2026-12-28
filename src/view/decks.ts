@@ -1,5 +1,6 @@
 import { CylinderGeometry, Group, Mesh, SRGBColorSpace, TorusGeometry, type Material, type WebGLRenderer } from 'three'
-import { DECKS, DOOR, LIFT, LIFT_PANEL, type Interior } from '../sim/interior.ts'
+import { CONSOLE, DECKS, DOOR, LIFT, LIFT_PANEL, POWER, type Interior } from '../sim/interior.ts'
+import { percent } from '../sim/systems.ts'
 import { Board } from '../ui/board.ts'
 import { parts } from './hull.ts'
 import { develops } from './paint.ts'
@@ -109,6 +110,95 @@ function observation() {
   return geometry()
 }
 
+/** Shared pressure bulkhead and light strips around the service decks. */
+function serviceDeck(width: number, front: number, ceiling: number) {
+  const frame = parts(), { box } = frame
+  const depth = DOOR - front, mid = (front + DOOR) / 2
+  box(ink, 0, -1.32, mid, width * 2, 0.14, depth)
+  box(navy, 0, ceiling + 0.07, mid, width * 2, 0.14, depth)
+  box(slate, 0, (ceiling + 0.84) / 2, DOOR, width * 2, ceiling - 0.84, 0.2)
+  for (const s of [-1, 1]) {
+    box(pad, s * (width + 0.85) / 2, -0.2, DOOR, width - 0.85, 2.1, 0.18)
+    box(steel, s * 0.927, -0.204, DOOR - 0.143, 0.16, 2.19, 0.21)
+    box(white, s * 0.87, -0.211, DOOR - 0.257, 0.022, 1.99, 0.025)
+    box(steel, s * width, (ceiling - 1.25) / 2, mid, 0.24, ceiling + 1.25, depth)
+    box(cyan, s * 0.824, -1.237, mid, 0.029, 0.013, depth)
+    box(gold, s * (width - 0.54), -1.244, mid, 0.057, 0.02, depth)
+    for (let i = 0; i < 10; i++) {
+      const z = front + depth * (i + 0.5) / 10
+      if (s > 0) box(pad, 0, -1.254, z, width * 2 - 0.23, 0.033, depth / 10 - 0.021)
+      box(navy, s * (width - 0.16), -0.028, z, 0.164, 2.24, depth / 10 - 0.04)
+      box(slate, s * (width - 0.17), 1.13, z, 0.59, 0.41, depth / 10 - 0.04, s * -0.53)
+      box(white, s * (width - 0.512), 1.035, z, 0.06, 0.051, depth / 10 - 0.112)
+      box(bronze, s * (width - 0.249), -0.179, z, 0.06, 0.043, depth / 10 - 0.1)
+    }
+  }
+  box(steel, 0, -0.817, CONSOLE.z - 0.14, 0.466, 0.87, 0.27)
+  box(ink, 0, CONSOLE.y, CONSOLE.z - 0.09, 1.422, 1.171, 0.163)
+  for (const s of [-1, 1]) box(gold, s * 0.672, CONSOLE.y, CONSOLE.z, 0.031, 1.124, 0.03)
+  return frame
+}
+
+function machinery() {
+  const { box, add, geometry } = serviceDeck(3.47, -6.25, 2.87)
+  box(navy, 0, 0.82, -6.25, 7, 4.14, 0.23)
+  const core = -4.13
+  const column = (x: number, y: number, z: number, radius: number, h: number, c: number) =>
+    add(new CylinderGeometry(radius, radius, h, 32).translate(x, y, z), c)
+  column(0, 0.8, core, 0.488, 4.12, cyan)
+  for (const s of [-1, 1]) {
+    box(steel, s * 1.963, -0.508, -1.84, 2.556, 0.092, 0.079)
+    box(ember, s * 1.963, -0.569, -1.84, 2.55, 0.013, 0.021)
+    for (let i = 0; i < 4; i++) {
+      box(slate, s * (0.734 + 0.743 * i), -0.889, -1.84, 0.058, 0.723, 0.058)
+      const x = s * (1.953 + i * 0.3)
+      column(x, 0.8, -4.95, 0.114, 4.12, i === 2 ? bronze : slate)
+      for (let j = 0; j < 5; j++) column(x, -0.8 + j * 0.781, -4.95, 0.14, 0.082, j === i ? white : steel)
+    }
+    for (const y of [-0.872, 2.44]) {
+      box(gold, 1.9 * s, y, core, 2.95, 0.126, 0.507)
+      box(ember, 1.9 * s, y, core + 0.258, 2.95, 0.033, 0.013)
+    }
+    for (let i = 0; i < 6; i++) {
+      column(0, 0.75 + s * (0.468 + i * 0.277), core, 0.949 + 0.061 * i, 0.175, i === 4 ? bronze : slate)
+      column(0, 0.75 + s * (0.52 + i * 0.277), core, 0.959 + 0.061 * i, 0.012, i % 2 ? white : gold)
+    }
+  }
+  for (let i = 0; i < 12; i++) {
+    const a = i * Math.PI / 6
+    column(0.65 * Math.cos(a), 0.817, core + 0.65 * Math.sin(a), 0.055, 4.11, bronze)
+  }
+  return geometry()
+}
+
+function rotor() {
+  const { add, geometry } = parts()
+  for (let i = 0; i < 3; i++) {
+    const g = new TorusGeometry(0.95, 0.039, 6, 48, 1.79)
+    add(g.rotateX(-Math.PI / 2).rotateY(2 * Math.PI * i / 3), i ? cyan : ember)
+  }
+  return geometry()
+}
+
+function writeConsole(display: Board, v: Interior) {
+  const s = v.ship.systems
+  const values = 'Power  ' + percent(s.energy) + '     ·     Hull  ' + percent(s.hull) + '     ·     ' + Math.round(s.kelvin) + ' K'
+  display.write([s.status, s.simulation, s.cooling, s.shields, values].join(), c => {
+    c.fillStyle = '#071523'
+    c.fillRect(0, 0, 620, 520)
+    display.line('POWER', 32, 52, 33, '#86daff')
+    display.line(s.status, 210, 52, 33, s.warning ? '#ff8e63' : '#f2fbff', 382)
+    POWER.forEach((key, i) => {
+      const y = 500 * (CONSOLE.top + i * CONSOLE.row), active = v.active(key)
+      c.fillStyle = active ? '#144158' : '#112538'
+      c.fillRect(23, y, 574, 85)
+      display.line(key, 51, y + 39, 39, v.disabled(key) ? '#74889b' : '#edfbff')
+      display.line(v.disabled(key) ? '—' : active ? 'On' : 'Off', 482, y + 39, 37, active ? '#9fe9c0' : '#ffba79')
+    })
+    display.line(s.simulation ? values : 'Enable Simulation to manage reserves', 36, 448, 32, '#aecfdd', 558)
+  })
+}
+
 export function screen(renderer: WebGLRenderer, w: number, h: number, size: number) {
   const panel = new Board(renderer, w, h, size)
   const { material } = panel.mesh
@@ -135,17 +225,36 @@ export function decks(renderer: WebGLRenderer, material: Material) {
     const b = LIFT_PANEL, stop = screen(renderer, 620, 520, b.width)
     stop.mesh.position.set(0, b.y, b.z)
     stop.mesh.rotation.y = Math.PI
-    root.add(hall, lift.root, stop.mesh, dome)
-    return { hall, dome, lift, stop }
+    const display = screen(renderer, 620, 520, CONSOLE.width)
+    display.mesh.position.set(0, CONSOLE.y, CONSOLE.z)
+    root.add(hall, lift.root, stop.mesh, dome, display.mesh)
+    return { hall, dome, lift, stop, display }
   }
   let rooms: ReturnType<typeof build> | undefined
-  function update(visitor?: Interior) {
+  let plant: Mesh | undefined, field: Mesh | undefined
+  function update(visitor: Interior | undefined, time: number) {
     hatch.slide(visitor?.door ?? 0)
     if (!visitor && !rooms) return
-    const { hall, dome, lift, stop } = rooms ??= build()
+    const { hall, dome, lift, stop, display } = rooms ??= build()
     hall.visible = lift.root.visible = !!visitor && (visitor.position.z > DOOR || visitor.door > 0)
     stop.mesh.visible = hall.visible && (!!visitor?.gate || !!visitor?.inLift)
-    dome.visible = visitor?.deck === 'Observation' && (visitor.position.z < DOOR || visitor.door > 0)
+    const shown = visitor && (visitor.position.z < DOOR || visitor.door > 0) ? visitor.deck : null
+    dome.visible = shown === 'Observation'
+    display.mesh.visible = shown === 'Engineering'
+    if (display.mesh.visible && visitor) {
+      if (!plant || !field) {
+        plant = new Mesh(machinery(), material)
+        field = new Mesh(rotor(), material)
+        field.position.set(0, 0.75, -4.13)
+        root.add(plant, field)
+      }
+      field.rotation.y = time * 0.74
+      writeConsole(display, visitor)
+    }
+    if (plant && field) {
+      plant.visible = display.mesh.visible
+      field.visible = plant.visible && !visitor?.ship.systems.offline
+    }
     if (!visitor) return
     lift.slide(visitor.gate)
     if (!stop.mesh.visible) return

@@ -232,7 +232,7 @@ export class Starship {
     helm.visible = panel.mesh.visible = !ship.visible && (!visitor || visitor.deck === 'Bridge' && (visitor.position.z < DOOR || visitor.door > 0))
     if (pilot.interior) this.cabin.position.copy(pilot.interior.position).negate()
     else this.cabin.position.setScalar(0)
-    if (this.cabin.visible) this.decks.update(visitor)
+    if (this.cabin.visible) this.decks.update(visitor, this.time)
     this.globe.update(pilot.planner, vr)
     this.fieldMap.update(pilot.walker, vr, this.landscape)
     this.arms.root.visible = helm.visible && !pilot.planner

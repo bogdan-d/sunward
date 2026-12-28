@@ -291,7 +291,7 @@ export class Ship {
     this.releaseControls()
     this.outside = false
     this.centerView()
-    this.interior = this.interior ? undefined : new Interior()
+    this.interior = this.interior ? undefined : new Interior(this)
   }
 
   steer(pitch: number, yaw: number, roll = 0) {
