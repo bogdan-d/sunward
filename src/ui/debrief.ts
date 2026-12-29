@@ -13,7 +13,7 @@ export function debrief(guns: Weapons) {
     stats.push([label, used + ' · ' + percent(hits / fired)])
   }
   return {
-    title: guns.result + (guns.fighter ? ' · ' + guns.fighter.difficulty : ''),
+    title: guns.result + (guns.fighters.length ? ' · ' + guns.fighters[0]!.difficulty : ''),
     readout: seconds.toFixed(1) + ' s · ' + Math.round(dealt) + ' dealt · ' + received + ' taken',
     stats,
   }

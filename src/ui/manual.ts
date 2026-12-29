@@ -137,7 +137,7 @@ export function flightManual(app: App, closePanels: () => void) {
         [key('z'), 'Face target · also Tab while captured'], ['R', 'Level the ship with the local horizon'],
         ['− =', 'Adaptive speed · also cockpit scroll'],
         ['Gamepad', 'Left stick moves, right turns, triggers lower / raise, A boosts, B brakes, LB faces target.'],
-        ['Gamepad', 'X cycles weapons, RB fires, Y toggles drones, D-pad up toggles the duel.'],
+        ['Gamepad', 'X cycles weapons, RB fires, Y toggles drones, D-pad up toggles fighters.'],
         ['D-pad', 'Left locks or releases a target, right selects the next, down toggles tracking assist.'],
         ['Helm', 'Switch to Orbital for free coasting and roll. Warp, hover and manual docking use orbital controls.'],
       ] : [
@@ -148,7 +148,7 @@ export function flightManual(app: App, closePanels: () => void) {
       ['1 2 3', 'Phasers, photon torpedoes, burst lasers'],
       [inputs.fireKey.toUpperCase(), arcade ? 'Hold to fire, or use left mouse while steering is captured.' : 'Hold to fire along the bow.'],
       ['4', 'Start, end or retry the drone drill. Strafe to dodge return fire.'],
-      ['5', 'Start, end or retry a duel with Shrike. Set difficulty and review results in Ops → Combat.'],
+      ['5', 'Start, end or retry fighter combat. Choose 1–3 fighters, set difficulty and review results in Ops → Combat.'],
       ['6 / 7', 'Lock or release an enemy / select the next one. Aim burst lasers at the cyan diamond.'],
       ...(arcade ? [['8', 'Tracking assist follows near the bow. Steer to take over.']] : []),
       ['0', 'Safe weapons and end training'],

@@ -151,8 +151,7 @@ export class Radar {
       const craft = i < 0 ? ship.mothership : ship.traffic[i]
       if (craft && !craft.lost) this.plot(point.subVectors(craft.position, ship.position), friendly)
     }
-    if (guns.fighter?.hull) this.plot(guns.fighter.at, hostile, guns.fighter === guns.target)
-    for (const d of guns.drones) if (d.hull) this.plot(d.at, hostile, d === guns.target)
+    for (const enemy of guns.enemies) if (enemy.hull) this.plot(enemy.at, hostile, enemy === guns.target)
     for (const b of guns.bolts) if (b.kind === 'Enemy torpedo' || b.kind === 'Return fire') this.plot(b.at, shot)
     contacts.count = this.count
     contacts.visible = this.count > 0

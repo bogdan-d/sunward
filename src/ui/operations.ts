@@ -236,15 +236,20 @@ function combat(ship: Ship): Page {
       entries.push({ text: 'Tracking assist', on: guns.tracking, press: () => guns.toggleTracking() })
   }
   if (!block && !guns.drillBlock) {
-    const duel = !!guns.fighter, drones = guns.drones.length > 0
+    const active = guns.fighters.length, drones = guns.drones.length > 0
     actions.push({
       text: drones ? guns.result ? 'Retry drill' : 'End drill' : 'Start drone drill',
       press: () => guns.toggleDrill(), dismiss: !drones || !!guns.result,
     })
-    if (!duel || guns.result) actions.push({ text: 'Difficulty · ' + guns.difficulty, press: () => guns.cycleDifficulty() })
+    if (!active || guns.result) actions.push(
+      { text: 'Difficulty · ' + guns.difficulty, press: () => guns.cycleDifficulty() },
+      { text: 'Fighters · ' + guns.fighterCount, press: () => guns.cycleFighters() },
+    )
+    const mode = guns.fighterCount === 1 ? 'duel' : 'squadron'
     actions.push({
-      text: duel ? guns.result ? 'Retry duel' : 'End duel' : 'Duel Shrike',
-      press: () => guns.toggleDrill('fighter'), dismiss: !duel || !!guns.result,
+      text: active === guns.fighterCount ? (guns.result ? 'Retry ' : 'End ') + mode
+        : guns.fighterCount === 1 ? 'Duel Shrike' : 'Fight squadron',
+      press: () => guns.toggleDrill('fighter'), dismiss: !active || !!guns.result,
     })
   }
   if (guns.selected) actions.push({ text: 'Safe weapons', press: () => guns.safe() })
@@ -255,12 +260,14 @@ function combat(ship: Ship): Page {
   const info = guns.selected === 'Phasers' ? 'Hold to strip shields. Release to cool the emitters.'
     : guns.selected === 'Photon torpedoes' ? 'Wait for green brackets to launch a guided shot. Aim for bare hull.'
     : guns.selected === 'Burst lasers' ? 'Aim at the cyan diamond to lead a moving target. Hold to repeat.'
-    : 'Choose a fighter difficulty or practise on drones. Both wait for your first shot.'
+    : 'Choose 1–3 fighters and a difficulty, or practise on drones. They wait for your first shot.'
+  const left = guns.fighters.length > 1 ? guns.remaining + ' left · ' : ''
   return {
-    title: (guns.selected || 'Weapons safe') + (guns.fighter ? ' · ' + guns.fighter.difficulty : ''), entries, actions,
-    readout: guns.enemy ? guns.enemyName + ' · ' + guns.enemy.at.length().toFixed(2) + ' km · Guard ' + guns.guard + '%' : 'Training targets and Vesta field rocks only',
+    title: (guns.selected || 'Weapons safe') + (guns.fighters.length ? ' · ' + guns.difficulty : ''), entries, actions,
+    readout: guns.enemy ? guns.enemyName + ' · ' + guns.enemy.at.length().toFixed(2) + ' km · ' + left + 'Guard ' + guns.guard + '%' : 'Training targets and Vesta field rocks only',
     stats: guns.selected ? [['Status', guns.status], ['Heat', percent(guns.heat)]] : undefined,
-    tip: block || guns.drillBlock || (guns.tracking ? 'Assist follows near the bow. Steer to take over. Green brackets mean on target.' : info),
+    tip: block || guns.drillBlock || (guns.screenedBy ? 'A wingmate is covering your target. Strafe for a clear shot or switch to the escort.'
+      : guns.tracking ? 'Assist follows near the bow. Steer to take over. Green brackets mean on target.' : info),
   }
 }
 

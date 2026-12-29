@@ -384,6 +384,95 @@ test('a wounded Shrike withdraws, recovers only shields, and stops recharging wh
   expect(fighter.at.length()).toBeLessThan(far)
 })
 
+test('a squadron holds formation until challenged and staggers shots from both sides', () => {
+  const ship = flight(), guns = ship.weapons
+  guns.fighterCount = 3
+  guns.toggleDrill('fighter')
+  const [lead, left, right] = guns.fighters
+  ship.thrust.z = 1
+  fly(ship, 10, 20)
+  ship.thrust.z = 0
+  fly(ship, 2)
+  expect(guns.bolts).toHaveLength(0)
+  expect(lead!.at.distanceTo(left!.at)).toBeGreaterThan(1)
+  expect(lead!.at.distanceTo(right!.at)).toBeGreaterThan(1)
+  const axis = new Vector3(1, 0, 0).applyQuaternion(ship.attitude)
+  const shots = new Set<typeof guns.bolts[number]>(), launches: number[] = [], sides: number[] = []
+  guns.fire(true)
+  guns.fire(false)
+  for (let i = 0; i < 5 * 72; i++) {
+    ship.step(1 / 72, true)
+    for (const b of guns.bolts) if (!shots.has(b)) {
+      shots.add(b)
+      launches.push(guns.stats.seconds)
+      sides.push(b.at.dot(axis))
+    }
+  }
+  expect(launches.length).toBeGreaterThanOrEqual(3)
+  expect(launches[1]! - launches[0]!).toBeGreaterThan(0.5)
+  expect(launches[2]! - launches[1]!).toBeGreaterThan(0.5)
+  expect(Math.min(...sides)).toBeLessThan(-1)
+  expect(Math.max(...sides)).toBeGreaterThan(1)
+})
+
+test('a wingmate intercepts phasers aimed at a recharging fighter without stealing the pin', () => {
+  const ship = flight(), guns = ship.weapons
+  guns.fighterCount = 2
+  guns.toggleDrill('fighter')
+  const lead = guns.fighters[0]!, escort = guns.fighters[1]!
+  guns.toggleTracking()
+  guns.fire(true)
+  fly(ship, 1.3)
+  guns.fire(false)
+  fly(ship, 2.7)
+  expect(lead.tactic).toBe('Recharging')
+  expect(escort.tactic).toBe('Covering')
+  expect(guns.screenedBy).toBe(escort)
+  const recovering = lead.shield, covering = escort.shield
+  guns.fire(true)
+  fly(ship, 0.15)
+  expect(escort.shield).toBeLessThan(covering)
+  expect(lead.shield).toBeGreaterThan(recovering)
+  expect(guns.pinned).toBe(lead)
+  guns.nextTarget()
+  expect(guns.pinned).toBe(escort)
+  expect(guns.screenedBy).toBeUndefined()
+})
+
+test('fighter numbers survive a breakup and the battle ends only after the last kill', () => {
+  const ship = flight(), guns = ship.weapons, destination = ship.target
+  guns.fighterCount = 3
+  guns.toggleDrill('fighter')
+  for (const f of guns.fighters) { f.shield = 0; f.hull = 1 }
+  function finishTarget() {
+    ship.faceTarget()
+    fly(ship, 0.5)
+    guns.fire(true)
+    ship.step(1 / 60)
+    guns.release()
+  }
+  guns.nextTarget()
+  expect(guns.enemyName).toBe('Shrike 02')
+  finishTarget()
+  expect(guns.remaining).toBe(2)
+  expect(guns.pinned).toBeUndefined()
+  expect(guns.flashes.some(f => f.kind === 'Breakup' && f.attitude?.equals(guns.fighters[1]!.attitude))).toBe(true)
+  const name = guns.enemyName
+  guns.nextTarget()
+  expect([name, guns.enemyName].sort()).toEqual(['Shrike 01', 'Shrike 03'])
+  finishTarget()
+  expect(guns.remaining).toBe(1)
+  expect(guns.result).toBe('')
+  finishTarget()
+  expect(guns.result).toBe('Squadron down')
+  expect(guns.bolts).toHaveLength(0)
+  expect(guns.enemy).toBeUndefined()
+  expect(ship.target).toBe(destination)
+  guns.toggleDrill('fighter')
+  expect(guns.remaining).toBe(3)
+  expect(guns.stats.dealt).toBe(0)
+})
+
 test('a boosted strafe cannot drag a manual VR turn past half a revolution', () => {
   const ship = flight(), guns = ship.weapons
   ship.arcade.speed = 4

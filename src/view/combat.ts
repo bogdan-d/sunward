@@ -50,8 +50,12 @@ function sentries() {
         float diffuse = max(dot(n, normalize(vec3(0.52,0.84,0.46))), 0.);
         float rim = pow(1.-abs(n.z), 3.);
         vec3 lamp = tint.b > tint.r ? vec3(.12,1.9,4.2) : vec3(3.6,.18,.045);
+        // Recolour the red wing stripes by formation slot, even after a ship is lost.
+        vec3 base = tint.rgb;
+        if (base.r > 4.*base.g && instanceColor.g > .5)
+          base = instanceColor.g < 1.5 ? vec3(1.,.53,.04) : vec3(.61,.15,1.);
         coat = tint.w > 0. ? lamp*(1.+instanceColor.b*2.)
-          : tint.rgb * (.22 + diffuse) + vec3(.12,.25,.37) * rim;
+          : base * (.22 + diffuse) + vec3(.12,.25,.37) * rim;
         coat += vec3(.69,.31,.16)*instanceColor.r;
         gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position,1.);
       }`,
@@ -81,17 +85,18 @@ function sentries() {
   let count = 0
   function instance(d: Drone | Fighter, attitude: Quaternion, recharge = 0) {
     matrix.compose(d.at, attitude, a.setScalar(d.radius))
-    color.setRGB(d.flash / 0.16, d.shield > 0 ? 1 + recharge : 0, Math.max(0, 1 - d.reload * 1.6))
-    for (const mesh of [hull, shields]) {
-      mesh.setMatrixAt(count, matrix)
-      mesh.setColorAt(count, color)
-    }
+    color.setRGB(d.flash / 0.16, 'slot' in d ? d.slot : 0, Math.max(0, 1 - d.reload * 1.6))
+    hull.setMatrixAt(count, matrix)
+    hull.setColorAt(count, color)
+    color.g = d.shield > 0 ? 1 + recharge : 0
+    shields.setMatrixAt(count, matrix)
+    shields.setColorAt(count, color)
     count++
   }
   function update(guns: Weapons) {
     count = 0
-    hull.geometry = guns.fighter ? (fighter ??= shrike()) : drone
-    if (guns.fighter?.hull) instance(guns.fighter, guns.fighter.attitude, guns.fighter.tactic === 'Recharging' ? guns.time % 1 : 0)
+    hull.geometry = guns.fighters.length ? (fighter ??= shrike()) : drone
+    for (const f of guns.fighters) if (f.hull) instance(f, f.attitude, f.tactic === 'Recharging' ? guns.time % 1 : 0)
     for (const d of guns.drones) {
       if (!d.hull) continue
       rotation.setFromUnitVectors(forward, a.copy(d.at).normalize().negate())
@@ -164,8 +169,8 @@ function tracers() {
       a.copy(d.at).setLength(d.at.length() - 0.075)
       draw(a, a, 0.085 + windup * 0.22, pink, 0.58 + windup * 2)
     }
-    const fighter = g.fighter
-    if (fighter?.hull) {
+    for (const fighter of g.fighters) {
+      if (!fighter.hull) continue
       const { at, attitude, radius, reload } = fighter
       const charge = Math.max(0, 1 - reload / 0.75)
       fighter.muzzle(a)
@@ -225,17 +230,17 @@ function tracers() {
       const tint = f.kind === 'Shield' ? blue : ember
       draw(f.at, f.at, f.size * (1 + t * 1.6), tint, (1 - t) ** 2 * (blast ? 6 : 1.8))
       if (!blast) continue
-      if (breakup && fighter) {
+      if (breakup && f.attitude) {
         // The two drive cores break away inside a widening ring of ionized gas.
         const r = f.size * (0.8 + t ** 0.65 * 4.5)
         for (let i = 0; i <= 56; i++) {
           const phi = i * Math.PI / 28
-          a.set(r * Math.cos(phi), r * Math.sin(phi), 0).applyQuaternion(fighter.attitude).add(f.at)
+          a.set(r * Math.cos(phi), r * Math.sin(phi), 0).applyQuaternion(f.attitude).add(f.at)
           if (i) draw(b, a, f.size * 0.066, blue, (1 - t) ** 4)
           b.copy(a)
         }
         for (const s of [-1, 1]) {
-          a.set(s * 0.34, 0.12 * s, -0.22).applyQuaternion(fighter.attitude).multiplyScalar(r).add(f.at)
+          a.set(s * 0.34, 0.12 * s, -0.22).applyQuaternion(f.attitude).multiplyScalar(r).add(f.at)
           draw(a, a, f.size * (0.72 - t * 0.6), ember, 4 * (1 - t))
         }
       }
@@ -354,7 +359,7 @@ function hint(ship: Ship, device: Device, keys: FlightControls) {
     if (ship.manualArcade && keys.resolve('8') === '8') hints.push('8  ASSIST')
   }
   else {
-    const key = guns.fighter ? '5' : '4'
+    const key = guns.fighters.length ? '5' : '4'
     if (keys.resolve(key) === key) hints.push(key + (guns.result ? '  RETRY' : guns.drill ? '  END' : '  DRILL'))
   }
   if (keys.resolve('0') === '0') hints.push('0  SAFE')
@@ -377,7 +382,7 @@ function readout(board: Board, ship: Ship, device: Device, keys: FlightControls)
   const hull = t ? t.hull / ('lane' in t ? 100 : 'shield' in t ? SHRIKE.hull : 30 + 40 * t.radius) : 0
   const hot = g.hot || heat > 80, alert = g.hit > 0
   const key = report ? [report.title, report.readout, report.stats, controls]
-    : [name, heat, status, target, mode, motion, shields, hull, g.guard, opponent, controls, alert]
+    : [name, heat, status, target, mode, motion, shields, hull, g.guard, remaining, opponent, controls, alert]
   board.write(key.join('|'), ink => {
     const cyan = '#81e5ff', amber = '#ffb56a', red = '#ff796d', white = '#ebf7ff', muted = '#a0b9cf'
     function text(label: string, x: number, y: number, size: number, tint: string, width: number) {
@@ -414,7 +419,7 @@ function readout(board: Board, ship: Ship, device: Device, keys: FlightControls)
       return
     }
     text(name, 44, 37, 36, white, 356)
-    text(status, 44, 83, 29, hot ? red : g.lock ? '#73f2b9' : cyan, 193)
+    text(status, 44, 83, 29, hot ? red : g.screenedBy ? amber : g.lock ? '#73f2b9' : cyan, 193)
     text('Heat', 254, 69, 21, hot ? red : muted, 142)
     bar(254, 88, 140, g.heat, hot ? red : amber)
     text(target, 430, enemy ? 26 : 37, 32, white, mode ? 188 : 340)
@@ -427,7 +432,8 @@ function readout(board: Board, ship: Ship, device: Device, keys: FlightControls)
       bar(655, 87, 107, hull, amber)
     } else text('Bow aligned', 440, 83, 26, muted, 310)
     text(opponent, 802, 37, 32, opponent === 'On your six' ? red : white, 282)
-    text(g.drill ? 'Guard ' + g.guard + '%' : 'Range ' + RANGE + ' km', 802, 83, 29, alert || g.guard < 30 && g.drill ? red : muted, 260)
+    const guard = 'Guard ' + g.guard + '%' + (g.fighters.length > 1 ? ' · ' + remaining + ' left' : '')
+    text(g.drill ? guard : 'Range ' + RANGE + ' km', 802, 83, 29, alert || g.guard < 30 && g.drill ? red : muted, 274)
     ink.textAlign = 'center'
     if (warning) {
       ink.fillStyle = alert ? '#8a2126' : '#643312'
@@ -451,6 +457,7 @@ export class CombatView {
   private readonly board: Board
   private next = 0
   private lastWarning?: Weapons['warningSource']
+  private lastEnemy?: Weapons['enemy']
 
   constructor(renderer: WebGLRenderer) {
     this.board = new Board(renderer, 1120, 164, 2.45)
@@ -473,6 +480,7 @@ export class CombatView {
     this.drones.update(g)
     this.streaks.update(ship, rig)
     const target = g.target
+    const clear = !!g.lock && !g.screenedBy
     marker.visible = !!target && !g.result
     if (target && marker.visible) {
       const p = marker.position.copy(target.at)
@@ -482,7 +490,7 @@ export class CombatView {
       const reach = Math.max(Math.abs(p.x) / ((ship.external ? 0.55 : 0.418) * width), Math.abs(p.y) / (ship.external ? 0.52 : p.y < 0 ? 0.17 : 0.31))
       const edge = reach > -p.z
       marker.material.uniforms.edge!.value = edge
-      marker.material.uniforms.locked!.value = !!g.lock
+      marker.material.uniforms.locked!.value = clear
       marker.material.uniforms.pinned!.value = !!g.pinned
       marker.rotation.z = edge ? Math.atan2(p.y, p.x) : 0
       if (edge) p.set(3 * p.x / reach, 3 * p.y / reach, -3)
@@ -495,7 +503,7 @@ export class CombatView {
       lead.scale.setScalar(-p.z * 0.016)
     }
     cross.visible = !g.result
-    cross.material.uniforms.locked!.value = !!g.lock
+    cross.material.uniforms.locked!.value = clear
     cross.position.set(0, 0, -((g.lead ?? g.bearing)?.length() ?? 4) / km).applyQuaternion(ship.attitude).applyQuaternion(inverse).add(space.position)
     cross.scale.setScalar(Math.max(0, -cross.position.z * 0.034))
     const warning = g.warningSource
@@ -512,9 +520,10 @@ export class CombatView {
     board.mesh.position.set(0, ship.external && device !== 'touch' ? -1.32 : -0.81, -3)
     board.mesh.scale.setScalar(scale)
     this.next -= dt
-    if (this.next <= 0 || !root.visible || this.lastWarning !== warning) {
+    if (this.next <= 0 || !root.visible || this.lastWarning !== warning || this.lastEnemy !== g.enemy) {
       readout(board, ship, device, inputs)
       this.lastWarning = warning
+      this.lastEnemy = g.enemy
       this.next = 0.085
     }
     root.visible = true
