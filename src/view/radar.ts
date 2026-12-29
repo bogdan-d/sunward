@@ -103,7 +103,7 @@ export class Radar {
     this.root.add(this.table, this.stems, this.contacts)
   }
 
-  private plot(at: Vector3, kind: number, selected = false) {
+  private plot(at: Vector3, kind: number, selected = false, ping = false) {
     const distance = at.length()
     if (this.count === capacity || distance > RANGE && kind !== hostile) return
     point.copy(at).applyQuaternion(inverse)
@@ -121,7 +121,7 @@ export class Radar {
       this.heights.setXYZ(this.vertices++, x - 0.024, 0, z)
       this.heights.setXYZ(this.vertices++, x + 0.024, 0, z)
     }
-    const size = kind === rock && !selected ? 0.035 : selected ? 0.105 : 0.085
+    const size = ping ? 0.145 : kind === rock && !selected ? 0.035 : selected ? 0.105 : 0.085
     this.contacts.setMatrixAt(this.count, matrix.makeScale(size, size, size).setPosition(point))
     this.contacts.setColorAt(this.count++, data.setRGB(kind, Number(selected), 0))
   }
@@ -151,7 +151,8 @@ export class Radar {
       const craft = i < 0 ? ship.mothership : ship.traffic[i]
       if (craft && !craft.lost) this.plot(point.subVectors(craft.position, ship.position), friendly)
     }
-    for (const enemy of guns.enemies) if (enemy.hull) this.plot(enemy.at, hostile, enemy === guns.target)
+    const ping = guns.countdown > 0 && guns.countdown % 1 > 0.5
+    for (const enemy of guns.enemies) if (enemy.hull) this.plot(enemy.at, hostile, enemy === guns.target, ping)
     for (const b of guns.bolts) if (b.kind === 'Enemy torpedo' || b.kind === 'Return fire') this.plot(b.at, shot)
     contacts.count = this.count
     contacts.visible = this.count > 0

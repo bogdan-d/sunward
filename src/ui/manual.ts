@@ -148,7 +148,7 @@ export function flightManual(app: App, closePanels: () => void) {
       ['1 2 3', 'Phasers, photon torpedoes, burst lasers'],
       [inputs.fireKey.toUpperCase(), arcade ? 'Hold to fire, or use left mouse while steering is captured.' : 'Hold to fire along the bow.'],
       ['4', 'Start, end or retry the drone drill. Strafe to dodge return fire.'],
-      ['5', 'Start, end or retry fighter combat. Choose 1–3 fighters, set difficulty and review results in Ops → Combat.'],
+      ['5', 'Start, end or retry fighter combat. In Ops → Combat, choose 1–3 fighters or jump into an asteroid ambush at Vesta.'],
       ['6 / 7', 'Lock or release an enemy / select the next one. Aim burst lasers at the cyan diamond.'],
       ...(arcade ? [['8', 'Tracking assist follows near the bow. Steer to take over.']] : []),
       ['9', 'Start, end or retry survival. Choose 5 waves or Endless in Ops → Combat. View on a gamepad works too.'],

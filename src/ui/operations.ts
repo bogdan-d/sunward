@@ -236,7 +236,10 @@ function combat(ship: Ship): Page {
     if (ship.manualArcade && !ship.autopilot && !ship.burn)
       entries.push({ text: 'Tracking assist', on: guns.tracking, press: () => guns.toggleTracking() })
   }
-  if (!block && !guns.drillBlock && !run) {
+  if (ship.canAmbush && (!guns.drill || guns.ambush && guns.result)) actions.push({
+    text: guns.ambush ? 'Retry ambush' : 'Asteroid ambush', press: () => ship.flyAmbush(), dismiss: true,
+  })
+  if (!block && !guns.drillBlock && !run && !guns.ambush) {
     const active = guns.fighters.length, drones = guns.drones.length > 0
     actions.push({
       text: drones ? guns.result ? 'Retry drill' : 'End drill' : 'Start drone drill',
@@ -278,7 +281,8 @@ function combat(ship: Ship): Page {
     }
     return {
       ...report, entries, actions,
-      tip: block || guns.drillBlock || 'Weapon use and accuracy. Phasers count time on target. Each torpedo or laser bolt counts once.',
+      tip: block || guns.drillBlock || (guns.ambush ? 'Retry with fresh cover or safe weapons to clear the field and stay at Vesta.'
+        : 'Weapon use and accuracy. Phasers count time on target. Each torpedo or laser bolt counts once.'),
     }
   }
   if (run?.recovery && run.next) return {
@@ -290,16 +294,19 @@ function combat(ship: Ship): Page {
   const info = guns.selected === 'Phasers' ? 'Hold to strip shields. Release to cool the emitters.'
     : guns.selected === 'Photon torpedoes' ? 'Wait for green brackets to launch a guided shot. Aim for bare hull.'
     : guns.selected === 'Burst lasers' ? 'Aim at the cyan diamond to lead a moving target. Hold to repeat.'
-    : guns.survivalMode === 'Endless' ? 'Fire first to begin. After wave 5, Veterans fire faster and you recover less guard between waves.'
+    : guns.survivalMode === 'Endless' ? 'After wave 5, Veterans fire faster and you recover less guard between waves.'
+    : ship.canAmbush ? 'Asteroid ambush jumps to Vesta. Two Shrikes attack after a three-second warning. Other drills wait for your first shot.'
     : 'Fire first to begin. In survival, chain kills without taking a hit to earn bonus points.'
   const left = guns.fighters.length > 1 ? guns.remaining + ' left · ' : ''
   return {
-    title: run ? run.progress + ' · ' + run.current.difficulty : (guns.selected || 'Weapons safe') + (guns.fighters.length ? ' · ' + guns.difficulty : ''), entries, actions,
+    title: guns.ambush ? 'Asteroid ambush · ' + guns.difficulty : run ? run.progress + ' · ' + run.current.difficulty
+      : (guns.selected || 'Weapons safe') + (guns.fighters.length ? ' · ' + guns.difficulty : ''), entries, actions,
     readout: guns.enemy ? guns.enemyName + ' · ' + guns.enemy.at.length().toFixed(2) + ' km · ' + left + 'Guard ' + guns.guard + '%'
       : !guns.drill && best.wave ? record : 'Training targets and Vesta field rocks only',
     stats: run ? [['Score', run.score + ' pts'], ['Streak', String(run.streak)]]
       : guns.selected ? [['Status', guns.status], ['Heat', percent(guns.heat)]] : undefined,
-    tip: block || guns.drillBlock || guns.coverHint || (guns.screenedBy ? 'A wingmate is covering your target. Strafe for a clear shot or switch to the escort.'
+    tip: block || (guns.ambush ? 'Close the menu to resume. Dodge incoming fire and avoid the rocks. A collision costs 15 guard.' : '')
+      || guns.drillBlock || guns.coverHint || (guns.screenedBy ? 'A wingmate is covering your target. Strafe for a clear shot or switch to the escort.'
       : guns.tracking ? 'Assist follows near the bow. Steer to take over. Green brackets mean on target.' : info),
   }
 }

@@ -179,6 +179,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
   const files = saveMenu(saves), ops = operationsMenu(app, () => show(ops.element))
   function show(panel?: HTMLElement) {
     const open = panel?.hidden
+    if (app.ship) app.ship.flightMenu = !!open
     if (open && panel === files.element) saves.open()
     for (const [page, button] of [[helm, toggle], [orders, auto], [systems, engineering], [lab, experiments], [files.element, saved], [ops.element, operations]] as const) {
       page.hidden = page !== panel || !open
@@ -192,6 +193,9 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
   const operations = action('Ops', 'Traffic, science, missions, physics and combat', () => show(ops.element))
   const engineering = action('Systems', 'Ship systems and environmental sensors', () => show(systems))
   const handbook = flightManual(app, () => show())
+  handbook.help.addEventListener('beforetoggle', e => {
+    if (app.ship) app.ship.flightMenu = e.newState === 'open'
+  })
   const status = h('div', { class: 'flight-status', attr: { role: 'status' } })
   const craft = h('span', {}, 'Asteria')
   const bar = h('div', { class: 'flight-bar' },
@@ -274,7 +278,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
     ops.tick()
     if (fire) {
       fire.hidden = !ship.weapons.selected
-      fire.disabled = !!ship.weapons.result || !!ship.weapons.survival?.recovery
+      fire.disabled = ship.weapons.holdingFire
     }
     if (ship.planner || ship.planning) return handbook.tick(true)
     element.classList.toggle('docking', !!ship.docking?.manual)

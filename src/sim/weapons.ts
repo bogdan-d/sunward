@@ -117,6 +117,9 @@ export class Weapons {
     return t ? (t.at.dot(t.velocity) - t.at.dot(this.motion)) / (t.at.length() || 1) : 0
   }
   get drill() { return this.enemies.length > 0 }
+  get ambush() { return !!this.selected && !!this.ship.field?.ambush }
+  get countdown() { return this.ambush && this.time < 3 - 1e-8 ? 3 - this.time : 0 }
+  get holdingFire() { return !!(this.result || this.countdown || this.survival?.recovery) }
   get training() {
     if (this.survival) return 'survival'
     if (this.fighters.length) return 'fighter'
@@ -127,6 +130,7 @@ export class Weapons {
     if (!this.guard) return 'Shields down'
     if (this.remaining) return ''
     if (this.survival) return this.survival.next ? '' : 'Survived'
+    if (this.ambush) return 'Ambush cleared'
     return this.fighters.length > 1 ? 'Squadron down' : this.fighters.length ? 'Duel won' : 'Drill complete'
   }
   get remaining() { return this.enemies.reduce((n, d) => n + Number(d.hull > 0), 0) }
@@ -186,7 +190,7 @@ export class Weapons {
 
   get status() {
     if (!this.selected) return 'Safe'
-    if (this.result) return 'Standby'
+    if (this.result || this.countdown) return 'Standby'
     if (this.survival?.recovery) return 'Recovery'
     if (this.blockedBy) return 'Hold fire'
     if (this.obstruction) return 'Covered'
@@ -247,7 +251,7 @@ export class Weapons {
 
   fire(down: boolean, source: Trigger = 'key') {
     if (!down) this.held.delete(source)
-    else if (this.selected && !this.ship.paused && !this.survival?.recovery && !this.held.has(source)) {
+    else if (this.selected && !this.ship.paused && !this.holdingFire && !this.held.has(source)) {
       this.held.add(source)
       this.tap = true
     }
@@ -273,6 +277,7 @@ export class Weapons {
 
   safe() {
     this.ceaseFire()
+    if (this.ambush) this.ship.field = null
     this.selected = null
     this.survival = undefined
     this.fighters.length = this.drones.length = this.flashes.length = this.targets.length = 0
@@ -282,19 +287,29 @@ export class Weapons {
 
   toggleDrill(opponent: 'drones' | 'fighter' | 'survival' = 'drones') {
     if (this.training === opponent && !this.result) return this.safe()
+    if (opponent === 'fighter' && this.ambush) return this.ship.flyAmbush()
     if (this.drillBlock || this.ship.paused) return
-    const weapon = this.selected ?? WEAPONS[0]
+    this.prepare(this.selected ?? WEAPONS[0], opponent === 'survival')
+    if (opponent === 'survival') this.survival = new Survival(this.survivalMode, this.stats)
+    this.deploy(opponent === 'drones')
+  }
+
+  beginAmbush(weapon: Weapon) {
+    this.prepare(weapon, true)
+    this.deploy(false)
+    this.pin(this.focus)
+  }
+
+  private prepare(weapon: Weapon, resetHeat: boolean) {
     this.safe()
     this.select(weapon)
     this.guard = 100
     this.stats = battleStats()
     this.time = 0
-    if (opponent === 'survival') {
+    if (resetHeat) {
       this.heat = this.torpedo = this.burst = 0
       this.hot = false
-      this.survival = new Survival(this.survivalMode, this.stats)
     }
-    this.deploy(opponent === 'drones')
   }
 
   private deploy(drones: boolean) {
@@ -308,8 +323,18 @@ export class Weapons {
     if (!drones) {
       const wave = this.survival?.current
       this.fighters.length = 0
-      for (let i = 0; i < (wave?.count ?? this.fighterCount); i++)
-        this.fighters.push(new Fighter(attitude, !!occupied, wave?.difficulty ?? this.difficulty, i, this.survival?.reloadScale))
+      const count = this.ambush ? 2 : wave?.count ?? this.fighterCount
+      for (let i = 0; i < count; i++) {
+        const f = new Fighter(attitude, !!occupied, wave?.difficulty ?? this.difficulty, i, this.survival?.reloadScale)
+        if (this.ambush) {
+          const field = this.ship.field!, rock = field.rocks[i]!
+          f.at.subVectors(field.host.position, this.ship.position).add(rock.at)
+          // Bias both ships toward the inside edge so they emerge across the windshield.
+          f.at.setLength(f.at.length() + rock.radius + f.radius + 0.6)
+            .addScaledVector(this.right, i ? 0.32 : -0.32)
+        }
+        this.fighters.push(f)
+      }
       this.focus = this.fighters[0]
       return
     }
@@ -489,12 +514,7 @@ export class Weapons {
         } else if (pilot <= 1) {
           this.impact.copy(at).addScaledVector(path, pilot)
           if (!this.impact.lengthSq()) this.impact.copy(path).negate()
-          const damage = Math.min(this.guard, kind === 'Enemy torpedo' ? 20 : 12)
-          this.guard -= damage
-          this.stats.received += damage
-          if (this.survival) this.survival.streak = 0
-          this.hit = 0.38
-          this.hits++
+          this.takeHit(kind === 'Enemy torpedo' ? 20 : 12)
           b.life = 0
         } else if (!obstacle && eta <= b.life && eta < this.timeToImpact) {
           this.threat = b
@@ -527,6 +547,15 @@ export class Weapons {
       }
       if (b.life <= 0) this.bolts.splice(i, 1)
     }
+  }
+
+  private takeHit(points: number) {
+    const damage = Math.min(this.guard, points)
+    this.guard -= damage
+    this.stats.received += damage
+    if (this.survival) this.survival.streak = 0
+    this.hit = 0.38
+    this.hits++
   }
 
   private shoot(dt: number) {
@@ -598,6 +627,17 @@ export class Weapons {
       drift.copy(s.arcade.velocity)
     }
     drift.multiplyScalar(dt)
+    if (s.field?.ambush) {
+      const host = s.field.host
+      const strike = s.field.sweep(previous.get(host)!, offset.subVectors(s.position, host.position), s.world.ut, drift, dt)
+      if (!this.countdown && !this.result) {
+        this.engaged = true
+        if (strike) {
+          this.impact.copy(s.field.impact)
+          this.takeHit(15)
+        }
+      }
+    }
     if (s.field?.visible) {
       offset.subVectors(s.field.host.position, s.position)
       this.targets.push(...s.field.rocks)
@@ -624,7 +664,7 @@ export class Weapons {
     } else this.dronesStep(dt)
     this.advanceBolts(dt)
     this.acquire()
-    if (!this.drill || this.remaining) this.shoot(dt)
+    if (!this.countdown && (!this.drill || this.remaining)) this.shoot(dt)
     if (this.drill && this.engaged) this.stats.seconds += dt
     if (this.target && !this.target.hull || this.obstruction?.radius === 0) this.acquire()
     if (this.drill && (!this.guard || !this.remaining)) {

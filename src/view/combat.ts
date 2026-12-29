@@ -323,6 +323,7 @@ function warningArc() {
 }
 
 function alertText(g: Weapons) {
+  if (g.countdown) return 'RADAR    /    TWO SHRIKES    /    CONTACT IN ' + Math.ceil(g.countdown) + ' S'
   if (!g.hit && !g.threat) return ''
   const { x, y, z } = g.warning
   const side = Math.abs(x) < 0.27 ? '' : x < 0 ? ' LEFT' : ' RIGHT'
@@ -383,7 +384,7 @@ function readout(board: Board, ship: Ship, device: Device, keys: FlightControls)
   const mode = g.tracking ? 'Assist' : g.pinned ? 'Locked' : ''
   const rate = Math.round(g.rangeRate * 1000)
   const motion = enemy ? enemy.at.length().toFixed(2) + ' km  ' + (rate > 0 ? '+' : '') + rate + ' m/s' : ''
-  const opponent = g.fighter ? g.fighter.tactic === 'Standby' ? 'Fire first' : g.fighter.tactic
+  const opponent = g.countdown ? 'Ambush' : g.fighter ? g.fighter.tactic === 'Standby' ? 'Fire first' : g.fighter.tactic
     : g.drill ? remaining + ' / 3 LEFT' : 'Armed'
   const shields = t && 'shield' in t ? t.shield / ('lane' in t ? 60 : SHRIKE.shield) : 0
   const hull = t ? t.hull / ('lane' in t ? 100 : 'shield' in t ? SHRIKE.hull : 30 + 40 * t.radius) : 0
@@ -524,7 +525,7 @@ export class CombatView {
       lead.visible = p.z < 0
       lead.scale.setScalar(-p.z * 0.016)
     }
-    cross.visible = !g.result && !g.survival?.recovery
+    cross.visible = !g.holdingFire
     cross.material.uniforms.locked!.value = clear
     cross.position.set(0, 0, -((g.lead ?? g.bearing)?.length() ?? 4) / km).applyQuaternion(ship.attitude).applyQuaternion(inverse).add(space.position)
     cross.scale.setScalar(Math.max(0, -cross.position.z * 0.034))

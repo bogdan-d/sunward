@@ -119,7 +119,7 @@ In Arcade, `Z` turns to face the enemy once. For help following it, press `8` or
 
 In Arcade, click the sky to capture steering, then hold the left mouse button to fire. On a standard gamepad, X cycles weapons, RB fires and Y toggles drones. Use the D-pad up to challenge the selected number of fighters, left to lock or release an enemy, right for the next enemy and down for tracking assist. On a touchscreen, select targets in **Ops → Combat**, drag to aim and hold **Fire**. Custom steering keys take priority over weapon shortcuts. If you have assigned `Y`, use `End` to fire. **Bridge sound** in **Helm** enables weapon sounds.
 
-Opponents wait for your first shot. Strafe to dodge the drones’ pink bolts. Shrike has heavier shields and alternating wing launchers. It leads a moving ship, so watch for a pink glow and change course as the torpedo leaves the wing. Once launched, its torpedoes fly straight.
+In ordinary drills, opponents wait for your first shot. Strafe to dodge the drones’ pink bolts. Shrike has heavier shields and alternating wing launchers. It leads a moving ship, so watch for a pink glow and change course as the torpedo leaves the wing. Once launched, its torpedoes fly straight.
 
 **Tactical radar** takes the place of the star chart while armed. The white arrow is your ship, with the bow pointing up the display. The rings mark 1, 10 and 80 km. Red triangles mark enemies, green squares mark friendly craft and stations, amber dots mark practice rocks, and pink diamonds mark enemy shots. Stems connect contacts above and below you to the plane of the ship. The header shows the selected enemy’s height to the nearest 50 m. Chase and portrait views use a compact radar. Press `M` to hide or show it.
 
@@ -139,7 +139,15 @@ Shrike dodges incoming fire and retreats when its shield is low. If it gets clea
 
 **Guard** is your practice shield. Losing it ends the encounter and leaves your actual ship intact. Press `4` or `5` to retry, or `0` to clear the encounter and safe the weapons. Training runs in real time at every flight time setting. End it before saving a flight.
 
-After a win or loss, the cockpit and **Ops → Combat** show elapsed combat time, damage dealt to enemy shields and hull, damage taken by your guard, and usage and accuracy for each weapon you fired. The timer starts with your first shot and stops during flight pauses. Phaser accuracy measures the share of beam time on target. Each laser bolt and torpedo counts once, even if a blast hits several enemies.
+After a win or loss, the cockpit and **Ops → Combat** show elapsed combat time, damage dealt to enemy shields and hull, damage taken by your guard, and usage and accuracy for each weapon you fired. The timer starts when combat begins and stops during flight pauses. Phaser accuracy measures the share of beam time on target. Each laser bolt and torpedo counts once, even if a blast hits several enemies.
+
+#### Asteroid ambush
+
+Choose **Ops → Combat → Asteroid ambush** to jump into the rocks above Vesta. The jump requires Vesta and a working jump drive. Set **Difficulty** before you go. Two Shrikes take up positions behind separate rocks, regardless of the fighter count you use for ordinary drills.
+
+Watch the pulsing red contacts on the radar. Shrike 01 starts pinned. After three seconds the fighters break cover and attack, even if you haven't fired. Strafe through the gap or shoot through cover. Hitting a rock costs 15 guard points and destroys the rock. The practice field leaves your ship's actual shields and hull intact, including in Simulation.
+
+Opening a flight panel or the VR wrist menu holds the ambush. Close it to resume. After a win or loss, **Retry ambush** or `5` immediately restores the original formation and your guard. Choose **Safe weapons** or press `0` to clear the field and stay at Vesta. Your flight time setting stays the same.
 
 #### Survival
 

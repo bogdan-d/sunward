@@ -14,7 +14,7 @@ import { orbitSpeed } from './relativity.ts'
 import { SECONDS_PER_DAY, type State, type World } from './world.ts'
 import { Autopilot, type Command } from './autopilot.ts'
 import { Field } from './field.ts'
-import { Weapons } from './weapons.ts'
+import { type Weapon, Weapons } from './weapons.ts'
 import { Systems } from './systems.ts'
 import { Docking, Vessel } from './vessel.ts'
 import { network, Orbiter } from './traffic.ts'
@@ -67,6 +67,8 @@ export class Ship {
   viewDistance = 3.2
   inspecting = false
   wristMenu = false
+  flightMenu = false
+  holdingAmbush(headset: boolean) { return this.weapons.ambush && (headset ? this.wristMenu : this.flightMenu) }
 
   // The survey uses the bridge temporarily. Keep the pilot's chase distance and viewing angles.
   get external() { return this.outside && !this.planner }
@@ -310,7 +312,7 @@ export class Ship {
   }
   readonly lab: FlightLab
   field: Field | null = null
-  private training = false
+  private fieldJump?: 'practice' | { weapon: Weapon }
   autopilot: Autopilot | null = null
 
   available(order: Command) {
@@ -707,12 +709,38 @@ export class Ship {
   flyField() {
     if (this.jumpTime) return
     if (this.field) { this.weapons.safe(); this.field = null; return }
-    if (this.rockets || this.moored) return
+    if (this.rockets || this.moored || this.walker || this.interior) return
     const host = this.world.get('vesta')
     if (!canOrbit(host)) return
     this.target = host
-    this.training = true
+    this.fieldJump = 'practice'
     this.jump()
+  }
+
+  get canAmbush() {
+    return !this.paused && !this.rockets && !this.weapons.block && canOrbit(this.world.get('vesta'))
+  }
+
+  flyAmbush() {
+    if (!this.canAmbush) return
+    const retry = this.weapons.ambush
+    this.fieldJump = { weapon: this.weapons.selected ?? 'Phasers' }
+    this.target = this.world.get('vesta')
+    this.jump()
+    if (retry) {
+      this.orbit()
+      this.finishJump()
+    }
+  }
+
+  private finishJump() {
+    this.jumpTime = 0
+    const field = this.fieldJump
+    this.fieldJump = undefined
+    if (field && field !== 'practice' && this.field?.ambush) {
+      if (this.weapons.drillBlock) this.field = null
+      else this.weapons.beginAmbush(field.weapon)
+    }
   }
 
   get canJump() { return !this.rockets && !this.moored && !this.walker && !this.interior && !this.jumpTime && destination(this.target) }
@@ -752,7 +780,7 @@ export class Ship {
     this.target = target
     this.systems.restore()
     this.assist = 'coast'
-    this.training = false
+    this.fieldJump = undefined
     this.jumpTime = 0
     this.external = false
     this.orbit()
@@ -777,8 +805,7 @@ export class Ship {
     this.position.copy(s.position).add(radial)
     const tangent = delta.crossVectors(NORTH, radial).setLength(orbitSpeed(s.body.gm ?? 0, r, this.world.sandbox?.gravity))
     this.world.motion(s.body.id, this.velocity).add(tangent)
-    this.field = this.training ? new Field(s, this.position, tangent, this.world.ut) : null
-    this.training = false
+    this.field = null
     if (this.impact || this.systems.lost) this.systems.restore()
     this.attitude.setFromRotationMatrix(new Matrix4().lookAt(this.position, s.position, NORTH))
     this.stop()
@@ -793,6 +820,11 @@ export class Ship {
     this.bodyClearance = this.altitude
     // Leave room under the planet for the helm.
     this.attitude.multiply(rotation.setFromEuler(turn.set(-0.09, 0.13, 0)))
+    if (this.fieldJump && s.body.id === 'vesta' && canOrbit(s)) {
+      const ambush = this.fieldJump !== 'practice'
+      if (ambush) this.centerView()
+      this.field = new Field(s, this.position, tangent, this.world.ut, ambush ? this.attitude : undefined)
+    }
     this.ground?.sample(this)
   }
 
@@ -946,6 +978,7 @@ export class Ship {
   private tick(dt: number, headset: boolean) {
     this.interior?.step(dt)
     if (this.weapons.selected && this.weapons.block) this.weapons.safe()
+    if (this.holdingAmbush(headset)) return this.weapons.release()
     if (this.paused) this.weapons.release()
     if (!dt || this.paused || this.planner || this.planning || this.walker?.map) return
     this.refresh -= dt
@@ -961,7 +994,8 @@ export class Ship {
           this.transfer(port.host)
         } else this.orbit()
       }
-      this.jumpTime = elapsed >= 2 ? 0 : elapsed
+      if (elapsed >= 2) this.finishJump()
+      else this.jumpTime = elapsed
       return
     }
     if (this.impact || this.systems.lost) return
@@ -1089,8 +1123,11 @@ export class Ship {
     if (this.hovering) this.ground!.rotateWithGround(this.attitude)
     this.checkPath(seconds)
     let strike = 0
-    if (this.field && !this.field.host.exists) this.field = null
-    if (this.field) {
+    if (this.field && !this.field.host.exists) {
+      if (this.field.ambush) guns.safe()
+      this.field = null
+    }
+    if (this.field && !this.field.ambush) {
       const host = this.field.host
       strike = this.field.sweep(this.previous.get(host)!, delta.subVectors(this.position, host.position), world.ut)
     }

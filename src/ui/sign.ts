@@ -112,7 +112,7 @@ export function sign(app: App) {
         'Use Seat for flight lessons, turn speed or recentering.',
       ]
       else if (app.ship?.manualArcade && !app.ship.inspecting) text = [
-        'Hide the menu with A or X to fly. In Ops → Combat, practise on drones or Shrikes, try five waves or play Endless.',
+        'Hide the menu with A or X to fly. In Ops → Combat, practise on drones or Shrikes, jump into an asteroid ambush or try survival.',
         app.stage.vessel!.inputs.settings.swapSticks ? 'Right stick moves. Left steers.' : 'Left stick moves. Right steers.',
         'Click the steering stick to face the target. Right trigger to rise, left to descend.',
         'Right grip boosts. Release to slow down or squeeze the left grip to stop.',

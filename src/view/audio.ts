@@ -134,7 +134,7 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
   let guns: AudioBuffer | undefined, beam: ReturnType<typeof bed> | undefined
   let tactical: ReturnType<typeof speaker> | undefined, nextChirp = 0
   let listening: Ship | undefined
-  let launches = 0, lasers = 0, hits = 0, explosions = 0
+  let launches = 0, lasers = 0, hits = 0, explosions = 0, countdown = 0
   let wheels: ReturnType<typeof traction> | undefined
   let speaking: AudioBufferSourceNode | null = null, pending: Announcement | null = 'online'
   let alarm = 0, next = 0
@@ -189,6 +189,9 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
     if (!w.threat) nextChirp = 0
     if (w.selected) {
       guns ??= armament(ctx)
+      const seconds = Math.ceil(w.countdown)
+      if (seconds && seconds !== countdown) play(guns, console.node, 4, 0.14, 0.4)
+      countdown = seconds
       beam ??= bed(ctx, guns, switches.node, 0, 1)
       beam(t, w.beaming ? 0.32 : 0, 0.93 + w.heat * 0.26)
       if (ship === listening) {
@@ -345,7 +348,8 @@ export class BridgeAudio {
 
   update(ship: Ship, headset: Headset) {
     if (!this.context) return
-    this.silence(!!ship.walker && (!ship.driving || !!ship.walker.map) || !!ship.planner || ship.paused || (headset.on ? !headset.visible : document.hidden))
+    this.silence(!!ship.walker && (!ship.driving || !!ship.walker.map) || !!ship.planner || ship.paused ||
+      ship.holdingAmbush(headset.on) || (headset.on ? !headset.visible : document.hidden))
     if (!this.quiet) this.mix?.update(ship, headset, this.volume, this.computer)
   }
 
