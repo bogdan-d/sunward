@@ -8,6 +8,7 @@ Use this checklist for planned features and outstanding checks. Add new work und
 - [x] Let pilots engage practice drones and break up the rocks in the Vesta field. Keep controls available on desktop and in VR.
 - [x] **2A** — Add an optional duel with Shrike, a shielded fighter with twin engines, wing launchers and a visible breakup on destruction.
 - [x] **2B** — Give Shrike pursuit, interception, strafing, evasive manoeuvres, shield recovery and attacks from behind.
+- [x] **2C.1** — Lock and cycle opponents, lead burst lasers, read range and relative speed, and optionally track enemies in Arcade.
 - [ ] Verify aiming, comfort, cockpit controls and frame times on a physical headset. Try facing Shrike during a flanking pass, dodging a torpedo and turning back after a rear attack.
 
 ## Flight and exploration

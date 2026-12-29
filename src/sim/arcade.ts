@@ -80,8 +80,7 @@ export class ArcadeFlight {
   }
 
   /** Bring the marker to the nose without rolling, even when it starts behind us. */
-  face(ship: Ship, dt: number, rate = 1) {
-    const bearing = ship.weapons.bearing
+  face(ship: Ship, dt: number, rate = 1, bearing = ship.weapons.bearing) {
     const to = bearing ? wish.copy(bearing) : ship.targetBearing(wish)
     to.normalize().applyQuaternion(rotation.copy(ship.attitude).invert())
     to.applyAxisAngle(right, this.pitch)

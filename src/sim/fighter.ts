@@ -7,8 +7,8 @@ const course = new Vector3(), aim = new Vector3(), bank = new Vector3(), relativ
 const torpedoSpeed = 3.6
 type Maneuver = 'Standby' | 'Strafing' | 'Pursuit' | 'Flanking' | 'On your six' | 'Evading' | 'Breaking off'
 
-// First time a straight shot can meet the pilot, assuming the pilot keeps flying at the same velocity.
-function intercept(from: Vector3, targetVelocity: Vector3, speed: number) {
+// Earliest intercept at constant velocity. The launch position is relative to the target.
+export function intercept(from: Vector3, targetVelocity: Vector3, speed: number) {
   const b = from.dot(targetVelocity), c = from.lengthSq()
   const discriminant = b * b + (speed * speed - targetVelocity.lengthSq()) * c
   if (discriminant < 0) return Infinity
@@ -22,7 +22,7 @@ export class Fighter {
   readonly attitude: Quaternion
   readonly at: Vector3
   private readonly up: Vector3
-  private readonly velocity = new Vector3()
+  readonly velocity = new Vector3()
   private readonly approach = new Vector3()
   shield = SHRIKE.shield
   hull = SHRIKE.hull
@@ -124,7 +124,11 @@ export class Fighter {
     this.sinceHit += dt
     if (!engaged) {
       this.at.sub(drift)
-      if (this.maneuver === 'Standby') this.at.clampLength(1.2, 6)
+      if (this.maneuver === 'Standby') {
+        this.velocity.copy(this.at)
+        this.at.clampLength(1.2, 6)
+        this.velocity.subVectors(this.at, this.velocity).divideScalar(dt)
+      }
       return
     }
     this.time += dt

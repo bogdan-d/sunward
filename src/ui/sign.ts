@@ -97,9 +97,9 @@ export function sign(app: App) {
       else if (app.ship?.weapons.selected) text = [
         sticks ? 'X opens the menu. Right trigger fires along the bow. B switches weapons. Hold A to rise and left trigger to descend.'
           : 'Pinch empty space with your right hand to fire. Pinch with your left to show or hide the menu.',
-        'Use Ops → Combat to duel Shrike, deploy drones or safe the weapons. Opponents wait for your first shot.',
-        'Phasers strip shields. Aim at a hull to lock a torpedo. Burst lasers fire three shots.',
-        ...(app.ship.manualArcade ? ['Click the steering stick to face your opponent. Strafe to dodge incoming fire.'] : []),
+        'Use Ops → Combat to lock a target or safe weapons. Green brackets guide torpedoes. Lead lasers with the cyan diamond.',
+        ...(sticks ? ['In training, click the movement stick for the next target.' + (app.ship.manualArcade ? ' Click the steering stick to face it.' : '')] : []),
+        ...(app.ship.manualArcade ? ['Tracking assist follows near the bow. Steer to take over.'] : []),
       ]
       else if (guide?.lesson) text = [
         guide.heading, guide.text, 'Hide the menu to use the cockpit controls. Choose Seat to skip a step, end a lesson or start a new one.',

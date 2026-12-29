@@ -66,6 +66,7 @@ export class Ship {
   private readonly angles = new Euler(0, 0, 0, 'YXZ')
   viewDistance = 3.2
   inspecting = false
+  wristMenu = false
 
   // The survey uses the bridge temporarily. Keep the pilot's chase distance and viewing angles.
   get external() { return this.outside && !this.planner }
@@ -204,12 +205,14 @@ export class Ship {
   faceTarget() {
     if (!this.manualArcade || this.paused || this.interior || this.planning || this.planner) return
     this.command(null)
+    this.weapons.tracking = false
     this.arcade.faceOnce()
   }
 
   levelFlight() {
     if (!this.manualArcade || this.paused || this.interior || this.planning || this.planner) return
     this.command(null)
+    this.weapons.tracking = false
     this.arcade.facing = false
     this.arcade.leveling = true
   }
@@ -436,6 +439,7 @@ export class Ship {
 
   private releaseControls() {
     this.weapons.release()
+    this.weapons.tracking = false
     this.arcade.halt()
     this.thrust.setScalar(0)
     this.turn.setScalar(0)
@@ -575,6 +579,7 @@ export class Ship {
     if (this.walker) return this.walker.look(pitch, yaw)
     if (this.secured) return this.look(yaw, pitch)
     if (!pitch && !yaw && !roll) return
+    this.weapons.tracking = false
     if (this.manualArcade && (this.arcade.facing || this.arcade.leveling || this.autopilot?.command === 'Face target')) {
       if (Math.hypot(pitch, yaw) < 0.005 && this.turn.lengthSq() < 0.04) return
       this.arcade.facing = this.arcade.leveling = false
@@ -1012,6 +1017,14 @@ export class Ship {
     const { world, velocity } = this
     const arcade = this.manualArcade && !this.docking && !this.burn && (!this.autopilot || this.autopilot.command === 'Face target')
     if (!arcade) this.arcade.reset()
+    const guns = this.weapons
+    if (!arcade || this.autopilot) guns.tracking = false
+    if (guns.tracking && guns.pinned && !this.inspecting && !(headset && this.wristMenu)) {
+      // Assist only in the forward 30° cone. A pass behind the ship never initiates a turn.
+      const bearing = guns.lead ?? guns.pinned.at
+      if (ahead.set(0, 0, -1).applyQuaternion(this.attitude).dot(bearing) > 0.866 * bearing.length())
+        this.arcade.face(this, dt, headset ? 0.38 : 0.82, bearing)
+    }
     if (arcade && this.arcade.facing) this.arcade.facing = !this.arcade.face(this, dt, headset ? 1 : 4)
     if (arcade && this.arcade.leveling) this.arcade.level(this, dt, headset)
     // Leave an untouched orbit or lab trajectory alone until the first manual translation.

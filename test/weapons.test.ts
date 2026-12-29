@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { Vector3 } from 'three'
 import { saveBlock } from '../src/sim/flight-save.ts'
 import { Ship } from '../src/sim/ship.ts'
+import { LASER_SPEED } from '../src/sim/weapons.ts'
 import { World } from '../src/sim/world.ts'
 
 function flight(home: 'earth' | 'sun' = 'earth') {
@@ -285,4 +286,94 @@ test('a boosted strafe cannot drag a manual VR turn past half a revolution', () 
   expect(travel).toBeGreaterThan(0.1)
   expect(travel).toBeLessThanOrEqual(Math.PI + 1e-5)
   expect(ship.arcade.facing).toBe(false)
+})
+
+test('a pinned drone survives a rear pass, skips dead targets and never retargets navigation', () => {
+  const ship = flight(), guns = ship.weapons, destination = ship.target
+  ship.rate = 100
+  guns.toggleDrill()
+  guns.nextTarget()
+  const second = guns.drones[1]!
+  ship.step(1 / 60)
+  expect(guns.target).toBe(second)
+  expect(guns.lock).toBeUndefined() // another drone is directly on the bow
+  ship.steer(0, Math.PI)
+  guns.select('Photon torpedoes')
+  fly(ship, 0.3)
+  expect(guns.bearing).toBe(second.at)
+  expect(guns.lock).toBeUndefined()
+  ship.faceTarget()
+  fly(ship, 1)
+  expect(guns.lock).toBe(second)
+  guns.select('Phasers')
+  guns.toggleTracking()
+  guns.fire(true)
+  fly(ship, 2.2)
+  expect(second.hull).toBe(0)
+  expect(guns.tracking).toBe(false)
+  expect(guns.pinned).toBeUndefined()
+  guns.nextTarget()
+  expect(guns.pinned).toBe(guns.drones[2]!)
+  guns.nextTarget()
+  expect(guns.pinned).toBe(guns.drones[0]!)
+  guns.togglePin()
+  expect(guns.pinned).toBeUndefined()
+  expect(ship.target).toBe(destination)
+  expect(ship.rate).toBe(100)
+})
+
+test('laser lead uses the bolt frame while the range rate accounts for pilot motion', () => {
+  const ship = flight(), guns = ship.weapons
+  guns.toggleDrill('fighter')
+  const fighter = guns.fighter!
+  guns.togglePin()
+  guns.fire(true)
+  guns.fire(false)
+  ship.thrust.x = 1
+  fly(ship, 0.55)
+  guns.select('Burst lasers')
+  ship.faceTarget()
+  fly(ship, 0.35)
+  guns.fire(true)
+  ship.step(1 / 72)
+  const shot = guns.bolts.find(b => b.kind === 'Burst lasers')!
+  const lead = guns.lead!, time = lead.length() / LASER_SPEED
+  expect(lead.distanceTo(fighter.at)).toBeGreaterThan(0.01)
+  expect(fighter.at.clone().addScaledVector(fighter.velocity, time).distanceTo(lead)).toBeLessThan(1e-8)
+  expect(shot.velocity.clone().multiplyScalar(time).distanceTo(lead)).toBeLessThan(1e-8)
+  const radial = fighter.at.clone().normalize()
+  expect(guns.rangeRate).toBeCloseTo(fighter.velocity.clone().sub(ship.arcade.velocity).dot(radial), 8)
+  const shield = fighter.shield
+  fly(ship, 0.2, 20)
+  expect(fighter.shield).toBeLessThan(shield)
+  guns.safe()
+  expect(guns.lead).toBeUndefined()
+})
+
+test('Arcade tracking respects the wrist menu and a rear target, caps VR turns and yields to steering', () => {
+  const ship = flight(), guns = ship.weapons
+  guns.toggleDrill()
+  guns.nextTarget()
+  const start = ship.attitude.clone()
+  guns.toggleTracking()
+  ship.wristMenu = true
+  ship.step(0.1, true)
+  expect(ship.attitude.equals(start)).toBe(true)
+  ship.wristMenu = false
+  ship.step(0.1, true)
+  expect(start.angleTo(ship.attitude)).toBeGreaterThan(0)
+  expect(start.angleTo(ship.attitude)).toBeLessThan(0.04)
+  ship.turn.y = -1
+  ship.step(0.1, true)
+  expect(guns.tracking).toBe(false)
+  expect(guns.target).toBe(guns.drones[1]!)
+  ship.turn.y = 0
+  ship.steer(0, Math.PI)
+  const aft = ship.attitude.clone()
+  guns.toggleTracking()
+  fly(ship, 1)
+  expect(ship.attitude.equals(aft)).toBe(true)
+  ship.setArcade(false)
+  guns.toggleTracking()
+  expect(guns.tracking).toBe(false)
 })

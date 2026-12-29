@@ -226,8 +226,14 @@ function blackHoleStudy(ship: Ship): Page {
 function combat(ship: Ship): Page {
   const guns = ship.weapons
   const block = ship.paused ? 'Resume flight to arm weapons.' : guns.block
-  const entries = block ? [] : WEAPONS.map(text => ({ text, on: guns.selected === text, press: () => guns.select(text) }))
+  const entries: Control[] = block ? [] : WEAPONS.map(text => ({ text, on: guns.selected === text, press: () => guns.select(text) }))
   const actions: Control[] = []
+  if (!block && guns.enemy && !guns.result) {
+    entries.push({ text: guns.pinned ? 'Release target' : 'Lock target', on: !!guns.pinned, press: () => guns.togglePin() })
+    if (guns.remaining > 1) entries.push({ text: 'Next target', press: () => guns.nextTarget() })
+    if (ship.manualArcade && !ship.autopilot && !ship.burn)
+      entries.push({ text: 'Tracking assist', on: guns.tracking, press: () => guns.toggleTracking() })
+  }
   if (!block && !guns.drillBlock) {
     const duel = !!guns.fighter, drones = guns.drones.length > 0
     actions.push({
@@ -240,14 +246,14 @@ function combat(ship: Ship): Page {
   }
   if (guns.selected) actions.push({ text: 'Safe weapons', press: () => guns.safe() })
   const info = guns.selected === 'Phasers' ? 'Hold to strip shields. Release to cool the emitters.'
-    : guns.selected === 'Photon torpedoes' ? 'Lock on before launch. Direct hits do the most damage to bare hulls.'
-    : guns.selected === 'Burst lasers' ? 'Fire three quick shots per burst. Keep the nose on target.'
+    : guns.selected === 'Photon torpedoes' ? 'Wait for green brackets to launch a guided shot. Aim for bare hull.'
+    : guns.selected === 'Burst lasers' ? 'Aim at the cyan diamond to lead a moving target. Hold to repeat.'
     : 'Challenge a fighter or practise on drones. Both wait for your first shot.'
   return {
     title: guns.result || guns.selected || 'Weapons safe', entries, actions,
-    readout: guns.drill ? (guns.fighter ? 'Shrike duel' : guns.remaining + ' drones left') + ' · Guard ' + guns.guard + '%' : 'Training targets and Vesta field rocks only',
+    readout: guns.enemy ? guns.enemyName + ' · ' + guns.enemy.at.length().toFixed(2) + ' km · Guard ' + guns.guard + '%' : 'Training targets and Vesta field rocks only',
     stats: guns.selected ? [['Status', guns.status], ['Heat', percent(guns.heat)]] : undefined,
-    tip: block || guns.drillBlock || (guns.fighter ? 'Dodge after launch. Keep hitting Shrike when it breaks off to stop it recharging.' : info),
+    tip: block || guns.drillBlock || (guns.tracking ? 'Assist follows near the bow. Steer to take over. Green brackets mean on target.' : info),
   }
 }
 
@@ -435,7 +441,7 @@ export function operationsMenu(app: App, close: () => void) {
       Science: ['Instrument', 'Science log'],
       Missions: app.ship.missions.active ? ['Objective', 'Assignment'] : ['Expeditions', 'Rescues'],
       Physics: ['Current flight', 'New encounter'],
-      Combat: ['Arm weapon', 'Training'],
+      Combat: ['Weapons & targeting', 'Training'],
     } as const
     const [left, right] = labels[menu.page]
     controls(entries, left, menu.entries)

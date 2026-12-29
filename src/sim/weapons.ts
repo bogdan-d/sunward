@@ -1,6 +1,6 @@
 import { Vector3 } from 'three'
 import type { Field } from './field.ts'
-import { Fighter } from './fighter.ts'
+import { Fighter, intercept } from './fighter.ts'
 import type { Ship } from './ship.ts'
 
 export const WEAPONS = ['Phasers', 'Photon torpedoes', 'Burst lasers'] as const
@@ -10,6 +10,7 @@ type Trigger = 'key' | 'mouse' | 'gamepad' | 'touch' | 'controller' | 'pinch'
 type Rock = Field['rocks'][number]
 export interface Drone {
   at: Vector3
+  velocity: Vector3
   radius: number
   shield: number
   hull: number
@@ -17,7 +18,8 @@ export interface Drone {
   reload: number
   lane: number
 }
-type Target = Drone | Fighter | Rock
+type Enemy = Drone | Fighter
+type Target = Enemy | Rock
 interface Bolt {
   kind: 'Photon torpedoes' | 'Burst lasers' | 'Return fire' | 'Enemy torpedo'
   at: Vector3
@@ -34,6 +36,14 @@ interface Flash {
 }
 const origin = new Vector3(), nose = new Vector3(), aim = new Vector3(), offset = new Vector3()
 const centre = new Vector3(), path = new Vector3(), drift = new Vector3(), relative = new Vector3()
+const sweep = new Vector3()
+
+// Lasers leave at a fixed speed in the practice frame. The pilot's own motion
+// affects the range readout, but doesn't carry a bolt sideways after launch.
+function laserAim(t: Enemy, out: Vector3) {
+  const time = intercept(out.copy(t.at).negate(), t.velocity, LASER_SPEED)
+  if (time <= RANGE / LASER_SPEED) return out.copy(t.at).addScaledVector(t.velocity, time)
+}
 
 // First contact along a unit ray. Use the same test for a sustained beam and each swept bolt.
 function entry(from: Vector3, direction: Vector3, at: Vector3, radius: number) {
@@ -55,10 +65,25 @@ export class Weapons {
   readonly beam = new Vector3()
   beaming = false
   blockedBy = ''
+  // A pin follows the same enemy through a turn. A firing solution only exists near the bow.
+  pinned?: Enemy
   lock?: Target
-  private focus?: Drone | Fighter
-  get bearing() { return this.focus?.at }
-  get target() { return this.lock ?? this.focus }
+  private focus?: Enemy
+  private readonly prediction = new Vector3()
+  private readonly motion = new Vector3()
+  lead?: Vector3
+  tracking = false
+  get enemy() { return this.pinned ?? (this.lock && 'shield' in this.lock ? this.lock : this.focus) }
+  get enemyName() {
+    const t = this.enemy
+    return !t ? '' : 'lane' in t ? 'Drone 0' + (this.drones.indexOf(t) + 1) : 'Shrike'
+  }
+  get bearing() { return this.enemy?.at }
+  get target() { return this.pinned ?? this.lock ?? this.focus }
+  get rangeRate() {
+    const t = this.enemy
+    return t ? (t.at.dot(t.velocity) - t.at.dot(this.motion)) / (t.at.length() || 1) : 0
+  }
   get drill() { return !!this.fighter || this.drones.length > 0 }
   get result() {
     if (!this.drill) return ''
@@ -120,7 +145,31 @@ export class Weapons {
     if (this.beaming) return 'Firing'
     if (this.selected === 'Photon torpedoes' && this.torpedo > 0) return 'Reload ' + this.torpedo.toFixed(1) + ' s'
     if (this.selected === 'Burst lasers' && this.burst > 0) return this.rounds ? 'Firing' : 'Cycling'
-    return this.lock ? 'Locked' : 'Ready'
+    return this.lock ? 'On target' : 'Ready'
+  }
+
+  private pin(t?: Enemy) {
+    this.ship.arcade.facing = this.tracking = false
+    this.pinned = t
+    this.lock = this.lead = undefined
+  }
+
+  togglePin() {
+    if (!this.ship.paused && this.enemy && !this.result) this.pin(this.pinned ? undefined : this.enemy)
+  }
+
+  nextTarget() {
+    if (this.ship.paused || this.result || !this.enemy) return
+    const live: Enemy[] = this.fighter ? [this.fighter] : this.drones.filter(d => d.hull > 0)
+    if (live.length > 1 || !this.pinned) this.pin(live[(live.indexOf(this.enemy) + 1) % live.length])
+  }
+
+  toggleTracking() {
+    const s = this.ship
+    if (!this.enemy || this.result || !s.manualArcade || s.paused || s.autopilot || s.burn) return
+    if (!this.pinned) this.pin(this.enemy)
+    s.arcade.facing = s.arcade.leveling = false
+    this.tracking = !this.tracking
   }
 
   select(weapon: Weapon) {
@@ -128,7 +177,7 @@ export class Weapons {
     this.beaming = this.tap = false
     this.pulse = this.rounds = 0
     this.selected = weapon
-    this.lock = undefined
+    this.lock = this.lead = undefined
   }
 
   cycle() {
@@ -154,7 +203,8 @@ export class Weapons {
     if (this.drill) this.ship.arcade.facing = false
     this.selected = null
     this.blockedBy = ''
-    this.lock = this.focus = undefined
+    this.pinned = this.lock = this.focus = this.lead = undefined
+    this.tracking = false
     this.fighter = undefined
     this.drones.length = this.bolts.length = this.flashes.length = this.targets.length = 0
     this.hit = 0
@@ -169,6 +219,7 @@ export class Weapons {
     this.select(weapon)
     const { attitude } = this.ship
     this.orbitalDrift.setScalar(0)
+    this.motion.setScalar(0)
     this.right.set(1, 0, 0).applyQuaternion(attitude)
     this.up.set(0, 1, 0).applyQuaternion(attitude)
     this.guard = 100
@@ -184,7 +235,7 @@ export class Weapons {
       const at = occupied ? new Vector3(lane ? -1.86 : 1.36, lane * 0.74 - 0.18, lane ? -4.7 : -3.4)
         : new Vector3(lane * 1.28, lane * 0.3, lane ? -4.7 : -3.4)
       at.applyQuaternion(attitude)
-      this.drones.push({ at, radius: 0.18, shield: 60, hull: 100, flash: 0, reload: 1.8 + this.drones.length * 1.1, lane })
+      this.drones.push({ at, velocity: new Vector3(), radius: 0.18, shield: 60, hull: 100, flash: 0, reload: 1.8 + this.drones.length * 1.1, lane })
     }
     this.focus = this.drones[0]
   }
@@ -206,41 +257,57 @@ export class Weapons {
   }
 
   private acquire() {
+    if (this.pinned && !this.pinned.hull) this.pin()
     this.focus = this.lock = undefined
+    const lasers = this.selected === 'Burst lasers'
     const cone = this.selected === 'Photon torpedoes' ? 0.21 : this.selected === 'Phasers' ? 0.062 : 0.025
     let best = Infinity, closest = -Infinity
     for (const t of this.targets) {
       if (!t.radius || t.hull <= 0) continue
       const at = this.location(t)
       const range = at.length()
-      const alignment = nose.dot(at) / (range || 1)
+      let alignment = nose.dot(at) / (range || 1)
       if ('shield' in t && alignment > closest) {
         this.focus = t
         closest = alignment
       }
-      if (range > RANGE || alignment <= 0) continue
+      if (this.pinned && this.pinned !== t || range > RANGE || alignment <= 0) continue
+      const point = lasers && 'shield' in t ? laserAim(t, path) : at
+      if (!point) continue
+      if (point !== at) alignment = nose.dot(point) / (point.length() || 1)
+      if (alignment <= 0) continue
       const miss = Math.sqrt(Math.max(0, 1 - alignment * alignment)) - t.radius / range
       // Prefer a direct hit on the nearest surface to any assisted shot.
       const score = Math.max(0, miss) + range * 0.00001
       if (miss <= cone && score < best) {
         best = score
         this.lock = t
+        aim.copy(point)
       }
     }
-    aim.copy(this.lock ? this.location(this.lock) : nose)
+    if (!this.lock) aim.copy(nose)
     const limit = this.lock ? aim.length() : RANGE
     aim.normalize()
     this.blockedBy = this.trafficAhead(this.selected === 'Photon torpedoes' ? nose : aim, limit)
     if (this.blockedBy) this.lock = undefined
+    const target = this.target
+    this.lead = lasers && target && 'shield' in target ? laserAim(target, this.prediction) : undefined
   }
 
   private distance = 0
-  private trace(from: Vector3, direction: Vector3, length: number) {
+  private trace(from: Vector3, direction: Vector3, length: number, laserStep = 0) {
     this.distance = length
     let hit: Target | undefined
     for (const t of this.targets) {
       if (t.hull <= 0 || !t.radius) continue
-      const d = entry(from, direction, this.location(t), t.radius)
+      let d
+      if (laserStep && 'shield' in t) {
+        // Sweep from the enemy's previous position. A fast pass can cover more
+        // than a hull diameter between frames, even with a perfect lead.
+        centre.copy(t.at).addScaledVector(t.velocity, -laserStep)
+        const scale = sweep.copy(direction).addScaledVector(t.velocity, -1 / LASER_SPEED).length()
+        d = entry(from, sweep.normalize(), centre, t.radius) / (scale || 1)
+      } else d = entry(from, direction, this.location(t), t.radius)
       if (d <= this.distance) {
         this.distance = d
         hit = t
@@ -294,12 +361,14 @@ export class Weapons {
       }
       d.at.sub(drift)
       if (!this.engaged || this.result) continue
+      d.velocity.copy(d.at)
       // Strafe across the original approach, pursuing the pilot if they leave the formation.
       const phase = this.time + d.lane * 2.4
       d.at.addScaledVector(this.right, Math.cos(phase) * dt * (d.lane ? 0.34 : 0.11))
         .addScaledVector(this.up, Math.sin(phase * 1.4) * dt * 0.12)
       const r = d.at.length()
       if (r > 5 || r < 2) d.at.setLength(r + ((r > 5 ? 5 : 2) - r) * (1 - Math.exp(-dt * 2)))
+      d.velocity.subVectors(d.at, d.velocity).divideScalar(dt)
     }
   }
 
@@ -329,7 +398,7 @@ export class Weapons {
         }
         at.addScaledVector(path, length)
       } else {
-        const target = this.trace(at, path, length)
+        const target = this.trace(at, path, length, b.kind === 'Burst lasers' ? dt : 0)
         at.addScaledVector(path, this.distance)
         if (target || this.distance < length) {
           b.life = 0
@@ -412,6 +481,7 @@ export class Weapons {
       if (before) drift.addVectors(offset, before).negate()
       this.targets.push(...s.field.rocks)
     }
+    this.motion.copy(drift).divideScalar(dt)
     for (let i = this.flashes.length - 1; i >= 0; i--) {
       const f = this.flashes[i]!
       f.at.sub(drift)
@@ -427,10 +497,11 @@ export class Weapons {
     this.advanceBolts(dt)
     this.acquire()
     this.shoot(dt)
-    if (this.lock && !this.lock.hull) this.acquire()
+    if (this.target && !this.target.hull) this.acquire()
     if (this.result) {
       this.bolts.length = 0
-      this.ship.arcade.facing = false
+      this.pin()
+      this.focus = undefined
       this.release()
     }
   }

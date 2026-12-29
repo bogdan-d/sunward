@@ -252,10 +252,13 @@ function tracers() {
   return { mesh, update }
 }
 
-function sight(target: boolean) {
+function sight(kind: 'target' | 'lead' | 'cross') {
   const mesh = new Mesh(new PlaneGeometry(2, 2), paint({
     depthTest: false, depthWrite: false, transparent: true,
-    uniforms: { target: { value: target }, edge: { value: false }, locked: { value: false } },
+    uniforms: {
+      target: { value: kind === 'target' }, lead: { value: kind === 'lead' },
+      edge: { value: false }, locked: { value: false }, pinned: { value: false },
+    },
     vertexShader: `
       varying vec2 p;
       void main() {
@@ -263,21 +266,23 @@ function sight(target: boolean) {
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
       }`,
     fragmentShader: `
-      uniform bool target, edge, locked;
+      uniform bool target, lead, edge, locked, pinned;
       varying vec2 p;
       void main() {
         vec2 q = abs(p);
         float px = max(fwidth(p.x),fwidth(p.y));
         float r = length(p);
         float d;
-        if (edge) d = max(abs(p.x-.5+q.y*1.1)-.06, q.y-.65);
+        if (lead) d = abs(q.x + q.y - .76) * .707;
+        else if (edge) d = max(abs(p.x-.5+q.y*1.1)-.06, q.y-.65);
         else if (target) d = max(abs(max(q.x,q.y)-.83), .53-min(q.x,q.y));
         else d = min(r-.054, min(max(abs(r-.57),min(q.x,q.y)-.19),max(min(q.x,q.y),.72-max(q.x,q.y))));
-        vec3 ink = locked ? vec3(.08,1.35,.67) : target ? vec3(1.35,.35,.08) : vec3(.76,.94,1.);
+        if (pinned) d = min(d, edge ? max(abs(p.x+.12+q.y*1.1)-.05,q.y-.48) : max(q.x-.14,abs(p.y-.83)-.025));
+        vec3 ink = lead ? vec3(.04,1.27,1.9) : locked ? vec3(.08,1.35,.67) : target ? vec3(1.35,.35,.08) : vec3(.76,.94,1.);
         gl_FragColor = vec4(mix(ink,vec3(.006,.01,.018),smoothstep(.55,1.35,d/px)),1.-smoothstep(1.05,2.25,d/px));
       }`,
   }))
-  mesh.renderOrder = target ? 32 : 33
+  mesh.renderOrder = kind === 'target' ? 32 : kind === 'lead' ? 34 : 33
   return mesh
 }
 
@@ -289,6 +294,7 @@ function hint(ship: Ship, device: Device, keys: FlightControls) {
   }
   if (device === 'controller') {
     if (guns.result) return 'X  MENU    /    OPS → COMBAT TO RETRY'
+    if (guns.remaining > 1) return 'MOVE STICK  NEXT TARGET     RT  FIRE     B  CYCLE     X  MENU'
     if (guns.fighter && !guns.lock && ship.manualArcade) return 'CLICK STEERING STICK TO FACE SHRIKE     RT  FIRE     B  CYCLE'
     return 'RT  FIRE     B  CYCLE     A  RISE     X  MENU'
   }
@@ -300,7 +306,12 @@ function hint(ship: Ship, device: Device, keys: FlightControls) {
     else hints.push(keys.fireKey.toUpperCase() + '  FIRE')
     if (['1', '2', '3'].every(k => keys.resolve(k) === k)) hints.push('1–3  SELECT')
   }
-  if (guns.drill && ship.manualArcade && !guns.result) hints.push(keys.label('z') + '  FACE')
+  if (guns.drill && !guns.result) {
+    if (ship.manualArcade) hints.push(keys.label('z') + '  FACE')
+    if (keys.resolve('6') === '6') hints.push(guns.pinned ? '6  FREE' : '6  LOCK')
+    if (guns.remaining > 1 && keys.resolve('7') === '7') hints.push('7  NEXT')
+    if (ship.manualArcade && keys.resolve('8') === '8') hints.push('8  ASSIST')
+  }
   else {
     const key = guns.fighter ? '5' : '4'
     if (keys.resolve(key) === key) hints.push(key + (guns.result ? '  RETRY' : guns.drill ? '  END' : '  DRILL'))
@@ -313,13 +324,17 @@ function readout(board: Board, ship: Ship, device: Device, keys: FlightControls)
   const g = ship.weapons, t = g.target
   const name = g.selected!, heat = Math.round(g.heat * 100), status = g.status
   const remaining = g.remaining, controls = hint(ship, device, keys)
-  const target = g.result || (!t ? 'Free aim' : 'lane' in t ? 'Drone 0' + (g.drones.indexOf(t) + 1) : 'shield' in t ? 'Shrike · ' + t.at.length().toFixed(1) + ' km' : 'Asteroid')
+  const enemy = t && 'shield' in t ? t : undefined
+  const target = g.result || (enemy ? g.enemyName : t ? 'Asteroid' : 'Free aim')
+  const mode = g.tracking ? 'Assist' : g.pinned ? 'Locked' : ''
+  const rate = Math.round(g.rangeRate * 1000)
+  const motion = enemy ? enemy.at.length().toFixed(2) + ' km  ' + (rate > 0 ? '+' : '') + rate + ' m/s' : ''
   const opponent = g.fighter ? g.result ? 'Duel over' : g.fighter.tactic === 'Standby' ? 'Fire first' : g.fighter.tactic
     : g.drill ? remaining + ' / 3 LEFT' : 'Armed'
   const shields = t && 'shield' in t ? t.shield / ('lane' in t ? 60 : SHRIKE.shield) : 0
   const hull = t ? t.hull / ('lane' in t ? 100 : 'shield' in t ? SHRIKE.hull : 30 + 40 * t.radius) : 0
   const hot = g.hot || heat > 80, alert = g.hit > 0
-  board.write([name, heat, status, target, shields, hull, g.guard, opponent, controls, alert].join('|'), ink => {
+  board.write([name, heat, status, target, mode, motion, shields, hull, g.guard, opponent, controls, alert].join('|'), ink => {
     const cyan = '#81e5ff', amber = '#ffb56a', red = '#ff796d', white = '#ebf7ff', muted = '#a0b9cf'
     function text(label: string, x: number, y: number, size: number, tint: string, width: number) {
       ink.font = '600 ' + size + 'px monospace'
@@ -346,12 +361,14 @@ function readout(board: Board, ship: Ship, device: Device, keys: FlightControls)
     text(status, 44, 83, 29, hot ? red : g.lock ? '#73f2b9' : cyan, 193)
     text('Heat', 254, 69, 21, hot ? red : muted, 142)
     bar(254, 88, 140, g.heat, hot ? red : amber)
-    text(target, 440, 37, 33, g.result ? amber : white, 318)
+    text(target, 430, enemy ? 26 : 37, 32, g.result ? amber : white, mode ? 188 : 340)
+    if (mode) text(mode, 646, 26, 26, g.tracking ? cyan : amber, 120)
+    if (motion) text(motion, 430, 59, 27, white, 338)
     if (t && !g.result) {
-      text('SH', 440, 83, 24, cyan, 36)
-      bar(485, 78, 94, shields, cyan)
-      text('HP', 600, 83, 24, amber, 36)
-      bar(645, 78, 94, hull, amber)
+      text('SH', 430, 92, 24, cyan, 36)
+      bar(475, 87, 107, shields, cyan)
+      text('HP', 610, 92, 24, amber, 36)
+      bar(655, 87, 107, hull, amber)
     } else text(g.result ? 'Practice ended' : 'Bow aligned', 440, 83, 26, muted, 310)
     text(opponent, 802, 37, 32, opponent === 'On your six' ? red : white, 282)
     text(g.drill ? 'Guard ' + g.guard + '%' : 'Range ' + RANGE + ' km', 802, 83, 29, alert || g.guard < 30 && g.drill ? red : muted, 260)
@@ -366,8 +383,9 @@ export class CombatView {
   private readonly space = new Group()
   private readonly drones = sentries()
   private readonly streaks = tracers()
-  private readonly cross = sight(false)
-  private readonly marker = sight(true)
+  private readonly cross = sight('cross')
+  private readonly marker = sight('target')
+  private readonly lead = sight('lead')
   private readonly board: Board
   private next = 0
 
@@ -378,11 +396,11 @@ export class CombatView {
     mesh.material.onBeforeCompile = develops
     mesh.renderOrder = 35
     this.space.add(this.drones.hull, this.drones.shields, this.streaks.mesh)
-    this.root.add(this.space, this.cross, this.marker, mesh)
+    this.root.add(this.space, this.cross, this.marker, this.lead, mesh)
   }
 
   update(ship: Ship, rig: Rig, device: Device, inputs: FlightControls, dt: number) {
-    const { root, cross, marker, space, board } = this
+    const { root, cross, marker, lead, space, board } = this
     const g = ship.weapons, km = rig.localKm
     const vr = device === 'controller' || device === 'hand'
     const width = vr ? 1 : Math.min(1, rig.camera.aspect)
@@ -397,18 +415,25 @@ export class CombatView {
       const p = marker.position.copy(target.at)
       if (!('shield' in target)) p.add(a.subVectors(ship.field!.host.position, ship.position))
       p.applyQuaternion(inverse).divideScalar(km).add(space.position)
-      if (p.z >= 0 && !p.x && !p.y) p.x = 1
+      if (p.z >= 0 && Math.abs(p.x) + Math.abs(p.y) < 1e-6) p.x = 1
       const reach = Math.max(Math.abs(p.x) / ((ship.external ? 0.55 : 0.418) * width), Math.abs(p.y) / (ship.external ? 0.52 : p.y < 0 ? 0.17 : 0.31))
       const edge = reach > -p.z
       marker.material.uniforms.edge!.value = edge
       marker.material.uniforms.locked!.value = !!g.lock
+      marker.material.uniforms.pinned!.value = !!g.pinned
       marker.rotation.z = edge ? Math.atan2(p.y, p.x) : 0
       if (edge) p.set(3 * p.x / reach, 3 * p.y / reach, -3)
       marker.scale.setScalar(edge ? 0.10 : Math.max(target.radius * 1.44 / km, -p.z * 0.038))
     }
+    lead.visible = false
+    if (g.lead && !g.result && !marker.material.uniforms.edge!.value) {
+      const p = lead.position.copy(g.lead).applyQuaternion(inverse).divideScalar(km).add(space.position)
+      lead.visible = p.z < 0
+      lead.scale.setScalar(-p.z * 0.016)
+    }
     cross.visible = !g.result
     cross.material.uniforms.locked!.value = !!g.lock
-    cross.position.set(0, 0, -(g.bearing?.length() ?? 4) / km).applyQuaternion(ship.attitude).applyQuaternion(inverse).add(space.position)
+    cross.position.set(0, 0, -((g.lead ?? g.bearing)?.length() ?? 4) / km).applyQuaternion(ship.attitude).applyQuaternion(inverse).add(space.position)
     cross.scale.setScalar(Math.max(0, -cross.position.z * 0.034))
     const scale = vr ? 1.15 : Math.min(width * 1.55, Math.max(1, 820 / innerHeight))
     board.mesh.position.set(0, ship.external && device !== 'touch' ? -1.32 : -0.81, -3)

@@ -138,6 +138,7 @@ export function flightManual(app: App, closePanels: () => void) {
         ['− =', 'Adaptive speed · also cockpit scroll'],
         ['Gamepad', 'Left stick moves, right turns, triggers lower / raise, A boosts, B brakes, LB faces target.'],
         ['Gamepad', 'X cycles weapons, RB fires, Y toggles drones, D-pad up toggles the duel.'],
+        ['D-pad', 'Left locks or releases a target, right selects the next, down toggles tracking assist.'],
         ['Helm', 'Switch to Orbital for free coasting and roll. Warp, hover and manual docking use orbital controls.'],
       ] : [
         [keys('z', 'x'), 'Roll'], [key('shift'), 'Boost while thrusting'], [key(' '), 'Cut warp and brake'], ['− +', 'Engine power'],
@@ -148,6 +149,8 @@ export function flightManual(app: App, closePanels: () => void) {
       [inputs.fireKey.toUpperCase(), arcade ? 'Hold to fire, or use left mouse while steering is captured.' : 'Hold to fire along the bow.'],
       ['4', 'Start, end or retry the drone drill. Strafe to dodge return fire.'],
       ['5', 'Start, end or retry a duel with the Shrike fighter. Dodge its torpedoes.'],
+      ['6 / 7', 'Lock or release an enemy / select the next one. Aim burst lasers at the cyan diamond.'],
+      ...(arcade ? [['8', 'Tracking assist follows near the bow. Steer to take over.']] : []),
       ['0', 'Safe weapons and end training'],
       ['Scroll', 'Zoom in chase view'], ['C', 'Center view'], ['M', 'Star chart'], ['N', 'Navigation instruments'], ['I', 'Inertial dampeners'],
       ['K', 'Hold position'], ['O', 'Stabilize orbit'], ['[ ]', 'Change target'], ['F', 'Warp · ' + keys('w', 's') + ' for speed'],

@@ -380,6 +380,9 @@ export function hands(app: App, menu: Panel) {
       } else if (weapons && (key === 'right 4' || key === 'right 5')) {
         if (!menu.open && key === 'right 5') ship!.weapons.cycle()
       } else if (ship?.manualArcade && menu.open && key.endsWith('stick')) continue
+      else if (key === 'left stick' && ship?.weapons.drill) {
+        if (!menu.open) ship.weapons.nextTarget()
+      }
       else if (key === 'left stick') {
         if (ship?.driving) ship.driving.lights = !ship.driving.lights
         else if (ship?.walker) ship.suit.lamp = !ship.suit.lamp
@@ -395,6 +398,7 @@ export function hands(app: App, menu: Panel) {
     }
     down = now
     if (ship) {
+      ship.wristMenu = menu.open
       if (menu.open || ship.paused || ship.inspecting) ship.weapons.release()
       else {
         ship.weapons.fire(firing, 'controller')
@@ -569,6 +573,7 @@ export function hands(app: App, menu: Panel) {
     rig.roam?.stop()
     const ship = app.ship
     if (ship) {
+      ship.wristMenu = true
       ship.weapons.release()
       ship.thrust.setScalar(0)
       ship.turn.setScalar(0)

@@ -71,6 +71,7 @@ Try a lunar orbit. Select **Moon** under Navigation and press **Jump**. Set flig
 | `1` / `2` / `3` | Select phasers / photon torpedoes / burst lasers |
 | `Y` or left mouse while captured | Hold to fire |
 | `4` / `5` | Start, end or retry the drone drill / fighter duel |
+| `6` / `7` / `8` | Lock or release the marked enemy / select the next enemy / toggle Arcade tracking assist |
 | `0` | End combat training and safe all weapons |
 | `Z` / `X` | Arcade turns to face the target once / brakes. Orbital rolls left / right. |
 | `Tab` / right mouse while captured | Face target / brake |
@@ -103,13 +104,17 @@ Try a lunar orbit. Select **Moon** under Navigation and press **Jump**. Set flig
 
 #### Weapons and combat training
 
-Asteria and Kestrel start with their weapons safe. Open **Ops → Combat** to arm a weapon. At least 8 km above the surface, choose **Start drone drill** for three practice drones or **Duel Shrike** for a single fighter. Green brackets indicate a lock. In Arcade, press `Z` to face the marked opponent without changing your navigation target. The ship slows to manoeuvring speed during training.
+Asteria and Kestrel start with their weapons safe. Open **Ops → Combat** to arm a weapon. At least 8 km above the surface, choose **Start drone drill** for three practice drones or **Duel Shrike** for a single fighter. The ship slows to manoeuvring speed during training.
+
+Press `6` to lock the marked opponent. A bar above the brackets and a double arrow at the edge of the view follow that enemy through turns. Press `7` to cycle through live opponents or `6` again to return to automatic selection. The display shows range, how fast it changes (negative means closing), shield and hull. Combat targeting leaves your navigation destination alone.
+
+In Arcade, `Z` turns to face the enemy once. For help following it, press `8` or choose **Tracking assist** in **Ops → Combat**. This locks the enemy and gently follows it within 30° of the bow, more slowly in VR. Steer, switch targets or press `8` again to disengage. You still control movement and firing.
 
 - **Phasers** fire twin continuous beams. Strip the blue shield, then switch to a torpedo or keep the beams on the hull. Release to cool the emitters.
-- **Photon torpedoes** follow a locked target. Without a lock they fly straight. They take time to reach the target, deal splash damage and reload between launches.
-- **Burst lasers** fire three quick shots per tap. Track the target through the burst or hold to repeat.
+- **Photon torpedoes** follow the target if the brackets are green at launch. Otherwise they fly straight, even with an enemy locked behind you. They take time to reach the target, deal splash damage and reload between launches.
+- **Burst lasers** fire three quick shots per tap. Aim at the cyan diamond to intercept a moving opponent. It predicts where the enemy will be if it holds its current velocity. Hold to repeat.
 
-In Arcade, click the sky to capture steering, then hold the left mouse button to fire. On a standard gamepad, X cycles weapons, RB fires, Y toggles drones and D-pad up toggles the duel. On a touchscreen, drag to aim and hold **Fire**. Custom steering keys take priority over weapon shortcuts. If you have assigned `Y`, use `End` to fire. **Bridge sound** in **Helm** enables weapon sounds.
+In Arcade, click the sky to capture steering, then hold the left mouse button to fire. On a standard gamepad, X cycles weapons, RB fires and Y toggles drones. Use the D-pad up for a duel, left to lock or release an enemy, right for the next enemy and down for tracking assist. On a touchscreen, select targets in **Ops → Combat**, drag to aim and hold **Fire**. Custom steering keys take priority over weapon shortcuts. If you have assigned `Y`, use `End` to fire. **Bridge sound** in **Helm** enables weapon sounds.
 
 Opponents wait for your first shot. Strafe to dodge the drones’ pink bolts. Shrike has heavier shields and alternating wing launchers. It leads a moving ship, so watch for a pink glow and change course as the torpedo leaves the wing. Once launched, its torpedoes fly straight.
 
@@ -476,7 +481,7 @@ Under **Seat**, choose a flight lesson. Look above the windshield for the curren
 | Descend / rise | Left / right trigger with the menu hidden |
 | Toggle menu / exit ship | A or X / B or Y |
 
-**While armed**, use X for the menu and Y to exit. Open **Ops → Combat** to select a weapon, start a drone drill or duel Shrike. With the menu hidden, aim with the ship’s nose, use the right trigger to fire, B to cycle weapons and A to rise. The left trigger still lowers the ship. Click the steering stick in Arcade to face your opponent. Keep the controller clear of cockpit controls when firing. With hand tracking, pinch empty space with your right hand to fire and your left to toggle the menu. **Safe weapons** restores the usual controls.
+**While armed**, use X for the menu and Y to exit. Open **Ops → Combat** to select a weapon, start a drone drill or duel Shrike. With the menu hidden, aim with the ship’s nose, use the right trigger to fire, B to cycle weapons and A to rise. The left trigger still lowers the ship. During training, click the movement stick to select the next enemy. Click the steering stick in Arcade to face your opponent. The wrist menu offers target lock and tracking assist, and pauses assisted turns while open. Keep the controller clear of cockpit controls when firing. With hand tracking, pinch empty space with your right hand to fire and your left to toggle the menu. **Safe weapons** restores the usual controls.
 
 In **Autopilot**, select **Land** for a round, solid world. After touchdown, choose **Walk outside**. The left stick moves relative to where you look, the right stick turns and the right grip lets you run. Click the left stick for the flashlight or the right stick to jump. The menu offers **Steady footing**, **Snap turns** and a **Motion vignette** during movement. Press B or Y to return to the bridge. **Lift off** climbs to a hover. With the menu hidden, use the left trigger to settle gently or the right to climb. Keep the controller clear of the armrest controls while using the triggers for flight.
 
