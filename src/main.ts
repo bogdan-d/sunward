@@ -98,7 +98,7 @@ app.curtain = (closed) => {
   return stage.headset.on ? Promise.resolve() : new Promise((done) => setTimeout(done, closed ? 320 : 0))
 }
 pointer(app, canvas, tags.at)
-const stopKeys = keyboard(app, { find: () => index.field.focus(), quiet, throttle: roam.throttle, menuKey: bar.key })
+const { stop: stopKeys, poll } = keyboard(app, { find: () => index.field.focus(), quiet, throttle: roam.throttle, menuKey: bar.key })
 
 // --- the picture ---
 
@@ -198,6 +198,7 @@ function frame(t: number, headset?: XRFrame) {
     if (recorder.active) recorder.frame(app, t, work, headset.session.frameRate)
   } else {
     govern(dt)
+    if (app.ship) poll()
     app.step(dt)
     if (app.ship) return cockpit?.tick()
     tags.tick()

@@ -4,6 +4,12 @@ import type { BodyId } from '../data/bodies.ts'
 import { DRAG } from '../view/camera.ts'
 import type { Drawn } from '../view/stage.ts'
 
+function arcadeControls(app: App) {
+  const ship = app.ship
+  return ship?.arcadeMode && !ship.interior && !ship.secured && !ship.impact && !ship.docking?.manual &&
+    !ship.paused && !ship.planner && !ship.planning && !app.stage.headset.on && !document.querySelector(':popover-open')
+}
+
 /** Mouse, touch and trackpad on the picture itself. */
 export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number, y: number) => BodyId | null) {
   const { stage } = app
@@ -26,9 +32,24 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
   let trail: { t: number; dx: number; dy: number }[] = []
   /** radians per pixel */
   const grip = () => DRAG / stage.height
+  let skipMotion = false, wheelAt = -Infinity
+  document.addEventListener('pointerlockchange', () => {
+    skipMotion = document.pointerLockElement === canvas
+    down.clear()
+  })
+  canvas.addEventListener('mousemove', e => {
+    if (document.pointerLockElement !== canvas || !arcadeControls(app)) return
+    const { movementX: x, movementY: y } = e
+    if (skipMotion || Math.abs(x) > innerWidth / 3 || Math.abs(y) > innerHeight / 3) {
+      skipMotion = false
+      return
+    }
+    const speed = 0.0019 * app.ship!.sensitivity
+    app.ship!.steer((stage.vessel!.inputs.settings.inverted ? y : -y) * speed, -x * speed)
+  })
 
   canvas.addEventListener('pointerdown', (e) => {
-    if (e.button === 2) return
+    if (e.button === 2 || document.pointerLockElement === canvas) return
     canvas.setPointerCapture(e.pointerId)
     down.set(e.pointerId, { x: e.clientX, y: e.clientY })
     if (down.size === 1) moved = 0
@@ -37,6 +58,7 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
     if (!app.ship) rig.hold(true)
   })
   canvas.addEventListener('pointermove', (e) => {
+    if (document.pointerLockElement === canvas) return
     const p = down.get(e.pointerId)
     if (!p) {
       if (!app.ship && e.pointerType === 'mouse') stage.hovered = under(e.clientX, e.clientY, 10)
@@ -51,7 +73,7 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
       if (app.ship.planner) {
         const unit = 3.4 / Math.min(stage.width, stage.height)
         if (moved > 5) stage.vessel?.globe.rotate(dx * unit, dy * unit)
-      } else if (app.ship.interior || app.ship.external || (e.shiftKey && !app.ship.walker)) app.ship.look(-dx * grip(), -dy * grip())
+      } else if (app.ship.interior || app.ship.external || (e.shiftKey && !app.ship.walker && !app.ship.manualArcade)) app.ship.look(-dx * grip(), -dy * grip())
       else {
         const { walker, sensitivity } = app.ship
         const speed = grip() * (walker ? 1 / walker.magnification : sensitivity) / 2
@@ -86,6 +108,11 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
       if (hit && 'station' in hit) app.ship.interior?.use(hit.station)
       else if (hit && app.ship.planner) stage.vessel?.globe.pick(app.ship.planner, hit.point)
       else if (hit && 'control' in hit) app.ship.lab.press(hit.control)
+      else if (moved <= 5 && e.type === 'pointerup' && e.button === 0 && e.pointerType === 'mouse' && arcadeControls(app)) {
+        // A denied capture leaves drag steering available.
+        app.ship.centerView()
+        canvas.requestPointerLock?.()?.catch(() => {})
+      }
       return
     }
     const recent = trail.filter((s) => e.timeStamp - s.t < 90)
@@ -107,6 +134,10 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
     const zoom = Math.exp(Math.max(-240, Math.min(240, pixels)) * (e.ctrlKey ? 0.009 : 0.0016))
     if (app.ship?.walker) app.ship.walker.zoom(-pixels)
     else if (app.ship?.external) app.ship.look(0, 0, zoom)
+    else if (pixels && app.ship?.manualArcade && arcadeControls(app) && e.timeStamp - wheelAt > 110) {
+      wheelAt = e.timeStamp
+      stage.vessel!.inputs.pace(app.ship!, pixels > 0 ? -1 : 1)
+    }
     else if (!app.ship) rig.zoom(zoom)
   }, { passive: false })
 }
@@ -154,7 +185,9 @@ export function keyboard(app: App, hooks: KeyHooks) {
     held.clear()
   }
   let steering = rig.roam
-  const steer = () => {
+  let mouseBrake = false, spaceBoost = false, xBrake = false, turnStarted = 0
+  const turning = () => held.has('arrowleft') || held.has('arrowright') || held.has('arrowup') || held.has('arrowdown')
+  const steer = (pad?: Gamepad) => {
     const axis = (plus: string, minus: string) => Number(held.has(plus)) - Number(held.has(minus))
     const ship = app.ship
     if (ship) {
@@ -166,10 +199,27 @@ export function keyboard(app: App, hooks: KeyHooks) {
         return
       }
       ship.thrust.set(axis('d', 'a'), axis('e', 'q'), axis('s', 'w'))
-      ship.turn.set(axis('arrowup', 'arrowdown'), axis('arrowleft', 'arrowright'), axis('z', 'x'))
+      ship.turn.set(axis('arrowup', 'arrowdown'), axis('arrowleft', 'arrowright'), ship.manualArcade ? 0 :
+        Number(held.has('z')) - Number(held.has('x') && !xBrake))
+      // Latch pedal meanings on key-down. A warp brake must stay a brake when the drive cuts.
+      ship.brake = mouseBrake || held.has('x') && xBrake || held.has(' ') && !spaceBoost
+      ship.boost = held.has('shift') && (!ship.manualArcade || !!ship.thrust.lengthSq()) || held.has(' ') && spaceBoost && ship.manualArcade
+      if (ship.manualArcade) {
+        const ramp = Math.min(1, (performance.now() - turnStarted) / 340)
+        ship.turn.clampLength(0, 1).multiplyScalar(0.65 + ramp * 1.95)
+      }
+      if (pad) {
+        ship.thrust.x += analog(pad.axes[0])
+        ship.thrust.z += analog(pad.axes[1])
+        ship.thrust.y += (pad.buttons[7]?.value ?? 0) - (pad.buttons[6]?.value ?? 0)
+        const max = ship.manualArcade ? 2.6 : 1
+        ship.turn.y -= analog(pad.axes[2]) * max
+        ship.turn.x += analog(pad.axes[3]) * max * (app.stage.vessel!.inputs.settings.inverted ? 1 : -1)
+        ship.turn.clampLength(0, max)
+        ship.boost ||= !!pad.buttons[0]?.pressed
+        ship.brake ||= !!pad.buttons[1]?.pressed
+      }
       if (!ship.walker) ship.turn.multiplyScalar(ship.sensitivity)
-      ship.boost = held.has('shift')
-      ship.brake = held.has(' ')
       return
     }
     if (!steering) return
@@ -178,6 +228,8 @@ export function keyboard(app: App, hooks: KeyHooks) {
   }
   const stop = () => {
     held.clear()
+    mouseBrake = false
+    if (document.pointerLockElement) document.exitPointerLock()
     steering = null
     rig.roam?.stop()
     if (app.ship?.interior) app.ship.interior.stop()
@@ -193,11 +245,28 @@ export function keyboard(app: App, hooks: KeyHooks) {
     } else stop()
   }, true)
   // The browser menu can take the key release without blurring the window.
-  document.addEventListener('contextmenu', stop, true)
+  document.addEventListener('contextmenu', e => {
+    if (document.pointerLockElement) e.preventDefault()
+    else stop()
+  }, true)
   // Firefox skips contextmenu on Shift + right-click, including while boosting.
   document.addEventListener('mousedown', (e) => {
-    if (e.button === 2) stop()
+    if (e.button !== 2) return
+    if (document.pointerLockElement && arcadeControls(app)) {
+      mouseBrake = true
+      steer()
+    } else stop()
   }, true)
+  document.addEventListener('mouseup', e => {
+    if (e.button === 2 && mouseBrake) { mouseBrake = false; steer() }
+  })
+  document.addEventListener('pointerlockchange', () => {
+    if (!document.pointerLockElement) {
+      held.clear()
+      mouseBrake = false
+      if (app.ship && !app.stage.headset.on) steer()
+    }
+  })
   document.addEventListener('focusin', (e) => {
     const el = e.target as HTMLElement
     if (el.matches('input') && !el.closest('#flight-help')) stop()
@@ -250,6 +319,10 @@ export function keyboard(app: App, hooks: KeyHooks) {
         return
       }
       if (document.querySelector(':popover-open') || el.matches('select') || app.stage.headset.on) return
+      if (key === 'escape' && document.pointerLockElement) {
+        document.exitPointerLock()
+        return e.preventDefault()
+      }
       if ((key === ' ' || key === 'enter') && el.matches('button')) return
       if (e.repeat) return e.preventDefault()
       key = command(e)
@@ -276,9 +349,14 @@ export function keyboard(app: App, hooks: KeyHooks) {
       else if (ship.walker && key === 'f') ship.suit.lamp = !ship.suit.lamp
       else if (ship.walker && key === 'v') ship.suit.visor = !ship.suit.visor
       else if (ship.walker && key === 'r') ship.suit.reflections = !ship.suit.reflections
+      else if (ship.manualArcade && (key === 'z' || key === 'tab' && !!document.pointerLockElement)) ship.faceTarget()
       else if (/^(?:[wasdqezx ]|arrow(up|down|left|right)|shift)$/.test(key)) {
+        if (key === ' ') spaceBoost = ship.manualArcade
+        if (key === 'x') xBrake = ship.manualArcade
+        if (key.startsWith('arrow') && !turning()) turnStarted = performance.now()
         held.add(key)
         steer()
+        if (ship.manualArcade && ship.boost && (key === 'shift' || key === ' ')) ship.arcade.dodge(ship)
       } else if (key === 'b' || (ship.walker && key === 'escape')) {
         if (!ship.driving || ship.driving.canExit) { held.clear(); ship.walk() }
       }
@@ -290,10 +368,14 @@ export function keyboard(app: App, hooks: KeyHooks) {
       else if (key === 'v') ship.external = !ship.external
       else if (key === 'g') ship.jump()
       else if (key === 'f') ship.toggleWarp()
-      else if (key === '-' || key === '+' || key === '=') ship.adjustPower(key === '-' ? -5 : 5)
+      else if (key === '-' || key === '+' || key === '=') {
+        if (ship.manualArcade) app.stage.vessel!.inputs.pace(ship, key === '-' ? -1 : 1)
+        else ship.adjustPower(key === '-' ? -5 : 5)
+      }
       else if (key === 'm') ship.chart = !ship.chart
       else if (key === 'c') ship.centerView()
       else if (key === 'n') ship.instruments = !ship.instruments
+      else if (key === 'r' && ship.manualArcade) ship.levelFlight()
       else if (key === 'r') ship.rotationAssist = !ship.rotationAssist
       else if (key === 'i') ship.setAssist(ship.assist === 'damp' ? 'coast' : 'damp')
       else if (key === 'k') ship.setAssist(ship.assist === 'hold' ? 'coast' : 'hold')
@@ -342,5 +424,27 @@ export function keyboard(app: App, hooks: KeyHooks) {
     } else if (e.repeat || !hooks.menuKey(key)) return
     e.preventDefault()
   })
-  return stop
+  let usingPad = false, facing = false
+  function poll() {
+    const { ship } = app
+    const flying = arcadeControls(app)
+    if (document.pointerLockElement && !flying) document.exitPointerLock()
+    let pad: Gamepad | undefined
+    if (flying && document.hasFocus() && !ship?.jumpTime) {
+      try { pad = navigator.getGamepads?.().find(p => p?.connected && p.mapping === 'standard') ?? undefined }
+      catch { /* Embedded pages can disallow gamepads. */ }
+    }
+    const face = !!pad?.buttons[4]?.pressed
+    if (face && !facing) ship!.faceTarget()
+    facing = face
+    const moving = !!pad && (pad.axes.some(a => Math.abs(a) > 0.14) || [0, 1, 6, 7].some(i => pad!.buttons[i]?.pressed))
+    if (usingPad || moving || flying && ship?.manualArcade && turning()) {
+      checkSeat()
+      if (ship && !ship.interior && !ship.walker) steer(moving ? pad : undefined)
+    }
+    usingPad = moving
+  }
+  return { stop, poll }
 }
+
+const analog = (v = 0) => Math.sign(v) * (Math.max(0, Math.abs(v) - 0.14) / 0.86) ** 1.6

@@ -206,16 +206,16 @@ function blackHoleStudy(ship: Ship): Page {
     tip: 'Each pass starts a fresh flight. Try both models at 0.162 c. The Gravity control changes the current flight in place.',
   }
   const { hit, course, radius, p, v, compact } = ship.navigation
-  const speed = compact ? compact.speed : v.length()
+  const speed = ship.arcade.active ? ship.arcade.velocity.length() : compact ? compact.speed : v.length()
   const units = (km: number) => number(km / radius) + ' Rₛ'
   const captured = ship.impact === reference
-  const title = captured ? 'Horizon crossed' : ship.drive.active ? 'In warp' : isFinite(hit) ? 'Plunge · ' + arrival(hit)
+  const title = captured ? 'Horizon crossed' : ship.drive.active ? 'In warp' : ship.arcade.active ? 'Arcade flight' : isFinite(hit) ? 'Plunge · ' + arrival(hit)
     : course?.inbound ? 'Approaching' : 'Receding'
   return {
     title, readout: number(reference.body.gm! / SOLAR_GM) + ' Suns · ' + gravity,
     entries, actions, stats: [
-      ['Range', units(p.length())], ['Closest', !course ? '—' : course.near < radius ? 'Inside' : units(course.near)],
-      ['Horizon', distance(radius)], [compact ? 'Local speed' : 'Speed', captured || speed == null ? '—' : (speed / LIGHT_SPEED).toFixed(3) + ' c'],
+      ['Range', units(p.length())], ['Closest', ship.arcade.active || !course ? '—' : course.near < radius ? 'Inside' : units(course.near)],
+      ['Horizon', distance(radius)], [ship.arcade.active ? 'Arcade speed' : compact ? 'Local speed' : 'Speed', captured || speed == null ? '—' : (speed / LIGHT_SPEED).toFixed(3) + ' c'],
     ],
     tip: 'Rₛ is the horizon radius. Distances are from the centre. ' + (captured ? 'Choose a new pass to try again.'
       : 'Try 10×. Side speed applies to the next pass.'),

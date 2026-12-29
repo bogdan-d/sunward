@@ -146,8 +146,8 @@ export function engineering(board: Board, ship: Ship, power: number, alert: 0 | 
     })
     return
   }
-  const name = ship.target.body.name, thrust = (ship.output / G).toFixed(2) + ' g'
-  const mode = ship.jumpTime ? 'Jump' : ship.drive.active ? warpSpeed(ship.drive.speed) : ship.autopilot?.command ?? 'Impulse'
+  const name = ship.target.body.name, thrust = ship.arcade.active ? ship.arcade.speed + '×' : (ship.output / G).toFixed(2) + ' g'
+  const mode = ship.jumpTime ? 'Jump' : ship.drive.active ? warpSpeed(ship.drive.speed) : ship.autopilot?.command ?? (ship.arcade.active ? 'Arcade' : 'Impulse')
   const percent = Math.round(power * 100)
   const sys = ship.systems
   const metrics = sys.simulation ? [
@@ -192,7 +192,7 @@ export function engineering(board: Board, ship: Ship, power: number, alert: 0 | 
       label('DRIVE', 28, 665, 27, '#92b4cb')
       label(mode, 236, 665, 35, chalk, 336)
       label('ASSIST', 28, 737, 27, '#92b4cb')
-      label(ship.rotationAssist ? 'Stabilized' : 'Free rotation', 236, 737, 35, chalk, 336)
+      label(ship.arcade.active ? 'Auto brake' : ship.rotationAssist ? 'Stabilized' : 'Free rotation', 236, 737, 35, chalk, 336)
     }
     c.fillStyle = alert === 2 ? '#702425' : alert ? '#643813' : '#102d40'
     c.fillRect(0, 780, 600, 80)

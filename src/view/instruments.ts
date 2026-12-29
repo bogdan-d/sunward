@@ -1,6 +1,7 @@
 import { attitude, trace, type FlightReadings } from '../sim/navigation.ts'
 import type { Ship } from '../sim/ship.ts'
 import { BEAM } from '../sim/survey.ts'
+import { warpSpeed } from '../sim/warp.ts'
 import type { Board } from '../ui/board.ts'
 import { distance, duration, number } from '../ui/dom.ts'
 
@@ -9,7 +10,7 @@ export const countdown = (s: number) => s < 600 ? Math.ceil(s) + ' s' : duration
 const rad = Math.PI / 180
 const degrees = (a: number) => Math.round(a) + '°'
 const coordinate = (a: number, hemispheres: string) => Math.abs(a / rad).toFixed(3) + '° ' + hemispheres[a < 0 ? 1 : 0]
-const speed = (v: number) => v < 1 ? Math.round(v * 1000) + ' m/s' : v.toFixed(2) + ' km/s'
+export const speed = (v: number) => v < 1 ? Math.round(v * 1000) + ' m/s' : v < 1000 ? v.toFixed(2) + ' km/s' : warpSpeed(v)
 
 function disc(c: CanvasRenderingContext2D, x: number, y: number, radius: number, color: string) {
   c.fillStyle = color
@@ -186,7 +187,10 @@ export function drawNavigation(board: Board, ship: Ship) {
   const note = danger ? (drag ? 'Vacuum · ' : 'Coast · ') + danger.body.body.name + ' impact in ' + countdown(danger.seconds)
     : 'ETA · ' + target.body.name + '   ' + (Number.isFinite(eta) ? '≈ ' + countdown(eta) : '—')
   const location = directions(ship) || ground && coordinate(Math.asin(ground.local.y), 'NS') + '    ' + coordinate(Math.atan2(-ground.local.z, ground.local.x), 'EW')
-  board.write([host.body.name, warp, drag, degrees(heading), degrees(roll), degrees(pitch), near, far, note, reading.p.length().toPrecision(5), reading.v.length().toPrecision(5), course?.inbound,
+  const arcade = !ground && ship.arcade.active
+  const motion = arcade ? [ship.exhaust.z, -ship.exhaust.x, -ship.exhaust.y] : []
+  const pace = arcade ? ship.arcade.velocity.length() : 0
+  board.write([host.body.name, warp, drag, ...motion, pace, ship.arcade.speed, degrees(heading), degrees(roll), degrees(pitch), near, far, note, reading.p.length().toPrecision(5), reading.v.length().toPrecision(5), course?.inbound,
     location, ship.gear, ship.landed, ship.hovering, ground?.tilt.toFixed(1), ground?.height.toPrecision(4), ground?.vertical.toFixed(4), ground?.lateral.toFixed(4), ground?.slope.toFixed(1)].join('|'), (c) => {
     c.fillStyle = '#071424'
     c.fillRect(0, 0, board.width, board.height)
@@ -226,6 +230,28 @@ export function drawNavigation(board: Board, ship: Ship) {
       c.fillStyle = '#102d40'
       c.fillRect(0, 780, 600, 80)
       label(location!, 28, 833, 35, ship.waypoint ? '#87fbd5' : cyan)
+      return
+    }
+    if (arcade) {
+      label('ARCADE   /   MOTION', 28, 380, 30, cyan)
+      const directions = [['AFT', 'FORWARD'], ['LEFT', 'RIGHT'], ['DOWN', 'UP']]
+      motion.forEach((value, i) => {
+        const y = 436 + 78 * i
+        label(directions[i]![value < 0 ? 0 : 1]!, 28, y, 28, grey)
+        label(speed(Math.abs(value) * pace), 302, y, 32, chalk, 268)
+        c.fillStyle = '#214358'
+        c.fillRect(28, y + 15, 544, 8)
+        c.fillStyle = cyan
+        c.fillRect(300, y + 15, 272 * value * ship.arcade.load, 8)
+        c.fillRect(299, y + 9, 2, 20)
+      })
+      label('AUTO BRAKE', 28, 700, 28, grey)
+      label('SPEED', 302, 700, 28, grey)
+      label('On', 28, 748, 37, chalk)
+      label(ship.arcade.speed + '×', 302, 748, 37, chalk)
+      c.fillStyle = '#102d40'
+      c.fillRect(0, 780, 600, 80)
+      label(note, 28, 833, 35)
       return
     }
     label(warp ? 'AT IMPULSE   /   COAST' : drag ? 'VACUUM ESTIMATE' : reading.compact ? 'COAST   /   RELATIVISTIC' : 'COAST   /   ALTITUDES', 28, 380, 30, cyan)

@@ -3,6 +3,7 @@ import { isBodyId, type BodyId } from '../data/bodies.ts'
 import { readFrame } from './archive.ts'
 import { COMMANDS } from './autopilot.ts'
 import { Burn } from './burn.ts'
+import { speeds } from './arcade.ts'
 import { EARLIEST, LATEST } from './clock.ts'
 import { type Heights, landable } from './elevation.ts'
 import { Rover } from './rover.ts'
@@ -58,6 +59,7 @@ export function saveFlight(ship: Ship) {
     ...pose(ship), target: ship.target.body.id, pinned: ship.pinned?.body.id,
     angular: ship.angular.toArray(), hold: ship.holdOffset.toArray(), clearance: ship.clearance,
     power, rate, assist, gear, headlights, landingLights, rotationAssist, external, finiteFuel, rockets,
+    arcade: { enabled: ship.arcade.enabled, speed: ship.arcade.speed, active: ship.arcade.active && ship.manualArcade, pitch: ship.arcade.pitch },
     level: ship.drive.level, carrier: reserves(ship.carrier), shuttle: reserves(ship.shuttle),
     mother: mothership && { ...pose(mothership), lost: mothership.lost },
     traffic: ship.traffic.map(craft => ({ name: craft.name, ...pose(craft), lost: craft.lost })),
@@ -134,6 +136,12 @@ export function readFlight(raw: unknown) {
   check(isBodyId(origin.home) && isBodyId(data.host) && isBodyId(data.target) && [1, 10, 100].includes(rate))
   check(['coast', 'damp', 'hold', 'orbit'].includes(assist) && bounded(power, 0, 100) && bounded(data.level, 0, 100))
   check(flags(gear, headlights, landingLights, rotationAssist, external, finiteFuel, rockets) && (!rockets || finiteFuel))
+  if (data.arcade !== undefined) {
+    const { enabled, active, speed } = data.arcade
+    check(flags(enabled, active) && speeds.some(n => n === speed))
+    check(bounded(data.arcade.pitch, -Math.PI / 2, Math.PI / 2))
+    if (active) check(enabled && !finiteFuel && (!data.command || data.command === 'Face target') && !data.docking && !data.burn && assist === 'coast')
+  }
   check(vector(data.angular) && vector(data.hold) && bounded(data.clearance, -1e11, 1e28))
   const grids = new Set<BodyId>()
   for (const point of [data.ground, data.site]) {
@@ -227,6 +235,13 @@ export function resumeFlight(world: World, file: ReturnType<typeof readFlight>, 
       }
     }
     if (d.exploration) restoreExploration(ship, d.exploration)
+    // Older slots keep their orbital controls. Resume a manual arcade flight at rest.
+    if (d.arcade) {
+      ship.arcade.enabled = d.arcade.enabled
+      ship.arcade.speed = d.arcade.speed
+      if (d.arcade.active) check(ship.manualArcade)
+      ship.arcade.active = d.arcade.active
+    }
     if (d.missions) ship.missions.restore(d.missions)
     if (d.survey) {
       const { log, exposure } = d.survey
@@ -258,6 +273,7 @@ export function resumeFlight(world: World, file: ReturnType<typeof readFlight>, 
       ship.command(d.command)
     }
     ship.angular.fromArray(d.angular)
+    if (d.arcade) ship.arcade.pitch = d.arcade.pitch
     ship.paused = true
     previous?.dispose()
     return ship

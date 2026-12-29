@@ -76,6 +76,7 @@ export function hands(app: App, menu: Panel) {
   home.add(ring, tag.mesh)
 
   const deck = deckInput(app, menu)
+  const menuTriggers = new WeakSet<XRInputSource>()
   let nextRumble = 0
   let pilot = app.ship, seat = app.ship?.interior, shuttle = app.ship?.mothership, neutral = false
   const stop = () => {
@@ -178,6 +179,8 @@ export function hands(app: App, menu: Panel) {
       const hand = find(e)
       if (!hand || throwing.source === hand.source || session.visibilityState !== 'visible') return
       const { target, range, spot } = aim(hand)
+      // A menu action can hide the panel on selectstart, before the trigger comes back up.
+      if (menu.open && !hand.source.hand) menuTriggers.add(hand.source)
       const { walker } = app.ship ?? {}
       if (hand.source.hand && grab(hand)) return
       if (walker && !walker.vehicle && !walker.map && !menu.open && !hand.source.hand && hand.source.handedness === 'right') {
@@ -314,7 +317,7 @@ export function hands(app: App, menu: Panel) {
         if (right !== swap) {
           pitch = -stick(gamepad.axes[3] ?? 0)
           const across = -stick(gamepad.axes[2] ?? 0)
-          if (gamepad.buttons[3]?.pressed && !ship.walker) roll = across
+          if (gamepad.buttons[3]?.pressed && !ship.walker && !ship.manualArcade) roll = across
           else yaw = across
           if (gamepad.buttons[3]?.pressed) now.add('right stick')
         } else {
@@ -328,7 +331,9 @@ export function hands(app: App, menu: Panel) {
           if (steering !== undefined && gamepad.buttons[0]?.pressed) brake = true
         }
         const trigger = stick(gamepad.buttons[0]?.value ?? 0)
-        if (trigger && !menu.open && !capture && !deck.consumed.has(source) && !deck.hit(tracked)) lift += (right ? 1 : -1) * trigger
+        if (!trigger) menuTriggers.delete(source)
+        else if (menu.open) menuTriggers.add(source)
+        else if (!menuTriggers.has(source) && !capture && !deck.consumed.has(source) && !deck.hit(tracked)) lift += (right ? 1 : -1) * trigger
       } else if (rig.roam && handedness === 'right') {
         yaw = stick(gamepad.axes[2] ?? 0)
         lift = -(gamepad.axes[3] ?? 0)
@@ -352,11 +357,13 @@ export function hands(app: App, menu: Panel) {
       } else if (ship?.planner) {
         if (key.endsWith('4')) menu.show(!menu.open)
         else if (key.endsWith('5')) ship.finishPlan('Cancel')
-      } else if (key === 'left stick') {
+      } else if (ship?.manualArcade && menu.open && key.endsWith('stick')) continue
+      else if (key === 'left stick') {
         if (ship?.driving) ship.driving.lights = !ship.driving.lights
         else if (ship?.walker) ship.suit.lamp = !ship.suit.lamp
         else ship?.toggleWarp()
       } else if (key === 'right stick' && ship?.driving) ship.roverView()
+      else if (key === 'right stick' && ship?.manualArcade) ship.faceTarget()
       else if (key === 'right stick') ship?.hop()
       else if (key.endsWith('4')) menu.show(!menu.open)
       else if (ship?.walker && ship.walker.magnification > 1) ship.walker.binoculars()
@@ -413,6 +420,10 @@ export function hands(app: App, menu: Panel) {
       if (ship.external && ship.inspecting) {
         ship.look(yaw * dt, pitch * dt, Math.exp(y * dt))
         x = y = pitch = yaw = roll = 0
+      }
+      if (ship.manualArcade && (menu.open || ship.paused || ship.inspecting)) {
+        x = y = lift = pitch = yaw = 0
+        brake = boost = false
       }
       if (ship.driving) {
         if (menu.open) return ship.stop()

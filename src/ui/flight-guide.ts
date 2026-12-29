@@ -105,7 +105,7 @@ export class FlightGuide {
       : physical ? 'Tap a target arrow on the console' : 'Use Next target in Flight'
     const manual = physical ? 'Tap Cut on the console.' : 'Choose Take control in Autopilot.'
     const brake = device === 'hand' ? 'Brake on the console' : device === 'controller' ? 'the left grip'
-      : device === 'touch' ? 'Brake' : keys.label(' ')
+      : device === 'touch' ? 'Brake' : keys.label(ship.manualArcade ? 'x' : ' ')
     let done = false
     if (this.lesson === 'First flight') {
       if (order || ship.docking || ship.burn) {
@@ -120,21 +120,23 @@ export class FlightGuide {
           this.text = device === 'hand' ? 'Pinch the right joystick and move it sideways.'
             : device === 'controller' ? 'Turn with the ' + (reversed ? 'left' : 'right') + ' stick' + (physical ? ' or grab the joystick.' : '.')
             : device === 'touch' ? 'Drag the sky to turn the ship a few degrees.'
+            : ship.manualArcade ? 'Click the sky and move your mouse to steer. Esc releases the mouse.'
             : 'Drag the sky or steer with ' + keys.label('arrowleft') + ' and ' + keys.label('arrowright') + '.'
           done = this.startPose.angleTo(ship.attitude) > 0.075
           break
         case 1:
           this.cue = 'Throttle'
-          this.text = !ship.power ? 'Raise engine power in Helm.'
+          this.text = !ship.manualArcade && !ship.power ? 'Raise engine power in Helm.'
             : device === 'hand' ? 'Pinch the left throttle and push it forward.'
             : device === 'controller' ? 'Push the ' + (reversed ? 'right' : 'left') + ' stick forward.'
             : 'Hold ' + (device === 'touch' ? 'Thrust' : keys.label('w')) + ' for a short forward burn.'
-          this.elapsed = ship.thrust.z < -0.15 && ship.output > 0 && !ship.brake ? this.elapsed + dt : 0
+          this.elapsed = ship.thrust.z < -0.15 && (ship.output || ship.arcade.load) && !ship.brake ? this.elapsed + dt : 0
           done = this.elapsed >= 0.35
           break
         case 2:
-          this.text = ship.assist !== 'coast' ? 'Choose Coast in Helm and let go of thrust.' : 'Release thrust. Watch your speed as you coast.'
-          this.elapsed = !ship.thrust.lengthSq() && !ship.brake && ship.assist === 'coast' ? this.elapsed + dt : 0
+          this.text = ship.manualArcade ? 'Let go of thrust and boost. The ship slows down automatically.'
+            : ship.assist !== 'coast' ? 'Choose Coast in Helm and let go of thrust.' : 'Release thrust. Watch your speed as you coast.'
+          this.elapsed = !ship.thrust.lengthSq() && !ship.brake && !ship.boost && ship.assist === 'coast' ? this.elapsed + dt : 0
           done = this.elapsed >= 0.8
           break
         case 3:
@@ -143,7 +145,7 @@ export class FlightGuide {
           done = ship.brake
           break
         case 4:
-          this.text = 'Release the brake to coast again.'
+          this.text = ship.manualArcade ? 'Release the brake to fly again.' : 'Release the brake to coast again.'
           done = !ship.brake
       }
     } else if (this.lesson === 'Navigation') {

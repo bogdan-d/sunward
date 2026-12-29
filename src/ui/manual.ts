@@ -1,6 +1,6 @@
 import type { App } from '../app.ts'
 import { FINGERS, h, mark } from './dom.ts'
-import { axes, axisKeys, type Axis } from './flight-controls.ts'
+import { arcadeAxes, axes, axisKeys, type Axis } from './flight-controls.ts'
 import { lessons } from './flight-guide.ts'
 import { flightKey } from './input.ts'
 
@@ -8,7 +8,7 @@ import { flightKey } from './input.ts'
 export function flightManual(app: App, closePanels: () => void) {
   const vessel = () => app.stage.vessel!
   const help = h('div', { class: 'sheet flight-help', attr: { id: 'flight-help', popover: 'auto', role: 'dialog', 'aria-label': 'Flight controls' } })
-  // Return keyboard control to the ship. Space would otherwise reopen the menu instead of braking.
+  // Return keyboard control to the ship so Space can't reopen the menu.
   const resume = () => help.parentElement?.focus()
   const close = () => { help.hidePopover(); resume() }
   const button = (text: string, click: () => void) => h('button', { on: { click } }, text)
@@ -48,17 +48,17 @@ export function flightManual(app: App, closePanels: () => void) {
   }
   const settings = h('div', { class: 'flight-settings' },
     h('label', {}, 'Turn speed', rate, speed), invert, rumble, tips,
-    h('p', {}, 'Pitch inversion applies to drag and VR steering. Flight tips appear briefly when the ship changes modes.'))
+    h('p', {}, 'Pitch inversion applies to mouse and stick steering. Flight tips appear briefly when the ship changes modes.'))
   const status = h('p', { attr: { role: 'status' } })
   const persistence = h('p', {}, 'Storage unavailable. Settings apply to this visit only.')
   let capture: Axis | null = null
+  let arcade = false, locked = false
   const bindings = axisKeys.map(axis => {
     const b = button('', () => {
       capture = capture === axis ? null : axis
-      status.textContent = capture ? 'Press a key for ' + axes[axis].toLowerCase() + '. Esc cancels.' : ''
+      status.textContent = capture ? 'Press a key for ' + (arcade ? arcadeAxes : axes)[axis].toLowerCase() + '. Esc cancels.' : ''
       refresh()
     })
-    b.setAttribute('aria-label', 'Change key for ' + axes[axis].toLowerCase())
     return b
   })
   const reset = button('Restore default keys', () => {
@@ -96,13 +96,15 @@ export function flightManual(app: App, closePanels: () => void) {
     if (e.key !== 'Tab') e.preventDefault()
     if (e.repeat) return
     const cancel = e.key === 'Escape' || e.key === 'Tab'
-    status.textContent = cancel ? '' : vessel().inputs.bind(capture, flightKey(e))
+    status.textContent = cancel ? '' : vessel().inputs.bind(capture, flightKey(e), arcade)
     capture = null
     refresh()
   }, true)
 
   function refresh() {
     const { inputs, guide } = vessel(), { settings } = inputs
+    arcade = !!app.ship?.manualArcade
+    locked = !!document.pointerLockElement
     const key = (k: Axis) => inputs.label(k)
     const keys = (...list: Axis[]) => list.map(key).join(' ')
     current.hidden = !guide.lesson
@@ -116,17 +118,31 @@ export function flightManual(app: App, closePanels: () => void) {
     if (!remap.hidden) axisKeys.forEach((axis, i) => {
       const b = bindings[i]!
       b.setAttribute('aria-description', 'Current key ' + key(axis))
-      b.replaceChildren(axes[axis], h('kbd', {}, capture === axis ? '…' : key(axis)))
+      const label = (arcade ? arcadeAxes : axes)[axis]
+      b.setAttribute('aria-label', 'Change key for ' + label.toLowerCase())
+      b.replaceChildren(label, h('kbd', {}, capture === axis ? '…' : key(axis)))
       mark(b, capture === axis)
     })
     intro.textContent = FINGERS ? 'Drag to steer   ·   Hold Thrust to accelerate   ·   Controls for lessons'
+      : arcade ? (locked ? 'Esc releases mouse' : 'Click sky to steer') + '   ·   ' + keys('w', 'a', 's', 'd') + ' move   ·   ' +
+        key(' ') + ' boost   ·   ' + key('x') + ' brake   ·   ' + key('z') + ' face target   ·   ' + app.ship!.arcade.speed + '×'
       : keys('w', 'a', 's', 'd') + ' to thrust   ·   Drag to steer   ·   ' + key('shift') + ' to boost   ·   ' + key(' ') + ' to brake   ·   Controls for lessons'
     if (!about.hidden) reference.replaceChildren(...[
       [keys('w', 's'), 'Forward / reverse'], [keys('a', 'd'), 'Strafe'], [keys('q', 'e'), 'Descend / rise'],
-      [keys('arrowup', 'arrowdown'), 'Pitch'], [keys('arrowleft', 'arrowright'), 'Turn'], [keys('z', 'x'), 'Roll'],
-      [key('shift'), 'Boost while thrusting'], [key(' '), 'Cut warp and brake'], ['− +', 'Engine power'],
-      ['Drag', 'Steer or orbit the chase camera'], ['Shift + drag', 'Look around the bridge'], ['Scroll', 'Zoom in chase view'],
-      ['C', 'Center view'], ['M', 'Star chart'], ['N', 'Navigation instruments'], ['R', 'Rotation assist'], ['I', 'Inertial dampeners'],
+      [keys('arrowup', 'arrowdown'), 'Pitch'], [keys('arrowleft', 'arrowright'), 'Turn'],
+      ...(arcade ? [
+        ['Mouse', 'Click sky to steer, Esc releases. Drag also works in the cockpit.'],
+        [key(' '), 'Tap to dodge, hold to boost'], [key('shift'), 'Dodge or boost with a movement key'],
+        [key('x'), 'Brake · also right mouse while captured'],
+        [key('z'), 'Face target · also Tab while captured'], ['R', 'Level the ship with the local horizon'],
+        ['− =', 'Adaptive speed · also cockpit scroll'],
+        ['Gamepad', 'Left stick moves, right turns, triggers lower / raise, A boosts, B brakes, LB faces target.'],
+        ['Helm', 'Switch to Orbital for free coasting and roll. Warp, hover and manual docking use orbital controls.'],
+      ] : [
+        [keys('z', 'x'), 'Roll'], [key('shift'), 'Boost while thrusting'], [key(' '), 'Cut warp and brake'], ['− +', 'Engine power'],
+        ['Drag', 'Steer or orbit the chase camera'], ['Shift + drag', 'Look around the bridge'], ['R', 'Rotation assist'],
+      ]),
+      ['Scroll', 'Zoom in chase view'], ['C', 'Center view'], ['M', 'Star chart'], ['N', 'Navigation instruments'], ['I', 'Inertial dampeners'],
       ['K', 'Hold position'], ['O', 'Stabilize orbit'], ['[ ]', 'Change target'], ['F', 'Warp · ' + keys('w', 's') + ' for speed'],
       ['G', 'Jump into orbit or recover'], ['V', 'Cockpit / chase'], ['T', 'Flight time · 1× / 10× / 100×'],
       ['P', 'Pause flight'], ['Esc', 'Exit ship'], ['Enter', 'Leave seat / return to helm'], ['H', 'Headlights'],
@@ -135,8 +151,13 @@ export function flightManual(app: App, closePanels: () => void) {
   }
 
   let previous = ''
+  let lastSpeed = 0
   function tick(busy: boolean) {
     const { guide, inputs } = vessel()
+    if (arcade !== !!app.ship?.manualArcade || locked !== !!document.pointerLockElement || lastSpeed !== app.ship!.arcade.speed) {
+      lastSpeed = app.ship!.arcade.speed
+      refresh()
+    }
     const hide = !guide.text || !!app.ship?.planning || !!app.ship?.planner
     if (strip.hidden !== hide) strip.hidden = hide
     const hideIntro = busy || !inputs.settings.tips

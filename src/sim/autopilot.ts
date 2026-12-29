@@ -93,7 +93,8 @@ export class Autopilot {
       return burn
     }
     if (command === 'Face target') {
-      this.phase = point(ship, toward, dt) > 0.01 ? 'Align' : 'Track'
+      const aligned = ship.manualArcade ? ship.arcade.face(ship, dt) : point(ship, toward, dt) <= 0.01
+      this.phase = aligned ? 'Track' : 'Align'
       return burn
     }
 

@@ -67,6 +67,7 @@ export class Surface {
     local.copy(up).applyQuaternion(this.toLocal.copy(host.spin).invert())
     this.height = range - this.radius(local) - this.bottom(ship.gear)
     const relative = point.subVectors(ship.velocity, this.motion)
+    if (ship.arcade.active) relative.add(ship.arcade.velocity)
     this.vertical = up.dot(relative)
     this.lateral = relative.addScaledVector(up, -this.vertical).length()
     this.tilt = point.copy(NORTH).applyQuaternion(ship.attitude).angleTo(up) * 180 / Math.PI

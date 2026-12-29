@@ -8,6 +8,7 @@ const value = (n: number) => n > 0 && n < 0.001 ? n.toExponential(1) : number.fo
 
 export function braking(ship: Ship) {
   if (ship.systems.offline) return 'Drives offline'
+  if (ship.arcade.active) return 'Auto brake · Release to stop'
   const range = ship.stoppingDistance
   return Number.isFinite(range) ? 'Brake ≈ ' + distance(range) : 'Too little fuel to stop'
 }

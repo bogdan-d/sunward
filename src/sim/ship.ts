@@ -21,6 +21,7 @@ import { Survey } from './survey.ts'
 import { Missions } from './missions.ts'
 import { Burn, BurnPlan } from './burn.ts'
 import { arrivalRange, WarpDrive } from './warp.ts'
+import { ArcadeFlight } from './arcade.ts'
 import { flightReadings, type FlightReadings } from './navigation.ts'
 
 const NORTH = new Vector3(0, 1, 0)
@@ -136,6 +137,14 @@ export class Ship {
     this.destination = next
   }
 
+  /** The sight and turn-to-target command must agree, including for pins beyond the horizon. */
+  targetBearing(out: Vector3) {
+    const craft = this.docking?.target ?? this.contact
+    if (craft) return out.subVectors(craft.position, this.position)
+    if (this.waypoint) return this.waypoint.aim(this.ground!, this.position, out)
+    return out.subVectors(this.target.position, this.position)
+  }
+
   get canPlan() {
     return !this.interior && !this.secured && !this.impact && !this.jumpTime && !this.systems.offline &&
       (!this.rockets || this.target === this.primary) && landable(this.target)
@@ -175,6 +184,34 @@ export class Ship {
   }
 
   readonly drive = new WarpDrive()
+  readonly arcade = new ArcadeFlight()
+  get arcadeMode() { return this.arcade.enabled && !this.finiteFuel && !this.systems.simulation }
+  get manualArcade() {
+    return this.arcadeMode && !this.drive.active && !this.secured && !this.impact && !this.jumpTime &&
+      !this.hovering && !this.docking?.manual && !this.systems.offline
+  }
+
+  setArcade(enabled: boolean) {
+    if (enabled === this.arcade.enabled) return
+    this.releaseControls()
+    this.arcade.reset()
+    this.arcade.enabled = enabled
+    this.refresh = 0
+  }
+
+  faceTarget() {
+    if (!this.manualArcade || this.paused || this.interior || this.planning || this.planner) return
+    this.command(null)
+    this.arcade.leveling = false
+    this.arcade.facing = true
+  }
+
+  levelFlight() {
+    if (!this.manualArcade || this.paused || this.interior || this.planning || this.planner) return
+    this.command(null)
+    this.arcade.facing = false
+    this.arcade.leveling = true
+  }
   readonly survey = new Survey()
   missions = new Missions()
   readonly carrier = new Systems()
@@ -261,7 +298,7 @@ export class Ship {
     if (!plan || (commit && !plan.ready)) return
     this.planning = undefined
     if (!commit) return
-    this.takeControl()
+    this.beginManeuver()
     this.gear = false
     this.burn = new Burn(plan.values.Delay, plan.delta.clone(), plan.acceleration)
   }
@@ -284,6 +321,11 @@ export class Ship {
     this.drive.cut()
   }
 
+  private beginManeuver() {
+    this.takeControl()
+    this.arcade.reset()
+  }
+
   command(order: Command | null) {
     if (!order) {
       this.docking = undefined
@@ -293,11 +335,12 @@ export class Ship {
       return
     }
     if (!this.available(order)) return
-    this.contact = undefined
+    if (order !== 'Face target' || !this.arcadeMode) this.contact = undefined
     if (order === 'Return to Earth') this.target = this.world.get('earth')
-    this.drive.cut()
     this.angular.setScalar(0)
     this.setAssist(order === 'Hold position' ? 'hold' : 'coast')
+    this.drive.cut()
+    if (order !== 'Face target') this.arcade.reset()
     if (order !== 'Hold position') this.autopilot = new Autopilot(this, order)
   }
 
@@ -351,12 +394,18 @@ export class Ship {
   setReference(frame: State | null) {
     if (this.jumpTime || this.impact || this.secured || (frame && !frame.exists)) return
     this.pinned = frame
-    this.setAssist('coast')
+    if (!this.arcadeMode || (!this.arcade.active && !this.hovering)) this.setAssist('coast')
   }
 
   setAssist(mode: Assist) {
     if (this.jumpTime || this.impact || this.secured || (mode !== 'coast' && this.systems.offline) || (mode === 'orbit' && !canOrbit(this.reference))) return
+    const hold = mode === 'coast' && this.arcadeMode &&
+      (this.arcade.active || this.drive.active || this.assist === 'damp' || this.assist === 'hold')
     this.command(null)
+    if (hold) this.arcade.hold()
+    else if (mode === 'coast' && this.manualArcade) this.arcade.halt()
+    else this.arcade.reset()
+    this.refresh = 0
     if (mode !== 'coast') this.drive.cut()
     this.assist = mode
     if (mode === 'hold' || mode === 'orbit') {
@@ -385,6 +434,7 @@ export class Ship {
   }
 
   private releaseControls() {
+    this.arcade.halt()
     this.thrust.setScalar(0)
     this.turn.setScalar(0)
     this.angular.setScalar(0)
@@ -392,6 +442,10 @@ export class Ship {
   }
 
   stop() {
+    if (this.drive.active && this.arcadeMode) {
+      this.arcade.hold()
+      this.refresh = 0
+    }
     this.command(null)
     this.drive.cut()
     this.releaseControls()
@@ -414,11 +468,15 @@ export class Ship {
     if (this.impact || this.systems.offline) return 'Systems offline'
     if (this.walker || this.planner || this.landed || this.clearance < 30) return 'Climb above 30 km'
     if (this.autopilot || this.burn || this.assist !== 'coast') return 'Set the helm to Coast'
-    if (this.alert === 'collision') return 'Unsafe trajectory'
+    const impact = this.navigation.coastImpact
+    if (impact < 60) return 'Unsafe trajectory'
+    // A pinned remote reference cannot predict a fall into the local gravity well.
+    if (this.arcade.active && (this.reference !== this.primary || Number.isFinite(impact))) return 'Jump into orbit before launch'
     return ''
   }
 
   launch() {
+    this.refresh = 0
     if (this.launchBlock) return
     const ship = new Vessel('Asteria', this.primary)
     ship.position.copy(this.position)
@@ -432,6 +490,7 @@ export class Ship {
 
   private transfer(host: State) {
     this.lab.endPass()
+    this.arcade.reset()
     this.stop()
     this.interior = undefined
     this.assist = 'coast'
@@ -455,7 +514,7 @@ export class Ship {
   rendezvous(port = this.mothership) {
     if (!port || !this.canMeet(port)) return
     if (this.contact !== port) this.contact = undefined
-    this.takeControl()
+    this.beginManeuver()
     this.releaseControls()
     this.docking = new Docking(port, 'Rendezvous')
   }
@@ -472,7 +531,7 @@ export class Ship {
   dock(port = this.mothership, manual = false) {
     if (!port || !(manual ? this.canHandFly(port) : this.canDock(port))) return
     if (this.contact !== port) this.contact = undefined
-    this.takeControl()
+    this.beginManeuver()
     this.releaseControls()
     this.docking = new Docking(port, manual ? 'Manual' : 'Dock')
   }
@@ -511,7 +570,14 @@ export class Ship {
     if (this.paused || this.impact || this.jumpTime || this.walker?.map || this.docking?.manual) return
     if (this.walker) return this.walker.look(pitch, yaw)
     if (this.secured) return this.look(yaw, pitch)
-    if ((this.autopilot || this.docking || this.burn) && (pitch || yaw || roll)) this.command(null)
+    if (!pitch && !yaw && !roll) return
+    if (this.manualArcade && (this.arcade.facing || this.arcade.leveling || this.autopilot?.command === 'Face target')) {
+      if (Math.hypot(pitch, yaw) < 0.005 && this.turn.lengthSq() < 0.04) return
+      this.arcade.facing = this.arcade.leveling = false
+    }
+    if (this.autopilot || this.docking || this.burn) this.command(null)
+    if (this.manualArcade) return this.arcade.steer(this.attitude, pitch, yaw)
+    this.arcade.reset()
     this.attitude.multiply(rotation.setFromEuler(turn.set(pitch, yaw, roll, 'YXZ'))).normalize()
   }
 
@@ -530,6 +596,7 @@ export class Ship {
   toggleGear() {
     if (!this.canToggleGear) return
     if (this.autopilot?.command === 'Land' || this.autopilot?.command === 'Lift off') this.command(null)
+    if (this.arcadeMode && this.hovering) this.takeControl()
     this.gear = !this.gear
     this.ground?.sample(this)
   }
@@ -537,6 +604,7 @@ export class Ship {
   hover() {
     const ground = this.ground
     if (!ground || this.secured || ground.height >= 30 || this.impact || this.jumpTime || this.systems.offline) return
+    if (this.arcadeMode && this.hovering) return this.takeControl()
     this.gear = true
     this.pinned = ground.host
     this.setAssist('damp')
@@ -644,6 +712,7 @@ export class Ship {
     this.survey.cancel()
     this.lab.endPass()
     this.stop()
+    this.arcade.reset()
     this.jumpPort = port
     this.assist = 'coast'
     this.output = this.lift = 0
@@ -699,6 +768,7 @@ export class Ship {
     if (this.impact || this.systems.lost) this.systems.restore()
     this.attitude.setFromRotationMatrix(new Matrix4().lookAt(this.position, s.position, NORTH))
     this.stop()
+    this.arcade.reset()
     this.impact = null
     this.paused = false
     this.pinned = canOrbit(s) ? null : s
@@ -838,10 +908,10 @@ export class Ship {
     if (this.contact?.lost) this.contact = undefined
   }
 
-  step(dt: number) {
+  step(dt: number, headset = false) {
     // Resolve tight passes without changing the pilot's speed setting. Bound the work
     // on very small holes, whose horizon crossing time can be shorter than a frame.
-    if (dt && !this.paused && !this.secured && !this.jumpTime && !this.drive.active &&
+    if (dt && !this.paused && !this.secured && !this.jumpTime && !this.drive.active && !this.arcade.active &&
       isHole(this.primary.body) && this.world.sandbox?.gravity !== 'Newtonian') {
       for (let remaining = 16; remaining > 1 && dt > 0 && !this.impact; remaining--) {
         const host = this.primary, r = this.position.distanceTo(host.position)
@@ -849,14 +919,14 @@ export class Ship {
         const limit = 0.04 * r / Math.sqrt(v2 + host.body.gm! / r) / this.rate
         if (!(limit < dt)) break
         const h = Math.max(dt / remaining, limit)
-        this.tick(h)
+        this.tick(h, headset)
         dt -= h
       }
     }
-    this.tick(dt)
+    this.tick(dt, headset)
   }
 
-  private tick(dt: number) {
+  private tick(dt: number, headset: boolean) {
     this.interior?.step(dt)
     if (!dt || this.paused || this.planner || this.planning || this.walker?.map) return
     this.refresh -= dt
@@ -914,24 +984,43 @@ export class Ship {
 
     if (this.rockets && this.drive.active) this.drive.cut()
     this.drive.tick(dt)
-    if (this.burn && (this.brake || this.turn.lengthSq() || this.thrust.lengthSq() || this.systems.offline)) this.command(null)
-    if (this.docking && (!this.docking.manual && (this.brake || this.turn.lengthSq() || this.thrust.lengthSq()) ||
+    if (this.manualArcade && (this.arcade.facing || this.arcade.leveling || this.autopilot?.command === 'Face target') &&
+      this.turn.lengthSq() < 0.04) this.turn.setScalar(0)
+    const accelerating = this.manualArcade && (this.boost || this.arcade.dodging)
+    const manual = this.brake || this.turn.lengthSq() || this.thrust.lengthSq() || accelerating
+    if (this.burn && (manual || this.systems.offline)) this.command(null)
+    if (this.docking && (!this.docking.manual && manual ||
       this.drive.active || this.docking.target.lost || this.docking.manual && this.docking.target.range(this) > 0.65)) this.command(null)
     if (this.docking && this.gear && (this.ground?.height ?? Infinity) > 3) this.gear = false
     if (this.autopilot && (!this.autopilot.goal.exists || (this.autopilot.command !== 'Maintain altitude' && this.target !== this.autopilot.goal) ||
-      this.brake || this.turn.lengthSq() || this.thrust.lengthSq())) this.command(null)
-    if (this.rotationAssist) this.angular.lerp(this.turn, 1 - Math.exp(-8 * dt))
+      manual)) this.command(null)
+    if (this.manualArcade) this.angular.set(this.turn.x, this.turn.y, 0)
+    else if (this.rotationAssist) this.angular.lerp(this.turn, 1 - Math.exp(-8 * dt))
     else this.angular.addScaledVector(this.turn, dt * 1.5).clampLength(0, 1.2)
     this.steer(this.angular.x * dt, this.angular.y * dt, this.angular.z * dt)
     // Speed up the trajectory alone. Sticks and head tracking still respond in real time.
     if (this.brake) this.drive.cut()
     const { world, velocity } = this
-    gravityAt(world, this, gravity)
+    const arcade = this.manualArcade && !this.docking && !this.burn && (!this.autopilot || this.autopilot.command === 'Face target')
+    if (!arcade) this.arcade.reset()
+    if (arcade && this.arcade.facing) this.arcade.facing = !this.arcade.face(this, dt, headset ? 1 : 4)
+    if (arcade && this.arcade.leveling) this.arcade.level(this, dt, headset)
+    // Leave an untouched orbit or lab trajectory alone until the first manual translation.
+    const moving = arcade && (this.arcade.active || this.thrust.lengthSq() > 0 || this.brake || accelerating)
+    if (moving) {
+      if (!this.arcade.active) {
+        this.refresh = 0
+        this.lab.endPass()
+      }
+      this.assist = 'coast'
+      this.arcade.move(this, dt, headset)
+      this.exhaust.copy(this.arcade.velocity).normalize().negate().applyQuaternion(rotation.copy(this.attitude).invert())
+    } else gravityAt(world, this, gravity)
     const guided = this.docking?.update(this, dt, gravity, burn) ?? this.autopilot?.update(this, dt, gravity, burn)
     const cruising = this.drive.active
     const seconds = cruising ? dt : dt * this.rate
     const { systems } = this
-    const impulse = guided ?? (cruising || this.burn ? burn.setScalar(0) : this.engines(seconds))
+    const impulse = guided ?? (moving || cruising || this.burn ? burn.setScalar(0) : this.engines(seconds))
     correction.setScalar(0)
     if (this.burn) {
       const midpoint = this.burn.impulse(seconds, systems.thrust, impulse, systems.tank.budget)
@@ -959,10 +1048,17 @@ export class Ship {
       const distance = this.drive.advance(world, this.position, ahead, dt, this.autopilot?.warpLimit)
       this.position.addScaledVector(ahead, distance)
     }
-    velocity.addScaledVector(gravity, seconds / 2)
-    this.position.addScaledVector(velocity, seconds).addScaledVector(impulse, seconds / 2).add(correction)
-    velocity.add(impulse)
+    if (!moving) {
+      velocity.addScaledVector(gravity, seconds / 2)
+      this.position.addScaledVector(velocity, seconds).addScaledVector(impulse, seconds / 2).add(correction)
+      velocity.add(impulse)
+    }
     this.advanceWorld(seconds, dt)
+    if (moving) this.arcade.follow(this)
+    if (cruising && !this.drive.active && !this.autopilot && this.arcadeMode) {
+      this.arcade.hold()
+      this.refresh = 0
+    }
     if (this.hovering) this.ground!.rotateWithGround(this.attitude)
     this.checkPath(seconds)
     let strike = 0
@@ -979,8 +1075,9 @@ export class Ship {
       this.assist = 'coast'
       if (systems.lost) this.stop()
     }
+    if (this.impact || this.landed) this.arcade.reset()
     if (!this.impact && !this.landed) {
-      velocity.addScaledVector(gravityAt(world, this, gravity), seconds / 2)
+      if (!moving) velocity.addScaledVector(gravityAt(world, this, gravity), seconds / 2)
       if (this.ground) {
         this.ground.sample(this)
         this.clearance = this.ground.height + this.ground.stand

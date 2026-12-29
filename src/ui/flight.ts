@@ -4,6 +4,7 @@ import { FLYBY } from '../sim/flyby.ts'
 import type { Control } from '../sim/interior.ts'
 import { COMMANDS } from '../sim/autopilot.ts'
 import { G } from '../sim/propulsion.ts'
+import { speeds } from '../sim/arcade.ts'
 import { warpSpeed } from '../sim/warp.ts'
 import { blastStatus, braking, systemHint, telemetry } from './systems.ts'
 import { burnEditor, burnStatus } from './burn.ts'
@@ -47,6 +48,18 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
     if (audio) audio.volume = volume.valueAsNumber / 100
   }
   const audioState = h('output')
+  const mode = (arcade: boolean) => {
+    if (app.ship) app.stage.vessel!.inputs.mode(app.ship, arcade)
+  }
+  const arcade = action('Arcade', 'Adaptive speed and automatic braking', () => mode(true))
+  const orbital = action('Orbital', 'Fly with thrust, inertia and gravity', () => mode(false))
+  const modeHint = h('p')
+  const gears = speeds.map((speed, i) => action(speed + '×', 'Set flight speed to ' + speed + '×', () => {
+    if (app.ship) app.stage.vessel!.inputs.setSpeed(app.ship, i)
+  }))
+  const face = action('Face target', 'Turn toward the selected target', () => { app.ship?.faceTarget(); show() })
+  const level = action('Level horizon', 'Fly level over the local world · R', () => { app.ship?.levelFlight(); show() })
+  const paceControls = h('fieldset', {}, h('legend', {}, 'Flight speed'), h('div', { class: 'ops-tabs' }, ...gears), face, level)
   const thrust = h('input', { type: 'range', min: '0', max: '100', attr: { 'aria-label': 'Engine power' } })
   thrust.oninput = () => { if (app.ship) app.ship.power = thrust.valueAsNumber }
   const setting = h('output')
@@ -78,13 +91,16 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
   const instruments = action('Instruments', 'Show navigation instruments · N', () => { if (app.ship) app.ship.instruments = !app.ship.instruments })
   const rotation = action('Rotation assist', 'Stabilize turns · R', () => { if (app.ship) app.ship.rotationAssist = !app.ship.rotationAssist })
   const modes = (['coast', 'damp', 'hold', 'orbit'] as const).map((mode, i) => {
-    const button = action(['Coast', 'Dampeners', 'Hold position', 'Stabilize orbit'][i]!, ['Free flight', 'Match velocity on release · I', 'Keep this offset · K', 'Circularize here · O'][i]!, () => app.ship?.setAssist(mode))
+    const button = action(['Coast', 'Dampeners', 'Hold position', 'Stabilize orbit'][i]!, ['Free flight', 'Match velocity on release · I', 'Keep this offset · K', 'Circularize here · O'][i]!,
+      () => mode === 'coast' && app.ship?.arcadeMode ? app.ship.takeControl() : app.ship?.setAssist(mode))
     return { mode, button }
   })
   const frame = action('', 'Use the strongest local gravity', () => app.ship?.setReference(null))
   const pin = action('', 'Use the navigation target as a fixed reference', () => { if (app.ship) app.ship.setReference(app.ship.target) })
   const brakeReadout = h('output')
   const helm = h('aside', { class: 'helm', hidden: true, attr: { 'aria-label': 'Helm' } },
+    h('div', { class: 'flight-mode' }, h('div', { class: 'ops-tabs' }, arcade, orbital), modeHint),
+    paceControls,
     leaveSeat, hangar,
     h('label', {}, 'Engine power', setting, thrust),
     h('label', {}, 'Warp speed', cruise, limit),
@@ -169,7 +185,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
       mark(button, !page.hidden)
     }
   }
-  const toggle = action('Helm', 'Power and flight assist', () => show(helm))
+  const toggle = action('Helm', 'Flight mode, speed and assists', () => show(helm))
   const auto = action('Autopilot', 'Choose a flight plan', () => show(orders))
   const experiments = action('Lab', 'Experiment in flight', () => show(lab))
   const saved = action('Saves', 'Save or restore a flight on this device', () => show(files.element))
@@ -384,6 +400,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
       if (progress.value !== reading) progress.value = reading
       mark(gear, ship.gear)
       mark(hover, ship.hovering)
+      hover.textContent = ship.arcadeMode && ship.hovering ? 'Resume Arcade' : 'Hover'
       gear.disabled = !!ship.impact || !!ship.jumpTime || ship.secured || drive.active
       hover.disabled = gear.disabled || s.offline || !ship.ground || ship.ground.height >= 30
       selectSite.disabled = !ship.canPlan
@@ -400,6 +417,16 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
     }
     if (!helm.hidden && performance.now() >= nextDisplay) {
       nextDisplay = performance.now() + 100
+      arcade.disabled = ship.finiteFuel || ship.systems.simulation
+      mark(arcade, ship.arcadeMode)
+      mark(orbital, !ship.arcadeMode)
+      paceControls.hidden = !ship.arcadeMode
+      face.disabled = level.disabled = !ship.manualArcade || ship.paused
+      gears.forEach((b, i) => mark(b, speeds[i] === ship.arcade.speed))
+      const hint = arcade.disabled ? 'Turn off limited fuel and simulation for Arcade.'
+        : ship.arcadeMode ? 'Speed adapts to nearby objects. Release to slow down.' : 'Thrust changes your orbit. Release to coast.'
+      if (modeHint.textContent !== hint) modeHint.textContent = hint
+      thrust.parentElement!.hidden = rotation.hidden = ship.arcadeMode
       const home = ship.mothership
       leaveSeat.hidden = launch.hidden = !!home
       meet.hidden = dock.hidden = !home
@@ -435,7 +462,10 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
       mark(computer, audio.computer)
       if (audioState.value !== audio.status) audioState.value = audio.status
       if (volume.valueAsNumber !== Math.round(audio.volume * 100)) volume.valueAsNumber = Math.round(audio.volume * 100)
-      for (const { mode, button } of modes) mark(button, ship.assist === mode)
+      for (const { mode, button } of modes) {
+        if (mode === 'coast') button.textContent = ship.arcadeMode ? 'Manual flight' : 'Coast'
+        mark(button, !ship.autopilot && !ship.docking && !ship.burn && ship.assist === mode)
+      }
       mark(frame, !ship.pinned)
       mark(pin, ship.pinned === ship.target)
       const name = ship.pinned ? 'Unpin ' + ship.pinned.body.name : 'Auto · ' + ship.reference.body.name

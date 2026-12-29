@@ -6,7 +6,7 @@ import { Board } from '../ui/board.ts'
 import { FlightControls } from '../ui/flight-controls.ts'
 import { FlightGuide } from '../ui/flight-guide.ts'
 import { distance, FINGERS } from '../ui/dom.ts'
-import { countdown, directions, drawNavigation } from './instruments.ts'
+import { countdown, directions, drawNavigation, speed } from './instruments.ts'
 import { AU } from '../sim/world.ts'
 import { BridgeAudio } from './audio.ts'
 import { Armrests, blinders } from './armrests.ts'
@@ -30,7 +30,6 @@ import { develops, paint } from './paint.ts'
 
 const cyan = '#77e6ff', amber = '#ffae5d', chalk = '#e2f5fc', grey = '#7d9bac'
 const relative = new Vector3(), bearing = new Vector3(), inverse = new Quaternion()
-const speed = (v: number) => Math.abs(v) < 1 ? Math.round(v * 1000) + ' m/s' : v.toFixed(2) + ' km/s'
 
 function severity(ship: Ship) {
   const alert = ship.alert
@@ -43,7 +42,7 @@ function instruments(board: Board, ship: Ship, throttle: number) {
   const { reference, target, position, drive } = ship
   const { v: velocity, closing, danger, compact } = ship.navigation
   const ground = ship.radar
-  const v = ground ? Math.hypot(ground.vertical, ground.lateral) : velocity.length()
+  const v = ship.arcade.active ? ship.arcade.velocity.length() : ground ? Math.hypot(ground.vertical, ground.lateral) : velocity.length()
   const alt = Math.max(0, ground?.height ?? (ship.ground?.host === reference && ship.ground.height < 0.25 * reference.body.radius
     ? ship.ground.height : ship.altitude))
   const pin = ship.waypoint
@@ -56,6 +55,7 @@ function instruments(board: Board, ship: Ship, throttle: number) {
   const state = ship.planner ? 'SURVEY' : ship.paused ? 'PAUSED' : ship.systems.offline ? 'OFFLINE' : ship.jumpTime ? 'JUMP' : ship.impact ? 'CONTACT'
     : ship.moored ? 'DOCKED' : ship.landed ? 'LANDED' : ship.burn ? ship.burn.delay ? 'ARMED' : 'BURN' : ship.docking ? ship.docking.phase.toUpperCase() : ship.autopilot ? ship.autopilot.phase.toUpperCase()
     : drive.active ? 'WARP' : ship.brake ? 'BRAKING' : ship.hovering ? 'HOVER'
+    : ship.arcade.active ? ship.arcade.dodging ? 'DODGE' : ship.boost ? 'BOOST' : !v ? 'HOLDING' : ship.thrust.lengthSq() ? 'CRUISE' : 'SLOWING'
     : ship.thrust.lengthSq() && throttle ? ship.boost ? 'IMPULSE' : 'THRUST' : ship.assist.toUpperCase()
   const level = severity(ship)
   const warning = level || ship.brake || ship.paused
@@ -80,12 +80,13 @@ function instruments(board: Board, ship: Ship, throttle: number) {
     : ship.autopilot ? 'Auto · ' + ship.autopilot.command
     : drive.active ? drive.limitedBy ? 'Limited · ' + drive.limitedBy.body.name : 'Manual warp'
     : drive.droppedAt ? 'Warp cut · ' + drive.droppedAt.body.name : speed(Math.abs(closing)) + (closing < -0.0005 ? ' receding' : ' closing')
-  const engine = drive.active ? 'SET   ' + warpSpeed(drive.requested) : (ship.acceleration / G).toFixed(1) + ' g' + (ship.rotationAssist ? '    AUTO ROT' : '    FREE ROT')
+  const engine = drive.active ? 'SET   ' + warpSpeed(drive.requested) : ship.manualArcade && !ship.autopilot && !ship.burn && !ship.docking
+    ? 'ARCADE    ' + ship.arcade.speed + '×' : (ship.acceleration / G).toFixed(1) + ' g' + (ship.rotationAssist ? '    AUTO ROT' : '    FREE ROT')
   const stop = ship.systems.offline ? 'Drives offline' : drive.active ? 'Impulse · ' + speed(v)
     : ground ? 'Landing gear · ' + (ship.gear ? 'Down' : 'Up') : braking(ship)
   const tank = ship.systems.tank
   const fuel = tank.limited ? 'FUEL   ' + Math.ceil(tank.fraction * 100) + '%' : 'SURVEY   07'
-  const reading = drive.active ? warpSpeed(drive.speed) : compact ? ship.impact || compact.speed == null ? '—' : speed(compact.speed) : speed(v)
+  const reading = drive.active ? warpSpeed(drive.speed) : compact && !ship.arcade.active ? ship.impact || compact.speed == null ? '—' : speed(compact.speed) : speed(v)
   board.write([ship.name, destination, state, ship.rate, target.body.id, reference.body.id, range, reading, distance(alt), message, power, engine, stop, fuel, level, issue].join('|'), (c) => {
     const rect = (x: number, y: number, w: number, h: number, color: string) => {
       c.fillStyle = color
@@ -107,7 +108,7 @@ function instruments(board: Board, ship: Ship, throttle: number) {
     label(stop, 40, 175, 27, grey, 342)
     label(drive.active ? 'WARP SPEED' : compact ? 'LOCAL SPEED' : ship.impact ? 'IMPACT SPEED' : 'SPEED', 439, 49, 25, cyan)
     label(reading, 437, 112, 42, chalk, 239)
-    label(drive.active ? 'Set ' + warpSpeed(drive.requested) : ground ? 'Over ground' : 'Rel. ' + reference.body.name, 439, 172, 28, grey, 238)
+    label(drive.active ? 'Set ' + warpSpeed(drive.requested) : ship.arcade.active ? 'Adaptive speed' : ground ? 'Over ground' : 'Rel. ' + reference.body.name, 439, 172, 28, grey, 238)
     if (level) {
       rect(714, 0, 497, 71, level === 2 ? '#902522' : '#643813')
       label((level === 2 ? 'ALERT   /   ' : 'CAUTION   /   ') + issue, 744, 47, 33, '#fff3de', 441)
@@ -300,7 +301,7 @@ export class Starship {
     const rate = this.last.angleTo(pilot.view) / Math.max(dt, 0.001)
     this.last.copy(pilot.view)
     const stride = pilot.interior ? pilot.interior.move.length() * 0.56
-      : pilot.walker && !pilot.paused ? Math.min(0.65, pilot.walker.velocity.length() * 270) : 0
+      : pilot.paused ? 0 : pilot.walker ? Math.min(0.65, pilot.walker.velocity.length() * 270) : 0.6 * pilot.arcade.load
     const dim = vr && pilot.vignette ? Math.min(0.9, Math.max(stride, rate * 1.6)) : 0
     shade.amount!.value += (dim - shade.amount!.value) * (1 - Math.exp(-dt * 8))
     // The bow shock only glows during a fast, dense entry. Reuse the optional comfort overlay.
@@ -310,7 +311,7 @@ export class Starship {
     this.shade.visible = shade.amount!.value > 0.01 || shade.heat!.value > 0.01
     const width = vr ? 1 : Math.min(1, aspect)
     const cruise = pilot.drive.active ? Math.log1p(pilot.drive.speed) / 20 : 0
-    const power = pilot.paused || pilot.impact || pilot.systems.lost ? 0 : pilot.jumpTime ? 1 : cruise || Math.log1p(pilot.output * 1000) / Math.log1p(IMPULSE * 1000)
+    const power = pilot.paused || pilot.impact || pilot.systems.lost ? 0 : pilot.jumpTime ? 1 : cruise || pilot.arcade.load || Math.log1p(pilot.output * 1000) / Math.log1p(IMPULSE * 1000)
     const heat = MathUtils.smoothstep(pilot.systems.kelvin, 490, 1010)
     const load = Math.max(heat, power)
     if (!pilot.paused) {
@@ -324,7 +325,7 @@ export class Starship {
       ship.quaternion.copy(pilot.view).invert().multiply(pilot.attitude)
       this.legs.mesh.visible = this.gear > 0
       if (this.gear) this.legs.settle(pilot.ground, MathUtils.smoothstep(this.gear, 0, 1))
-      const aft = cruise || (pilot.output ? Math.max(0, pilot.exhaust.z) * power : 0)
+      const aft = cruise || (pilot.output || pilot.arcade.active ? Math.max(0, pilot.exhaust.z) * power : 0)
       this.jets.visible = aft > 0.02
       this.jets.scale.z = 0.09 + aft * 0.62
       this.jets.material.uniforms.time!.value = this.time
@@ -490,10 +491,7 @@ export class Starship {
     const pin = tracked ? null : pilot.waypoint
     nav.material.uniforms.pin!.value = !!pin
     nav.material.uniforms.caution!.value = !!pin?.hazard
-    if (tracked) bearing.subVectors(tracked.position, pilot.position)
-    else if (pin) pin.aim(pilot.ground!, pilot.position, bearing)
-    else bearing.subVectors(pilot.target.position, pilot.position)
-    const dir = bearing.applyQuaternion(inverse.copy(root.quaternion).invert())
+    const dir = pilot.targetBearing(bearing).applyQuaternion(inverse.copy(root.quaternion).invert())
     const edge = Math.max(Math.abs(dir.x) / (0.49 * (vr ? 1.25 : Math.min(1.48, aspect))), Math.abs(dir.y) / 0.34)
     const away = edge > -dir.z
     nav.material.uniforms.edge!.value = away
@@ -503,7 +501,8 @@ export class Starship {
     const scale = 3 / Math.max(1e-8, edge, -dir.z)
     nav.position.set(dir.x * scale, dir.y * scale, -3)
     // A crossed ring marks the opposite direction when the ship flies backwards.
-    const path = pilot.world.motion(pilot.reference.body.id, relative).sub(pilot.velocity).negate().applyQuaternion(inverse)
+    const path = (pilot.arcade.active ? relative.copy(pilot.arcade.velocity) :
+      pilot.world.motion(pilot.reference.body.id, relative).sub(pilot.velocity).negate()).applyQuaternion(inverse)
     course.visible = nav.visible && !pilot.drive.active && Math.abs(path.z) > 0.001
     course.material.uniforms.retro!.value = path.z > 0
     if (course.visible) course.position.copy(path).multiplyScalar(-3 / path.z)

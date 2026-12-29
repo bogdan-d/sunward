@@ -169,7 +169,7 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
     listener.setScalar(0)
     if (ship.interior) listener.copy(ship.interior.position)
     if (headset.on) listener.add(headset.face)
-    if (ship.output) jets.at.copy(ship.exhaust).multiplyScalar(1.7)
+    if (ship.output || ship.arcade.load) jets.at.copy(ship.exhaust).multiplyScalar(1.7)
     for (const source of speakers) place(source)
     if (gear !== undefined && gear !== ship.gear) {
       actuator?.stop()
@@ -226,7 +226,7 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
     phase = stage
     alert = warning
 
-    const thrust = ship.impact || ship.systems.lost ? 0 : (ship.output / IMPULSE) ** 0.34
+    const thrust = ship.impact || ship.systems.lost ? 0 : ship.arcade.load || (ship.output / IMPULSE) ** 0.34
     const air = Math.min(1, ship.systems.space.pressure / 120000)
     const power = jump ? 1 : driving ? Math.min(1, Math.log1p(ship.drive.speed) / 19) : 0.52 * thrust
     smooth(main.gain, volume * (ship.external ? 0.52 : 1), t)

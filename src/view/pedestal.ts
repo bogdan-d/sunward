@@ -69,7 +69,7 @@ export class Pedestal {
 
   update(ship: Ship, hover: Control | null, held: Set<Control>, dt: number) {
     const { board, switches, travel } = this
-    const active = [ship.rotationAssist, ship.assist === 'damp', ship.gear, ship.headlights, ship.boost, ship.brake]
+    const active = [ship.manualArcade ? ship.arcade.leveling : ship.rotationAssist, ship.assist === 'damp', ship.gear, ship.headlights, ship.boost, ship.brake]
     let dirty = false
     for (const [i, key] of caps.entries()) {
       const down = active[i] || held.has(key) && i >= 4
@@ -87,7 +87,7 @@ export class Pedestal {
     const name = ship.target.body.name.toUpperCase()
     const command = ship.autopilot?.command
     const blocked = keys.filter(key => !enabled(ship, key))
-    board.write([name, command, ship.landed, active, blocked, hover, ...held].join('|'), (c) => {
+    board.write([name, command, ship.landed, ship.manualArcade, active, blocked, hover, ...held].join('|'), (c) => {
       const cyan = '#76edff', amber = '#ffb462', dim = '#63768a', white = '#e0edfa'
       c.fillStyle = '#071320'
       c.fillRect(0, 0, width, height)
@@ -109,7 +109,7 @@ export class Pedestal {
         const x = xCap(i), off = blocked.includes(key)
         const chosen = hover === key || held.has(key)
         const tint = off ? dim : chosen ? amber : active[i] ? cyan : white
-        board.line(labels[i]!, x, 233, 36, tint, 196)
+        board.line(key === 'Rotation assist' && ship.manualArcade ? 'LEVEL' : labels[i]!, x, 233, 36, tint, 196)
         c.fillStyle = off ? '#1a2631' : chosen ? amber : active[i] ? cyan : '#37546b'
         c.fillRect(x - 87, yCap - 70, 174, 140)
         c.fillStyle = '#040910'

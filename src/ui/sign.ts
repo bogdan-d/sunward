@@ -98,10 +98,17 @@ export function sign(app: App) {
         guide.heading, guide.text, 'Hide the menu to use the cockpit controls. Choose Seat to skip a step, end a lesson or start a new one.',
       ]
       else if (app.ship && (!sticks || app.ship.controls && app.ship.chartClose)) text = [
-        'Pinch or hold a trigger on the throttle or joystick, then move your hand. Release to coast.',
+        'Pinch or hold a trigger on the throttle or joystick, then move your hand. Release to ' + (app.ship.manualArcade ? 'slow down.' : 'coast.'),
         'Choose Chart on the right armrest to bring the planets closer. Touch or point to a planet to target it.',
         'Menu on the armrest opens or hides these panels. With bare hands, pinch empty space to do the same.',
         'Use Seat for flight lessons, turn speed or recentering.',
+      ]
+      else if (app.ship?.manualArcade && !app.ship.inspecting) text = [
+        'Arcade flight · Hide the menu with A or X to fly. Look around freely.',
+        app.stage.vessel!.inputs.settings.swapSticks ? 'Right stick moves. Left steers.' : 'Left stick moves. Right steers.',
+        'Click the steering stick to face the target. Right trigger to rise, left to descend.',
+        'Right grip boosts. Release to slow down or squeeze the left grip to stop.',
+        'Helm adjusts speed and levels the horizon. Seat has snap turns and comfort settings. B or Y exits.',
       ]
       else if (app.ship) text = [
         app.ship.inspecting ? 'Use the steering stick to orbit and the thrust stick to zoom. Select Inspect hull again to fly.' : 'Use controllers for manual flight. Look freely around the bridge.',

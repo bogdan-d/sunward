@@ -54,7 +54,10 @@ export class Vessel {
 
   get standoff() { return 0.22 }
   range(ship: Ship) { return this.position.distanceTo(ship.position) }
-  speed(ship: Ship) { return this.velocity.distanceTo(ship.velocity) }
+  speed(ship: Ship) {
+    return ship.arcade.active ? relative.subVectors(ship.velocity, this.velocity).add(ship.arcade.velocity).length()
+      : this.velocity.distanceTo(ship.velocity)
+  }
   captureRange(ship: Ship) { return this.port + (ship.mothership ? 0.0044 : 0.03) }
 
   /** Metres from capture in the port frame. Positive Z means there is still room to advance. */

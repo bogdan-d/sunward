@@ -231,12 +231,14 @@ export function panel(app: App, saves: FlightSaves) {
       const walk = { text: 'Walk outside', press: () => { ship.walk(0); board.mesh.visible = false } }
       const lift = { text: 'Lift off', press: () => ship.liftOff() }
       const carrier = ship.mothership
+      const { inputs } = app.stage.vessel!
       const lock = ship.rockets || !!ship.moored
       const shuttle = carrier ? carrier.lost ? null : ship.docking && !ship.docking.meet ? { text: 'Abort docking', press: () => ship.takeControl() }
         : ship.canDock(carrier) ? { text: 'Dock with Asteria', hint: distance(carrier.range(ship)), press: () => ship.dock() }
         : lock ? null : { text: 'Jump near Asteria', press: () => ship.jump(carrier) } : seat
       const gear = ship.jumpTime || ship.impact || ship.drive.active || ship.moored ? null : { text: 'Landing gear', on: ship.gear, press: () => ship.toggleGear() }
-      const hover = ship.ground && ship.ground.height < 30 && !ship.systems.offline && gear ? { text: 'Hover', on: ship.hovering, press: () => ship.hover() } : null
+      const hover = ship.ground && ship.ground.height < 30 && !ship.systems.offline && gear
+        ? { text: ship.arcadeMode && ship.hovering ? 'Resume Arcade' : 'Hover', on: ship.hovering, press: () => ship.hover() } : null
       const w = (WIDTH - 2 * PAD) / tabs.length
       tabs.forEach((text, i) => list.push({ x: left + i * w, w, y: 14, text, on: shipPage === text, press: () => {
         shipPage = text
@@ -288,7 +290,7 @@ export function panel(app: App, saves: FlightSaves) {
           ...FLYBY.map(key => ({ text: setup.label(key), press: () => setup.cycle(key) })), action('Gravity assist'),
           ...LAB.slice(3, -2).map(action), action('Reset flight')])
       } else if (shipPage === 'Seat') {
-        const { inputs, guide } = app.stage.vessel!
+        const { guide } = app.stage.vessel!
         const speed = (by: number) => {
           ship.sensitivity = Math.max(0.25, Math.min(2, ship.sensitivity + by))
           inputs.adjust({ sensitivity: ship.sensitivity })
@@ -337,11 +339,15 @@ export function panel(app: App, saves: FlightSaves) {
         hover,
       ])
       else if (shipPage === 'Helm') column(left, half, [
-        { text: '−  Power', press: () => ship.adjustPower(-5) },
-        { text: '+  Power', hint: (ship.acceleration / G).toFixed(1) + ' g', press: () => ship.adjustPower(5) },
-        { text: 'Rotation assist', on: ship.rotationAssist, press: () => ship.rotationAssist = !ship.rotationAssist },
+        ship.finiteFuel || ship.systems.simulation
+          ? { text: 'Rotation assist', on: ship.rotationAssist, press: () => ship.rotationAssist = !ship.rotationAssist }
+          : { text: 'Arcade flight', on: ship.arcadeMode, press: () => inputs.mode(ship, !ship.arcadeMode) },
+        ship.arcadeMode ? { text: '−  Flight speed', press: () => inputs.pace(ship, -1) }
+          : { text: '−  Power', press: () => ship.adjustPower(-5) },
+        ship.arcadeMode ? { text: '+  Flight speed', hint: ship.arcade.speed + '×', press: () => inputs.pace(ship, 1) }
+          : { text: '+  Power', hint: (ship.acceleration / G).toFixed(1) + ' g', press: () => ship.adjustPower(5) },
         carrier ? shuttle : ship.launchBlock ? null : { text: 'Launch Kestrel', press: () => { ship.launch(); board.mesh.visible = false } },
-        { text: 'Coast', on: ship.assist === 'coast', press: () => ship.setAssist('coast') },
+        { text: ship.arcadeMode ? 'Manual flight' : 'Coast', on: ship.assist === 'coast', press: () => ship.takeControl() },
         { text: 'Dampeners', on: ship.assist === 'damp', press: () => ship.setAssist('damp') },
         { text: 'Hold position', on: ship.assist === 'hold', press: () => ship.setAssist('hold') },
         { text: 'Stabilize orbit', on: ship.assist === 'orbit', press: () => ship.setAssist('orbit') },
@@ -378,6 +384,9 @@ export function panel(app: App, saves: FlightSaves) {
           text: s.body.name, on: ship.target === s, press: () => { if (!ship.jumpTime) ship.target = s },
         })),
         ...(worlds.length > 12 ? [{ text: 'More targets…', press: () => offset += 12 }] : []),
+        shipPage !== 'Helm' || ship.finiteFuel || ship.systems.simulation ? null :
+          ship.arcadeMode ? ship.manualArcade ? { text: 'Level horizon', press: () => { ship.levelFlight(); board.mesh.visible = false } } : null
+          : { text: 'Rotation assist', on: ship.rotationAssist, press: () => ship.rotationAssist = !ship.rotationAssist },
       ])
       return list
     }
@@ -621,7 +630,8 @@ export function panel(app: App, saves: FlightSaves) {
     const location = site ? Math.abs(site.latitude).toFixed(4) + (site.latitude < 0 ? '° S' : '° N')
       + '     ' + Math.abs(site.longitude).toFixed(4) + (site.longitude < 0 ? '° W' : '° E') : ''
     const systems = app.ship && !app.ship.walker && !app.ship.interior && !site && shipPage === 'Systems' ? telemetry(app.ship) : null
-    const room = ops ? ops.title + ops.readout + ops.tip + ops.stats?.join() : app.ship?.interior?.location ?? (shipPage === 'Saves' && app.ship ? saves.current.time + saves.note : '')
+    const launch = shipPage === 'Helm' && app.ship?.arcade.active && !app.ship.mothership ? app.ship.launchBlock : ''
+    const room = ops ? ops.title + ops.readout + ops.tip + ops.stats?.join() : app.ship?.interior?.location ?? (shipPage === 'Saves' && app.ship ? saves.current.time + saves.note : launch)
     board.write(room + location + (site?.status ?? '') + (app.ship?.lab.message ?? '') + (systems ? systems.join() + app.ship!.systems.status : '') + (app.ship?.reference.body.id ?? '') + (app.ship?.target.body.id ?? '') + (app.ship?.autopilot?.phase ?? '') + mass + '\n' + climate.join('\n') + '\n' + buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on} ${b.hint ?? ''}`).join('\n'), (ink) => {
       if (app.ship?.planning) {
         ink.fillStyle = '#071523'
@@ -708,7 +718,8 @@ export function panel(app: App, saves: FlightSaves) {
         }
         const note = app.ship.walker ? 'On foot' : systems ? app.ship.systems.status : app.ship.burn ? burnStatus(app.ship.burn)
           : app.ship.docking ? app.ship.docking.phase + ' · ' + app.ship.docking.target.name + ' · ' + distance(app.ship.docking.target.range(app.ship)) : app.ship.lab.message ||
-          (shipPage === 'Lab' ? 'Fire at target · Encounters start fresh' : shipPage === 'Helm' ? 'Frame · ' + app.ship.reference.body.name
+          (shipPage === 'Lab' ? 'Fire at target · Encounters start fresh' : shipPage === 'Helm' ? app.ship.finiteFuel || app.ship.systems.simulation
+            ? 'Orbital · Turn off fuel limits and simulation for Arcade' : launch ? 'Kestrel · ' + launch : 'Frame · ' + app.ship.reference.body.name
           : app.ship.autopilot ? app.ship.autopilot.phase + ' · ' + app.ship.autopilot.goal.body.name : 'Target · ' + app.ship.target.body.name)
         board.line(note, PAD + 22, HEIGHT - ROW - 14, 36, SOFT, WIDTH - 2 * PAD - 38)
       } else if (scenario) {

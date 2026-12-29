@@ -36,6 +36,25 @@ test('the packed grids place Olympus Mons, Hellas and the Pacific in the correct
   expect(earth.at(at(37, -109))).toBeGreaterThan(1)
 })
 
+test('a boosted arcade strafe climbs the rising ground on Olympus Mons', () => {
+  const world = new World()
+  world.update(9800, true)
+  const ship = new Ship(world, 'mars'), g = ship.ground!
+  g.heights = map('mars')
+  const site = at(17, -132), up = site.clone().applyQuaternion(g.host.spin)
+  ship.position.copy(g.host.position).addScaledVector(up, g.radius(site) + KEEL + 0.011)
+  ship.attitude.setFromUnitVectors(new Vector3(0, 0, -1), up.negate())
+  g.sample(ship)
+  ship.setArcade(true)
+  ship.arcade.speed = 4
+  ship.thrust.x = 1
+  ship.boost = true
+  for (let i = 0; i < 120; i++) ship.step(0.05)
+  expect(ship.impact).toBeNull()
+  expect(g.radius(g.local) - g.radius(site)).toBeGreaterThan(0.05)
+  expect(g.height).toBeGreaterThan(0.0099)
+})
+
 test('the gear can settle on a rotating world only within touchdown limits', () => {
   const attempt = (gear: boolean, down: number, drift: number, tilt: number) => {
     const ship = launch('earth'), g = ship.ground!, earth = g.host

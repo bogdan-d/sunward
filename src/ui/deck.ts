@@ -35,6 +35,7 @@ export function enabled(ship: Ship, key: Control) {
     case 'Previous target': case 'Next target': return !ship.jumpTime
     case 'Warp': return ship.canWarp
     case 'Landing gear': return ship.canToggleGear
+    case 'Rotation assist': return !ship.manualArcade || !ship.paused
     case 'Dampeners': case 'Boost': case 'Brake': return !ship.jumpTime && !ship.secured && !ship.impact && !ship.systems.offline
     case 'Headlights': return !ship.systems.lost
     default: return true
@@ -82,6 +83,7 @@ export function deckInput(app: App, menu: Panel) {
     } else if (control === '−' || control === '+') {
       const by = control === '+' ? 5 : -5
       if (ship.drive.active) ship.drive.adjust(by)
+      else if (ship.manualArcade) stage.vessel!.inputs.pace(ship, Math.sign(by))
       else ship.adjustPower(by)
     } else if (control === 'Warp') ship.toggleWarp()
     else if (control === 'Orbit') ship.command('Enter orbit')
@@ -91,6 +93,7 @@ export function deckInput(app: App, menu: Panel) {
     else if (control === 'Jump') ship.jump()
     else if (control === 'Take control') ship.takeControl()
     else if (control === 'Dampeners') ship.setAssist(ship.assist === 'damp' ? 'coast' : 'damp')
+    else if (control === 'Rotation assist' && ship.manualArcade) ship.levelFlight()
     else if (control === 'Rotation assist') ship.rotationAssist = !ship.rotationAssist
     else if (control === 'Landing gear') ship.toggleGear()
     else if (control === 'Headlights') ship.headlights = !ship.headlights
@@ -171,7 +174,7 @@ export function deckInput(app: App, menu: Panel) {
       } else if (grab.control === 'Joystick' && !ship.docking?.manual) {
         ship.turn.x = -deflection(offset.z)
         ship.turn.y = -deflection(offset.x)
-        if (grab.untwist && hand.grip) {
+        if (grab.untwist && hand.grip && !ship.manualArcade) {
           twist.multiplyQuaternions(hand.grip, grab.untwist)
           // Project the relative rotation onto the stick's upright axis, taking the shorter arc.
           const angle = 2 * Math.atan2(twist.w < 0 ? -twist.y : twist.y, Math.abs(twist.w))
@@ -194,7 +197,11 @@ export function deckInput(app: App, menu: Panel) {
       }
       turn.y = 0
     }
-    turn.multiplyScalar(0.64 * ship.sensitivity)
+    if (ship.manualArcade && !ship.interior) {
+      turn.x *= Math.sqrt(Math.abs(turn.x))
+      turn.y *= Math.sqrt(Math.abs(turn.y))
+      turn.clampLength(0, 1).multiplyScalar(1.15 * ship.sensitivity)
+    } else turn.multiplyScalar(0.64 * ship.sensitivity)
   }
   return { hit, begin, pinch, end, reset, apply, grabs, consumed }
 }

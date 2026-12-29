@@ -55,6 +55,7 @@ export function flightReadings(ship: Ship) {
   const offset = target.position.clone().sub(position)
   const range = offset.length()
   const relative = world.motion(target.body.id).sub(velocity).negate()
+  if (ship.arcade.active) relative.add(ship.arcade.velocity)
   if (ship.drive.active) relative.add(new Vector3(0, 0, -ship.drive.speed).applyQuaternion(ship.attitude))
   const closing = offset.normalize().dot(relative)
   const eta = closing > 0.001 ? Math.max(0, range - (target === host ? radius : target.body.radius)) / closing : Infinity
@@ -64,10 +65,11 @@ export function flightReadings(ship: Ship) {
   const course = compact?.course ?? (mu && p.lengthSq() ? apsides(p, v, mu) : null)
   const orbit = !compact && course ? Orbit.fromState(p, v.clone().multiplyScalar(SECONDS_PER_DAY), mu * SECONDS_PER_DAY ** 2, 0) : null
   const hit = compact?.hit ?? (orbit && course && course.near < radius ? orbit.inwardCrossing(radius) * SECONDS_PER_DAY : Infinity)
+  // The carrier would coast on shuttle launch, even when the pilot is holding still in Arcade.
   const threat = otherThreat(ship, host, hit)
-  const danger = ship.impact || ship.landed || ship.drive.active || ship.jumpTime || !Number.isFinite(threat.seconds)
+  const danger = ship.impact || ship.landed || ship.drive.active || ship.jumpTime || ship.arcade.active || !Number.isFinite(threat.seconds)
     ? null : { body: threat.body ?? host, seconds: threat.seconds }
-  return { host, target, radius, p, v, course, orbit, compact, model, hit, danger, closing, eta, ...attitude(ship, host) }
+  return { host, target, radius, p, v, course, orbit, compact, model, hit, danger, coastImpact: threat.seconds, closing, eta, ...attitude(ship, host) }
 }
 
 export type FlightReadings = ReturnType<typeof flightReadings>

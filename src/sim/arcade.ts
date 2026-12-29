@@ -1,0 +1,198 @@
+import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three'
+import type { Ship } from './ship.ts'
+import type { State } from './world.ts'
+import type { Vessel } from './vessel.ts'
+import { LIGHT_SPEED } from './relativity.ts'
+import { surfaceMotion } from './hazards.ts'
+
+export const speeds = [0.25, 0.5, 1, 2, 4] as const
+const right = new Vector3(1, 0, 0), rotation = new Quaternion()
+const wish = new Vector3(), away = new Vector3(), axis = new Vector3()
+const level = new Quaternion(), basis = new Matrix4(), zero = new Vector3()
+const pitchLimit = Math.PI / 2 - 0.0001
+
+/** Manual exploration drive. Like warp, travel is separate from the velocity handed back to orbital flight. */
+export class ArcadeFlight {
+  enabled = false
+  speed = 1
+  active = false
+  facing = false
+  leveling = false
+  pitch = 0
+  readonly velocity = new Vector3()
+  private readonly travel = new Vector3()
+  private kick = 0
+  private boosting = false
+  private readonly offset = new Vector3()
+  private frame?: State | Vessel
+  private rotating = false
+
+  get load() { return Math.min(1, this.travel.length() * 0.58) }
+  get dodging() { return this.kick > 0 }
+
+  /** Keyboard taps can begin and end between animation frames. */
+  dodge(ship: Ship) {
+    if (this.boosting || ship.brake || ship.paused) return
+    this.travel.copy(ship.thrust)
+    if (!this.travel.lengthSq()) this.travel.z = -1
+    this.travel.applyQuaternion(ship.attitude).setLength(3.6)
+    this.kick = 0.14
+    this.boosting = true
+  }
+
+  private brake() {
+    this.travel.setScalar(0)
+    this.velocity.setScalar(0)
+    this.kick = 0
+    this.boosting = false
+  }
+
+  halt() {
+    this.facing = this.leveling = false
+    this.brake()
+  }
+
+  hold() {
+    this.halt()
+    this.active = true
+  }
+
+  reset() {
+    this.halt()
+    this.active = false
+    this.pitch = 0
+  }
+
+  /** Undo the current pitch to find the yaw axis in ship coordinates. */
+  steer(attitude: Quaternion, pitch: number, yaw: number) {
+    const tilted = MathUtils.clamp(this.pitch + pitch, -pitchLimit, pitchLimit)
+    axis.set(0, Math.cos(this.pitch), -Math.sin(this.pitch))
+    attitude.multiply(rotation.setFromAxisAngle(axis, yaw))
+    attitude.multiply(rotation.setFromAxisAngle(right, tilted - this.pitch)).normalize()
+    this.pitch = tilted
+  }
+
+  /** Bring the marker to the nose without rolling, even when it starts behind us. */
+  face(ship: Ship, dt: number, rate = 1) {
+    const to = ship.targetBearing(wish).normalize().applyQuaternion(rotation.copy(ship.attitude).invert())
+    to.applyAxisAngle(right, this.pitch)
+    const yaw = Math.abs(to.x) + Math.abs(to.z) < 1e-8 ? 0 : Math.atan2(-to.x, -to.z)
+    const pitch = Math.asin(MathUtils.clamp(to.y, -1, 1)) - this.pitch
+    const angle = Math.hypot(yaw, pitch)
+    if (!to.lengthSq()) return true
+    // Even a tenth of a degree can miss a planet over interplanetary distances.
+    const aligned = angle < 0.002
+    const fraction = aligned ? 1 : Math.min(1 - Math.exp(-dt * 11), dt * rate / angle)
+    this.steer(ship.attitude, pitch * fraction, yaw * fraction)
+    return aligned
+  }
+
+  /** Match the local horizon on request. Never force a roll on a headset wearer. */
+  level(ship: Ship, dt: number, headset: boolean) {
+    const up = away.subVectors(ship.position, ship.host.position).normalize()
+    const direction = wish.set(0, 0, -1).applyQuaternion(ship.attitude).projectOnPlane(up)
+    if (direction.lengthSq() < 1e-8) direction.copy(right).applyQuaternion(ship.attitude).cross(up).negate()
+    level.setFromRotationMatrix(basis.lookAt(zero, direction, up))
+    ship.attitude.rotateTowards(level, dt * (headset ? 0.7 : 2.4))
+    this.pitch = 0
+    this.leveling = ship.attitude.angleTo(level) > 0.001
+  }
+
+  /** Find the closest surface, independently of navigation target or pinned instruments. */
+  private clearance(ship: Ship) {
+    const { position, ground } = ship
+    let gap = Infinity, anchorGap = Infinity
+    this.frame = ship.host
+    for (const s of ship.world.states) {
+      if (!s.exists) continue
+      // Warp's stand-off radius can enclose an entire black-hole encounter.
+      const d = s === ground?.host ? ground.height : position.distanceTo(s.position) - s.body.radius
+      gap = Math.min(d, gap)
+      // Slow down on approach, but don't hitch a ride on a distant passing probe.
+      if (d < anchorGap && (s.body.kind !== 'craft' || d < 50 &&
+        (ship.target === s || ship.world.motion(s.body.id, wish).distanceToSquared(ship.velocity) < 0.01))) {
+        anchorGap = d
+        this.frame = s
+      }
+    }
+    // Reserve room for the hull and solar arrays. Docking controls handle the final approach.
+    for (let i = -1; i < ship.traffic.length; i++) {
+      const craft = i < 0 ? ship.mothership : ship.traffic[i]
+      if (!craft || craft.lost) continue
+      const d = craft.range(ship) - craft.clearance
+      if (d < gap) {
+        if (d < 50 && (craft === ship.contact || craft.velocity.distanceToSquared(ship.velocity) < 0.01)) this.frame = craft
+        gap = d
+      }
+    }
+    this.rotating = ground?.host === this.frame && ground.height < 50
+    return Math.max(0, Math.min(gap, ship.field?.nearest ?? Infinity))
+  }
+
+  /** Stick response, braking and the distance covered use wall time, even at 100×. */
+  move(ship: Ship, dt: number, headset: boolean) {
+    this.active = true
+    const gap = this.clearance(ship)
+    wish.copy(ship.thrust).clampLength(0, 1)
+    const boost = ship.boost && !ship.brake
+    if (boost && !wish.lengthSq()) wish.z = -1
+    wish.applyQuaternion(ship.attitude)
+    // A desktop tap dodges in the chosen direction. In VR ease into boost without a camera kick.
+    if (!headset && boost) this.dodge(ship)
+    this.boosting = boost
+    let limit = 1000 * LIGHT_SPEED
+    if (ship.brake) this.brake()
+    else if (this.kick > 0) this.kick = Math.max(0, this.kick - dt)
+    else {
+      const response = boost ? 0.15 : wish.lengthSq() ? 0.18 : 0.24
+      const decay = Math.exp(-dt / response)
+      // Leaving a gravity well can increase the local speed scale faster than drag slows us.
+      if (!wish.lengthSq()) limit = this.velocity.length() * decay
+      this.travel.lerp(wish.multiplyScalar(boost ? 2.7 : 1), 1 - decay)
+      if (this.travel.lengthSq() < 1e-6) this.travel.setScalar(0)
+    }
+    const frame = this.frame!
+    const offset = this.offset.subVectors(ship.position, frame.position)
+    const pace = this.speed * (headset ? 0.48 : 0.9)
+    this.velocity.copy(this.travel).multiplyScalar(Math.max(gap, 0.025) * pace)
+    // A single step cannot consume the whole approach. At the surface allow an escape or a strafe.
+    this.velocity.clampLength(0, Math.min(limit, Math.max(gap, 0.025) * 0.25 / dt))
+    if (gap < 0.1) {
+      const outward = away.copy(offset).normalize()
+      const inward = -this.velocity.dot(outward)
+      const descent = Math.max(0, gap - 0.01) * Math.min(1.5, 0.25 / dt)
+      if (inward > descent) this.velocity.addScaledVector(outward, inward - descent)
+    }
+    offset.addScaledVector(this.velocity, dt)
+    if (this.rotating) {
+      const ground = ship.ground!
+      offset.applyQuaternion(rotation.copy(ground.host.spin).invert())
+      // Check the terrain under the new position. A radial descent limit alone misses rising slopes.
+      if (ground.height < 1) {
+        const normal = away.copy(offset).normalize()
+        const floor = ground.radius(normal) + ground.bottom(ship.gear) + Math.min(0.01, Math.max(0.001, ground.height))
+        const lift = floor - offset.length()
+        if (lift > 0) {
+          offset.addScaledVector(normal, lift)
+          this.velocity.addScaledVector(normal.applyQuaternion(ground.host.spin), lift / dt)
+        }
+      }
+    }
+  }
+
+  /** Keep a stopped ship alongside a moving planet or station as the system advances. */
+  follow(ship: Ship) {
+    const frame = this.frame!
+    if ('body' in frame) {
+      if (!frame.exists) return this.reset()
+      if (this.rotating) {
+        this.offset.applyQuaternion(frame.spin)
+        surfaceMotion(ship.world, frame, this.offset, ship.velocity)
+      } else ship.world.motion(frame.body.id, ship.velocity)
+    } else {
+      if (frame.lost) return this.reset()
+      ship.velocity.copy(frame.velocity)
+    }
+    ship.position.addVectors(frame.position, this.offset)
+  }
+}

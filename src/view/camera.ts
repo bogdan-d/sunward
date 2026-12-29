@@ -88,6 +88,7 @@ export class Rig {
   private readonly now: Shot = { yaw: 0.6, pitch: 0.42, reach: 400 }
   private readonly goal: Shot = { ...this.now }
   private readonly drift = { yaw: 0, pitch: 0 }
+  private boostFov = 0
   private flight: Flight | null = null
   private held = false
   /** how much further back the shape of the window made us stand, last frame */
@@ -474,7 +475,8 @@ export class Rig {
       // Retain enough horizontal room for the buggy or a close pair of stars in portrait.
       const wide = walker || (!ship.external && !ship.interior && this.world.sandbox?.binary)
       const lens = wide ? clamp(0.5 / camera.aspect, Math.tan(34 * Math.PI / 180), 1.12) : 0
-      camera.fov = wide ? 360 / Math.PI * Math.atan(lens / (walker?.magnification ?? 1)) : 68
+      this.boostFov = calm.matches || !ship.arcade.active ? 0 : damp(this.boostFov, ship.arcade.dodging || ship.boost ? 5 : 0, 9, dt)
+      camera.fov = wide ? 360 / Math.PI * Math.atan(lens / (walker?.magnification ?? 1)) : 68 + this.boostFov
       camera.near = metre * 0.05
       camera.clearViewOffset()
       camera.updateMatrixWorld()

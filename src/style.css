@@ -523,6 +523,9 @@ body[data-pilot] > :not(canvas, .flight, .curtain, .loading, .diagnostics), body
 .ops-tabs button { padding: 8px 0; border-bottom: 2px solid transparent; }
 .ops-tabs button[aria-current] { border-color: #86daf6; }
 .helm .ops-tabs button[aria-current]::after { content: none; }
+.flight-mode .ops-tabs, .helm fieldset .ops-tabs { margin-bottom: 6px; }
+.flight-mode button, .helm fieldset .ops-tabs button { flex: 1; }
+.flight-mode p { color: #adc8dc; font-size: 15px; }
 .ops-stats:not([hidden]) { display: grid; grid-template-columns: auto 1fr; gap: 6px; margin-top: 15px; font-size: 15px; }
 .ops-stats dt { color: #adc8dc; }
 .ops-stats dd { text-align: right; font-variant-numeric: tabular-nums; }

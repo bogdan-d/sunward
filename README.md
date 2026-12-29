@@ -39,29 +39,40 @@ In free roam you slow down near a world and speed up in open space. Use `−` an
 
 ### Flying Asteria
 
-Press `J` or choose **View → Pilot ship**. Open **Controls → Lessons** on screen or **Seat** in VR. **First flight** takes you through steering, thrust, coasting and braking. **Navigation** teaches target selection, tracking and taking back control. **Landing** follows an assisted descent through touchdown and lift-off into a hover. Start the first two in orbit. In a low hover, turning off lift to face a target can cause a crash.
+Press `J` or choose **View → Pilot ship**. New flights start in **Arcade**. Click the sky and move the mouse to steer. Hold `W` to fly toward the white sight, then let go to slow down. Press `Esc` to release the mouse. Dragging or the arrow keys also work. Choose **Helm → Orbital** to fly with gravity and inertia. The browser remembers your choice for new flights.
+
+**Arcade** keeps your starting orbit until you move or brake. Your speed rises in open space and falls near worlds, terrain and other craft. Use the cockpit scroll wheel, `−` and `=` (or `+`), or **Helm → Flight speed** to set it from ¼× to 4× independently of flight time. Tap `Space` for a quick dodge in the direction you're moving, or forward from rest. Hold for boost. `Shift` also works while you hold a movement key. Release the controls to slow down or press `X` to stop immediately.
+
+Press `Z` to turn toward the amber marker, including a selected landing site. For a low pass, press `R` to level the ship with the local horizon, then fly forward. The ship keeps a small gap above the ground. After a manual warp, Arcade holds you near the world you reached.
+
+Arcade travel is an exploration aid. The ship hands its local frame's velocity back to orbital flight when you switch modes or start a maneuver. Warp, burns, autopilot, manual docking and hover keep their own controls. Limited fuel and systems simulation require orbital flight. For a touchdown, use **Autopilot → Land** or **Hover** below 30 km. Resuming a saved arcade flight keeps the selected speed and releases the controls. Older saves resume in Orbital.
+
+With a standard gamepad in Arcade, fly with the left stick and steer with the right. Use the left and right triggers to descend and rise, A to dodge or boost, B to brake and LB to face the target.
+
+Open **Controls → Lessons** on screen or **Seat** in VR. **First flight** takes you through steering, thrust, slowing down and braking. **Navigation** teaches target selection, tracking and taking back control. **Landing** follows an assisted descent through touchdown and lift-off into a hover. Start the first two in orbit. In Orbital, turning off lift to face a target during a low hover can cause a crash.
 
 Lessons use your current flight. The prompts follow what the ship actually does. **End lesson** leaves the course, autopilot and time setting alone. **Flight tips** gives a brief explanation when you engage the dampeners or switch modes. You can turn tips off and keep the lessons.
 
 In **Controls → Keys**, select a flight action and press a key. An occupied key swaps the two actions. Reserved shortcuts stay in place. `Esc` cancels a change. **Reference** and the lessons show your current keys. **Restore default keys** returns to the table below. Free roam, walking and the rover keep their own bindings.
 
-Use **Controls → Steering** for turn speed, inverted pitch, vibration and flight tips. Inversion applies to dragging and VR steering. Your browser saves these settings and the flight key layout on this device when storage is available. Loading a saved flight restores that flight’s turn speed.
+Use **Controls → Steering** for turn speed, inverted pitch, vibration and flight tips. Inversion applies to mouse and stick steering. Your browser saves these settings and the flight key layout on this device when storage is available. Loading a saved flight restores that flight’s turn speed.
 
 Try a lunar orbit. Select **Moon** under Navigation and press **Jump**. Set flight time to **100×** and watch the Moon move across the window. Turn to follow it. Your nose points along the white sight, while the cyan marker shows your direction of travel when it's in view. The amber marker points to the navigation target.
 
 | Desktop | Flight control |
 |---|---|
 | Drag or arrows | Pitch and yaw |
-| `Z` / `X` | Roll |
+| `Z` / `X` | Arcade turns to face the target once / brakes. Orbital rolls left / right. |
+| `Tab` / right mouse while captured | Face target / brake |
 | `W` / `S`, `A` / `D`, `Q` / `E` | Forward / reverse, strafe, descend / rise |
-| `−` / `+` | Reduce / increase engine power |
-| `I` / `R` | Toggle inertial dampeners / rotation assist |
+| `−` / `+` | Change arcade speed or orbital engine power |
+| `I` / `R` | Toggle inertial dampeners / level with the horizon in Arcade or toggle rotation assist in Orbital |
 | `N` / `M` | Toggle navigation instruments / star chart and engineering display |
-| `Shift` + drag / `C` | Look around the bridge / center the camera |
+| `Shift` + drag in Orbital / `C` | Look around the bridge / center the camera |
 | Drag / scroll in Chase | Orbit the ship / zoom |
 | `K` / `O` | Hold position / stabilize orbit |
-| Hold `Shift` with thrust | Boost |
-| Hold `Space` | Brake relative to the world named under Speed |
+| `Shift` with a movement key | Tap to dodge or hold to boost in Arcade. Hold with thrust for orbital boost. |
+| `Space` | Tap to dodge or hold to boost in Arcade. In warp or Orbital, cut warp and brake. |
 | `F`, then `W` / `S` | Toggle manual warp, then increase / decrease warp speed |
 | `[` / `]`, then `G` | Select a destination, then jump into orbit |
 | `H` | Toggle headlights, including on foot |
@@ -80,9 +91,9 @@ Try a lunar orbit. Select **Moon** under Navigation and press **Jump**. Set flig
 | `T` / `P` | Cycle flight time through 1×, 10× and 100× / pause |
 | `V` / `Esc` | Switch camera / exit ship |
 
-Flight uses real distances and Newtonian gravity. Turning changes where thrust points. Speed and altitude refer to the body with the strongest local gravity gradient (GM divided by distance cubed) unless you pin a world in **Helm**. Pin Earth, then select the Moon to see how fast you're approaching it while keeping Earth as your braking reference. Flight starts at 1× and runs independently of the timeline. Leaving restores the original date, speed, scale and experiment.
+Orbital flight uses real distances and Newtonian gravity. Turning changes where thrust points. Speed and altitude refer to the body with the strongest local gravity gradient (GM divided by distance cubed) unless you pin a world in **Helm**. Pin Earth, then select the Moon to see how fast you're approaching it while keeping Earth as your braking reference. Flight starts at 1× and runs independently of the timeline. Leaving restores the original date, speed, scale and experiment.
 
-On screen and in VR, open **Helm** to adjust engine power and flight assistance. You start at 1 g with rotation assist on and linear coasting. With rotation assist off, a stick or arrow adds spin and opposite input arrests it. **Dampeners** gradually match the reference world's velocity when you release thrust. **Hold position** keeps your offset from that world's centre as it moves. **Stabilize orbit** steers velocity toward a circular orbit in the current plane. Both holds pin the reference and disengage on manual thrust or braking. **Brake** estimates stopping distance at maximum thrust, ignoring changes in gravity.
+In Orbital, open **Helm** to adjust engine power and flight assistance. You start at 1 g with rotation assist on and linear coasting. With rotation assist off, a stick or arrow adds spin and opposite input arrests it. **Dampeners** gradually match the reference world's velocity when you release thrust. **Hold position** keeps your offset from that world's centre as it moves. **Stabilize orbit** steers velocity toward a circular orbit in the current plane. Both holds pin the reference and disengage on manual thrust or braking. **Brake** estimates stopping distance at maximum thrust, ignoring changes in gravity.
 
 **Instruments** show your attitude relative to the reference world. A pink crossed ring marks retrograde, opposite the cyan direction of travel. The plot predicts coasting under that world's gravity alone, starting at the white dot. Periapsis and apoapsis are heights above the surface. During warp the plot shows the path you'd take at impulse. ETA assumes constant closing speed toward your target. Impact predictions also check nearby bodies over the next two minutes using relative motion. Further thrust, drag and other bodies' gravity can change the outcome.
 
@@ -127,7 +138,7 @@ In the **Shuttle bay**, turn left at the rail for the Kestrel console. Use **Wor
 
 ### Flying Kestrel
 
-In orbit, choose **Coast** on the helm and stay at least 30 km clear of the surface. Open the **Bay doors** and choose **Launch Kestrel** on the shuttle bay console. **Helm → Launch Kestrel** is a shortcut from the chair. You’ll be looking back at Asteria from 100 m astern and drifting apart at 1.5 m/s.
+Start in orbit at least 30 km above the surface. Asteria coasts under gravity while you're away. If an Arcade hold would leave her on a collision course, use **Jump** to enter orbit first. In Orbital, choose **Coast** on the helm. Open the **Bay doors** and choose **Launch Kestrel** on the shuttle bay console. **Helm → Launch Kestrel** is a shortcut from the chair. You’ll be looking back at Asteria from 100 m astern and drifting apart at 1.5 m/s.
 
 Kestrel uses the same flight controls, landing survey and spacesuit as Asteria. It has its own power, temperature, shields and hull. Its landing footprint is much smaller. Lynx and the walkable decks stay aboard Asteria. The carrier coasts under gravity even while you’re on the ground. Its heading and system reserves stay fixed. Leave it on a safe trajectory. If it hits a world, **Lab → Reset flight** starts over.
 
@@ -175,7 +186,7 @@ The pin shows elevation above the local datum, slope across the landing pads and
 
 The Moon includes [NASA’s six Apollo lunar module locations](https://nssdc.gsfc.nasa.gov/planetary/lunar/lunar_sites.html) and [Tycho](https://planetarynames.wr.usgs.gov/SearchResults?Feature+Name=Tycho&Target=16_Moon). [Mars landmarks](https://planetarynames.wr.usgs.gov/SearchResults?Target=20_Mars) mark approximate feature centres. The coordinates refer to the real worlds. Small-scale terrain is generated and the landing survey describes the simulation.
 
-For a manual landing, choose **Autopilot → Hover** below 30 km. This lowers the gear and matches the rotating ground. Move with `W A S D`, rise with `E` and lower the ship with `Q`. Releasing the controls stops the drift. Hold `Shift` for faster translation and release it before touchdown. To resume free flight, retract the gear and choose **Coast**.
+For a manual landing, choose **Autopilot → Hover** below 30 km. This lowers the gear and matches the rotating ground. Move with `W A S D`, rise with `E` and lower the ship with `Q`. Releasing the controls stops the drift. Hold `Shift` for faster translation and release it before touchdown. To resume free flight, choose **Resume Arcade** or retract the gear. In Orbital, retract the gear and choose **Coast**.
 
 The left instrument shows ground clearance, vertical speed, drift, slope and tilt. Touch down on dry ground with the gear down, vertical speed at most 3 m/s, drift at most 2 m/s, tilt at most 12° and slope at most 14°. A bad contact ends the approach. Use **Jump** to recover in orbit. In **Simulation**, a crash destroys the hull.
 
@@ -404,15 +415,17 @@ The menu floats above your left controller or wrist. Move your left hand to posi
 
 Choose **View → Pilot ship** to sit on Asteria's bridge. The menu folds away so you can look down at the controls. Open it again with **Menu** on the right armrest, A or X, or by pinching empty space. The left panel also switches cameras and changes flight time. In **Chase camera**, enable **Inspect hull** and use the right stick to orbit and the left to zoom. Select **Inspect hull** again to return to the flight controls.
 
+In **Arcade**, the sticks fly the ship relative to its nose. You can look around without changing course. Small stick movements make fine corrections. The right grip eases into boost, with no sudden dodge or camera zoom. Release to slow down. Open **Helm** for flight speed and **Level horizon**, or switch off **Arcade flight** for orbital controls. Close the menu to resume steering.
+
 Hold a trigger while pointing at a lever, squeeze a grip beside it or pinch with a tracked hand. A cyan dot marks a control, amber means held. You can fly with both hands. Release either lever to center it. Opening the menu releases both.
 
 | On the bridge | How to use it |
 | --- | --- |
 | Left throttle | Push to accelerate, pull for reverse. Move sideways to strafe or vertically to rise and descend. |
-| Right stick | Push or pull to pitch, move sideways to turn, twist your wrist to roll. |
-| Armrests | **−** and **+** change engine power or warp speed. **Warp** toggles the drive. **Chart** brings the model within reach. Touch a world to select it, then press **Orbit**. |
+| Right stick | Push or pull to pitch, move sideways to turn. In Orbital, twist your wrist to roll. |
+| Armrests | **−** and **+** change arcade speed, orbital engine power or warp speed. **Warp** toggles the drive. **Chart** brings the model within reach. Touch a world to select it, then press **Orbit**. |
 | Navigation strip | Use the arrows to change target. Tap its name to bring the chart closer. **Face**, **Go to**, **Jump** and **Land** act on the target. **Lift** appears after touchdown. **Cut** takes back manual control. |
-| Switches | Tap **Stabilize**, **Damp**, **Gear** or **Lights** to toggle rotation assist, velocity damping, landing gear or headlights. Hold **Boost** or **Brake** for as long as needed. |
+| Switches | **Level** aligns with the local horizon in Arcade. **Stabilize** toggles rotation assist in Orbital. **Damp**, **Gear** and **Lights** toggle velocity damping, landing gear and headlights. Hold **Boost** or **Brake** for as long as needed. |
 
 Tap the switches and screens with a tracked fingertip, or aim and press the trigger. Lift your finger before touching another switch. An unavailable control dims until the ship can use it.
 
@@ -425,8 +438,9 @@ Under **Seat**, choose a flight lesson. Look above the windshield for the curren
 | Thrust and strafe | Left stick |
 | Toggle manual warp / adjust speed | Click the left stick / tilt it forward or back |
 | Pitch and yaw | Right stick |
-| Roll | Click and hold the right stick while tilting it sideways |
-| Boost while thrusting / brake | Right grip / left grip |
+| Face target in Arcade | Click the right stick |
+| Roll in Orbital | Click and hold the right stick while tilting it sideways |
+| Boost / brake | Right grip / left grip |
 | Descend / rise | Left / right trigger with the menu hidden |
 | Toggle menu / exit ship | A or X / B or Y |
 

@@ -110,7 +110,10 @@ export class App {
     rig.release(0, 0)
     rig.ship = new Ship(world, from)
     stage.vessel!.board(rig.ship)
-    rig.ship.sensitivity = stage.vessel!.inputs.settings.sensitivity
+    const { sensitivity, arcade, speed } = stage.vessel!.inputs.settings
+    rig.ship.sensitivity = sensitivity
+    rig.ship.arcade.enabled = arcade
+    rig.ship.arcade.speed = speed
     rig.ship.instruments = stage.headset.on || rig.camera.aspect >= 0.78
     rig.ship.chart = stage.headset.on || rig.camera.aspect >= 1.15
     this.onChange()
@@ -627,7 +630,7 @@ export class App {
   // --- every frame ---
 
   step(dt: number, beforeRender?: () => void) {
-    if (this.ship) this.ship.step(dt)
+    if (this.ship) this.ship.step(dt, this.stage.headset.on)
     else this.advance(dt)
     this.stage.update(dt)
     beforeRender?.()
