@@ -35,8 +35,8 @@ export class SolarEclipse {
   readonly group = groundSky(fragmentShader, this.uniforms)
 
   /** Framed enlarges both discs up to 24×, backing off near the horizon. In true scale −Z is north, +X east. */
-  update(ut: number, observer: EclipseObserver = LUXOR, framing: 'framed' | 'true' = 'framed') {
-    const sky = solarEclipseAt(ut, observer), u = this.uniforms, site = observer.landscape ? sites[observer.landscape] : 0
+  update(ut: number, observer: EclipseObserver = LUXOR, framing: 'framed' | 'true' = 'framed', sky = solarEclipseAt(ut, observer)) {
+    const u = this.uniforms, site = observer.landscape ? sites[observer.landscape] : 0
     if (!u.uShore.value || u.uSite.value !== site) {
       u.uShore.value?.dispose()
       u.uShore.value = panorama(observer.landscape)
@@ -49,7 +49,8 @@ export class SolarEclipse {
     u.uSun.value.set(Math.sin(bearing) * Math.cos(elevation), Math.sin(elevation), -Math.cos(bearing) * Math.cos(elevation))
     u.uRight.value.set(Math.cos(bearing), 0, Math.sin(bearing))
     u.uRadius.value = Math.tan(sky.sunRadius * zoom)
-    u.uMoon.value.set(sky.right, sky.up, sky.moonRatio)
+    // Hide the antialiased edge as well when the experiment removes the Moon.
+    u.uMoon.value.set(sky.right, sky.up, sky.moonRatio || -1)
     u.uRoll.value = sky.parallacticAngle
     const phase = (ut % 1) * Math.PI * 48
     u.uFlow.value.set(Math.cos(phase), Math.sin(phase))

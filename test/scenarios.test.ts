@@ -18,7 +18,9 @@ test('each scenario recreates its initial conditions after saving, and an extrem
     const { sim } = prepareScenario(scenario)
     const run = unpack(JSON.parse(JSON.stringify(archive(sim, 0)))).history
     const fresh = prepareScenario(scenario).sim.snapshot()
-    expect(run.frames.at(-1)!.state.every((x, i) => x === fresh.state[i])).toBeTrue()
+    const restarted = run.frames[run.setup]!
+    expect(restarted.state.every((x, i) => x === fresh.state[i])).toBeTrue()
+    expect(restarted.layout.bodies.map(b => b.radius)).toEqual(fresh.layout.bodies.map(b => b.radius))
     const variant = prepareScenario(scenario, [2100, ...scenario.parameters.map((p) => p.options.at(-1)!)])
     expect(variant.sim.has(variant.view.focus)).toBeTrue()
     const saved = unpack(archive(variant.sim, 5))

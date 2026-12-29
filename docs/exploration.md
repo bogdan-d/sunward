@@ -1,6 +1,6 @@
 # Sunward exploration plan
 
-**Phases 1–4 implemented.** Next up is Phase 5, discovery and navigation. Physical headset checks remain open below.
+**All five phases implemented.** Discover brings together 27 dated Moments, 28 scenarios and eight encounters. The two physical Quest 3 checks remain open below.
 
 These phase numbers belong to exploration. See the [project checklist](../FOLLOWUP.md) for flight, physics and combat work.
 
@@ -10,7 +10,7 @@ These phase numbers belong to exploration. See the [project checklist](../FOLLOW
 - **Scenarios** let the pilot change the starting conditions and see what the simulation produces. Keep hypothetical setups clearly labelled and separate from the real timeline.
 - **Encounters** let the pilot visit unusual environments in person, especially from the cockpit in VR. Explain which effects are simulated and which are visual approximations.
 
-At the start of this plan, Sunward has [13 Moments](../src/data/moments.ts) and [16 scenarios](../src/sim/scenarios.ts). Build on the existing catalogue, flight controls and experiment timeline. Three telescope Moments currently have no VR view.
+Sunward started with [13 Moments](../src/data/moments.ts) and [16 scenarios](../src/sim/scenarios.ts). The catalogue uses the same flight controls and experiment timeline as the rest of the app.
 
 ## Phase 1 — Rare celestial events
 
@@ -110,18 +110,32 @@ The [eight illustrations](../src/data/encounters.ts) run on a separate, reversib
 
 ## Phase 5 — Discovery and navigation
 
-- [ ] **Discover.** Bring Moments, scenarios and encounters together in a visual catalogue with previews, categories and short descriptions.
-- [ ] **Surprise me.** Open a random event at a useful viewpoint.
-- [ ] **Event timeline.** Browse historical and predicted events chronologically.
-- [ ] **What’s happening nearby?** Suggest relevant events around the selected world.
-- [ ] **Multiple viewpoints.** Extend the Phase 1 controls across the catalogue. Offer surface, orbit, spacecraft, distant observer and free camera views where they make sense.
-- [ ] **Take the helm.** Enter the current event in the ship at the selected time and return to the original view after the flight.
-- [ ] **What if?** Generalise the 1A handoff to start an editable experiment from a paused Moment. For example, pause at totality, enlarge the Moon or move it closer, then compare the shadow with the original eclipse.
-- [ ] **Favorites and bookmarks.** Save discoveries, event times and viewpoints for a return visit.
+- [x] **Discover.** Bring Moments, scenarios and encounters together in a visual catalogue with previews, categories and short descriptions.
+- [x] **Surprise me.** Open a random event at a useful viewpoint.
+- [x] **Event timeline.** Browse historical and predicted events chronologically.
+- [x] **What’s happening nearby?** Suggest relevant events around the selected world.
+- [x] **Multiple viewpoints.** Extend the Phase 1 controls across the catalogue. Offer surface, orbit, spacecraft, distant observer and free camera views where they make sense.
+- [x] **Take the helm.** Enter the current event in the ship at the selected time and return to the original view after the flight.
+- [x] **What if?** Generalise the 1A handoff to start an editable experiment from a paused Moment. For example, pause at totality, enlarge the Moon or move it closer, then compare the shadow with the original eclipse.
+- [x] **Favorites and bookmarks.** Save discoveries, event times and viewpoints for a return visit.
+
+### What a saved visit contains
+
+The [catalogue](../src/data/discover.ts) uses stable identifiers for both saved visits and previews. Each preview is a rendering from Sunward. Desktop and touch request previews as they approach the visible area. The wrist menu keeps up to five at a time. **Surprise me** draws from the current list and avoids an immediate repeat where possible. For a dated event it pauses at the highlight. **Replay** lets the pilot watch the approach.
+
+Favorites keep a list of IDs on this device. A bookmark keeps a camera pose, time and speed. A bookmarked experiment includes its recorded runs. A **What if?** bookmark also keeps the original observation, including the route back from free flight. A bookmarked encounter saves its local clock, viewpoint and flight mode and leaves the solar timeline on the receiving device alone. Bookmarks open paused. Changing between a screen and a headset can reframe the shot for comfort. Positions from headset tracking are never saved.
+
+### Timing and reconstruction limits
+
+- **Telescope.** The headset uses a fixed magnified field, with live directions and relative angular sizes for Venus, Jupiter and Saturn. Unresolved points, reflections in the optics, field stars and details in Saturn’s rings are illustrative. Voyager 1 looks back at [the exposure time](https://www.jpl.nasa.gov/images/pia23645-pale-blue-dot-revisited/). The transit and conjunction buttons use the closest separation in Sunward’s simultaneous geometric positions. Light time and orbital approximations account for differences of about six minutes from the [NASA transit table](https://eclipse.gsfc.nasa.gov/OH/transit12.html) and [JPL’s conjunction example, pp. 34–35](https://naif.jpl.nasa.gov/naif/wgc_easy_usage_example.pdf#page=34).
+- **Other peak buttons.** Comets, the Apophis flyby and Saturn’s equinox use minima from the in-app orbits. The Jupiter jump puts all three shadow axes well inside the projected disc. The [annular eclipse](https://eclipse.gsfc.nasa.gov/SEbeselm/SEbeselm2001/SE2027Feb06Abeselm.html) uses the simulated shadow axis’s nearest approach to Earth’s centre. These are viewing cues. Use published ephemerides for observing.
+- **Changing an eclipse.** The [comparison](../src/sim/eclipse-experiment.ts) applies the change in the Moon’s apparent direction and size to the calibrated local eclipse. It holds the observer and Sun fixed to the original sky at the same time. Quick changes keep the Moon’s mass and inertial velocity. Coverage is local. The approximate diameter measures the umbra perpendicular to its axis near Earth’s surface, using [shadow-cone geometry](https://eclipse.gsfc.nasa.gov/SEcat5/beselm.html). Near the horizon the footprint stretches. A larger shadow can miss the observer.
 
 ## Desktop and VR checks
 
-- [ ] Make **Pale Blue Dot**, **Venus crosses the Sun** and **Jupiter meets Saturn** accessible in VR with comfortable alternatives to the desktop telescope.
-- [ ] Check that new events are reachable on desktop, touch and the VR wrist menu as the catalogue grows. Keep the pilot’s time controls intact when changing views or starting an experiment.
+Chromium with touch and stereo WebXR emulation exercised the full catalogue. Firefox also covered telescope views, eclipse experiments and saved visits.
+
+- [x] Make **Pale Blue Dot**, **Venus crosses the Sun** and **Jupiter meets Saturn** accessible in VR with comfortable alternatives to the desktop telescope.
+- [x] Check that new events are reachable on desktop, touch and the VR wrist menu as the catalogue grows. Keep the pilot’s time controls intact when changing views or starting an experiment.
 - [ ] On a physical Quest 3, check viewpoint transitions, text readability, tracking comfort and the 72 fps baseline in the alignment, eclipse and planetary parade scenes. Compare the sky map and western horizon during playback. Use [VR diagnostics](../README.md#in-a-headset) to record frame times and render scale.
-- [ ] Repeat the headset performance check for dense debris, volumetric scenes and gravitational lensing as those encounters become available.
+- [ ] Repeat the headset performance check during **The broken planet**, **The stellar nursery** and **The dark heart** to cover dense debris, volumetric scenes and gravitational lensing.

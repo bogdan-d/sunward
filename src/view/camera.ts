@@ -94,6 +94,7 @@ export class Rig {
   private readonly drift = { yaw: 0, pitch: 0 }
   private boostFov = 0
   private flight: Flight | null = null
+  recalled = false
   private held = false
   /** how much further back the shape of the window made us stand, last frame */
   private fitted: { id: BodyId; room: number; radius: number; evolving: boolean; shell?: number } | null = null
@@ -183,6 +184,31 @@ export class Rig {
   private within(reach: number) {
     if (this.local) return clamp(reach, this.local.near, this.local.far)
     return clamp(reach, this.nearest(this.focus), this.farthest)
+  }
+
+  /** Save a settled direction, not the live drag or the headset's tracking pose. */
+  bookmark() {
+    const { focus, telescope, roam, twin } = this
+    return {
+      focus, shot: { ...(this.flight?.end ?? this.now) }, twin,
+      lens: telescope && { ...telescope },
+      flight: roam && { at: roam.position.toArray(), speed: roam.speed, from: roam.from },
+    }
+  }
+
+  recall(view: ReturnType<Rig['bookmark']>, landmarks: readonly Landmark[]) {
+    this.recalled = true
+    this.fitted = this.bearing = null
+    this.place(view.focus, view.shot)
+    this.twin = view.twin
+    this.telescope = view.lens && { ...view.lens }
+    if (view.flight) {
+      const { at, from, speed } = view.flight
+      this.roam = new Roam(new Vector3().fromArray(at), from, this.world, landmarks)
+      this.roam.speed = speed
+    }
+    this.release(0, 0)
+    this.update(0)
   }
 
   /** Leave even a partly completed flight intact while visiting a different scene. */

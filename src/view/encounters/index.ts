@@ -177,6 +177,14 @@ export class EncounterView {
 
   reading() { return this.model.reading(this.clock.seconds, this.eye) }
 
+  recall(view: number, seconds: number, rate: number, camera: ReturnType<Stage['rig']['bookmark']>, helm: boolean) {
+    this.clock.seek(seconds)
+    this.clock.rate = rate
+    this.frame(view)
+    if (camera.flight) this.fly(helm)
+    this.stage.rig.recall(camera, this.landmarks)
+  }
+
   update(dt: number) {
     const { rig, headset, sky } = this.stage
     this.cut = false

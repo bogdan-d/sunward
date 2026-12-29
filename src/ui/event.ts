@@ -1,10 +1,12 @@
 import type { App, Viewpoint } from '../app.ts'
 import { body } from '../data/bodies.ts'
-import { MOMENTS } from '../data/moments.ts'
+import { MOMENTS, momentPeak } from '../data/moments.ts'
 import { dateToUt } from '../sim/clock.ts'
+import { eclipseComparison, moonChanges } from '../sim/eclipse-experiment.ts'
+import { telescopeReading } from '../sim/telescope-sky.ts'
 import { sector } from '../sim/alignment.ts'
 import { alignment, planetaryBlackout, type Scenario } from '../sim/scenarios.ts'
-import { studyGuide } from './studies.ts'
+import { playScenario, studyGuide } from './studies.ts'
 import { solarEclipseAt } from '../sim/solar-eclipse.ts'
 import { blackoutMetrics } from '../sim/blackout.ts'
 import { paradeAt } from '../sim/parade.ts'
@@ -30,7 +32,24 @@ export interface Guide {
 }
 
 /** One set of views and transport controls for the page and the wrist menu. */
-export function guide(app: App, adjust?: (preset: Scenario) => void): Guide | undefined {
+export function guide(app: App, adjust?: (preset: Scenario) => void, edit?: () => void): Guide | undefined {
+  const event = build(app, adjust, edit)
+  if (!event) return
+  const { actions } = event
+  const item = app.library.current
+  if (app.moment && !app.encounter) actions.push({ text: 'What if?', press: () => app.whatIf() })
+  if (!app.encounter && (!app.gathering || app.trial)) actions.push({ text: app.roaming ? 'Leave free flight' : 'Free flight', press: () => void app.toggleRoam() })
+  if (item) {
+    const view = app.encounter?.local.helm ? 'Survey' : app.roaming ? 'Free flight' : actions.find(a => a.on)?.text ?? 'Arrival'
+    if (!app.findingEvent || app.encounter) actions.push({
+      text: 'Bookmark', press: () => void app.library.save(app.trial ? 'What if · ' + view : view),
+    })
+    actions.push({ text: 'Favorite', on: app.library.favorite(item), press: () => { app.library.toggle(item); app.onChange() } })
+  }
+  return event
+}
+
+function build(app: App, adjust?: (preset: Scenario) => void, edit?: () => void): Guide | undefined {
   const encounter = app.encounter
   if (encounter) {
     const { spec, clock, local } = encounter
@@ -61,9 +80,58 @@ export function guide(app: App, adjust?: (preset: Scenario) => void): Guide | un
   })
   const actions: Action[] = []
   let description = moment?.text
-  const blackout = app.scenario?.preset === planetaryBlackout && app.focus === 'earth' && !app.opened && !app.roaming
+  if (app.trial && history) {
+    const trial = app.trial, site = trial.eclipse, earth = app.world.get('earth'), moon = app.world.get('moon')
+    const compare = () => { history.comparison = history.comparison === 'sky' ? null : 'sky'; app.onChange() }
+    if (site && earth.exists) {
+      actions.push(view(site.name, 'ground'), view('Earth orbit', 'orbit'))
+      if (moon.exists) {
+        const change = (r: number, d: number) => () => {
+          app.holdSample()
+          const edits = moonChanges(app.world, r, d)
+          if (!edits.length) return app.notice('No room for this change. Try a wider orbit or reset the experiment.')
+          for (const c of edits) app.apply(c)
+        }
+        actions.push({ text: '10% larger Moon', press: change(1.1, 1) }, { text: '10% closer Moon', press: change(1, .9) })
+      }
+      if (app.viewpoint === 'ground') actions.push({
+        text: app.originalShadow ? 'See experiment' : 'See original', on: app.originalShadow,
+        press: () => { app.originalShadow = !app.originalShadow; app.onChange() },
+      })
+    } else {
+      if (trial.gathering && sector(app.world)) actions.push(view('Overhead', 'overhead'), view('Beyond Neptune', 'line'))
+      else if (app.world.get(trial.focus).exists) actions.push(view(body(trial.focus).name, 'experiment'))
+      actions.push(view('Solar system', 'system'))
+    }
+    if (app.viewpoint !== 'ground') actions.push({ text: 'Compare sky', on: history.comparison === 'sky', press: compare })
+    if (edit) actions.push({ text: 'Change a world', press: edit })
+    actions.push({ text: 'Reset changes', press: () => app.resetTrial() },
+      fly, { text: app.origin?.returnTrip === app.journey ? 'Discard runs and return?' : 'Return to moment', press: () => app.returnToMoment() })
+    return {
+      title: trial.title, date: 'What if? · Experiment', actions,
+      description: site ? 'Compare this run with the original at the same instant. The ground view holds the site and Sun fixed. The shadow diameter is measured across the cone, perpendicular to its axis.'
+        : 'Your experiment starts at the instant you chose. Change a world or throw in a visitor, then press play to see the paths diverge.',
+      reading: () => {
+        if (!site) return history.comparison === 'sky' ? 'Unchanged sky in violet' : 'Run ' + history.run
+        if (!earth.exists) return 'Earth is no longer available'
+        const { original, changed, originalWidthKm, changedWidthKm } = eclipseComparison(app.world, site)
+        const detail = (s: typeof original, km: number) => (s.altitude <= 0 ? 'Below horizon' : s.total ? 'Total' : Math.min(99.9, s.obscuration * 100).toFixed(1) + '%') + ' · ≈' + integer(km) + ' km'
+        return site.name + ' · Coverage and shadow diameter\nOriginal ' + detail(original, originalWidthKm) + '\nChanged ' + detail(changed, changedWidthKm)
+      },
+    }
+  }
+  const scenario = app.scenario?.preset
+  const blackout = scenario === planetaryBlackout && app.viewpoint !== 'arrival' && !app.opened
+  if (!moment && scenario && !app.gathering && !blackout && app.viewpoint !== 'arrival' && history) {
+    actions.push(view('Setup view', 'experiment'))
+    actions.push(view('Solar system', 'system'), { text: 'Restart', press: () => { app.seek(history.setup); app.showStudy() } },
+      playScenario(app, scenario))
+    if (adjust) actions.push({ text: 'Adjust setup', press: () => adjust(scenario) })
+    actions.push(fly, { text: 'Close guide', press: () => app.dismiss() })
+    return { title: scenario.name, date: 'Scenario · Run ' + history.run, description: scenario.description, actions, reading: () => '' }
+  }
   if (app.gathering) {
-    actions.push(view('Overhead', 'overhead'), view('Beyond Neptune', 'line'), view('Free flight', 'free'))
+    actions.push(view('Overhead', 'overhead'), view('Beyond Neptune', 'line'), { text: app.roaming ? 'Leave free flight' : 'Free flight', press: () => void app.toggleRoam() })
     if (moment) actions.push({ text: 'Make it exact', press: () => void app.makeExact() })
     if (history) actions.push(
       { text: 'Compare sky', on: history.comparison === 'sky', press: () => { history.comparison = history.comparison === 'sky' ? null : 'sky'; app.onChange() } },
@@ -78,6 +146,12 @@ export function guide(app: App, adjust?: (preset: Scenario) => void): Guide | un
       actions.push(jump('Path · ' + region, dateToUt(Date.parse(moment.when.slice(0, 11) + time + ':00Z')), true, 'orbit'))
     }
     if (app.viewpoint === 'ground') description = 'Reconstructed horizon. The discs are enlarged up to 24×. Contact times follow the local eclipse.'
+  }
+  if (moment?.from) {
+    const observer = body(moment.from).name
+    actions.push(view('From ' + observer, 'camera'), view(body(moment.focus).name, 'planet'), view('Solar system', 'system'))
+    actions.push(jump(moment.peakLabel ?? 'Exposure', momentPeak(moment), true, 'camera'))
+    if (app.viewpoint === 'camera' && app.stage.headset.on) description = moment.text + ' The fixed eyepiece magnifies the view. Faint points and stray light are illustrative.'
   }
   if (moment?.scene === 'phobos') {
     if (!app.outsideRecording) actions.push(view('Jezero', 'ground'))
@@ -135,8 +209,15 @@ export function guide(app: App, adjust?: (preset: Scenario) => void): Guide | un
       app.onChange()
     } })
   }
+  if (moment && !actions.length) {
+    actions.push(view('Event view', 'arrival'), view('Solar system', 'system'))
+    if (moment.beside) actions.push(view(body(moment.beside).name, 'partner'))
+    if (moment.focus !== 'sun') actions.push(view('Sunlit side', 'orbit'))
+    actions.push(jump(moment.peakLabel ?? 'Pause at event', momentPeak(moment), true, 'arrival'))
+  }
   if (!actions.length) return
-  if (moment?.peak) {
+  if (!moment && scenario && adjust) actions.push({ text: 'Adjust setup', press: () => adjust(scenario) })
+  if (moment?.peak && !moment.peakLabel) {
     const text = moment.flyby ? 'Closest approach' : moment.scene === 'earthrise' ? 'Colour photo' : moment.scene === 'impact' ? 'G impact' : 'Pause at peak'
     actions.push(jump(text, dateToUt(Date.parse(moment.peak)), true, moment.scene === 'impact' ? 'arrival' : moment.scene === 'earthrise' ? 'ground' : undefined))
   }
@@ -161,9 +242,10 @@ export function guide(app: App, adjust?: (preset: Scenario) => void): Guide | un
       }
       if (moment?.eclipse) {
         const sky = solarEclipseAt(app.world.ut, moment.eclipse)
-        const light = sky.total ? 'Totality' : (100 * sky.obscuration).toFixed(1) + '% covered'
+        const light = sky.altitude <= 0 ? 'Below horizon' : sky.total ? 'Totality' : Math.min(99.9, 100 * sky.obscuration).toFixed(1) + '% covered'
         return moment.eclipse.name + ' · ' + light + '\nSun altitude ' + sky.altitude.toFixed(1) + '°'
       }
+      if (moment?.from) return telescopeReading(app.world, moment)
       if (app.outsideRecording) return 'Outside the recording · Choose Replay to return'
       if (moment?.scene === 'phobos') {
         const dt = (app.world.ut - PHOBOS_TRANSIT.peak) * 86400

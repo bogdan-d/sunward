@@ -1,16 +1,13 @@
 import type { App } from '../app.ts'
 import { CREDITS } from '../data/credits.ts'
-import { MOMENTS } from '../data/moments.ts'
-import { ENCOUNTERS } from '../data/encounters.ts'
+import { discover } from './discover.ts'
 import { QUEST, type HeadsetMode } from '../view/headset.ts'
 import type { Recording } from '../view/recorder.ts'
 import { FINGERS, h } from './dom.ts'
 
-const year = (iso: string) => iso.slice(0, 4)
-
 const shortcut = (key: string) => h('kbd', { attr: { 'aria-hidden': 'true' } }, key)
 
-/** Moments, the tour, and what to show. */
+/** Discoveries, the tour, and what to show. */
 export function menu(app: App, quiet: () => void, throwSheet: HTMLElement) {
   const { show, headset } = app.stage
   const check = (name: string, key: string, get: () => boolean, set: (on: boolean) => void) => {
@@ -36,18 +33,7 @@ export function menu(app: App, quiet: () => void, throwSheet: HTMLElement) {
     })
   }
 
-  const moments = h('div', { class: 'sheet moments', attr: { popover: 'auto', id: 'moments', 'aria-label': 'Moments' } }, h('ul', {}, ...MOMENTS.map((m) => h('li', {}, h('button', { on: { click: () => { moments.hidePopover(); void app.relive(m) } } }, h('span', { class: 'year' }, year(m.when)), h('span', {}, m.title))))))
-  const destinations = h('ul', {}, ...ENCOUNTERS.map(spec => h('li', {}, h('button', {
-    on: { click: () => { moments.hidePopover(); void app.explore(spec) } },
-  }, h('span', { class: 'year', attr: { 'aria-hidden': 'true' } }, '✦'), h('span', {}, spec.title)))))
-  const dated = moments.querySelector('ul')!
-  const switchList = h('button', { on: { click: () => {
-    dated.hidden = !dated.hidden
-    destinations.hidden = !dated.hidden
-    switchList.textContent = dated.hidden ? '‹ Moments' : 'Encounters ›'
-  } } }, 'Encounters ›')
-  destinations.hidden = true
-  moments.prepend(switchList, destinations)
+  const catalogue = discover(app)
   const away = (href: string, text: string) => h('a', { href, target: '_blank', rel: 'noreferrer' }, text)
   const credits = h('div', { class: 'sheet credits', attr: { popover: 'auto', id: 'credits', 'aria-label': 'Credits' } },
     h('ul', {}, ...CREDITS.map((c) => h('li', {}, h('span', {}, c.what), away(c.link, c.who), c.licence ? h('small', {}, c.terms ? away(c.terms, c.licence) : c.licence) : null))),
@@ -71,17 +57,19 @@ export function menu(app: App, quiet: () => void, throwSheet: HTMLElement) {
   function entry(mode: HeadsetMode) {
     const room = mode === 'immersive-ar'
     const enter = room ? 'Mixed reality' : 'Enter VR', leave = room ? 'Leave mixed reality' : 'Leave VR'
-    const button = h('button', { hidden: true, on: { click: () => {
+    const button = h('button', { class: 'enter-xr', hidden: true, on: { click: () => {
       if (headset.on) return headset.leave()
       void app.wear(mode).catch((e: unknown) => {
         trouble.textContent = `${room ? 'Mixed reality' : 'VR'} did not start. ${e instanceof Error ? e.message : String(e)}`
         trouble.showPopover()
       })
     } } })
+    const compact = h('button', { class: 'compact-xr', hidden: true, on: { click: () => { view.hidePopover(); button.click() } } })
+    view.append(compact)
     let supported = false
     function update() {
-      button.hidden = !supported || (headset.on && headset.mixed !== room)
-      button.textContent = headset.on ? leave : enter
+      compact.hidden = button.hidden = !supported || (headset.on && headset.mixed !== room)
+      compact.textContent = button.textContent = headset.on ? leave : enter
     }
     // A handheld phone may support these modes without any way to point or pinch.
     if (QUEST || !FINGERS) navigator.xr?.isSessionSupported(mode).then((yes) => {
@@ -92,15 +80,19 @@ export function menu(app: App, quiet: () => void, throwSheet: HTMLElement) {
   }
   const vr = entry('immersive-vr'), mixed = entry('immersive-ar')
   const fly = h('button', { class: 'launch-ship', on: { click: () => void app.pilot() } }, 'Pilot ship')
-  const element = h('div', { class: 'menu' }, opener('Moments', 'moments'), opener('Experiment', 'experiment'), fly, tour, opener('View', 'view'), vr.button, mixed.button, moments, throwSheet, view, credits, trouble)
+  const note = h('div', { hidden: true, class: 'notice', attr: { role: 'status' } })
+  let timer = 0
+  const element = h('div', { class: 'menu' }, opener('Discover', 'discover'), opener('Experiment', 'experiment'), fly, tour, opener('View', 'view'), vr.button, mixed.button, catalogue.element, throwSheet, view, credits, trouble, note)
 
   return {
     element,
     vr: vr.button,
-    diagnostics,
+    diagnostics, nearby: catalogue.nearby,
     notify(message: string) {
-      trouble.textContent = message
-      trouble.showPopover()
+      note.textContent = message
+      note.hidden = false
+      clearTimeout(timer)
+      timer = window.setTimeout(() => note.hidden = true, 4300)
     },
     update() {
       for (const { box, get } of checks) box.checked = get() // the menu of a headset has the same switches

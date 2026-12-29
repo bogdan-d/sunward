@@ -44,7 +44,7 @@ function temperature(t: (number | null)[]): string {
 }
 
 /** The wall label beside the world in view: what it is, where it is right now, and what is worth knowing. */
-export function label(app: App, configure: (preset: Scenario) => void) {
+export function label(app: App, configure: (preset: Scenario) => void, change: () => void, nearby: () => void) {
   const element = h('aside', { class: 'label', attr: { 'aria-label': 'About this world' } })
   let live: { row: HTMLElement; value: () => string }[] = []
   let status: HTMLElement | null = null
@@ -210,6 +210,7 @@ export function label(app: App, configure: (preset: Scenario) => void) {
       const from = b.id === 'earth' ? 'moon' : 'earth'
       if (app.world.get(from).exists) box.append(h('button', { on: { click: () => void app.lookFrom(from, b.id) } }, `See it from ${called(from)}`))
     }
+    box.append(h('button', { on: { click: nearby } }, 'Nearby'))
     return box
   }
 
@@ -222,7 +223,7 @@ export function label(app: App, configure: (preset: Scenario) => void) {
   function render() {
     const b = app.world.get(app.focus).body
     note = noteFor(b.id, app.world)
-    const event = guide(app, configure)
+    const event = guide(app, configure, change)
     element.style.setProperty('--tone', event ? '#9cddf6' : colorOf(templateOf(b)))
     element.hidden = false
     status = null

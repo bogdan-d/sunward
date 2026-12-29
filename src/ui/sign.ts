@@ -149,7 +149,7 @@ export function sign(app: App) {
           measured = performance.now()
           metrics = event.reading().split('\n')
         }
-        text = [event.date, ...metrics, ...(metrics.length > 4 ? [] : [event.description]), 'Open Moments for viewpoints and replay.']
+        text = [event.date, ...metrics, ...(metrics.length > 4 ? [] : [event.description]), 'Open Discover for viewpoints and replay.']
       }
       else if (moment) text = [moment.text]
       else if (app.history?.comparison && app.stage.observations.comparison) {

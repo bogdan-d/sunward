@@ -3,8 +3,7 @@ import type { App } from '../app.ts'
 import { type Body, type BodyId } from '../data/bodies.ts'
 import { INSIDES } from '../data/insides.ts'
 import { LOOKS } from '../data/looks.ts'
-import { MOMENTS } from '../data/moments.ts'
-import { ENCOUNTERS } from '../data/encounters.ts'
+import { discoveryPanel } from './discovery-panel.ts'
 import { guide } from './event.ts'
 import { GEARS, utToDate } from '../sim/clock.ts'
 import { nextGravity } from '../sim/relativity.ts'
@@ -39,8 +38,7 @@ interface Button {
   y: number
   w: number
   text: string
-  /** something short in front of it */
-  lead?: string
+  card?: { image: HTMLImageElement; caption: string }
   hint?: string
   on?: boolean
   press: () => void
@@ -50,7 +48,8 @@ interface Button {
 const WIDTH = 1000, ROW = 74, PAD = 34, FOOT = 2 * ROW + 24, HEIGHT = 15 * ROW + FOOT + 40
 /** Metres. */
 const WIDE = 0.52
-const PAGES = ['Worlds', 'Moments', 'Experiment', 'Replay', 'View'] as const
+const height = (b: Button) => b.card ? 2 * ROW : ROW
+const PAGES = ['Worlds', 'Discover', 'Experiment', 'Replay', 'View'] as const
 
 // Keep text entry inside the headset. Each letter gets at least a full row's hit area.
 function nameKeys(input: NonNullable<Page['input']>, top: number, list: Button[]) {
@@ -88,9 +87,9 @@ export function panel(app: App, saves: FlightSaves) {
 
   const go = (b: Body, x: number, y: number, w: number): Button => ({ x, y, w, text: b.name, on: !app.wide && b.id === app.focus, press: () => void app.visit(b.id) })
   let changing = false, confirming: BodyId | null = null, offset = 0
-  let momentsPage = 0
-  let destinations = false
-  const moments = MOMENTS.filter(m => !m.from), perPage = 11, scenariosPerPage = 11
+  const discover = discoveryPanel(app, board, PAD, ROW)
+  let gallery: ReturnType<typeof discover.layout> | undefined
+  const scenariosPerPage = 11
   let tuning: BodyId | null = null
   let scenario: Scenario | null = null, values: number[] = [], replacing = false
   const choose = (preset: Scenario) => {
@@ -101,8 +100,9 @@ export function panel(app: App, saves: FlightSaves) {
   }
   let host: BodyId = 'sun', radii = 8
   const active = () => app.world.states.filter((s) => s.exists).map((s) => s.body)
-  const subject = () => app.world.get(app.wide && app.world.get('earth').exists ? 'earth' : app.focus).body
-  const clear = () => { changing = false; tuning = null; confirming = null; offset = 0; scenario = null }
+  let editingMoon = false
+  const subject = () => app.world.get(editingMoon && app.world.get('moon').exists ? 'moon' : app.wide && app.world.get('earth').exists ? 'earth' : app.focus).body
+  const clear = () => { changing = editingMoon = false; tuning = null; confirming = null; offset = 0; scenario = null }
 
   const tabs = ['Flight', 'Helm', 'Autopilot', 'Systems', 'Ops', 'Lab', 'Seat', 'Saves'] as const
   let shipPage: typeof tabs[number] = 'Flight'
@@ -111,15 +111,17 @@ export function panel(app: App, saves: FlightSaves) {
   let markerPage = 0
 
   function lay(): Button[] {
+    gallery = undefined
     ops = undefined
     const pages = PAGES.filter((p) => p !== 'Replay' || app.history)
     if (page === 'Replay' && !app.history) page = 'Experiment'
     const tab = (WIDTH - 2 * PAD) / pages.length
     const list: Button[] = pages.map((text, i) => ({ x: PAD + i * tab, y: 14, w: tab, text, on: text === page, press: () => {
-      if (app.encounter && text !== 'Moments' && text !== 'View') app.leaveEncounter()
+      if (app.encounter && text !== 'Discover' && text !== 'View') app.leaveEncounter()
       if (text !== 'Experiment' && app.aiming) void app.aim(null)
       clear()
       page = text
+      if (text === 'Discover') discover.openGuide()
     } }))
     const top = 14 + ROW + 12, half = (WIDTH - 2 * PAD) / 2, left = PAD, right = PAD + half
     const column = (x: number, w: number, items: (Omit<Button, 'x' | 'y' | 'w'> | null)[]) => items.forEach((b, i) => b && list.push({ ...b, x, w, y: top + i * ROW }))
@@ -448,19 +450,15 @@ export function panel(app: App, saves: FlightSaves) {
         inside.length > 12 ? { text: 'More…', press: () => { offset = offset + 12 >= inside.length ? 0 : offset + 12 } } : null,
         groups.length + systems.length > 13 ? { text: 'Other moons', press: () => { open = 'Other moons'; offset = 0 } } : null,
       ])
-    } else if (page === 'Moments') {
-      const event = guide(app, preset => { page = 'Experiment'; choose(preset) })
-      const start = momentsPage * perPage
-      column(left, event ? half : 2 * half, destinations ? [
-        { text: '‹ Moments', press: () => destinations = false },
-        ...ENCOUNTERS.map(spec => ({ text: spec.title, on: spec === app.encounter?.spec, press: () => void app.explore(spec) })),
-      ] : [
-        { text: 'Encounters ›', press: () => destinations = true },
-        ...moments.slice(start, start + perPage).map(m => ({ lead: m.when.slice(0, 4), text: m.title, on: app.moment === m, press: () => void app.relive(m) })),
-        start ? { text: '‹ Earlier moments', press: () => momentsPage-- } : null,
-        start + perPage < moments.length ? { text: 'Later moments ›', press: () => momentsPage++ } : null,
-      ])
-      if (event) column(right, half, event.actions)
+    } else if (page === 'Discover') {
+      gallery = discover.layout(guide(app, preset => { page = 'Experiment'; choose(preset) }, () => {
+        clear()
+        page = 'Experiment'
+        changing = true
+        editingMoon = !!app.trial?.eclipse
+        host = subject().parent ?? 'sun'
+      }))
+      list.push(...gallery.buttons)
     } else if (page === 'Experiment' && scenario) {
       const preset = scenario
       column(left, half, [
@@ -483,7 +481,8 @@ export function panel(app: App, saves: FlightSaves) {
         { text: keep ? 'Start as a new run' : replacing ? 'Replace all runs?' : 'Start scenario', on: true, press: () => {
           if (app.history && !keep && !replacing) { replacing = true; return }
           clear()
-          if (preset.study) page = 'Moments'
+          page = 'Discover'
+          discover.openGuide()
           void app.startScenario(preset, values)
         } },
       ])
@@ -517,9 +516,10 @@ export function panel(app: App, saves: FlightSaves) {
       ])
       if (!edit && !draft) {
         list.push({ x: right, y: top + 5 * ROW, w: half, text: 'Scenarios', press: () => choose(app.scenario?.preset ?? SCENARIOS[0]!) })
-        if (app.scenario?.preset.study) list.push({ x: right, y: top + 7 * ROW, w: half, text: 'Show guide', press: () => {
-          if (!app.study) app.showStudy()
-          page = 'Moments'
+        if (app.scenario || app.origin) list.push({ x: right, y: top + 7 * ROW, w: half, text: 'Show guide', press: () => {
+          if (!app.guided) app.showStudy()
+          page = 'Discover'
+          discover.openGuide()
         } })
         const gravity = app.world.sandbox?.gravity ?? 'Newtonian'
         list.push({ x: right, y: top + 6 * ROW, w: half, text: 'Gravity · ' + gravity,
@@ -571,6 +571,7 @@ export function panel(app: App, saves: FlightSaves) {
           around ? { text: `Host · ${around.name}  ›`, press: () => { host = hosts[(hosts.indexOf(around) + 1) % hosts.length]!.id } } : null,
           around ? { text: `Distance · ${around.id === 'sun' ? radii / 8 + ' AU' : radii + ' radii'}  ›`, press: () => { radii = radii >= 128 ? 4 : radii * 2 } } : null,
           around ? { text: 'Place in circular orbit', press: () => {
+            app.holdSample()
             const distance = Math.max(around.id === 'sun' ? radii / 8 * AU : radii * around.radius, 2 * (around.radius + b.radius))
             const longitude = openLongitude(app.world, around.id, b, distance)
             const { at, velocity } = orbitAround(app.world, around.id, b, distance, longitude, 0)
@@ -579,7 +580,10 @@ export function panel(app: App, saves: FlightSaves) {
           } } : null,
           edit ? { text: 'Move by hand', press: () => void app.aim(b, 'move') } : null,
           edit ? { text: 'Push by hand', press: () => void app.aim(b, 'push') } : null,
-          ...(edit && b.id !== (app.world.sandbox?.centreId ?? 'sun') ? [{ text: 'Stop orbital motion', press: () => app.apply({ kind: 'push', id: b.id, delta: relativeVelocity(app.world, b).negate() }) }] : []),
+          ...(edit && b.id !== (app.world.sandbox?.centreId ?? 'sun') ? [{ text: 'Stop orbital motion', press: () => {
+            app.holdSample()
+            app.apply({ kind: 'push', id: b.id, delta: relativeVelocity(app.world, b).negate() })
+          } }] : []),
           ...(!edit && isHole(b) && app.world.get('sun').exists ? [{ text: 'Tear apart the Sun', press: () => app.disruptSun() }] : []),
           ...(app.canSkimEarth ? [{ text: 'Close orbit around Earth', press: () => app.skimEarth() }] : []),
           ...(app.canExplodeStar ? [{ text: 'Nearby supernova', press: () => app.nearbySupernova() }] : []),
@@ -638,12 +642,15 @@ export function panel(app: App, saves: FlightSaves) {
       if (events.length > 5) list.push({ x: right, w: half, y: top + 12 * ROW, text: 'More events…', press: () => { offset += 5 } })
     } else if (app.encounter) {
       const { roam } = app.stage.rig
+      const { actions } = guide(app)!
       column(left, half, [
         follow, record, { text: headset.mixed ? 'Leave mixed reality' : 'Leave VR', press: () => headset.leave() },
         ...[.5, 1, 2].map(speed => roam && { text: `Fly at ${speed}×`, on: roam.speed === speed, press: () => roam.speed = speed }),
         roam && { text: 'Face target', press: () => app.stage.rig.faceCentre() },
+        { text: 'Show guide', press: () => { page = 'Discover'; discover.openGuide() } },
+        ...actions.slice(14),
       ])
-      column(right, half, guide(app)!.actions)
+      column(right, half, actions.slice(0, 14))
     } else {
       const { show, scale, planets } = app.stage, { focus } = app, under = LOOKS[focus]?.surface
       const toggle = (text: string, key: keyof typeof show) => ({ text, on: show[key], press: () => (show[key] = !show[key]) })
@@ -690,15 +697,16 @@ export function panel(app: App, saves: FlightSaves) {
     const systems = app.ship && !app.ship.walker && !app.ship.interior && !site && shipPage === 'Systems' ? telemetry(app.ship) : null
     const launch = shipPage === 'Helm' && app.ship?.arcade.active && !app.ship.mothership ? app.ship.launchBlock : ''
     const room = ops ? ops.title + ops.readout + ops.tip + ops.stats?.join() + ops.input?.value : app.ship?.interior?.location ?? (shipPage === 'Saves' && app.ship ? saves.current.time + saves.note : launch)
-    board.write(room + location + (site?.status ?? '') + (app.ship?.lab.message ?? '') + (systems ? systems.join() + app.ship!.systems.status : '') + (app.ship?.reference.body.id ?? '') + (app.ship?.target.body.id ?? '') + (app.ship?.autopilot?.phase ?? '') + mass + '\n' + climate.join('\n') + '\n' + buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on} ${b.hint ?? ''}`).join('\n'), (ink) => {
+    board.write((gallery?.key ?? '') + room + location + (site?.status ?? '') + (app.ship?.lab.message ?? '') + (systems ? systems.join() + app.ship!.systems.status : '') + (app.ship?.reference.body.id ?? '') + (app.ship?.target.body.id ?? '') + (app.ship?.autopilot?.phase ?? '') + mass + '\n' + climate.join('\n') + '\n' + buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on} ${b.hint ?? ''} ${b.card ? b.card.caption + b.card.image.complete : ''}`).join('\n'), (ink) => {
       if (app.ship?.planning) {
         ink.fillStyle = '#071523'
         ink.fillRect(0, 0, WIDTH, HEIGHT)
       }
       ink.fillStyle = 'rgb(245 242 238 / 0.16)'
       for (const y of [14 + ROW + 5, HEIGHT - FOOT]) ink.fillRect(PAD, y, WIDTH - 2 * PAD, 2)
-      for (const { x, y, w, text, lead, on, hint } of buttons) {
-        const middle = y + ROW / 2, indent = lead ? 92 : 0
+      gallery?.draw()
+      for (const { x, y, w, text, on, hint, card } of buttons) {
+        const middle = y + (card ? ROW : ROW / 2)
         if (ops?.input && y >= 100 + 2 * ROW) {
           ink.fillStyle = '#193348'
           ink.fillRect(x + 4, y + 4, w - 8, ROW - 8)
@@ -709,11 +717,16 @@ export function panel(app: App, saves: FlightSaves) {
         }
         if (on) {
           ink.fillStyle = EMBER
-          ink.fillRect(x, y + 16, 6, ROW - 32)
+          ink.fillRect(x, y + 16, 6, (card ? 2 * ROW : ROW) - 32)
         }
-        if (lead) board.line(lead, x + 22, middle, 34, SOFT)
+        if (card) {
+          if (card.image.complete && card.image.naturalWidth) ink.drawImage(card.image, x + 20, middle - 54, 192, 108)
+          board.line(text, x + 236, middle - 23, 39, on ? EMBER : INK, w - 252)
+          board.line(card.caption, x + 236, middle + 25, 32, SOFT, w - 252)
+          continue
+        }
         if (hint) board.line(hint, x + 296, middle, 34, SOFT, w - 308)
-        board.line(text, x + 22 + indent, middle, 40, on ? EMBER : INK, w - 34 - indent)
+        board.line(text, x + 22, middle, 40, on ? EMBER : INK, w - 34)
       }
       climate.forEach(([label, value], i) => {
         const y = 100 + (6.25 + i * 0.9) * ROW
@@ -840,15 +853,15 @@ export function panel(app: App, saves: FlightSaves) {
       const pixels = WIDTH / (WIDE * m.scale.x)
       const x = WIDTH / 2 + at.x * pixels, y = HEIGHT / 2 - at.y * pixels
       if (x < 0 || y < 0 || x > WIDTH || y > HEIGHT) return null
-      return { range, button: buttons.find((b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + ROW) ?? null }
+      return { range, button: buttons.find((b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + height(b)) ?? null }
     },
     /** Light up what is being pointed at. */
     mark(b: Button | null) {
       glow.visible = !!b
       if (!b) return
       const s = WIDE / WIDTH
-      glow.scale.set(b.w * s, ROW * s, 1)
-      glow.position.set((b.x + b.w / 2 - WIDTH / 2) * s, (HEIGHT / 2 - b.y - ROW / 2) * s, 0.0005)
+      glow.scale.set(b.w * s, height(b) * s, 1)
+      glow.position.set((b.x + b.w / 2 - WIDTH / 2) * s, (HEIGHT / 2 - b.y - height(b) / 2) * s, 0.0005)
     },
     press(b: Button) {
       b.press()
@@ -863,8 +876,8 @@ export function panel(app: App, saves: FlightSaves) {
       if (!mount.holder) forward(planning, held)
       if (!board.mesh.visible || (piloting === !!app.ship && lastEncounter === app.encounter && lastMoment === app.moment && ticks++ % 8)) return
       if (app.encounter && lastEncounter !== app.encounter) {
-        page = 'Moments'
-        destinations = true
+        page = 'Discover'
+        discover.openGuide()
       }
       lastEncounter = app.encounter
       lastMoment = app.moment

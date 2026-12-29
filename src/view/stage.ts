@@ -378,7 +378,8 @@ export class Stage {
     const { rig, headset, encounter } = this, { ship } = rig
     if (!encounter) this.place()
     const seat = encounter ? 'survey' : ship?.driving ? ship.driving.chase ? 'chase' : 'driver' : ship?.walker ? 'suit' : ship?.interior ? 'aboard' : ''
-    const cut = !!ship !== !!this.vessel?.root.visible || (!ship && rig.flying) || seat !== this.seat || !!encounter?.cut
+    const cut = !!ship !== !!this.vessel?.root.visible || (!ship && rig.flying) || rig.recalled || seat !== this.seat || !!encounter?.cut
+    rig.recalled = false
     this.seat = seat
     if (headset.on && ship?.walker?.vehicle) {
       const { walker } = ship

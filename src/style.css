@@ -159,10 +159,13 @@ body:has(:popover-open)::before { visibility: visible; transition: none; }
 .sheet { position: fixed; inset: 58px var(--edge) auto auto; margin: 0; padding: 14px 18px; color: var(--ink); background: #0d0d10; border: 0; border-radius: 10px; box-shadow: 0 18px 60px rgb(0 0 0 / 0.7); text-shadow: none; opacity: 0; translate: 0 -6px; transition: opacity 0.18s, translate 0.18s, display 0.18s allow-discrete, overlay 0.18s allow-discrete; }
 .sheet:popover-open { opacity: 1; translate: 0; }
 @starting-style { .sheet:popover-open { opacity: 0; translate: 0 -6px; } }
-.moments { width: 330px; max-height: calc(100dvh - 170px); overflow: auto; }
-.moments button { display: grid; grid-template-columns: 48px 1fr; width: 100%; padding: 6px 0; font-size: 16px; color: var(--soft); }
-.moments button:hover { color: var(--ink); }
-.year { color: var(--ember); font-variant-numeric: tabular-nums; }
+.notice { position: fixed; top: 76px; left: 50%; translate: -50%; width: max-content; max-width: 90vw; padding: 10px 18px; border-radius: 9px; color: var(--ink); background: #102334fa; pointer-events: none; }
+@media (min-width: 921px) { .view .compact-xr { display: none; } }
+@media (max-width: 920px) { .menu .enter-xr { display: none; } }
+@media (min-width: 921px) and (max-width: 1540px) {
+  body:has(.banner:not([hidden])) .menu .enter-xr { display: none; }
+  body:has(.banner:not([hidden])) .view .compact-xr:not([hidden]) { display: block; }
+}
 .view { width: 236px; }
 .view label, .view button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 5px 0; cursor: pointer; color: var(--soft); }
 .view label:hover, .view button:hover { color: var(--ink); }
@@ -337,6 +340,7 @@ body:has(.experiment:popover-open) .timeline { visibility: hidden; }
 .throttle span { margin-right: auto; }
 .throttle output { min-width: 52px; text-align: center; font-variant-numeric: tabular-nums; color: var(--ink); }
 .throttle button, .lift button { font: 400 24px/1 sans-serif; color: var(--ember); width: 34px; height: 34px; text-align: center; }
+.throttle button.bookmark { width: auto; margin-right: auto; font: inherit; }
 .throttle button:disabled { opacity: 0.35; cursor: default; }
 .pad, .lift { position: absolute; bottom: 166px; display: grid; place-items: center; }
 .pad, .lift button { border-radius: 50%; border: 1px solid rgb(245 242 238 / 0.38); background: rgb(0 0 0 / 0.38); }
@@ -354,10 +358,9 @@ body:has(.experiment:popover-open) .timeline { visibility: hidden; }
 .playback span { min-width: 132px; text-align: center; }
 body:not([data-encounter]) :is(.playback, .seek),
 [data-encounter] :is(.worlds, .scale, .timeline, .banner, .when, .below, .lever .notches, .lever input:not(.seek), [popovertarget='experiment'], .view label),
-[data-encounter]:has(.roam:not([hidden])) .label { display: none; }
-[data-encounter]:has(.roam:not([hidden]))::after { opacity: 0 !important; }
+body:has(.roam:not([hidden])) .label { display: none; }
+body:has(.roam:not([hidden]))::after { opacity: 0 !important; }
 [data-encounter] .lever { background: linear-gradient(#ffc2878f,#ffc2878f) center / calc(100% - 22px) 2px no-repeat; }
-.moments > button { display: block; color: var(--ember); text-align: left; }
 [data-survey] .foot::before { display: none; }
 .instrument:empty { display: none; }
 @media (min-width: 861px) and (min-height: 521px) {
@@ -437,7 +440,7 @@ body:not([data-ready]) :is(.worlds, .label, .foot, .menu, .names) { opacity: 0; 
   .label.guided .actions { margin-top: 5px; }
   .label.guided h1 { font-size: 30px; }
   body:has(.label.guided) .worlds .list { display: none; }
-  body:has(.label.guided) .banner { top: 46px; }
+  body:has(.label.guided) .banner { top: 54px; }
   .label .hint { margin: 0; max-width: none; padding: 7px 12px 9px; border-radius: 14px; background: rgb(0 0 0 / 0.5); }
   .aim .note { top: 96px; width: 84vw; }
   /* just the way back, above the world in view */

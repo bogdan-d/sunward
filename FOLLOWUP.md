@@ -4,7 +4,7 @@ Use this checklist for planned features and outstanding checks. Add new work und
 
 ## Moments, scenarios and encounters
 
-Track the five exploration phases in the [Sunward exploration plan](docs/exploration.md), starting with the 2161 planetary gathering, perfect alignment and eclipse viewpoints.
+The [five exploration phases](docs/exploration.md) are implemented. The [physical Quest 3 checks](docs/exploration.md#desktop-and-vr-checks) remain open.
 
 ## Space combat
 

@@ -326,12 +326,18 @@ export const SCENARIOS: readonly Scenario[] = [
 export const defaults = (scenario: Scenario) => [YEAR.initial, ...scenario.parameters.map((p) => p.initial)]
 export const epoch = (year: number) => dateToUt(Date.UTC(year, 0, 1, 12))
 
-/** Build from an exact, independent ephemeris. The existing run is untouched until setup succeeds. */
-export function prepareScenario(scenario: Scenario, values = defaults(scenario), instant?: number) {
+/** Recreate the initial view from a recording's recipe, even after switching runs or reloading. */
+export function scenarioSetup(scenario: Scenario, values: number[], instant?: number) {
   const [year, first = 0, second = 0, third = 0, fourth = 0] = values
   const world = new World()
   world.update(instant ?? epoch(year!), true)
   const { changes, formation, planets, ...view } = scenario.prepare(world, first, second, third, fourth)
+  return { world, changes, formation, planets, view }
+}
+
+/** Build from an exact, independent ephemeris. The existing run is untouched until setup succeeds. */
+export function prepareScenario(scenario: Scenario, values = defaults(scenario), instant?: number) {
+  const { world, changes, formation, planets, view } = scenarioSetup(scenario, values, instant)
   const sim = new Sandbox(world, { formation, planets })
   // A constructed pair or a change of stellar type is one initial condition. Never replay a
   // half-built system or count the visitor's preparation as a physical capture.
@@ -340,7 +346,8 @@ export function prepareScenario(scenario: Scenario, values = defaults(scenario),
   if (scenario.study === 'bombardment') sim.bombardment = recipe.values
   const recording = sim.record()
   recording.recipe = recipe
-  recording.frames[0]!.events.push({ kind: 'change', text: scenario.name, focus: 'sun' })
   if (!scenario.study) for (const change of changes) sim.change(change)
+  // Restart must include the last intervention, even when it produced only a supernova impact.
+  recording.frames[recording.last]!.events.unshift({ kind: 'change', text: scenario.name, focus: view.focus })
   return { sim, view, start: recording.start }
 }

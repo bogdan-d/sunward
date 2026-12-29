@@ -1,3 +1,4 @@
+import { store } from '../storage.ts'
 import type { App } from '../app.ts'
 import { archive, unpack } from '../sim/archive.ts'
 import { utToDate } from '../sim/clock.ts'
@@ -34,25 +35,6 @@ export async function openSnapshot(app: App, encoded: string) {
   }
   const { history, gear, focus } = unpack(JSON.parse(text + decoder.decode()))
   app.load(history, gear, focus)
-}
-
-/** One transaction per user action. A save is acknowledged only after the transaction commits. */
-function store<T>(mode: IDBTransactionMode, action: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const open = indexedDB.open('sunward', 1)
-    open.onupgradeneeded = () => open.result.createObjectStore('experiments')
-    open.onerror = () => reject(open.error)
-    open.onsuccess = () => {
-      const db = open.result
-      try {
-        const tx = db.transaction('experiments', mode)
-        const request = action(tx.objectStore('experiments'))
-        tx.oncomplete = () => resolve(request.result)
-        tx.onabort = () => reject(tx.error)
-      } catch (e) { reject(e) }
-      finally { db.close() }
-    }
-  })
 }
 
 export function saved(app: App, close: () => void) {

@@ -15,7 +15,7 @@ export const FASTEST = 75
 
 /** Choose something, press to place it, drag to throw it, and see where gravity will take it before letting go. */
 export function thrower(app: App) {
-  const { sheet, configure } = experiment(app)
+  const { sheet, configure, change } = experiment(app)
 
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   svg.setAttribute('aria-hidden', 'true')
@@ -111,7 +111,7 @@ export function thrower(app: App) {
 
   return {
     sheet,
-    configure,
+    configure, change,
     field,
     tick() {
       replay.tick()
@@ -147,7 +147,7 @@ export function thrower(app: App) {
         else if (!preset.hidden) help.textContent += ' Try 10 minutes per second for the close-up.'
       }
       banner.hidden = app.unrealSince === null || !!app.aiming
-      guide.hidden = !app.scenario?.preset.study || !!app.study
+      guide.hidden = !(app.scenario || app.origin) || app.guided
       if (app.unrealSince !== null) {
         const scenario = app.scenario
         const growth = app.world.sandbox?.growth

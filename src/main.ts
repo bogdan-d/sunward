@@ -48,10 +48,10 @@ const quiet = () => {
 const tags = names(app)
 const index = worlds(app)
 const hurl = thrower(app)
-const wall = label(app, hurl.configure)
 const clockwork = time(app)
 const ruler = scale(app)
 const bar = menu(app, quiet, hurl.sheet)
+const wall = label(app, hurl.configure, hurl.change, bar.nearby)
 let slots: FlightSaves | undefined
 async function saves() {
   const { FlightSaves } = await import('./ui/flight-saves.ts')
@@ -197,7 +197,7 @@ document.body.toggleAttribute('data-ready', true)
 /** What the text leaves free. On a phone it covers the lower part of the picture, or the left when held sideways, as in style.css. */
 function room(): Room {
   const text = (!app.wide || app.guided) && !isQuiet() && !app.encounter?.local.helm
-  if (app.encounter && app.roaming) return { right: 0, up: 0, back: 1, beside: 'left' }
+  if (app.roaming) return { right: 0, up: 0, back: 1, beside: 'left' }
   if (innerHeight <= 520) return { right: text ? 158 / innerHeight : 0, up: text ? app.gathering ? 0.105 : 0.045 : 0, back: 1.35, beside: 'right' }
   if (innerWidth <= 860) return { right: 0, up: text ? app.encounter ? 0.22 : app.gathering ? 0.08 : 0.17 : 0, back: 1, beside: 'above' }
   return { right: text && app.encounter ? -150 / innerHeight : 0, up: 0, back: 1, beside: 'left' }

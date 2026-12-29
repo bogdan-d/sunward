@@ -318,7 +318,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
   })
   document.addEventListener('keydown', (e) => {
     const el = e.target as HTMLElement
-    if (document.querySelector('.diagnostics:popover-open')) return
+    if (document.querySelector('.diagnostics:popover-open, .discover:popover-open')) return
     if (app.editing || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || el.matches('input[type=search], input[type=datetime-local]')) return
     let key = e.key.toLowerCase()
     if (el.matches('input[type=range]') && /^(arrow|home|end|page)/.test(key)) return // sliders have their own use for these
@@ -454,7 +454,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
     else if (key === 'h') hooks.quiet()
     else if (key === 't') app.tour(!app.touring)
     else if (key === 'escape' && document.body.hasAttribute('data-quiet')) hooks.quiet()
-    else if (key === 'escape' && app.encounter && !document.querySelector(':popover-open')) {
+    else if (key === 'escape' && (app.encounter || app.roaming && app.guided) && !document.querySelector(':popover-open')) {
       if (app.roaming) void app.toggleRoam()
       else app.leaveEncounter()
     }

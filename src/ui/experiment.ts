@@ -128,7 +128,10 @@ export function experiment(app: App) {
     const hole = id === 'sun' && collapsedSun(world)
     const star = trackFor(here)
     const motion = relativeVelocity(world, here)
-    const stop = button('Stop orbital motion', () => run({ kind: 'push', id, delta: motion.negate() }))
+    const stop = button('Stop orbital motion', () => {
+      app.holdSample()
+      run({ kind: 'push', id, delta: relativeVelocity(world, here).negate() })
+    })
     stop.disabled = !motion.lengthSq()
     const actions = h('div', { class: 'tools' },
       button('Edit properties', () => properties(here, false)),
@@ -304,6 +307,7 @@ export function experiment(app: App) {
       preview()
     }
     const go = () => {
+      app.holdSample()
       const id = hostId()
       let at = direction(angle.valueAsNumber, latitude.valueAsNumber).multiplyScalar(km()).add(world.get(id).position)
       let velocity = world.velocity(id)
@@ -334,7 +338,10 @@ export function experiment(app: App) {
       return way.setLength(speed.valueAsNumber * (axis.value === 'against' || axis.value === 'in' ? -1 : 1))
     }
     if (!relativeVelocity(world, b).lengthSq()) axis.value = 'custom'
-    const panel = form('Apply push', () => run({ kind: 'push', id: b.id, delta: delta() }), row('Direction', axis), row('Change in speed', speed, 'km/s'), vector, summary)
+    const panel = form('Apply push', () => {
+      app.holdSample()
+      run({ kind: 'push', id: b.id, delta: delta() })
+    }, row('Direction', axis), row('Change in speed', speed, 'km/s'), vector, summary)
     function preview() {
       vector.disabled = vector.hidden = axis.value !== 'custom'
       const change = delta()
@@ -354,5 +361,8 @@ export function experiment(app: App) {
     target = (!app.wide && world.get(app.focus).exists ? app.focus : world.get('earth').exists ? 'earth' : worlds()[0]?.[0]) ?? 'sun'
     catalogue()
   })
-  return { sheet, configure: (preset: Scenario) => { sheet.showPopover(); setup(preset) } }
+  return {
+    sheet, configure: (preset: Scenario) => { sheet.showPopover(); setup(preset) },
+    change: () => { sheet.showPopover(); edit(app.trial?.eclipse && world.get('moon').exists ? 'moon' : target) },
+  }
 }

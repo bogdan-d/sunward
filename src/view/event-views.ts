@@ -3,11 +3,13 @@ import type { Viewpoint } from '../app.ts'
 import type { Moment } from '../data/moments.ts'
 import type { World } from '../sim/world.ts'
 import type { Study } from '../sim/scenarios.ts'
+import { eclipseComparison } from '../sim/eclipse-experiment.ts'
 import { DoubleEclipse } from './double-eclipse.ts'
 import { LunarViews } from './lunar-views.ts'
 import { Parade } from './parade.ts'
 import { PhobosTransit } from './phobos-transit.ts'
 import { SolarEclipse } from './solar-eclipse.ts'
+import { TelescopeSky } from './telescope-sky.ts'
 import type { Stage } from './stage.ts'
 
 /** One sky at a time, keeping the headset controls and the spectator's own head tracking. */
@@ -19,19 +21,24 @@ export class EventViews {
   private parade?: Parade
   private lunar?: LunarViews
   private transit?: PhobosTransit
+  private telescope?: TelescopeSky
 
-  update(stage: Stage, world: World, moment: Moment | null, view: Viewpoint, study?: Study) {
+  update(stage: Stage, world: World, moment: Moment | null, view: Viewpoint, study?: Study, trial?: Moment['eclipse'], original = false) {
     let group: Group | undefined
     let fov = 52
     const up = stage.headset.on ? 0 : stage.rig.room.up
-    if (view === 'ground' && study === 'double' && world.get('earth').exists) {
+    if (view === 'camera' && stage.headset.on && moment?.from) {
+      this.telescope ??= new TelescopeSky()
+      this.telescope.update(world, moment)
+      group = this.telescope.group
+    } else if (view === 'ground' && study === 'double' && world.get('earth').exists) {
       if (up > 0.1) fov = 78
       this.double ??= new DoubleEclipse()
       this.double.update(world)
       group = this.double.group
-    } else if (view === 'ground' && moment?.eclipse) {
+    } else if (view === 'ground' && (moment?.eclipse || trial) && world.get('earth').exists) {
       this.eclipse ??= new SolarEclipse()
-      this.eclipse.update(world.ut, moment.eclipse)
+      this.eclipse.update(world.ut, trial ?? moment?.eclipse, 'framed', trial && !original ? eclipseComparison(world, trial).changed : undefined)
       group = this.eclipse.group
     } else if (view === 'ground' && (moment?.scene === 'earthrise' || moment?.scene === 'sunsets')) {
       this.lunar ??= new LunarViews()

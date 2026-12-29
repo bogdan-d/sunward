@@ -16,6 +16,8 @@ export function roamControls(app: App) {
   const throttle = (up: boolean) => (up ? faster : slower).click()
   const face = h('button', { on: { click: () => rig.faceCentre() } })
   const leave = h('button', { attr: { 'aria-label': 'Exit free roam', 'aria-keyshortcuts': 'F' }, on: { click: () => void app.toggleRoam() } }, 'Exit')
+  const bookmark = h('button', { class: 'bookmark', on: { click: () => void app.library.save(app.encounter?.local.helm ? 'Survey' : 'Free flight') } }, 'Bookmark')
+  const speedLabel = h('span', {}, 'Flight speed')
   const keys = (text: string) => h('kbd', {}, text)
   const heading = h('strong')
   const instrument = h('p', { class: 'instrument' })
@@ -24,7 +26,7 @@ export function roamControls(app: App) {
     instrument,
     h('p', {}, FINGERS ? 'Drag to look. Use the pad to fly.' : 'Drag with either button to look. Scroll to move.'),
     !FINGERS && h('dl', {}, h('dt', {}, keys('W A S D')), h('dd', {}, 'Move'), h('dt', {}, keys('Q E')), h('dd', {}, 'Down / up'), h('dt', {}, keys('Shift')), h('dd', {}, 'Boost')),
-    h('div', { class: 'throttle', title: 'Flight slows down near a world. Use − and + to change speed.' }, h('span', {}, 'Flight speed'), slower, value, faster),
+    h('div', { class: 'throttle', title: 'Flight slows down near a world. Use − and + to change speed.' }, speedLabel, bookmark, slower, value, faster),
   )
   const element = h('section', { class: 'roam', attr: { 'aria-label': 'Free roam controls' }, hidden: true }, guide)
   if (FINGERS) {
@@ -67,6 +69,8 @@ export function roamControls(app: App) {
     slower.disabled = speed <= 0.25
     faster.disabled = speed >= 4
     value.value = `${speed}×`
+    speedLabel.hidden = !!app.library.current
+    bookmark.hidden = !speedLabel.hidden
     heading.textContent = app.encounter?.local.helm ? 'Asteria' : 'Free roam'
     leave.setAttribute('aria-label', app.encounter?.local.helm ? 'Exit ship' : 'Exit free roam')
     face.textContent = app.encounter ? 'Face target' : app.world.get('sun').exists ? 'Face Sun' : app.world.sandbox?.centreGm ? 'Face centre' : 'Face origin'

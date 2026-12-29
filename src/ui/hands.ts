@@ -395,7 +395,7 @@ export function hands(app: App, menu: Panel) {
       else if (ship?.walker && ship.walker.magnification > 1) ship.walker.binoculars()
       else if (ship?.walker) ship.walk()
       else if (ship) { void app.pilot(); menu.show(true) }
-      else if (app.encounter) {
+      else if (app.encounter || app.roaming && app.guided) {
         if (app.roaming) void app.toggleRoam()
         else app.leaveEncounter()
         menu.show(true)

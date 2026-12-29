@@ -43,9 +43,19 @@ In free roam, drag with either mouse button to look around as you fly. In Firefo
 
 You slow down near a world and speed up in open space. Use `−` and `+` to adjust **Flight speed** from ¼× to 4× independently of the clock. **Face Sun** turns you in place. Press `F` again to return, pick a world to follow it or press `Esc` for the whole system. While flying, use **View** for asteroids and clouds because `A` and `E` steer.
 
+### Discover
+
+Open **Discover** on screen or on your wrist. Browse 27 dated Moments, 28 editable scenarios and eight encounters. On screen, search by name, world or year and filter by topic. **Timeline** sorts dated events by their highlights. **Nearby** suggests visits connected to the selected world and its moons. **Surprise me** picks from the current list and takes you straight to the highlight of a dated event.
+
+Use **Free flight** to look around and **F** to return on desktop. In a headset use **Discover → Leave free flight** or B/Y. **Take the helm** gives the ship its own clock. Leave the ship to return to the view and time you left behind. The headset has a magnified view for the three telescope Moments, including **Pale Blue Dot**.
+
+Choose the star or **Favorite** to keep an entry in **Discover → Saved**. **Bookmark** saves the time and viewpoint, including a free camera or a survey flight. Experiments include their runs. Open a bookmark to return paused at the saved speed. Saves stay in this browser on this device. Save before opening a different date or replacing an experiment. Clearing site data removes these saves.
+
+Start any dated Moment, pause where you like and choose **What if?** to try changes at that instant. For example, choose **Total eclipse over Egypt → Luxor → Totality → What if?**. Make the Moon 10% larger or move it 10% closer. Switch between the two skies and compare the percentage of Sun covered at your site with the shadow diameter. Try the same thing near sunset in Burgos. **Reset changes** keeps your previous run in the experiment timeline. **Return to moment** restores your original viewpoint and pauses at the starting instant. If you have runs to keep, bookmark them before confirming **Discard runs and return?** See the [model limits](docs/exploration.md#timing-and-reconstruction-limits).
+
 ### Rare events
 
-Open **Moments** on screen or on your wrist. Choose **The Great Gathering** and **Pause at peak**. The blue sector is the shortest arc containing all eight heliocentric longitudes. On 19 May 2161 it spans about 69°, in agreement with [Planetarian, March 1996, p. 16](https://cdn.ymaws.com/www.ips-planetarium.org/resource/resmgr/planetarian/v25n1-March1996.pdf#page=16). **Make it exact** starts a hypothetical run at the instant on the clock. Each planet keeps its distance, speed and local moon system. **Compare sky** adds the unchanged sector in violet. Try **Beyond Neptune** for the view along the line. Step up to a day per second to see the planets separate.
+Open **Discover → Moments** on screen or on your wrist. Choose **The Great Gathering** and **Pause at peak**. The blue sector is the shortest arc containing all eight heliocentric longitudes. On 19 May 2161 it spans about 69°, in agreement with [Planetarian, March 1996, p. 16](https://cdn.ymaws.com/www.ips-planetarium.org/resource/resmgr/planetarian/v25n1-March1996.pdf#page=16). **Make it exact** starts a hypothetical run at the instant on the clock. Each planet keeps its distance, speed and local moon system. **Compare sky** adds the unchanged sector in violet. Try **Beyond Neptune** for the view along the line. Step up to a day per second to see the planets separate.
 
 In **Total eclipse over Egypt**, choose **Luxor**, then **Totality**. Switch between the reconstructed ground view, Earth orbit and the view back from the Moon without advancing the clock. In a headset the lunar view brings Earth closer along that sightline. Contact buttons pause at the selected instant. **Replay** starts the event again at its original forward speed from the current viewpoint. **Take the helm** starts a private flight above the dayside. Use the flight clock to follow the shadow, then leave the ship to return to the same viewpoint and time.
 
@@ -61,7 +71,7 @@ Follow Voyager 2 through all four giant-planet flybys or choose **Farewell to Pl
 
 ### Encounters beyond the solar system
 
-Open **Moments → Encounters** on screen or on your wrist. Catch a pulsar beam, fly over an accretion disk, visit a nursery of young stars, watch a magnetar flare, follow a neutron star merger, skim an orphan world’s auroras, fly inside a planetary nebula or watch two galaxies collide. Try **In the disk** to ride with a galaxy as its neighbour passes.
+Open **Discover → Encounters** on screen or on your wrist. Catch a pulsar beam, fly over an accretion disk, visit a nursery of young stars, watch a magnetar flare, follow a neutron star merger, skim an orphan world’s auroras, fly inside a planetary nebula or watch two galaxies collide. Try **In the disk** to ride with a galaxy as its neighbour passes.
 
 Choose a viewpoint, pause at a landmark or drag the time bar. **Slower** and **Faster** change local playback from reverse through slow motion to double speed. **Return to solar system** restores the original view, experiment and clock. See [encounter models and limits](docs/exploration.md#encounter-models-and-limits) for what the simulations measure.
 

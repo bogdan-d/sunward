@@ -148,6 +148,18 @@ function report(app: App, study: Study, history: Recording, values: number[]) {
   return lines.join('\n')
 }
 
+export function playScenario(app: App, preset: Scenario) {
+  return {
+    text: 'Play · ' + GEARS[preset.gear]!.name.replace(' per second', '/s'),
+    press: () => {
+      const { history } = app
+      if (history && history.direction < 0 && app.world.ut === history.start) app.branch()
+      app.clock.gear = preset.gear
+      app.clock.paused = false
+    },
+  }
+}
+
 export function studyGuide(app: App, study: Study, adjust?: (preset: Scenario) => void): Guide {
   const { preset, values } = app.scenario!, history = app.history!
   const actions: Guide['actions'] = Object.entries(choices[study]).map(([key, text]) => ({
@@ -179,14 +191,7 @@ export function studyGuide(app: App, study: Study, adjust?: (preset: Scenario) =
     app.seek(history.setup)
     app.showStudy()
   } })
-  actions.push(app.findingEvent ? { text: 'Stop here', press: () => app.pause() } : {
-    text: 'Play · ' + GEARS[preset.gear]!.name.replace(' per second', '/s'),
-    press: () => {
-      if (history.direction < 0 && app.world.ut === history.start) app.branch()
-      app.clock.gear = preset.gear
-      app.clock.paused = false
-    },
-  })
+  actions.push(app.findingEvent ? { text: 'Stop here', press: () => app.pause() } : playScenario(app, preset))
   if (adjust) actions.push({ text: 'Adjust setup', press: () => adjust(preset) })
   const runs = [...history.branches.entries()].filter(([, run]) => run.recipe?.name === preset.name)
   if (runs.length) actions.push({ text: 'Compare runs', on: !!history.comparisonFrames, press: () => {

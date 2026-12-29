@@ -2,6 +2,7 @@ import { MathUtils, Vector3 } from 'three'
 import { BODIES, body, type Body, type BodyId } from './data/bodies.ts'
 import type { Moment } from './data/moments.ts'
 import type { Encounter } from './data/encounters.ts'
+import { Library } from './discovery.ts'
 import { ease } from './ease.ts'
 import { Clock, dateToUt, LATEST, utToDate } from './sim/clock.ts'
 import { sampleAt } from './sim/history.ts'
@@ -11,7 +12,7 @@ import { PHOBOS_TRANSIT } from './sim/phobos-transit.ts'
 import { shoemakerObserver } from './sim/shoemaker.ts'
 import { shadowAxis } from './sim/solar-eclipse.ts'
 import { isHole, SOLAR_GM, type Change } from './sim/experiment.ts'
-import { alignment, epoch, planetaryBlackout, prepareScenario, SCENARIOS, skimOrbit, supernovaStar, type Scenario } from './sim/scenarios.ts'
+import { alignment, epoch, planetaryBlackout, prepareScenario, SCENARIOS, scenarioSetup, skimOrbit, supernovaStar, type Scenario } from './sim/scenarios.ts'
 import { Sandbox, type Collision } from './sim/sandbox.ts'
 import { canOrbit } from './sim/propulsion.ts'
 import { firstSeed } from './sim/formation.ts'
@@ -42,17 +43,22 @@ export class App {
   readonly world = new World()
   readonly clock = new Clock()
   readonly stage: Stage
+  readonly library = new Library(this)
   /** the whole system in view rather than one world */
   wide = true
   /** the moment being shown, if any */
   moment: Moment | null = null
   viewpoint: Viewpoint = 'arrival'
-  get guided() { return this.gathering || !!(this.encounter || this.moment?.eclipse || this.moment?.flyby || this.moment?.scene || this.study) }
+  /** The dated observation that seeded an editable run, independent of the selected world. */
+  origin?: { moment: Moment; view: ReturnType<App['savedView']>; returnTrip?: number }
+  originalShadow = false
+  get trial() { return this.origin && this.history && this.viewpoint !== 'arrival' && !this.ship && !this.encounter ? this.origin.moment : undefined }
+  get guided() { return !!(this.encounter || this.moment || this.trial || this.gathering || this.scenario && this.viewpoint !== 'arrival') }
   get outsideRecording() {
     const clip = localWindow(this.moment?.scene)
     return !!clip && (this.world.ut < clip.start - 1e-9 || this.world.ut > clip.end + 1e-9)
   }
-  get gathering() { return !!this.moment?.gathering || this.history?.recipe?.name === alignment.name && this.wide && !this.aiming }
+  get gathering() { return !!this.moment?.gathering || !!this.trial?.gathering || this.history?.recipe?.name === alignment.name && this.wide && !this.aiming }
   touring = false
   /** the body about to be thrown in */
   tool: 'add' | 'move' | 'push' = 'add'
@@ -94,6 +100,7 @@ export class App {
 
   /** counts trips, so that one which had to wait can tell when it has been overtaken */
   private trip = 0
+  get journey() { return this.trip }
   private boarding = 0
   /** trips waiting for the picture to go dark */
   private dimming = 0
@@ -101,6 +108,7 @@ export class App {
   private tourWait = 0
   /** What to restore on leaving the telescope or finishing a throw. */
   private before = { realism: 0, paused: false }
+  private returnView?: { view: Viewpoint; camera: ReturnType<Rig['bookmark']>; wide: boolean; display: string; scale: number }
   private dock: { realism: number; ut: number; sandbox: Sandbox | null; moment: Moment | null; viewpoint: Viewpoint; telescope: Rig['telescope']; headset: boolean; resumed?: boolean } | null = null
   /** changes whenever something comes into being or goes */
   private present = 0
@@ -226,7 +234,7 @@ export class App {
     stage.scale.realism = 1
     stage.hovered = null
     const home = world.sandbox?.formation && world.get(firstSeed).exists ? firstSeed : 'earth'
-    const from = rig.roam?.nearest ?? moment?.flyby ?? (this.wide ? home : this.focus)
+    const from = rig.roam?.nearest ?? moment?.flyby ?? (viewpoint === 'camera' ? moment?.from : undefined) ?? (this.wide ? home : this.focus)
     rig.release(0, 0)
     rig.ship = new Ship(world, from)
     const moon = world.get(study === 'second' ? 'guest11' : 'moon')
@@ -234,7 +242,12 @@ export class App {
       const planet = world.get(moment.flyby), probe = world.get(moment.focus)
       const offset = probe.position.clone().sub(planet.position).setLength(0.15)
       rig.ship.arrive(planet, probe.position.clone().add(offset), world.motion(moment.focus))
-    } else if (moment?.eclipse || (study === 'double' || study === 'second') && world.get('earth').exists && moon.exists) {
+    } else if (moment?.from && viewpoint === 'camera') {
+      const source = world.get(moment.from), target = world.get(moment.focus)
+      const offset = target.position.clone().sub(source.position).setLength(moment.from === 'earth' ? 7050 : 0.15)
+      rig.ship.arrive(moment.from === 'earth' ? source : world.get('sun'), source.position.clone().add(offset), world.motion(moment.from), target.position)
+      if (moment.from === 'earth') rig.ship.setAssist('hold')
+    } else if (moment?.eclipse || (this.origin?.moment.eclipse || study === 'double' || study === 'second') && world.get('earth').exists && moon.exists) {
       const earth = world.get('earth')
       const offset = (shadowAxis(world, moon) ?? moon.position.clone().sub(earth.position)).setLength(earth.body.radius * 2.45)
       rig.ship.arrive(earth, earth.position.clone().add(offset), world.motion('earth'))
@@ -305,13 +318,16 @@ export class App {
   // --- setting out ---
 
   /** Put away what was going on and overtake any trip still on its way. Returns the number of the new one. */
-  private setOut(): number {
+  private setOut(keepGuide = false): number {
     this.stage.returnHome()
     this.disembark()
     this.stopAt = undefined
+    if (!keepGuide) {
+      this.returnView = undefined
+      this.viewpoint = 'arrival'
+    }
     if (this.aiming) this.clock.paused = this.before.paused
     this.draft = this.moment = null
-    this.viewpoint = 'arrival'
     this.stage.lookInside(false)
     return ++this.trip
   }
@@ -339,7 +355,7 @@ export class App {
   /** Tell the interface, once we have moved off anything that is no longer there. */
   private changed(successor?: BodyId) {
     const here = this.wide || this.world.get(this.focus).exists
-    if (!here && this.study) return this.frameEvent('experiment')
+    if (!here && this.guided && (this.scenario || this.trial)) return this.showStudy()
     if (here && this.telescope && !this.world.get(this.telescope.from).exists) void this.visit(this.focus)
     else if (here) this.onChange()
     else if (successor && this.world.get(successor).exists) void this.visit(successor)
@@ -370,7 +386,9 @@ export class App {
   }
 
   private async go(id: BodyId, shot?: Shot) {
-    if (!this.world.get(id).exists || !(await this.stepBack(this.setOut()))) return
+    if (!this.world.get(id).exists) return
+    const trip = this.setOut()
+    if (!(await this.stepBack(trip)) || trip !== this.trip) return
     if (!this.world.get(id).exists) return this.changed()
     this.wide = false
     if (this.touring && !this.world.sandbox) this.clock.gear = this.world.glows(id) ? 5 : pace(id)
@@ -380,7 +398,8 @@ export class App {
 
   async overview(seconds?: number) {
     this.touring = false
-    if (!(await this.stepBack(this.setOut()))) return
+    const trip = this.setOut()
+    if (!(await this.stepBack(trip)) || trip !== this.trip) return
     this.wide = true
     this.stage.rig.fly('sun', this.stage.wideShot(), seconds)
     this.onChange()
@@ -393,7 +412,18 @@ export class App {
       this.encounter.fly(false)
       return this.onChange()
     }
-    if (this.gathering) return this.frameEvent(rig.roam ? 'overhead' : 'free')
+    if (this.guided && !this.clock.travelling) {
+      if (!rig.roam) return this.frameEvent('free')
+      const saved = this.returnView
+      this.frameEvent(saved?.view ?? (this.gathering ? 'overhead' : this.moment ? 'arrival' : 'experiment'))
+      if (saved && saved.display === this.display && saved.scale === stage.scale.realism && this.world.get(saved.camera.focus).exists
+        && (!saved.camera.lens || this.world.get(saved.camera.lens.from).exists) && saved.view === this.viewpoint) {
+        this.wide = saved.wide
+        rig.recall(saved.camera, stage.drawn)
+        this.onChange()
+      }
+      return
+    }
     if (rig.roam) {
       const { from } = rig.roam
       return from && this.world.get(from).exists ? this.visit(from) : this.overview()
@@ -483,9 +513,11 @@ export class App {
       this.clock.gear = m.gear
       this.world.update(ut, true)
       this.moment = m
-      return this.peer(m.from, m.focus, m.fov)
+      this.frameEvent('camera')
+      void this.curtain(false)
+      return
     }
-    if (!(await this.stepBack(trip))) return
+    if (!(await this.stepBack(trip)) || trip !== this.trip) return
     this.moment = m
     // run the clock, then go and look
     if ((far || this.roaming) && !lost) this.pullBack()
@@ -513,11 +545,15 @@ export class App {
 
   /** All observers share the same clock, including while paused or reversing. */
   frameEvent(view: Viewpoint): void {
-    const { stage, world, moment } = this, { rig } = stage
+    const { stage, world } = this, { rig } = stage
+    const moment = this.moment ?? this.origin?.moment
     if (this.ship || this.aiming || this.clock.travelling) return
     if (view === 'arrival' && this.gathering) view = 'overhead'
     if (view === 'ground' && this.outsideRecording) view = 'orbit'
     ++this.trip
+    if (view === 'free' && !rig.roam) {
+      this.returnView = { view: this.viewpoint, camera: rig.bookmark(), wide: this.wide, display: this.display, scale: stage.scale.realism }
+    } else if (view !== 'free') this.returnView = undefined
     if (this.telescope) {
       rig.leaveTelescope()
       this.setRealism(this.before.realism)
@@ -525,18 +561,34 @@ export class App {
     stage.place()
     this.viewpoint = view
     if (view === 'free') {
+      if (rig.panoramaFov || this.returnView?.camera.lens) {
+        rig.panoramaFov = 0
+        rig.place(this.focus, rig.compose(this.focus))
+        rig.update(0)
+      }
       if (!rig.roam) rig.detach(this.wide ? null : this.focus, stage.drawn)
       this.wide = true
+    } else if (view === 'camera' && moment?.from) {
+      this.wide = false
+      if (stage.headset.on) rig.fly(moment.focus, { yaw: 0, pitch: 0 }, 0.01, true)
+      else {
+        this.before.realism = stage.scale.realism
+        this.setRealism(1)
+        rig.lookFrom(moment.from, moment.focus, moment.fov)
+      }
     } else if (this.study) {
       const shot = studyShot(stage, world, this.study, view)
       this.wide = shot.focus === 'sun'
       this.studySpan = shot.km
       rig.fly(shot.focus, shot.shot, 0.01, true)
       rig.twin = shot.pair
+    } else if (view === 'system') {
+      this.wide = true
+      rig.fly('sun', stage.wideShot(), 0.01)
     } else if (view === 'overhead' || view === 'line') {
       this.wide = true
       const arc = sector(world)
-      if (!arc) return void this.overview()
+      if (!arc) return this.frameEvent('system')
       const reach = stage.get('neptune').at.distanceTo(stage.get('sun').at)
       const n = stage.get('neptune').at
       const aspect = stage.headset.on ? 1 : rig.camera.aspect
@@ -545,9 +597,6 @@ export class App {
         : { yaw: arc.start + arc.width / 2 - (aspect < 1 ? Math.PI / 2 : Math.PI), pitch: 1.54,
           reach: reach * (stage.headset.on ? 1.75 : aspect < 1 ? Math.max(5.1, 2.45 / aspect) : 3.32 / Math.min(1.38, aspect)) }
       rig.fly('sun', shot, 0.01, true)
-    } else if (view === 'system') {
-      this.wide = true
-      rig.fly('sun', stage.wideShot(), 0.01)
     } else if (view === 'ground' || view === 'chart') {
       this.wide = false
       const west = view === 'ground' && moment?.scene === 'parade'
@@ -579,15 +628,21 @@ export class App {
       this.wide = false
       const focus = moment?.flyby ?? moment?.focus ?? 'earth'
       const shot = view === 'planet' ? rig.compose(focus, { beside: focus === 'pluto' ? 'charon' : undefined }) : rig.sunward(focus, 4.2)
-      const axis = moment?.eclipse && shadowAxis(world)
+      const axis = moment?.eclipse && world.get('moon').exists && shadowAxis(world)
       if (axis) {
         shot.yaw = Math.atan2(axis.x, axis.z)
         shot.pitch = Math.asin(axis.y)
       }
       rig.fly(focus, shot, 0.01, true)
-    } else if (moment) {
+    } else if (view === 'partner' && moment?.beside && world.get(moment.beside).exists) {
+      this.wide = false
+      rig.fly(moment.beside, rig.compose(moment.beside, { beside: moment.focus }), 0.01)
+    } else if (moment && world.get(moment.focus).exists) {
       this.wide = false
       rig.fly(moment.focus, moment.sunward ? rig.sunward(moment.focus, moment.radii) : rig.compose(moment.focus, moment), 0.01)
+    } else if (view === 'experiment' && this.scenario) {
+      const { preset, values } = this.scenario
+      this.frameSetup(scenarioSetup(preset, values, this.history!.start).view)
     }
     this.onChange()
   }
@@ -612,6 +667,117 @@ export class App {
     if (!this.moment?.gathering || this.clock.travelling) return
     const start = this.world.ut
     return this.startScenario(alignment, [utToDate(start).getUTCFullYear()], start)
+  }
+
+  /** Begin at the actual observing instant. The unchanged sky remains available alongside the run. */
+  whatIf() {
+    const { moment, world, clock, stage } = this
+    if (!moment || this.encounter || this.ship || clock.travelling || world.sandbox) return
+    const view = this.savedView()
+    this.setOut()
+    if (this.telescope) {
+      stage.rig.leaveTelescope()
+      this.setRealism(this.before.realism)
+    }
+    clock.set(world.ut)
+    clock.paused = true
+    world.update(clock.ut, true)
+    this.origin = { moment, view }
+    this.originalShadow = false
+    this.unrealSince = clock.ut
+    world.sandbox = new Sandbox(world)
+    world.sandbox.record().comparison = 'sky'
+    world.update(clock.ut, true)
+    this.showStudy()
+  }
+
+  returnToMoment() {
+    if (!this.origin || !this.history) return
+    if ((this.history.last || this.history.branches.size) && this.origin.returnTrip !== this.trip) {
+      this.origin.returnTrip = this.trip
+      return this.onChange()
+    }
+    const { moment, view } = this.origin
+    this.recall({ ...this.bookmark(), ...view, ut: this.history.start }, moment)
+  }
+
+  /** Rewinding alone would replay the discarded changes as soon as the pilot pressed Play. */
+  resetTrial() {
+    if (!this.trial || !this.history) return
+    this.seek(0)
+    if (this.history.last) this.branch()
+    this.originalShadow = false
+    this.showStudy()
+  }
+
+  /** Reopen an observation instantly, paused at a precise time, without adopting its replay speed. */
+  atMoment(moment: Moment, ut: number, view: Viewpoint) {
+    this.touring = false
+    this.setOut()
+    this.forget()
+    this.clock.set(ut)
+    this.clock.paused = true
+    this.world.update(this.clock.ut, true)
+    this.moment = moment
+    this.frameEvent(view)
+  }
+
+  /** The underlying scale matters when the bookmark opens in a telescope. */
+  private savedView() {
+    return {
+      display: this.display, camera: this.stage.rig.bookmark(), viewpoint: this.viewpoint, wide: this.wide,
+      scale: this.telescope ? this.before.realism : this.stage.scale.realism, free: this.returnView,
+    }
+  }
+
+  bookmark() {
+    const { encounter } = this
+    return {
+      ...this.savedView(), origin: this.origin?.view, originalShadow: this.originalShadow,
+      comparison: this.history?.comparison, slow: this.slow, gear: this.clock.gear, ut: this.world.ut,
+      encounter: encounter && { view: encounter.view, seconds: encounter.clock.seconds, rate: encounter.clock.rate, helm: encounter.local.helm },
+    }
+  }
+
+  recall(saved: ReturnType<App['bookmark']>, moment?: Moment, history?: Recording) {
+    const { camera, viewpoint, encounter } = saved, { stage, world, clock } = this
+    if (encounter && this.encounter) {
+      this.encounter.recall(encounter.view, encounter.seconds, encounter.rate, camera, encounter.helm)
+      return this.onChange()
+    }
+    this.touring = false
+    this.setOut()
+    if (this.telescope) stage.rig.leaveTelescope()
+    this.morph = null
+    this.forget()
+    stage.scale.realism = saved.scale
+    clock.gear = saved.gear
+    clock.paused = true
+    if (history) {
+      this.install(history)
+      const frame = sampleAt(history.frames, saved.ut, history.cursor) ?? history.frames[history.cursor]!
+      world.sandbox!.restore(frame)
+      clock.set(frame.ut)
+      this.slow = saved.slow
+      if (saved.comparison === 'sky' || typeof saved.comparison === 'number' && history.branches.has(saved.comparison))
+        history.comparison = saved.comparison
+      if (moment && saved.origin) this.origin = { moment, view: saved.origin }
+      this.originalShadow = saved.originalShadow
+    } else {
+      this.moment = moment ?? null
+      clock.set(saved.ut)
+    }
+    world.update(clock.ut, true)
+    stage.place()
+    this.wide = saved.wide
+    this.viewpoint = viewpoint
+    this.returnView = saved.free
+    if (viewpoint !== 'free' && this.guided) this.frameEvent(viewpoint)
+    if (saved.display === this.display || camera.flight || !this.guided) {
+      this.wide = saved.wide
+      stage.rig.recall(camera, stage.drawn)
+    }
+    this.changed()
   }
 
   private pullBack() {
@@ -717,25 +883,40 @@ export class App {
     world.sandbox = sim
     world.update(start, true)
     stage.place()
-    this.wide = !!view.span && view.focus === 'sun'
     if (preset === alignment) return this.frameEvent('overhead')
     if (preset === planetaryBlackout) return this.frameEvent('orbit')
     if (preset.study) {
       if (preset.study === 'intruder' || preset.study === 'wander') this.history!.comparison = 'sky'
       return this.showStudy()
     }
-    const shot = view.span ? {
-      yaw: 0.22, pitch: 0.6,
-      reach: stage.scale.distance(body('sun'), view.span) * (sim.formation ? 2.8 : 3.6) / Math.min(1, stage.rig.camera.aspect),
-    } : stage.rig.compose(view.focus, view)
-    if (view.yaw != null) shot.yaw = view.yaw
-    stage.rig.fly(view.focus, shot, 0.01)
+    this.viewpoint = 'experiment'
+    this.frameSetup(view)
     this.changed()
   }
 
+  private frameSetup(view: ReturnType<typeof scenarioSetup>['view']) {
+    const { stage, world } = this
+    const exists = world.get(view.focus).exists
+    this.wide = !exists || (!!view.span && view.focus === 'sun')
+    if (!exists) return stage.rig.fly('sun', stage.wideShot(), 0.01)
+    const shot = view.span ? {
+      yaw: 0.22, pitch: 0.6,
+      reach: stage.scale.distance(body('sun'), view.span) * (world.sandbox?.formation ? 2.8 : 3.6) / Math.min(1, stage.rig.camera.aspect),
+    } : stage.rig.compose(view.focus, view)
+    if (view.yaw != null) shot.yaw = view.yaw
+    stage.rig.fly(view.focus, shot, 0.01)
+  }
+
   showStudy() {
-    const study = this.scenario?.preset.study
-    if (study) this.frameEvent(study === 'double' ? 'ground' : study === 'saturn' ? 'partner' : study === 'second' ? 'detail' : 'experiment')
+    const preset = this.scenario?.preset, study = preset?.study
+    if (this.origin) {
+      const { moment } = this.origin
+      return this.frameEvent(moment.eclipse && this.world.get('earth').exists ? 'ground' : moment.gathering ? 'overhead'
+        : this.world.get(moment.focus).exists ? 'experiment' : 'system')
+    }
+    if (preset === alignment) return this.frameEvent('overhead')
+    if (preset === planetaryBlackout && this.world.get('earth').exists) return this.frameEvent('orbit')
+    if (preset) this.frameEvent(study === 'double' ? 'ground' : study === 'saturn' ? 'partner' : study === 'second' ? 'detail' : 'experiment')
   }
 
   /** Let go. From now on every body moves by gravity alone. */
@@ -779,7 +960,7 @@ export class App {
   /** All controls, including headset shortcuts, use the same physical operations. */
   apply(change: Change) {
     this.touring = false
-    this.setOut()
+    this.setOut(this.guided && !!this.history)
     this.holdSample()
     const { world, clock } = this
     clock.set(world.ut)
@@ -791,6 +972,7 @@ export class App {
     world.sandbox.change(change)
     world.update(world.ut)
     this.stage.place()
+    this.originalShadow = false
     this.changed(change.kind === 'supernova' && change.id === 'sun' ? world.sandbox.centreId : undefined)
   }
 
@@ -810,9 +992,7 @@ export class App {
     const history = this.history, sim = this.world.sandbox
     if (!sim || !history || this.aiming) return
     this.touring = false
-    const view = this.viewpoint, study = this.study
-    this.setOut()
-    if (!focus && (this.gathering || study)) this.viewpoint = view
+    this.setOut(!focus && this.guided)
     const frame = history.select(index)
     this.clock.set(frame.ut)
     this.clock.paused = true
@@ -823,12 +1003,16 @@ export class App {
     if (focus && this.world.get(focus).exists) void this.visit(focus)
   }
 
-  load(history: Recording, gear: number, focus?: BodyId) {
-    this.forget()
+  private install(history: Recording) {
     this.world.update(history.start, true)
     this.world.sandbox = new Sandbox(this.world)
     this.world.sandbox.recording = history
     this.unrealSince = history.start
+  }
+
+  load(history: Recording, gear: number, focus?: BodyId) {
+    this.forget()
+    this.install(history)
     this.clock.gear = gear
     this.seek(history.cursor, focus)
     if (!focus && this.scenario?.preset.study) return this.showStudy()
@@ -846,10 +1030,11 @@ export class App {
   switchRun(id: number) {
     const history = this.history
     if (!history?.branches.has(id) || this.aiming) return
-    const preset = this.scenario?.preset
+    const preset = this.scenario?.preset, guided = this.guided
     history.switchTo(id)
     this.seek(history.cursor)
-    if (this.scenario?.preset.study && this.scenario.preset !== preset) this.showStudy()
+    const next = this.scenario?.preset
+    if (next && next !== preset && (guided || next.study)) this.showStudy()
   }
 
   /** Back to the real courses. */
@@ -861,7 +1046,9 @@ export class App {
 
   private forget() {
     this.stopAt = undefined
-    if (this.study) this.viewpoint = 'arrival'
+    if (this.origin || this.scenario) this.viewpoint = 'arrival'
+    this.origin = undefined
+    this.originalShadow = false
     this.stage.rig.twin = undefined
     this.slow = false
     this.world.sandbox?.dispose()
@@ -987,7 +1174,7 @@ export class App {
     this.stage.bombardment = swarm ? this.swarm(swarm, epoch(swarm[0]!)) : undefined
     this.stage.concealed = this.study === 'intruder' && this.viewpoint !== 'detail' ? 'blackhole' : undefined
     this.stage.moonFlyby = this.study === 'stolen' && this.viewpoint === 'experiment'
-    this.events.update(this.stage, this.world, this.moment, this.viewpoint, this.study)
+    this.events.update(this.stage, this.world, this.moment, this.viewpoint, this.study, this.trial?.eclipse, this.originalShadow)
   }
 
   private advance(dt: number) {
