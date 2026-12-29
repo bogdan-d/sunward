@@ -299,7 +299,7 @@ function combat(ship: Ship): Page {
       : !guns.drill && best.wave ? record : 'Training targets and Vesta field rocks only',
     stats: run ? [['Score', run.score + ' pts'], ['Streak', String(run.streak)]]
       : guns.selected ? [['Status', guns.status], ['Heat', percent(guns.heat)]] : undefined,
-    tip: block || guns.drillBlock || (guns.screenedBy ? 'A wingmate is covering your target. Strafe for a clear shot or switch to the escort.'
+    tip: block || guns.drillBlock || guns.coverHint || (guns.screenedBy ? 'A wingmate is covering your target. Strafe for a clear shot or switch to the escort.'
       : guns.tracking ? 'Assist follows near the bow. Steer to take over. Green brackets mean on target.' : info),
   }
 }

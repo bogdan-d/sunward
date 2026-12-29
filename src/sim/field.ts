@@ -1,7 +1,7 @@
 import { Vector3 } from 'three'
 import { SECONDS_PER_DAY, type State } from './world.ts'
 
-const near = new Vector3(), travel = new Vector3(), before = new Vector3()
+const near = new Vector3(), travel = new Vector3()
 export const ROCKS = 192
 
 /** An optional, deliberately dense practice swarm. Each rock follows its own circular orbit about Vesta. */
@@ -24,7 +24,7 @@ export class Field {
       const y = across.clone().addScaledVector(up, (random() - 0.5) * 0.45)
       y.addScaledVector(x, -y.dot(x) / (r * r)).setLength(i % 11 ? r : -r)
       const radius = 0.23 + 2.35 * random() ** 2
-      return { x, y, at: x.clone(), rate: Math.sqrt(host.body.gm! / r ** 3), radius, hull: 30 + 40 * radius }
+      return { x, y, at: x.clone(), before: x.clone(), rate: Math.sqrt(host.body.gm! / r ** 3), radius, hull: 30 + 40 * radius }
     })
   }
 
@@ -39,7 +39,7 @@ export class Field {
     let impact = 0
     for (const rock of this.rocks) {
       if (!rock.radius) continue
-      const { at, x, y, rate, radius } = rock
+      const { at, before, x, y, rate, radius } = rock
       before.copy(x).multiplyScalar(Math.cos(last * rate)).addScaledVector(y, Math.sin(last * rate))
       at.copy(x).multiplyScalar(Math.cos(this.elapsed * rate)).addScaledVector(y, Math.sin(this.elapsed * rate))
       near.subVectors(from, before)

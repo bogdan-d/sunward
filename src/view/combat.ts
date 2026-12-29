@@ -264,7 +264,7 @@ function sight(kind: 'target' | 'lead' | 'cross') {
     depthTest: false, depthWrite: false, transparent: true,
     uniforms: {
       target: { value: kind === 'target' }, lead: { value: kind === 'lead' },
-      edge: { value: false }, locked: { value: false }, pinned: { value: false },
+      edge: { value: false }, locked: { value: false }, pinned: { value: false }, covered: { value: false },
     },
     vertexShader: `
       varying vec2 p;
@@ -273,7 +273,7 @@ function sight(kind: 'target' | 'lead' | 'cross') {
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
       }`,
     fragmentShader: `
-      uniform bool target, lead, edge, locked, pinned;
+      uniform bool target, lead, edge, locked, pinned, covered;
       varying vec2 p;
       void main() {
         vec2 q = abs(p);
@@ -285,7 +285,8 @@ function sight(kind: 'target' | 'lead' | 'cross') {
         else if (target) d = max(abs(max(q.x,q.y)-.83), .53-min(q.x,q.y));
         else d = min(r-.054, min(max(abs(r-.57),min(q.x,q.y)-.19),max(min(q.x,q.y),.72-max(q.x,q.y))));
         if (pinned) d = min(d, edge ? max(abs(p.x+.12+q.y*1.1)-.05,q.y-.48) : max(q.x-.14,abs(p.y-.83)-.025));
-        vec3 ink = lead ? vec3(.04,1.27,1.9) : locked ? vec3(.08,1.35,.67) : target ? vec3(1.35,.35,.08) : vec3(.76,.94,1.);
+        if (covered && !edge) d = min(d, max(abs(p.y+p.x*.8)-.05,q.x-.61));
+        vec3 ink = covered ? vec3(1.7,.84,.12) : lead ? vec3(.04,1.27,1.9) : locked ? vec3(.08,1.35,.67) : target ? vec3(1.35,.35,.08) : vec3(.76,.94,1.);
         gl_FragColor = vec4(mix(ink,vec3(.006,.01,.018),smoothstep(.55,1.35,d/px)),1.-smoothstep(1.05,2.25,d/px));
       }`,
   }))
@@ -338,6 +339,7 @@ function hint(ship: Ship, device: Device, keys: FlightControls) {
     const face = device === 'controller' ? 'CLICK STEERING STICK' : keys.label('z')
     return 'Aim clear of ' + guns.blockedBy + (guns.drill && ship.manualArcade && (device === 'keyboard' || device === 'controller') ? '    ' + face + ' TO FACE TARGET' : '')
   }
+  if (guns.obstruction) return guns.coverHint
   const run = guns.survival
   if (run?.kills && !guns.result) {
     return run.score + ' pts     ' + run.kills + (run.kills === 1 ? ' kill' : ' kills') +
@@ -437,7 +439,7 @@ function readout(board: Board, ship: Ship, device: Device, keys: FlightControls)
       return
     }
     text(name, 44, 37, 36, white, 356)
-    text(status, 44, 83, 29, hot ? red : g.screenedBy ? amber : g.lock ? '#73f2b9' : cyan, 193)
+    text(status, 44, 83, 29, hot ? red : g.obstruction || g.screenedBy ? amber : g.lock ? '#73f2b9' : cyan, 193)
     text('Heat', 254, 69, 21, hot ? red : muted, 142)
     bar(254, 88, 140, g.heat, hot ? red : amber)
     text(target, 430, enemy ? 26 : 37, 32, white, mode ? 188 : 340)
@@ -511,6 +513,7 @@ export class CombatView {
       marker.material.uniforms.edge!.value = edge
       marker.material.uniforms.locked!.value = clear
       marker.material.uniforms.pinned!.value = !!g.pinned
+      marker.material.uniforms.covered!.value = !!g.obstruction
       marker.rotation.z = edge ? Math.atan2(p.y, p.x) : 0
       if (edge) p.set(3 * p.x / reach, 3 * p.y / reach, -3)
       marker.scale.setScalar(edge ? 0.10 : Math.max(target.radius * 1.44 / km, -p.z * 0.038))

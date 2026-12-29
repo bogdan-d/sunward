@@ -124,7 +124,8 @@ export class Ship {
   private primary: State
   get host() { return this.primary }
   pinned: State | null = null
-  clearance = Infinity
+  bodyClearance = Infinity
+  get clearance() { return Math.min(this.bodyClearance, this.field?.nearest ?? Infinity) }
   private destination: State
   site: Site | null = null
   planner: Site | null = null
@@ -510,7 +511,7 @@ export class Ship {
     this.external = false
     this.ground = landable(host) ? this.surface(host) : null
     this.ground?.sample(this)
-    this.clearance = this.altitude
+    this.bodyClearance = this.altitude
     this.refresh = 0
   }
 
@@ -759,7 +760,7 @@ export class Ship {
       this.position.copy(at)
       this.velocity.copy(velocity)
       this.attitude.setFromRotationMatrix(new Matrix4().lookAt(at, face, NORTH))
-      this.clearance = this.altitude
+      this.bodyClearance = this.altitude
       this.ground?.sample(this)
     }
   }
@@ -789,7 +790,7 @@ export class Ship {
     this.primary = s
     this.gear = false
     this.ground = landable(s) ? this.surface(s) : null
-    this.clearance = this.altitude
+    this.bodyClearance = this.altitude
     // Leave room under the planet for the helm.
     this.attitude.multiply(rotation.setFromEuler(turn.set(-0.09, 0.13, 0)))
     this.ground?.sample(this)
@@ -833,13 +834,13 @@ export class Ship {
   private checkPath(seconds: number) {
     let fraction = Infinity, strongest = 0
     let nearby: State | null = null, nearest = Infinity
-    this.clearance = Infinity
+    this.bodyClearance = Infinity
     for (const s of this.world.states) {
       if (!s.exists) continue
       const r = s.body.radius
       const end = delta.subVectors(this.position, s.position)
       const range = end.length()
-      this.clearance = Math.min(this.clearance, range - r)
+      this.bodyClearance = Math.min(this.bodyClearance, range - r)
       if (s.body.kind === 'craft') continue
       if (range < 4 * r && range / r < nearest && landable(s)) {
         nearest = range / r
@@ -882,7 +883,7 @@ export class Ship {
       this.primary = s
       this.assist = 'coast'
       this.output = this.lift = 0
-      this.clearance = this.altitude
+      this.bodyClearance = this.altitude
       if (canOrbit(s)) this.target = s
       this.stop()
       if (this.ground?.host === s) {
@@ -976,7 +977,7 @@ export class Ship {
         moored.place(this, moored.captureRange(this))
         this.primary = moored.host
         if (moored.lost) this.moored = undefined
-        this.clearance = this.altitude
+        this.bodyClearance = this.altitude
         ground?.sample(this)
       } else if (ground) {
         if (!landable(ground.host)) {
@@ -1089,7 +1090,6 @@ export class Ship {
     if (this.field) {
       const host = this.field.host
       strike = this.field.sweep(this.previous.get(host)!, delta.subVectors(this.position, host.position), world.ut)
-      this.clearance = Math.min(this.clearance, this.field.nearest)
     }
     systems.update(seconds, this.output, cruising, strike)
     if (systems.offline || strike) {
@@ -1103,12 +1103,12 @@ export class Ship {
       if (!moving) velocity.addScaledVector(gravityAt(world, this, gravity), seconds / 2)
       if (this.ground) {
         this.ground.sample(this)
-        this.clearance = this.ground.height + this.ground.stand
+        this.bodyClearance = this.ground.height + this.ground.stand
       }
     }
     if (this.pinned && !this.pinned.exists) this.setReference(null)
     if (this.docking?.captured(this)) this.capture(this.docking.target)
-    this.weapons.step(dt, impulse, this.field && this.previous.get(this.field.host))
+    this.weapons.step(dt, impulse, this.previous)
     if (!destination(this.target)) this.select(1)
     this.missions.lock(this, dt)
     if (this.secured) this.survey.cancel()

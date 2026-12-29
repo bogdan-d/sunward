@@ -125,6 +125,10 @@ Opponents wait for your first shot. Strafe to dodge the drones’ pink bolts. Sh
 
 An amber arc and countdown warn of a predicted hit if you hold your course. The top of the sight is ahead and the bottom is aft. Change course to dodge. The countdown clears once the shot will miss, even if its marker is still visible. A red arc shows where your Guard took a hit. With **Bridge sound** on, the warning comes from the approaching shot and repeats faster as it closes.
 
+**Cover.** Start **Systems → Vesta fly-through**, wait for arrival, then start a drill in **Ops → Combat**. Fly behind a rock to intercept incoming fire. Watch the radar and leave room for the hull. A shot that will hit cover first no longer triggers an incoming warning. Both sides can destroy practice rocks, so cover can disappear.
+
+Crossed amber brackets and **Covered** mean an obstacle blocks the shot. Your pin stays on the enemy, but laser lead and torpedo guidance are unavailable until the line clears. Strafe around the rock or aim at it and fire to break it up. Planets and moons block fire in both directions and remain intact. Training still requires 8 km of altitude above a world, but you can pass closer to practice rocks.
+
 The combat display shows Shrike’s range and manoeuvre. Turn into a flanking pass to keep it in sight. **On your six** means Shrike is behind you. Press `Z` in Arcade or click the steering stick in VR to turn toward it. Each press turns at most 180° and leaves you in control. At high speed you may need another press.
 
 Shrike dodges incoming fire and retreats when its shield is low. If it gets clear for two seconds, it can recharge up to 65% before returning to attack. A hit interrupts the recharge. Use phasers to strip the shield and torpedoes to finish the exposed hull.

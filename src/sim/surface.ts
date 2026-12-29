@@ -136,7 +136,7 @@ export class Surface {
     this.motion.copy(ship.velocity)
     this.height = this.vertical = this.lateral = 0
     this.tilt = this.slope
-    ship.clearance = this.stand
+    ship.bodyClearance = this.stand
     this.walker?.walk(ship, dt)
   }
 }

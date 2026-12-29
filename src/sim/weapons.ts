@@ -1,14 +1,14 @@
 import { Quaternion, Vector3 } from 'three'
-import type { Field } from './field.ts'
+import { contact, Cover, type Obstacle, type Rock } from './cover.ts'
 import { DIFFICULTIES, Fighter, intercept, type Difficulty } from './fighter.ts'
 import type { Ship } from './ship.ts'
 import { Survival, type SurvivalMode } from './survival.ts'
+import type { State } from './world.ts'
 
 export const WEAPONS = ['Phasers', 'Photon torpedoes', 'Burst lasers'] as const
 export const RANGE = 80, LASER_SPEED = 36
 export type Weapon = typeof WEAPONS[number]
 type Trigger = 'key' | 'mouse' | 'gamepad' | 'touch' | 'controller' | 'pinch'
-type Rock = Field['rocks'][number]
 export interface Drone {
   at: Vector3
   velocity: Vector3
@@ -39,6 +39,7 @@ interface Flash {
 const origin = new Vector3(), nose = new Vector3(), aim = new Vector3(), offset = new Vector3()
 const centre = new Vector3(), path = new Vector3(), drift = new Vector3(), relative = new Vector3()
 const sweep = new Vector3(), inverse = new Quaternion()
+const segment = new Vector3(), start = new Vector3()
 
 function battleStats() {
   return {
@@ -59,16 +60,6 @@ function laserAim(t: Enemy, out: Vector3) {
   if (time <= RANGE / LASER_SPEED) return out.copy(t.at).addScaledVector(t.velocity, time)
 }
 
-// First contact along a unit ray. Use the same test for a sustained beam and each swept bolt.
-function entry(from: Vector3, direction: Vector3, at: Vector3, radius: number) {
-  relative.subVectors(at, from)
-  const c = relative.lengthSq() - radius * radius
-  if (c <= 0) return 0
-  const forward = relative.dot(direction)
-  const chord = forward * forward - c
-  return forward > 0 && chord >= 0 ? forward - Math.sqrt(chord) : Infinity
-}
-
 /** Ranges in km in a frame coasting with the pilot. Only practice targets participate in combat. */
 export class Weapons {
   selected: Weapon | null = null
@@ -85,6 +76,8 @@ export class Weapons {
   readonly beam = new Vector3()
   beaming = false
   blockedBy = ''
+  private readonly cover = new Cover()
+  obstruction?: Obstacle
   // A pin follows the same enemy through a turn. A firing solution only exists near the bow.
   pinned?: Enemy
   lock?: Target
@@ -104,13 +97,19 @@ export class Weapons {
   }
   get bearing() { return this.enemy?.at }
   get target() { return this.pinned ?? this.lock ?? this.focus }
+  get coverHint() {
+    const o = this.obstruction
+    if (!o) return ''
+    return o.rock ? 'Asteroid cover. Fire to break it or strafe for a clear shot.'
+      : o.name + ' blocks the shot. Move for a clear line of sight.'
+  }
   get screenedBy() {
     const target = this.pinned
     if (!target || !this.lock || this.fighters.length < 2) return
     const range = target.at.length() - target.radius
     path.copy(target.at).normalize()
     for (const f of this.fighters) {
-      if (f !== target && f.hull && entry(origin, path, f.at, f.radius) < range) return f
+      if (f !== target && f.hull && contact(relative.copy(f.at).negate(), path, f.radius) < range) return f
     }
   }
   get rangeRate() {
@@ -181,7 +180,7 @@ export class Weapons {
   }
 
   get drillBlock() {
-    return this.block || ((this.ship.ground?.height ?? this.ship.clearance) < 8 ? 'Climb to 8 km to start combat training.' : '')
+    return this.block || ((this.ship.ground?.height ?? this.ship.bodyClearance) < 8 ? 'Climb to 8 km to start combat training.' : '')
   }
 
   get status() {
@@ -189,6 +188,7 @@ export class Weapons {
     if (this.result) return 'Standby'
     if (this.survival?.recovery) return 'Recovery'
     if (this.blockedBy) return 'Hold fire'
+    if (this.obstruction) return 'Covered'
     if (this.hot) return 'Cooling'
     const screen = this.screenedBy
     if (screen) return '0' + (screen.slot + 1) + ' in way'
@@ -201,7 +201,7 @@ export class Weapons {
   private pin(t?: Enemy) {
     this.ship.arcade.facing = this.tracking = false
     this.pinned = t
-    this.lock = this.lead = undefined
+    this.obstruction = this.lock = this.lead = undefined
   }
 
   togglePin() {
@@ -227,7 +227,7 @@ export class Weapons {
     this.beaming = this.tap = false
     this.pulse = this.rounds = 0
     this.selected = weapon
-    this.lock = this.lead = undefined
+    this.obstruction = this.lock = this.lead = undefined
   }
 
   cycle() {
@@ -263,7 +263,7 @@ export class Weapons {
     this.engaged = false
     if (this.drill) this.ship.arcade.facing = false
     this.blockedBy = ''
-    this.pinned = this.lock = this.focus = this.lead = undefined
+    this.obstruction = this.pinned = this.lock = this.focus = this.lead = undefined
     this.tracking = false
     this.bolts.length = 0
     this.threat = undefined
@@ -328,7 +328,7 @@ export class Weapons {
       const craft = i < 0 ? s.mothership : s.traffic[i]
       if (!craft || craft.lost || craft.range(s) > limit + craft.clearance) continue
       const at = centre.subVectors(craft.position, s.position)
-      if (at.dot(direction) > 0 && entry(origin, direction, at, craft.clearance * 0.5) <= limit) return craft.name
+      if (at.dot(direction) > 0 && contact(relative.copy(at).negate(), direction, craft.clearance * 0.5) <= limit) return craft.name
     }
     return ''
   }
@@ -366,41 +366,38 @@ export class Weapons {
         aim.copy(point)
       }
     }
+    const enemy = this.enemy
+    this.obstruction = undefined
+    this.lead = lasers && enemy ? laserAim(enemy, this.prediction) : undefined
+    if (enemy && this.cover.nearby.length) {
+      const point = this.lead ?? enemy.at
+      const obstacle = this.cover.first(origin, point)
+      if (obstacle && (1 - this.cover.fraction) * point.length() > enemy.radius &&
+          (!this.lock || this.lock === enemy || this.lock === obstacle.rock)) {
+        this.obstruction = obstacle
+        this.lock = this.lead = undefined
+      }
+    }
     if (!this.lock) aim.copy(nose)
     const limit = this.lock ? aim.length() : RANGE
     aim.normalize()
     this.blockedBy = this.trafficAhead(this.selected === 'Photon torpedoes' ? nose : aim, limit)
     if (this.blockedBy) this.lock = undefined
-    const target = this.target
-    this.lead = lasers && target && 'shield' in target ? laserAim(target, this.prediction) : undefined
+    if (this.target !== enemy) this.lead = undefined
   }
 
-  private distance = 0
-  private trace(from: Vector3, direction: Vector3, length: number, laserStep = 0) {
-    this.distance = length
-    let hit: Target | undefined
-    for (const t of this.targets) {
+  private fraction = 1
+  private trace(from: Vector3, travel: Vector3, elapsed = 0, dt = 0) {
+    let hit: Target | State | undefined = this.cover.first(from, travel, elapsed, -dt)?.source
+    this.fraction = this.cover.fraction
+    for (const t of this.enemies) {
       if (t.hull <= 0 || !t.radius) continue
-      let d
-      if (laserStep && 'shield' in t) {
-        // Sweep from the enemy's previous position. A fast pass can cover more
-        // than a hull diameter between frames, even with a perfect lead.
-        centre.copy(t.at).addScaledVector(t.velocity, -laserStep)
-        const scale = sweep.copy(direction).addScaledVector(t.velocity, -1 / LASER_SPEED).length()
-        d = entry(from, sweep.normalize(), centre, t.radius) / (scale || 1)
-      } else d = entry(from, direction, this.location(t), t.radius)
-      if (d <= this.distance) {
-        this.distance = d
+      relative.subVectors(from, t.at).addScaledVector(t.velocity, dt)
+      sweep.copy(travel).addScaledVector(t.velocity, -elapsed)
+      const fraction = contact(relative, sweep, t.radius)
+      if (fraction < this.fraction || !hit && fraction === 1) {
+        this.fraction = fraction
         hit = t
-      }
-    }
-    // A planet can occlude the range, but firing doesn't modify the orbital simulation.
-    const { ground, position } = this.ship
-    if (ground && ground.height < RANGE * 2) {
-      const d = entry(from, direction, centre.subVectors(ground.host.position, position), ground.host.body.radius)
-      if (d < this.distance) {
-        this.distance = d
-        return
       }
     }
     return hit
@@ -474,12 +471,22 @@ export class Weapons {
       }
       path.copy(velocity).multiplyScalar(elapsed)
       if (incoming) path.addScaledVector(drift, -elapsed / dt)
-      const length = path.length()
-      path.normalize()
       if (incoming) {
-        const contact = entry(at, path, origin, 0.25)
-        if (contact <= length) {
-          this.impact.copy(at).addScaledVector(path, contact)
+        const pilot = contact(at, path, 0.25)
+        const eta = (pilot - 1) * elapsed
+        // Extend the same sweep to the predicted impact. Cover that will cross the shot
+        // suppresses the warning, but only a real impact consumes the projectile.
+        const span = eta > 0 && eta <= b.life ? elapsed + eta : elapsed
+        start.subVectors(at, drift)
+        const obstacle = this.cover.first(start, segment.copy(velocity).multiplyScalar(span), span, -dt)
+        const time = this.cover.fraction * span
+        if (obstacle && time <= Math.min(1, pilot) * elapsed) {
+          start.addScaledVector(velocity, time)
+          if (obstacle.rock) this.damage(obstacle.rock, start, 0, kind === 'Enemy torpedo' ? 36 : 12)
+          else this.flash(start, 'Impact', 0.18)
+          b.life = 0
+        } else if (pilot <= 1) {
+          this.impact.copy(at).addScaledVector(path, pilot)
           if (!this.impact.lengthSq()) this.impact.copy(path).negate()
           const damage = Math.min(this.guard, kind === 'Enemy torpedo' ? 20 : 12)
           this.guard -= damage
@@ -488,31 +495,31 @@ export class Weapons {
           this.hit = 0.38
           this.hits++
           b.life = 0
-        } else if (contact < Infinity && length > 0) {
-          // Project the same swept hit test past this frame. A dodge immediately
-          // clears the alert even while the projectile is still on the radar.
-          const eta = (contact - length) * elapsed / length
-          if (eta <= b.life && eta < this.timeToImpact) {
-            this.threat = b
-            this.timeToImpact = eta
-          }
+        } else if (!obstacle && eta <= b.life && eta < this.timeToImpact) {
+          this.threat = b
+          this.timeToImpact = eta
         }
-        at.addScaledVector(path, length)
+        at.add(path)
       } else {
-        const target = this.trace(at, path, length, kind === 'Burst lasers' ? dt : 0)
-        at.addScaledVector(path, this.distance)
-        if (target || this.distance < length) {
+        const target = this.trace(at, path, elapsed, dt)
+        at.addScaledVector(path, this.fraction)
+        if (target) {
           b.life = 0
           const before = this.stats.dealt
           if (kind === 'Photon torpedoes') {
             this.flash(at, 'Impact', 0.32)
-            if (target) this.damage(target, at, 48, 150)
+            // Check the blast before removing the rock that stopped the torpedo.
             for (const other of this.targets) {
               if (other === target || !other.hull || !other.radius) continue
-              const scale = 1 - Math.max(0, this.location(other).distanceTo(at) - other.radius) / 0.85
-              if (scale > 0) this.damage(other, at, 38 * scale, 80 * scale)
+              start.copy(this.location(other))
+              const scale = 1 - Math.max(0, start.distanceTo(at) - other.radius) / 0.85
+              if (scale <= 0) continue
+              const shield = this.cover.first(start, segment.subVectors(at, start), 0, this.fraction * elapsed - dt, 'shield' in other ? undefined : other)
+              if (!shield || this.cover.fraction >= 1 - 1e-6) this.damage(other, at, 38 * scale, 80 * scale)
             }
-          } else if (target) this.damage(target, at, 18, 30)
+            if (!('body' in target)) this.damage(target, at, 48, 150)
+          } else if ('body' in target) this.flash(at, 'Impact', 0.085)
+          else this.damage(target, at, 18, 30)
           // A single torpedo can hit several enemies, even when it strikes a rock first.
           if (this.stats.dealt > before) this.stats.weapons[kind].hits++
         }
@@ -534,9 +541,10 @@ export class Weapons {
       this.beaming = true
       this.pulse -= dt
       this.heat += dt * 0.51
-      const target = this.trace(origin, aim, RANGE)
-      this.beam.copy(aim).multiplyScalar(this.distance)
-      if (target) this.damage(target, this.beam, 135 * dt, 61 * dt)
+      this.beam.copy(aim).multiplyScalar(RANGE)
+      const target = this.trace(origin, this.beam)
+      this.beam.multiplyScalar(this.fraction)
+      if (target && !('body' in target)) this.damage(target, this.beam, 135 * dt, 61 * dt)
       if (target && 'shield' in target) this.stats.weapons.Phasers.hits += dt
     } else if (this.selected === 'Photon torpedoes' && pressed && !this.torpedo) {
       this.bolts.push({ kind: this.selected, at: new Vector3(), velocity: nose.clone().multiplyScalar(8), guide: this.lock, life: RANGE / 8 })
@@ -559,7 +567,7 @@ export class Weapons {
     }
   }
 
-  step(dt: number, impulse: Vector3, before?: Vector3 | null) {
+  step(dt: number, impulse: Vector3, previous: ReadonlyMap<State, Vector3>) {
     if (this.selected && (this.block || this.drill && this.drillBlock)) this.safe()
     if (!this.selected && !this.heat && !this.torpedo && !this.burst) return
     this.heat = Math.max(0, this.heat - dt * (this.hot ? 0.39 : 0.21))
@@ -591,9 +599,10 @@ export class Weapons {
     drift.multiplyScalar(dt)
     if (s.field?.visible) {
       offset.subVectors(s.field.host.position, s.position)
-      if (before) drift.addVectors(offset, before).negate()
+      drift.addVectors(offset, previous.get(s.field.host)!).negate()
       this.targets.push(...s.field.rocks)
     }
+    this.cover.update(s, previous, drift, dt, RANGE)
     this.motion.copy(drift).divideScalar(dt)
     for (let i = this.flashes.length - 1; i >= 0; i--) {
       const f = this.flashes[i]!
@@ -617,7 +626,7 @@ export class Weapons {
     this.acquire()
     if (!this.drill || this.remaining) this.shoot(dt)
     if (this.drill && this.engaged) this.stats.seconds += dt
-    if (this.target && !this.target.hull) this.acquire()
+    if (this.target && !this.target.hull || this.obstruction?.radius === 0) this.acquire()
     if (this.drill && (!this.guard || !this.remaining)) {
       if (run && this.engaged) {
         if (this.guard) run.clear(this.guard)

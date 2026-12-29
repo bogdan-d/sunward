@@ -214,7 +214,7 @@ export function resumeFlight(world: World, file: ReturnType<typeof readFlight>, 
     ship.rotationAssist = d.rotationAssist
     ship.external = d.external
     ship.drive.level = d.level
-    ship.clearance = d.clearance
+    ship.bodyClearance = d.clearance
     ship.ground = null
     if (d.site) {
       const { id, local, sun, name, grid } = d.site
