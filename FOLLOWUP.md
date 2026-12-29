@@ -12,6 +12,7 @@ Use this checklist for planned features and outstanding checks. Add new work und
 - [x] **2C.2** — Show a 3D radar, contact heights, incoming fire and directional hits. Give collision warnings through spatial audio and controller vibration.
 - [x] **2D.1** — Choose Cadet, Standard or Veteran fighter tactics. Show combat duration, damage and per-weapon accuracy after a duel or drone drill.
 - [x] **2D.2** — Fight two or three individually marked Shrikes. Coordinate flanking passes, stagger launches and have wingmates cover a retreating fighter.
+- [x] **2D.3A** — Survive five waves of fighters with partial guard recovery, a cockpit countdown and a report for the whole run.
 - [ ] Check the 72 fps baseline, radar readability and tracking comfort on a physical Quest 3. Cycle drones and a trio of fighters, switch to a covering wingmate and dodge a rear torpedo. Check that the warning clears and that sound and controller pulses match the approach.
 
 ## Flight and exploration

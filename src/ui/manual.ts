@@ -151,6 +151,7 @@ export function flightManual(app: App, closePanels: () => void) {
       ['5', 'Start, end or retry fighter combat. Choose 1–3 fighters, set difficulty and review results in Ops → Combat.'],
       ['6 / 7', 'Lock or release an enemy / select the next one. Aim burst lasers at the cyan diamond.'],
       ...(arcade ? [['8', 'Tracking assist follows near the bow. Steer to take over.']] : []),
+      ['9', 'Survive five waves. Start, end or retry with this key or View on a gamepad.'],
       ['0', 'Safe weapons and end training'],
       ['Scroll', 'Zoom in chase view'], ['C', 'Center view'], ['M', 'Star chart or tactical radar while armed'], ['N', 'Navigation instruments'], ['I', 'Inertial dampeners'],
       ['K', 'Hold position'], ['O', 'Stabilize orbit'], ['[ ]', 'Change target'], ['F', 'Warp · ' + keys('w', 's') + ' for speed'],

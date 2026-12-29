@@ -359,7 +359,7 @@ function hint(ship: Ship, device: Device, keys: FlightControls) {
     if (ship.manualArcade && keys.resolve('8') === '8') hints.push('8  ASSIST')
   }
   else {
-    const key = guns.fighters.length ? '5' : '4'
+    const key = guns.survival ? '9' : guns.fighters.length ? '5' : '4'
     if (keys.resolve(key) === key) hints.push(key + (guns.result ? '  RETRY' : guns.drill ? '  END' : '  DRILL'))
   }
   if (keys.resolve('0') === '0') hints.push('0  SAFE')
@@ -367,7 +367,7 @@ function hint(ship: Ship, device: Device, keys: FlightControls) {
 }
 
 function readout(board: Board, ship: Ship, device: Device, keys: FlightControls) {
-  const g = ship.weapons, t = g.target
+  const g = ship.weapons, t = g.target, run = g.survival
   const name = g.selected!, heat = Math.round(g.heat * 100), status = g.status
   const report = g.result ? debrief(g) : undefined
   const remaining = g.remaining, warning = report ? '' : alertText(g), controls = warning || hint(ship, device, keys)
@@ -381,8 +381,9 @@ function readout(board: Board, ship: Ship, device: Device, keys: FlightControls)
   const shields = t && 'shield' in t ? t.shield / ('lane' in t ? 60 : SHRIKE.shield) : 0
   const hull = t ? t.hull / ('lane' in t ? 100 : 'shield' in t ? SHRIKE.hull : 30 + 40 * t.radius) : 0
   const hot = g.hot || heat > 80, alert = g.hit > 0
-  const key = report ? [report.title, report.readout, report.stats, controls]
-    : [name, heat, status, target, mode, motion, shields, hull, g.guard, remaining, opponent, controls, alert]
+  const countdown = run && Math.ceil(run.recovery)
+  const key = report ? [report.title, report.readout, report.summary, report.stats, controls]
+    : [name, heat, status, target, mode, motion, shields, hull, g.guard, remaining, opponent, controls, alert, run?.wave, countdown]
   board.write(key.join('|'), ink => {
     const cyan = '#81e5ff', amber = '#ffb56a', red = '#ff796d', white = '#ebf7ff', muted = '#a0b9cf'
     function text(label: string, x: number, y: number, size: number, tint: string, width: number) {
@@ -414,7 +415,19 @@ function readout(board: Board, ship: Ship, device: Device, keys: FlightControls)
       report.stats.forEach(([label, use], i) => {
         text(label + ' ' + use, 44 + (i + 0.5) * width, 84, 30, amber, width - 18)
       })
-      text(controls, 560, 133, 27, muted, 1010)
+      text((report.summary ? report.summary + '     /     ' : '') + controls, 560, 133, 27, muted, 1010)
+      ink.textAlign = 'left'
+      return
+    }
+    if (countdown && run?.next) {
+      text(run.progress + ' clear', 44, 35, 36, cyan, 405)
+      text(run.kills + ' kills', 44, 82, 27, muted, 320)
+      text('Guard ' + g.guard + '%', 460, 35, 30, white, 260)
+      bar(460, 77, 255, g.guard / 100, cyan)
+      text('Next wave', 807, 35, 30, muted, 256)
+      text('In ' + countdown + ' s', 807, 82, 34, amber, 256)
+      ink.textAlign = 'center'
+      text(run.next.count + ' ' + run.next.difficulty + ' fighters inbound', 560, 132, 30, white, 1010)
       ink.textAlign = 'left'
       return
     }
@@ -431,9 +444,10 @@ function readout(board: Board, ship: Ship, device: Device, keys: FlightControls)
       text('HP', 610, 92, 24, amber, 36)
       bar(655, 87, 107, hull, amber)
     } else text('Bow aligned', 440, 83, 26, muted, 310)
-    text(opponent, 802, 37, 32, opponent === 'On your six' ? red : white, 282)
+    if (run) text(run.progress + ' · ' + run.current.difficulty, 802, 22, 24, cyan, 282)
+    text(opponent, 802, run ? 55 : 37, run ? 28 : 32, opponent === 'On your six' ? red : white, 282)
     const guard = 'Guard ' + g.guard + '%' + (g.fighters.length > 1 ? ' · ' + remaining + ' left' : '')
-    text(g.drill ? guard : 'Range ' + RANGE + ' km', 802, 83, 29, alert || g.guard < 30 && g.drill ? red : muted, 274)
+    text(g.drill ? guard : 'Range ' + RANGE + ' km', 802, run ? 90 : 83, 29, alert || g.guard < 30 && g.drill ? red : muted, 274)
     ink.textAlign = 'center'
     if (warning) {
       ink.fillStyle = alert ? '#8a2126' : '#643312'
@@ -502,7 +516,7 @@ export class CombatView {
       lead.visible = p.z < 0
       lead.scale.setScalar(-p.z * 0.016)
     }
-    cross.visible = !g.result
+    cross.visible = !g.result && !g.survival?.recovery
     cross.material.uniforms.locked!.value = clear
     cross.position.set(0, 0, -((g.lead ?? g.bearing)?.length() ?? 4) / km).applyQuaternion(ship.attitude).applyQuaternion(inverse).add(space.position)
     cross.scale.setScalar(Math.max(0, -cross.position.z * 0.034))

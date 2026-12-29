@@ -749,6 +749,7 @@ export function panel(app: App, saves: FlightSaves) {
     },
     show(on: boolean) {
       if (on && app.ship?.walker) app.ship.walker.magnification = 1
+      if (on && !board.mesh.visible) ticks = 0
       board.mesh.visible = on
     },
     /** Where a ray meets it, metres along, and what is there to press. */

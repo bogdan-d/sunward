@@ -72,6 +72,7 @@ Try a lunar orbit. Select **Moon** under Navigation and press **Jump**. Set flig
 | `Y` or left mouse while captured | Hold to fire |
 | `4` / `5` | Start, end or retry the drone drill / fighter encounter |
 | `6` / `7` / `8` | Lock or release the marked enemy / select the next enemy / toggle Arcade tracking assist |
+| `9` | Start, end or retry survival |
 | `0` | End combat training and safe all weapons |
 | `Z` / `X` | Arcade turns to face the target once / brakes. Orbital rolls left / right. |
 | `Tab` / right mouse while captured | Face target / brake |
@@ -133,6 +134,22 @@ Shrike dodges incoming fire and retreats when its shield is low. If it gets clea
 **Guard** is your practice shield. Losing it ends the encounter and leaves your actual ship intact. Press `4` or `5` to retry, or `0` to clear the encounter and safe the weapons. Training runs in real time at every flight time setting. End it before saving a flight.
 
 After a win or loss, the cockpit and **Ops → Combat** show elapsed combat time, damage dealt to enemy shields and hull, damage taken by your guard, and usage and accuracy for each weapon you fired. The timer starts with your first shot and stops during flight pauses. Phaser accuracy measures the share of beam time on target. Each laser bolt and torpedo counts once, even if a blast hits several enemies.
+
+#### Survival
+
+Open **Ops → Combat → Start survival**, press `9` or use View on a standard gamepad. If training is already running, choose **Safe weapons** to return to the start menu. Survival keeps your regular fighter count and difficulty settings for later.
+
+| Wave | Opposition |
+|---|---|
+| 1 | Two Cadets |
+| 2 | Three Cadets |
+| 3 | Two Standard fighters |
+| 4 | Three Standard fighters |
+| 5 | Three Veterans |
+
+Fire to start the first wave. Clear a wave to earn five seconds of recovery, restoring six guard points per second up to 100. Watch the cockpit countdown. The next wave attacks automatically. Use the incoming-fire warning to time a change of direction and turn toward the next fighter when the brackets move off screen.
+
+The report covers the whole run. Combat time excludes recovery, and damage taken counts every hit even after your guard recovers. Losing your guard ends the run without damaging the ship. Choose **Retry survival** to start over or **Safe weapons** to return to exploration.
 
 For target practice, jump to **Systems → Vesta fly-through**, wait for arrival, then arm a weapon. You can break up the practice rocks within 80 km. Worlds, stations and civilian craft are unaffected. If **Hold fire** appears, turn clear of traffic. This can happen when Kestrel launches facing Asteria.
 

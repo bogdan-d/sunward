@@ -398,6 +398,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
       else if (key === '6') ship.weapons.togglePin()
       else if (key === '7') ship.weapons.nextTarget()
       else if (key === '8') ship.weapons.toggleTracking()
+      else if (key === '9') ship.weapons.toggleDrill('survival')
       else if (key === '0') ship.weapons.safe()
       else if (key === app.stage.vessel!.inputs.fireKey) ship.weapons.fire(true, 'key')
       else if (key === 'l') ship.toggleGear()
@@ -462,7 +463,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
     e.preventDefault()
   })
   let usingPad = false, facing = false, firing = false, cycling = false, drill = false, duel = false
-  let tracking = false, pinning = false, nextTarget = false
+  let tracking = false, pinning = false, nextTarget = false, survival = false
   let padReady = false
   function poll() {
     const { ship } = app
@@ -478,12 +479,14 @@ export function keyboard(app: App, hooks: KeyHooks) {
     facing = face
     const cycle = !!pad?.buttons[2]?.pressed, start = !!pad?.buttons[3]?.pressed
     const fire = !!pad?.buttons[5]?.pressed, challenge = !!pad?.buttons[12]?.pressed
+    const view = !!pad?.buttons[8]?.pressed
     const track = !!pad?.buttons[13]?.pressed, pin = !!pad?.buttons[14]?.pressed, next = !!pad?.buttons[15]?.pressed
     // Reconnecting a pad or refocusing a tab is not a new press.
-    if (!pad || !cycle && !start && !fire && !challenge && !track && !pin && !next) padReady = !!pad
+    if (!pad || !cycle && !start && !fire && !challenge && !track && !pin && !next && !view) padReady = !!pad
     if (padReady && cycle && !cycling) ship!.weapons.cycle()
     if (padReady && start && !drill) ship!.weapons.toggleDrill()
     if (padReady && challenge && !duel) ship!.weapons.toggleDrill('fighter')
+    if (padReady && view && !survival) ship!.weapons.toggleDrill('survival')
     if (padReady && track && !tracking) ship!.weapons.toggleTracking()
     if (padReady && pin && !pinning) ship!.weapons.togglePin()
     if (padReady && next && !nextTarget) ship!.weapons.nextTarget()
@@ -491,6 +494,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
     cycling = cycle
     drill = start
     duel = challenge
+    survival = view
     tracking = track
     pinning = pin
     nextTarget = next

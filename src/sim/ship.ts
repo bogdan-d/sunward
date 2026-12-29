@@ -204,6 +204,7 @@ export class Ship {
 
   faceTarget() {
     if (!this.manualArcade || this.paused || this.interior || this.planning || this.planner) return
+    if (this.weapons.survival?.recovery) return
     this.command(null)
     this.weapons.tracking = false
     this.arcade.faceOnce()

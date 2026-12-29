@@ -225,7 +225,7 @@ function blackHoleStudy(ship: Ship): Page {
 }
 
 function combat(ship: Ship): Page {
-  const guns = ship.weapons
+  const guns = ship.weapons, run = guns.survival
   const block = ship.paused ? 'Resume flight to arm weapons.' : guns.block
   const entries: Control[] = block ? [] : WEAPONS.map(text => ({ text, on: guns.selected === text, press: () => guns.select(text) }))
   const actions: Control[] = []
@@ -235,7 +235,7 @@ function combat(ship: Ship): Page {
     if (ship.manualArcade && !ship.autopilot && !ship.burn)
       entries.push({ text: 'Tracking assist', on: guns.tracking, press: () => guns.toggleTracking() })
   }
-  if (!block && !guns.drillBlock) {
+  if (!block && !guns.drillBlock && !run) {
     const active = guns.fighters.length, drones = guns.drones.length > 0
     actions.push({
       text: drones ? guns.result ? 'Retry drill' : 'End drill' : 'Start drone drill',
@@ -252,18 +252,32 @@ function combat(ship: Ship): Page {
       press: () => guns.toggleDrill('fighter'), dismiss: !active || !!guns.result,
     })
   }
+  if (!block && !guns.drillBlock && (!guns.drill || run && guns.result)) actions.push({
+    text: run ? 'Retry survival' : 'Start survival',
+    press: () => guns.toggleDrill('survival'), dismiss: true,
+  })
   if (guns.selected) actions.push({ text: 'Safe weapons', press: () => guns.safe() })
-  if (guns.result) return {
-    ...debrief(guns), entries, actions,
-    tip: block || guns.drillBlock || 'Weapon use and accuracy. Phasers count time on target. Each torpedo or laser bolt counts once.',
+  if (guns.result) {
+    const report = debrief(guns)
+    return {
+      ...report, entries, actions,
+      tip: block || guns.drillBlock || (report.summary ? report.summary + ' · ' : '') +
+        'Weapon use and accuracy. Phasers count time on target. Each torpedo or laser bolt counts once.',
+    }
+  }
+  if (run?.recovery && run.next) return {
+    title: run.progress + ' clear', entries, actions,
+    readout: run.next.count + ' ' + run.next.difficulty + ' fighters in ' + Math.ceil(run.recovery) + ' s',
+    stats: [['Guard', guns.guard + '%'], ['Kills', String(run.kills)]],
+    tip: block || 'Guard is recovering. The next wave attacks automatically.',
   }
   const info = guns.selected === 'Phasers' ? 'Hold to strip shields. Release to cool the emitters.'
     : guns.selected === 'Photon torpedoes' ? 'Wait for green brackets to launch a guided shot. Aim for bare hull.'
     : guns.selected === 'Burst lasers' ? 'Aim at the cyan diamond to lead a moving target. Hold to repeat.'
-    : 'Choose 1–3 fighters and a difficulty, or practise on drones. They wait for your first shot.'
+    : 'Practise on drones, choose 1–3 fighters or survive five waves. Fire first to begin.'
   const left = guns.fighters.length > 1 ? guns.remaining + ' left · ' : ''
   return {
-    title: (guns.selected || 'Weapons safe') + (guns.fighters.length ? ' · ' + guns.difficulty : ''), entries, actions,
+    title: run ? run.progress + ' · ' + run.current.difficulty : (guns.selected || 'Weapons safe') + (guns.fighters.length ? ' · ' + guns.difficulty : ''), entries, actions,
     readout: guns.enemy ? guns.enemyName + ' · ' + guns.enemy.at.length().toFixed(2) + ' km · ' + left + 'Guard ' + guns.guard + '%' : 'Training targets and Vesta field rocks only',
     stats: guns.selected ? [['Status', guns.status], ['Heat', percent(guns.heat)]] : undefined,
     tip: block || guns.drillBlock || (guns.screenedBy ? 'A wingmate is covering your target. Strafe for a clear shot or switch to the escort.'
