@@ -2,10 +2,56 @@ import { expect, test } from 'bun:test'
 import { Quaternion, Vector3 } from 'three'
 import { body } from '../src/data/bodies.ts'
 import { AU, World } from '../src/sim/world.ts'
+import { WorldDrag } from '../src/ui/world-drag.ts'
 import { Roam } from '../src/view/roam.ts'
 import { Scale } from '../src/view/scale.ts'
+import { Seat } from '../src/view/seat.ts'
 
 const ahead = new Quaternion()
+
+test('a grip pulls the world in seat metres and a flick keeps its direction through a turn', () => {
+  const seat = new Seat()
+  seat.stand(new Vector3(12, 0, 0), 0)
+  const flight = new Roam(new Vector3(), null, new World(), [])
+  const drag = new WorldDrag(seat)
+  const hand = new Vector3(0.1, -0.05, 0.2)
+  const expected = hand.clone().applyQuaternion(seat.home.quaternion).multiplyScalar(-seat.metre)
+  for (let i = 0; i < 18; i++) drag.pull(flight, hand.clone().divideScalar(18), 1 / 72)
+  expect(flight.position.distanceTo(expected)).toBeLessThan(1e-8)
+  drag.release()
+  seat.stand(new Vector3(0, 0, 12), 0)
+  drag.coast(flight, 0.1)
+  expect(flight.position.length()).toBeGreaterThan(expected.length())
+  expect(flight.position.angleTo(expected)).toBeCloseTo(0, 6)
+  drag.pull(flight, new Vector3(), 1 / 72)
+  drag.release()
+  const stopped = flight.position.clone()
+  drag.coast(flight, 0.1)
+  expect(flight.position).toEqual(stopped)
+})
+
+test('coasting depends on release speed, not frame rate or total drag distance', () => {
+  const seat = new Seat(), drag = new WorldDrag(seat)
+  const drift = (fps: number, seconds: number, rest = false) => {
+    const flight = new Roam(new Vector3(), null, new World(), [])
+    const step = new Vector3(0, 0, 0.2 / (fps * seconds))
+    for (let i = 0; i < fps * seconds; i++) drag.pull(flight, step, 1 / fps)
+    if (rest) for (let i = 0; i < fps / 4; i++) drag.pull(flight, new Vector3(), 1 / fps)
+    drag.release()
+    const z = flight.position.z
+    for (let i = 0; i < fps * 2; i++) drag.coast(flight, 1 / fps)
+    const end = flight.position.z
+    drag.coast(flight, 0.1)
+    expect(flight.position.z).toBe(end)
+    return z - end
+  }
+  const fast = drift(72, 0.25)
+  expect(fast).toBeGreaterThan(0.1)
+  expect(drift(36, 0.25)).toBeCloseTo(fast, 3)
+  expect(drift(120, 0.25)).toBeCloseTo(fast, 3)
+  expect(drift(72, 0.5)).toBeCloseTo(fast / 2, 2)
+  expect(drift(72, 0.25, true)).toBe(0)
+})
 
 test('flight follows the view and slows near a surface at both model and real sizes', () => {
   const view = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI / 2)

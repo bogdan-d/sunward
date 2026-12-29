@@ -438,7 +438,11 @@ Choose **Deploy rover**, then **Enter rover**. The left stick drives and steers 
 
 **Level horizon** is on by default in the driver’s seat. Switch it off to follow the pitch and roll of the suspension. For hands-on steering, enable **Grab wheel**. Bring one or both controllers near the rim until a cyan dot appears, hold the grip and turn the wheel. The dot turns amber while held. Drive or reverse with the left stick and use the left trigger to brake. Release the wheel to return to stick steering.
 
-Choose **View → Free roam** to fly where you look. Use the left stick to move forward, back or sideways and the right stick to rise or descend. With both grips held or both hands pinching, spread your hands to go forward or bring them together to back away. Change flight speed in **View**, select a world to orbit it or press B or Y to return to the whole system.
+Choose **View → Free roam** to fly where you look. Use the left stick to move forward, back or sideways. Tilt the right stick left or right to turn in place, or up or down to rise or descend.
+
+Hold either grip to drag the world in any direction. Pull it towards you to move forward. Release while moving to coast. A faster pull carries you farther. Grip again to stop, or hold still before releasing to stay put. With bare hands, pinch and pull to turn.
+
+With both grips held or both hands pinching, spread your hands to go forward or bring them together to back away. Change flight speed in **View**, select a world to orbit it or press B or Y to return to the whole system.
 
 In **Experiment**, choose an object and point among the orbits until you see a coloured dot. Hold the trigger or pinch to set the starting point. Move your hand to aim, even above or below the orbits. The farther you move the dot, the faster the throw. The dotted line estimates the path. Let go to launch, or select **Cancel throw** with your other hand. You can also choose **Throw for me** or pick a host and distance for a circular orbit.
 

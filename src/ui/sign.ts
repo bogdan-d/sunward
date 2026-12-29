@@ -112,7 +112,9 @@ export function sign(app: App) {
       ]
       else if (app.roaming) text = [
         ...(sticks
-          ? ['Use the left stick to fly where you look or move sideways.', 'Push the right stick up or down to rise or descend. Use a grip to turn.']
+          ? ['Left stick to fly or strafe. Right stick to turn left or right, rise or descend.',
+            'Hold either grip to drag the world. Release while moving to coast. Grip again to stop.',
+            'Spread both grips to fly forward. Bring them together to back away.']
           : ['Pinch and pull to turn. Spread both hands apart to fly forward, or bring them together to back away.']),
         'You slow down near a world. Change flight speed in View.',
         'Pick a world to follow it again.',

@@ -14,6 +14,7 @@ import { worldAt } from './input.ts'
 import type { Button, Panel } from './panel.ts'
 import { planetNames } from './planetNames.ts'
 import { throwInVR } from './throwInVR.ts'
+import { WorldDrag } from './world-drag.ts'
 
 /** How far a ray shows when it meets nothing, metres. */
 const REACH = 2.5
@@ -28,19 +29,21 @@ type Target = { button: Button } | { world: BodyId } | { station: Control } | { 
 interface Held {
   /** what it was pointing at when it was pressed */
   target: Target
-  /** the far end of its ray then, and last */
+  /** Grip position in free roam, otherwise the end of the pointing ray. */
   from: Vector3
   end: Vector3
-  turning: boolean
+  pulling: boolean
 }
 
 /**
  * What the hands of someone with a headset do. The trigger, or a pinch, goes to what they point at or presses it. The grip, or
- * a pinch that pulls, takes hold of the scene and turns it, and two of them change its size.
+ * a pinch that pulls, takes hold of the scene. Two hands change its size.
  */
 export function hands(app: App, menu: Panel) {
   const { stage } = app, { rig, headset, renderer } = stage, { xr } = renderer, { home } = headset.seat
   const held = new Map<XRInputSource, Held>()
+  const drag = new WorldDrag(headset.seat)
+  let roaming = rig.roam
   let piloting = false
   const names = planetNames(app)
   const throwing = throwInVR(app)
@@ -108,7 +111,13 @@ export function hands(app: App, menu: Panel) {
     }
     return wheel.size ? total / wheel.size : undefined
   }
-  const end = ({ at, ahead }: Hand) => at.clone().addScaledVector(ahead, 1.2)
+  const anchor = (hand: Hand) => rig.roam && !hand.source.hand ? hand.touch : V.copy(hand.at).addScaledVector(hand.ahead, 1.2)
+
+  function resetPull() {
+    held.clear()
+    apart = 0
+    drag.stop()
+  }
 
   /** What a hand points at, and how far away that is. */
   function aim(hand: Hand): { target: Target; range: number; spot?: boolean } {
@@ -158,9 +167,13 @@ export function hands(app: App, menu: Panel) {
     pushed = false
     down = new Set()
     deck.reset()
-    held.clear()
+    resetPull()
     menu.show(!app.ship || !!app.ship.interior || !!app.ship.planning)
-    const hold = (hand: Hand, target: Target, turning: boolean) => held.set(hand.source, { target, from: end(hand), end: end(hand), turning })
+    const hold = (hand: Hand, target: Target, pulling: boolean) => {
+      drag.stop()
+      const start = anchor(hand)
+      held.set(hand.source, { target, from: start.clone(), end: start.clone(), pulling })
+    }
     session.addEventListener('selectstart', (e) => {
       const hand = find(e)
       if (!hand || throwing.source === hand.source || session.visibilityState !== 'visible') return
@@ -173,7 +186,7 @@ export function hands(app: App, menu: Panel) {
       }
       if (target && 'deck' in target) return deck.begin(hand, target.deck, false)
       if (spot) {
-        held.clear()
+        resetPull()
         pulse(hand.source, 0.4, 20)
         throwing.begin(hand, range)
         return
@@ -190,7 +203,7 @@ export function hands(app: App, menu: Panel) {
         return throwing.end(e.inputSource, true)
       }
       const h = e.inputSource.hand && held.get(e.inputSource)
-      if (h && !h.turning) {
+      if (h && !h.pulling) {
         const walker = app.ship?.walker
         if (walker && walker.magnification > 1) {
           if (e.inputSource.handedness === 'left') walker.cycleZoom()
@@ -207,16 +220,21 @@ export function hands(app: App, menu: Panel) {
     })
     session.addEventListener('squeezestart', (e) => {
       const hand = find(e)
-      if (hand && app.ship) {
-        if (session.visibilityState !== 'visible' || grab(hand)) return
+      if (!hand || session.visibilityState !== 'visible') return
+      if (app.ship) {
+        if (grab(hand)) return
         const handle = deck.hit(hand)
         if (handle) deck.begin(hand, handle, true)
-      } else if (hand && !throwing.source) hold(hand, null, true)
+      } else if (!throwing.source) hold(hand, null, true)
+    })
+    // A cancelled squeeze (e.g. lost tracking) sends only squeezeend.
+    session.addEventListener('squeeze', (e) => {
+      if (rig.roam && held.size === 1 && held.delete(e.inputSource)) drag.release()
     })
     session.addEventListener('squeezeend', (e) => {
       wheel.delete(e.inputSource)
       deck.end(e.inputSource, true)
-      held.delete(e.inputSource)
+      if (held.delete(e.inputSource)) drag.stop()
     })
     session.addEventListener('visibilitychange', () => {
       if (session.visibilityState === 'visible') return
@@ -225,10 +243,11 @@ export function hands(app: App, menu: Panel) {
       stage.vessel?.audio.silence(true)
       wheel.clear()
       deck.reset()
-      held.clear()
+      resetPull()
       if (throwing.source) throwing.end(throwing.source, false)
     })
     session.addEventListener('end', () => {
+      resetPull()
       wheel.clear()
       stop()
       deck.reset()
@@ -238,21 +257,25 @@ export function hands(app: App, menu: Panel) {
     })
   })
 
-  /** Turn and scale the scene with whatever holds it. */
-  function pull() {
-    for (const source of held.keys()) if (!headset.hands.some((h) => h.source === source)) held.delete(source)
-    // two hands that hold it mean its size, even if one of them keeps still
-    if (held.size === 2) held.forEach((h) => (h.turning = true))
-    const pulling = headset.hands.flatMap((hand) => {
-      const h = held.get(hand.source)
-      if (!h) return []
-      const now = end(hand), moved = now.clone().sub(h.end)
-      h.end.copy(now)
-      if (!h.turning && now.distanceTo(h.from) > PULL) h.turning = true
-      return h.turning ? [{ hand, moved }] : []
-    })
-    if (pulling.length === 2) {
-      const between = pulling[1]!.hand.at.clone().sub(pulling[0]!.hand.at), distance = Math.max(0.03, between.length()), angle = Math.atan2(between.x, between.z)
+  /** Turn, translate or scale the scene with whatever holds it. */
+  function pull(dt: number) {
+    let first: Hand | undefined, second: Hand | undefined
+    for (const source of held.keys()) {
+      const hand = headset.hands.find(h => h.source === source)
+      if (!hand) {
+        held.delete(source)
+        drag.stop()
+      } else if (!first) first = hand
+      else second = hand
+    }
+    if (!first) {
+      apart = 0
+      if (rig.roam) drag.coast(rig.roam, dt)
+      return
+    }
+    if (second) {
+      held.forEach(h => h.pulling = true)
+      const between = V.subVectors(second.at, first.at), distance = Math.max(0.03, between.length()), angle = Math.atan2(between.x, between.z)
       if (apart) {
         rig.zoom(apart / distance)
         rig.turn(((angle - across + 3 * Math.PI) % (2 * Math.PI)) - Math.PI, 0)
@@ -261,9 +284,14 @@ export function hands(app: App, menu: Panel) {
       across = angle
       return
     }
-    apart = 0
-    const one = pulling[0]
-    if (one) rig.turn(one.moved.x * TURN, -one.moved.y * TURN)
+    const h = held.get(first.source)!, now = anchor(first), moved = W.subVectors(now, h.end)
+    h.end.copy(now)
+    // Re-anchor the remaining grip after a two-hand zoom.
+    if (apart) { apart = 0; return }
+    if (!h.pulling && now.distanceTo(h.from) <= PULL) return
+    h.pulling = true
+    if (rig.roam && !first.source.hand) drag.pull(rig.roam, moved, dt)
+    else rig.turn(moved.x * TURN, -moved.y * TURN)
   }
 
   function sticks(dt: number) {
@@ -277,7 +305,7 @@ export function hands(app: App, menu: Panel) {
     // the first two axes are for touchpads, which these controllers do not have
     for (const source of xr.getSession()!.inputSources) {
       const { gamepad, handedness, hand } = source
-      if (!gamepad || hand) continue
+      if (!gamepad || hand || (rig.roam && !ship && !hands.some(h => h.source === source))) continue
       if (ship) {
         const tracked = hands.find((h) => h.source === source)
         if (!tracked) continue
@@ -301,8 +329,10 @@ export function hands(app: App, menu: Panel) {
         }
         const trigger = stick(gamepad.buttons[0]?.value ?? 0)
         if (trigger && !menu.open && !capture && !deck.consumed.has(source) && !deck.hit(tracked)) lift += (right ? 1 : -1) * trigger
-      } else if (rig.roam && handedness === 'right') lift = -(gamepad.axes[3] ?? 0)
-      else {
+      } else if (rig.roam && handedness === 'right') {
+        yaw = stick(gamepad.axes[2] ?? 0)
+        lift = -(gamepad.axes[3] ?? 0)
+      } else {
         x += gamepad.axes[2] ?? 0
         y += gamepad.axes[3] ?? 0
       }
@@ -404,7 +434,10 @@ export function hands(app: App, menu: Panel) {
     }
     if (throwing.source) return
     if (rig.roam) {
-      if (xr.getSession()?.visibilityState === 'visible') rig.roam.input.set(stick(x), stick(lift), stick(y))
+      if (headset.visible) {
+        rig.roam.input.set(stick(x), stick(lift), stick(y))
+        if (yaw) rig.turn(yaw * dt * Math.PI / 3, 0)
+      }
       return
     }
     const sideways = Math.abs(x) > Math.abs(y)
@@ -433,7 +466,7 @@ export function hands(app: App, menu: Panel) {
         return
       }
       const casting = shot?.source === hand.source
-      const { target: on, range, spot } = casting || held.get(hand.source)?.turning
+      const { target: on, range, spot } = casting || held.get(hand.source)?.pulling
         ? { target: null, range: casting ? shot.range : REACH, spot: casting } : aim(hand)
       const contact = on && 'deck' in on ? on.deck : null
       group.visible = !contact?.direct && (!app.ship || menu.open || !!app.ship.walker?.map || !!app.ship.interior?.controls || !!contact)
@@ -494,8 +527,8 @@ export function hands(app: App, menu: Panel) {
   function suspend() {
     deck.reset()
     wheel.clear()
-    held.clear()
-    apart = 0
+    resetPull()
+    rig.roam?.stop()
     const ship = app.ship
     if (ship) {
       ship.thrust.setScalar(0)
@@ -509,12 +542,12 @@ export function hands(app: App, menu: Panel) {
     suspend,
     get casting() { return !!throwing.source },
     tick(dt: number) {
-      if (piloting !== !!app.ship) {
+      if (piloting !== !!app.ship || roaming !== rig.roam) {
         piloting = !!app.ship
+        roaming = rig.roam
         if (piloting) menu.show(false)
         deck.reset()
-        held.clear()
-        apart = 0
+        resetPull()
       }
       if (headset.aligning) return suspend()
       sticks(dt)
@@ -525,7 +558,7 @@ export function hands(app: App, menu: Panel) {
           if (!source.hand) pulse(source, 0.04 + 0.19 * rumble, 36 + 34 * rumble)
         }
       }
-      if (!throwing.source && !app.ship) pull()
+      if (!throwing.source && !app.ship) pull(dt)
     },
     show,
   }
