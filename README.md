@@ -106,6 +106,8 @@ Try a lunar orbit. Select **Moon** under Navigation and press **Jump**. Set flig
 
 Asteria and Kestrel start with their weapons safe. Open **Ops → Combat** to arm a weapon. At least 8 km above the surface, choose **Start drone drill** for three practice drones or **Duel Shrike** for a single fighter. The ship slows to manoeuvring speed during training.
 
+Before a duel or retry, press **Difficulty** to cycle between **Standard** (the original duel), **Veteran** and **Cadet**. The choice lasts for the flight. Cadets react slowly, underestimate a strafe and rarely flank. Veterans anticipate acceleration, make tight evasive passes and withdraw sooner to save their shields. Hull strength and damage are the same at every level. Drones ignore the difficulty setting.
+
 Press `6` to lock the marked opponent. A bar above the brackets and a double arrow at the edge of the view follow that enemy through turns. Press `7` to cycle through live opponents or `6` again to return to automatic selection. The display shows range, how fast it changes (negative means closing), shield and hull. Combat targeting leaves your navigation destination alone.
 
 In Arcade, `Z` turns to face the enemy once. For help following it, press `8` or choose **Tracking assist** in **Ops → Combat**. This locks the enemy and gently follows it within 30° of the bow, more slowly in VR. Steer, switch targets or press `8` again to disengage. You still control movement and firing.
@@ -127,6 +129,8 @@ The combat display shows Shrike’s range and manoeuvre. Turn into a flanking pa
 Shrike dodges incoming fire and retreats when its shield is low. If it gets clear for two seconds, it can recharge up to 65% before returning to attack. A hit interrupts the recharge. Use phasers to strip the shield and torpedoes to finish the exposed hull.
 
 **Guard** is your practice shield. Losing it ends the encounter and leaves your actual ship intact. Press `4` or `5` to retry, or `0` to clear the encounter and safe the weapons. Training runs in real time at every flight time setting. End it before saving a flight.
+
+After a win or loss, the cockpit and **Ops → Combat** show elapsed combat time, damage dealt to enemy shields and hull, damage taken by your guard, and usage and accuracy for each weapon you fired. The timer starts with your first shot and stops during flight pauses. Phaser accuracy measures the share of beam time on target. Each laser bolt and torpedo counts once, even if a blast hits several enemies.
 
 For target practice, jump to **Systems → Vesta fly-through**, wait for arrival, then arm a weapon. You can break up the practice rocks within 80 km. Worlds, stations and civilian craft are unaffected. If **Hold fire** appears, turn clear of traffic. This can happen when Kestrel launches facing Asteria.
 

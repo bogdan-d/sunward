@@ -8,6 +8,7 @@ import type { Ship } from '../sim/ship.ts'
 import type { Scan } from '../sim/survey.ts'
 import { percent } from '../sim/systems.ts'
 import { WEAPONS } from '../sim/weapons.ts'
+import { debrief } from './debrief.ts'
 import { day, distance, h, mark, number } from './dom.ts'
 import { arrival } from './systems.ts'
 import { recoilReport } from './stellar.ts'
@@ -239,18 +240,24 @@ function combat(ship: Ship): Page {
     actions.push({
       text: drones ? guns.result ? 'Retry drill' : 'End drill' : 'Start drone drill',
       press: () => guns.toggleDrill(), dismiss: !drones || !!guns.result,
-    }, {
+    })
+    if (!duel || guns.result) actions.push({ text: 'Difficulty · ' + guns.difficulty, press: () => guns.cycleDifficulty() })
+    actions.push({
       text: duel ? guns.result ? 'Retry duel' : 'End duel' : 'Duel Shrike',
       press: () => guns.toggleDrill('fighter'), dismiss: !duel || !!guns.result,
     })
   }
   if (guns.selected) actions.push({ text: 'Safe weapons', press: () => guns.safe() })
+  if (guns.result) return {
+    ...debrief(guns), entries, actions,
+    tip: block || guns.drillBlock || 'Weapon use and accuracy. Phasers count time on target. Each torpedo or laser bolt counts once.',
+  }
   const info = guns.selected === 'Phasers' ? 'Hold to strip shields. Release to cool the emitters.'
     : guns.selected === 'Photon torpedoes' ? 'Wait for green brackets to launch a guided shot. Aim for bare hull.'
     : guns.selected === 'Burst lasers' ? 'Aim at the cyan diamond to lead a moving target. Hold to repeat.'
-    : 'Challenge a fighter or practise on drones. Both wait for your first shot.'
+    : 'Choose a fighter difficulty or practise on drones. Both wait for your first shot.'
   return {
-    title: guns.result || guns.selected || 'Weapons safe', entries, actions,
+    title: (guns.selected || 'Weapons safe') + (guns.fighter ? ' · ' + guns.fighter.difficulty : ''), entries, actions,
     readout: guns.enemy ? guns.enemyName + ' · ' + guns.enemy.at.length().toFixed(2) + ' km · Guard ' + guns.guard + '%' : 'Training targets and Vesta field rocks only',
     stats: guns.selected ? [['Status', guns.status], ['Heat', percent(guns.heat)]] : undefined,
     tip: block || guns.drillBlock || (guns.tracking ? 'Assist follows near the bow. Steer to take over. Green brackets mean on target.' : info),

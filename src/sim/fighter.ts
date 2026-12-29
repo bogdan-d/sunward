@@ -1,9 +1,18 @@
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three'
 
 export const SHRIKE = { shield: 150, hull: 240, port: new Vector3(0.52, -0.02, 0.6), engine: new Vector3(0.27, 0, -0.78) }
+export const DIFFICULTIES = ['Cadet', 'Standard', 'Veteran'] as const
+export type Difficulty = typeof DIFFICULTIES[number]
+// Reaction and flank delays are multiples of the original duel timings.
+const tactics = {
+  Cadet:    { reaction: 1.65, turn: 1.8, reload: 3.2, dodge: 6,   flank: 3,    retreat: 0.1 },
+  Standard: { reaction: 1,    turn: 2.5, reload: 2.45, dodge: 3.4, flank: 1,    retreat: 0.25 },
+  Veteran:  { reaction: 0.64, turn: 3.4, reload: 2,   dodge: 2.2, flank: 0.65, retreat: 0.4 },
+}
 const basis = new Matrix4(), facing = new Quaternion(), origin = new Vector3()
 const pilot = new Vector3(), radial = new Vector3(), across = new Vector3(), vertical = new Vector3()
 const course = new Vector3(), aim = new Vector3(), bank = new Vector3(), relative = new Vector3()
+const change = new Vector3()
 const torpedoSpeed = 3.6
 type Maneuver = 'Standby' | 'Strafing' | 'Pursuit' | 'Flanking' | 'On your six' | 'Evading' | 'Breaking off'
 
@@ -24,17 +33,18 @@ export class Fighter {
   private readonly up: Vector3
   readonly velocity = new Vector3()
   private readonly approach = new Vector3()
+  private readonly lastPilot = new Vector3()
   shield = SHRIKE.shield
   hull = SHRIKE.hull
-  reload = 1.25
+  reload: number
   private side = 1
   private maneuver: Maneuver = 'Standby'
   private time = 0
   private started = 0
   private sinceHit = Infinity
-  private nextFlank = 2.4
-  private nextBreak = 1.6
-  private nextDodge = 1.3
+  private nextFlank: number
+  private nextBreak: number
+  private nextDodge: number
   private sweep = 1
   private charging = false
 
@@ -42,7 +52,12 @@ export class Fighter {
   get flash() { return Math.max(0, 0.16 - this.sinceHit) }
   get thrust() { return Math.min(1, this.velocity.length() / 2.4) }
 
-  constructor(pilot: Quaternion, occupied: boolean) {
+  constructor(pilot: Quaternion, occupied: boolean, readonly difficulty: Difficulty) {
+    const skill = tactics[difficulty]
+    this.reload = 1.25 * skill.reaction
+    this.nextFlank = 2.4 * skill.flank
+    this.nextBreak = 1.6 * skill.reaction
+    this.nextDodge = 1.3 * skill.reaction
     this.at = new Vector3(occupied ? 1.45 : 0, 0, -3.4).applyQuaternion(pilot)
     this.up = new Vector3(0, 1, 0).applyQuaternion(pilot)
     this.attitude = pilot.clone().multiply(facing.setFromEuler(new Euler(0.47, -0.64, -0.18, 'YXZ')))
@@ -59,18 +74,21 @@ export class Fighter {
   }
 
   private choose(range: number, nose: Vector3, threat: boolean): Maneuver {
-    const t = this.time, elapsed = t - this.started
+    const t = this.time, elapsed = t - this.started, skill = tactics[this.difficulty]
     if (this.maneuver === 'Breaking off') {
       if (elapsed < 5.5 && this.shield < SHRIKE.shield * 0.65 && range < 9) return 'Breaking off'
-      this.nextBreak = t + 7
+      this.nextBreak = t + 7 * skill.reaction
     }
-    if (this.shield < SHRIKE.shield * 0.25 && t >= this.nextBreak && range < 5) return 'Breaking off'
+    // A veteran finishes the evasive pass before exposing its stern to recharge.
+    const evading = this.maneuver === 'Evading' && elapsed < 0.82
+    if (this.shield < SHRIKE.shield * skill.retreat && t >= this.nextBreak && range < 5 &&
+      !(evading && this.difficulty === 'Veteran')) return 'Breaking off'
 
     if (range > 5.2 || this.maneuver === 'Pursuit' && range > 3.6) return 'Pursuit'
-    if (this.maneuver === 'Evading' && elapsed < 0.82) return 'Evading'
+    if (evading) return 'Evading'
     if ((threat || this.sinceHit < 0.25) && t >= this.nextDodge) {
       this.sweep *= -1
-      this.nextDodge = t + 3.4
+      this.nextDodge = t + skill.dodge
       return 'Evading'
     }
 
@@ -82,10 +100,10 @@ export class Fighter {
       (elapsed < 1 || alignment < 0.87)) return 'Flanking'
     if (this.maneuver === 'On your six' || this.maneuver === 'Flanking') {
       this.sweep = side > 0 ? 1 : -1
-      this.nextFlank = t + 2.4
+      this.nextFlank = t + 2.4 * skill.flank
     }
     if (t >= this.nextFlank) {
-      this.nextFlank = t + 8
+      this.nextFlank = t + 8 * skill.flank
       this.approach.copy(nose)
       if (Math.abs(side) > 0.1) this.sweep = side > 0 ? -1 : 1
       return 'Flanking'
@@ -95,6 +113,7 @@ export class Fighter {
 
   private steer(dt: number, range: number) {
     const mode = this.maneuver
+    const boost = mode === 'Evading' && this.difficulty === 'Veteran'
     if (mode === 'Pursuit') {
       const speed = Math.min(10, Math.max(3.6, range * 0.55, pilot.length() + 1.8))
       course.copy(pilot).multiplyScalar(Math.min(2, intercept(this.at, pilot, speed))).sub(this.at).setLength(speed)
@@ -105,15 +124,16 @@ export class Fighter {
         lateral = 1.95
         lift = -this.approach.dot(vertical)
       } else if (mode === 'Evading') {
-        lateral = 2.1
+        if (boost) distance = 2.2
+        lateral = boost ? 4.2 : 2.1
         lift = 1.15 * this.sweep
       } else if (mode === 'Breaking off') distance = 6.4
       else if (mode === 'On your six') lateral = 0.32
       course.copy(radial).multiplyScalar((distance - range) * 1.8)
         .addScaledVector(across, lateral * this.sweep).addScaledVector(vertical, lift)
-        .clampLength(0, 3.2).addScaledVector(pilot, 0.85).clampLength(0, 9)
+        .clampLength(0, boost ? 4.6 : 3.2).addScaledVector(pilot, 0.85).clampLength(0, 9)
     }
-    this.velocity.add(course.sub(this.velocity).clampLength(0, 6 * dt))
+    this.velocity.add(course.sub(this.velocity).clampLength(0, (boost ? 12 : 6) * dt))
     // Leave room for a flyby even when the pilot reverses a high-speed boost.
     const closing = radial.dot(pilot) - radial.dot(this.velocity)
     const limit = Math.max(0, range - 1.1) * 3
@@ -148,20 +168,26 @@ export class Fighter {
     this.charging = next === 'Breaking off' && range > 4.5 && this.sinceHit > 2
     if (this.charging) this.shield = Math.min(SHRIKE.shield * 0.65, this.shield + 34 * dt)
 
-    const attack = next !== 'Breaking off' && next !== 'Evading'
+    const attack = next !== 'Breaking off' && next !== 'Evading', skill = tactics[this.difficulty]
     // A torpedo inherits the launcher's motion, including a fast pursuit or a sideways pass.
     relative.subVectors(pilot, this.velocity)
+    if (this.difficulty === 'Cadet') relative.addScaledVector(pilot, -0.5)
+    if (this.difficulty === 'Veteran') {
+      // Anticipate a short continuation of the pilot's acceleration, never steer after launch.
+      relative.add(change.subVectors(pilot, this.lastPilot).multiplyScalar(0.23 / dt).clampLength(0, 0.32))
+      this.lastPilot.copy(pilot)
+    }
     const lead = intercept(this.at, relative, torpedoSpeed)
     if (attack) aim.copy(relative).multiplyScalar(Math.min(lead, 2)).sub(this.at)
     else aim.copy(this.velocity)
     bank.copy(vertical).addScaledVector(across, -this.velocity.dot(across) * 0.25)
     facing.setFromRotationMatrix(basis.lookAt(aim, origin, bank))
-    this.attitude.rotateTowards(facing, 2.5 * dt)
+    this.attitude.rotateTowards(facing, skill.turn * dt)
 
     // Launch from the start of this step. The weapons simulation sweeps both the shot and the pilot.
     let shot
     const aligned = attack && lead > 0.55 && lead < 3.5 && this.attitude.angleTo(facing) < 0.25
-    this.reload = Math.max(aligned ? 0 : 0.7, this.reload - dt)
+    this.reload = Math.max(aligned ? 0 : 0.7 * skill.reaction, this.reload - dt)
     if (!this.reload) {
       const at = this.muzzle(new Vector3())
       const arrival = intercept(at, relative, torpedoSpeed)
@@ -169,7 +195,7 @@ export class Fighter {
         const velocity = relative.clone().multiplyScalar(arrival).sub(at).setLength(torpedoSpeed).add(this.velocity)
         shot = { kind: 'Enemy torpedo' as const, at, velocity, life: 4 }
         this.side *= -1
-        this.reload = 2.45
+        this.reload = skill.reload
       }
     }
     this.at.addScaledVector(this.velocity, dt).sub(drift)

@@ -30,6 +30,7 @@ test('drill follows the starting orbit at 100×, waits for the pilot, and uses a
   fly(ship, 18, 20)
   fly(control, 24, 20)
   expect(guns.result).toBe('Shields down')
+  expect(guns.stats.received).toBe(100)
   expect(ship.systems.shield).toBe(1)
   expect(ship.systems.hull).toBe(1)
   expect(ship.rate).toBe(100)
@@ -75,6 +76,7 @@ test('a short tap fires exactly three swept shots even when a bolt crosses a who
     guns.fire(false)
     fly(ship, 1, fps)
     expect(guns.lasers).toBe(3)
+    expect(guns.stats.weapons['Burst lasers']).toEqual({ fired: 3, hits: 3 })
     expect(guns.drones[0]!.shield).toBe(6)
     expect(guns.bolts).toHaveLength(0)
   }
@@ -197,10 +199,80 @@ test('a pilot tracking Shrike can destroy it and clear incoming fire', () => {
     ship.step(1 / 60)
   }
   expect(guns.result).toBe('Duel won')
+  expect(guns.stats.dealt).toBeCloseTo(390)
   expect(guns.explosions).toBe(1)
   expect(guns.bolts).toHaveLength(0)
   expect(guns.target).toBeUndefined()
   expect(guns.beaming).toBe(false)
+})
+
+test('fighter difficulty changes reaction and lead without changing the ships', () => {
+  const first: number[] = []
+  for (const level of ['Cadet', 'Standard', 'Veteran'] as const) {
+    const ship = flight(), guns = ship.weapons
+    guns.difficulty = level
+    guns.toggleDrill('fighter')
+    guns.cycleDifficulty()
+    expect(guns.fighter!.difficulty).toBe(level)
+    expect(guns.fighter!.shield + guns.fighter!.hull).toBe(390)
+    ship.thrust.x = 1
+    guns.fire(true)
+    guns.fire(false)
+    for (let i = 0; i < 216 && !guns.bolts.length; i++) ship.step(1 / 72)
+    expect(guns.bolts[0]?.kind).toBe('Enemy torpedo')
+    first.push(guns.time)
+    fly(ship, 1.5, 72)
+    expect(guns.guard).toBe(level === 'Cadet' ? 100 : 80)
+  }
+  expect(first[0]!).toBeGreaterThan(first[1]!)
+  expect(first[1]!).toBeGreaterThan(first[2]!)
+})
+
+test('phaser accuracy measures time on target across frame rates and excludes standby and pause', () => {
+  const ship = flight(), guns = ship.weapons
+  guns.toggleDrill('fighter')
+  fly(ship, 2)
+  guns.fire(true)
+  fly(ship, 0.5, 72)
+  ship.paused = true
+  fly(ship, 1)
+  ship.paused = false
+  ship.steer(0, 0.9)
+  guns.fire(true)
+  fly(ship, 0.5, 10)
+  expect(guns.stats.seconds).toBeCloseTo(1)
+  expect(guns.stats.weapons.Phasers.fired).toBeCloseTo(1)
+  expect(guns.stats.weapons.Phasers.hits).toBeCloseTo(0.5)
+  expect(guns.stats.dealt).toBeCloseTo(67.5)
+})
+
+test('a torpedo scores once across a group, caps damage at remaining health and freezes the report until retry', () => {
+  const ship = flight(), guns = ship.weapons
+  guns.toggleDrill()
+  for (const d of guns.drones) {
+    d.at.copy(guns.drones[0]!.at)
+    d.hull = 12
+    d.shield = 0
+  }
+  guns.select('Photon torpedoes')
+  guns.fire(true)
+  guns.fire(false)
+  ship.step(1 / 60)
+  guns.select('Burst lasers')
+  fly(ship, 1)
+  expect(guns.result).toBe('Drill complete')
+  expect(guns.stats.dealt).toBe(36)
+  expect(guns.stats.weapons['Photon torpedoes']).toEqual({ fired: 1, hits: 1 })
+  expect(guns.stats.weapons['Burst lasers'].hits).toBe(0)
+  const elapsed = guns.stats.seconds
+  expect(elapsed).toBeLessThan(0.5)
+  fly(ship, 2)
+  expect(guns.stats.seconds).toBe(elapsed)
+  guns.toggleDrill()
+  expect(guns.stats.seconds).toBe(0)
+  expect(guns.stats.dealt).toBe(0)
+  expect(guns.stats.weapons['Photon torpedoes'].fired).toBe(0)
+  expect(guns.launches).toBe(1)
 })
 
 test('Shrike leads a steady strafe, but changing course after launch dodges the shot', () => {

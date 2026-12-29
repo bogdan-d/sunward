@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three'
 import type { Field } from './field.ts'
-import { Fighter, intercept } from './fighter.ts'
+import { DIFFICULTIES, Fighter, intercept, type Difficulty } from './fighter.ts'
 import type { Ship } from './ship.ts'
 
 export const WEAPONS = ['Phasers', 'Photon torpedoes', 'Burst lasers'] as const
@@ -38,6 +38,18 @@ const origin = new Vector3(), nose = new Vector3(), aim = new Vector3(), offset 
 const centre = new Vector3(), path = new Vector3(), drift = new Vector3(), relative = new Vector3()
 const sweep = new Vector3(), inverse = new Quaternion()
 
+function battleStats() {
+  return {
+    seconds: 0, dealt: 0, received: 0,
+    // Measure a continuous beam in seconds, the other weapons in individual shots.
+    weapons: {
+      Phasers: { fired: 0, hits: 0 },
+      'Photon torpedoes': { fired: 0, hits: 0 },
+      'Burst lasers': { fired: 0, hits: 0 },
+    },
+  }
+}
+
 // Lasers leave at a fixed speed in the practice frame. The pilot's own motion
 // affects the range readout, but doesn't carry a bolt sideways after launch.
 function laserAim(t: Enemy, out: Vector3) {
@@ -60,6 +72,8 @@ export class Weapons {
   selected: Weapon | null = null
   readonly drones: Drone[] = []
   fighter?: Fighter
+  difficulty: Difficulty = 'Standard'
+  stats = battleStats()
   readonly bolts: Bolt[] = []
   readonly flashes: Flash[] = []
   readonly beam = new Vector3()
@@ -191,6 +205,11 @@ export class Weapons {
     this.select(WEAPONS[this.selected ? (WEAPONS.indexOf(this.selected) + 1) % WEAPONS.length : 0]!)
   }
 
+  cycleDifficulty() {
+    if (this.fighter && !this.result) return
+    this.difficulty = DIFFICULTIES[(DIFFICULTIES.indexOf(this.difficulty) + 1) % DIFFICULTIES.length]!
+  }
+
   fire(down: boolean, source: Trigger = 'key') {
     if (!down) this.held.delete(source)
     else if (this.selected && !this.ship.paused && !this.held.has(source)) {
@@ -233,12 +252,13 @@ export class Weapons {
     this.right.set(1, 0, 0).applyQuaternion(attitude)
     this.up.set(0, 1, 0).applyQuaternion(attitude)
     this.guard = 100
+    this.stats = battleStats()
     this.time = 0
     this.engaged = false
     // Kestrel leaves the aft hatch looking directly at Asteria. Deploy around the silhouette.
     const occupied = this.trafficAhead(nose.set(0, 0, -1).applyQuaternion(attitude), 5)
     if (opponent === 'fighter') {
-      this.focus = this.fighter = new Fighter(attitude, !!occupied)
+      this.focus = this.fighter = new Fighter(attitude, !!occupied, this.difficulty)
       return
     }
     for (const lane of [0, -1, 1]) {
@@ -349,6 +369,7 @@ export class Weapons {
       const stopped = Math.min(shields, target.shield)
       target.shield -= stopped
       hull *= 1 - stopped / shields
+      this.stats.dealt += stopped + Math.min(hull, target.hull)
     }
     target.hull = Math.max(0, target.hull - hull)
     if (!target.hull) {
@@ -387,9 +408,9 @@ export class Weapons {
     this.timeToImpact = Infinity
     for (let i = this.bolts.length - 1; i >= 0; i--) {
       const b = this.bolts[i]!
-      const { at, velocity, guide } = b
+      const { at, velocity, guide, kind } = b
       const elapsed = Math.min(dt, b.life)
-      const incoming = b.kind === 'Return fire' || b.kind === 'Enemy torpedo'
+      const incoming = kind === 'Return fire' || kind === 'Enemy torpedo'
       b.life -= elapsed
       // Translate outgoing shots to the same frame as the moving targets before guidance.
       if (!incoming) at.sub(drift)
@@ -406,7 +427,8 @@ export class Weapons {
         if (contact <= length) {
           this.impact.copy(at).addScaledVector(path, contact)
           if (!this.impact.lengthSq()) this.impact.copy(path).negate()
-          this.guard = Math.max(0, this.guard - (b.kind === 'Enemy torpedo' ? 20 : 12))
+          this.guard = Math.max(0, this.guard - (kind === 'Enemy torpedo' ? 20 : 12))
+          this.stats.received = 100 - this.guard
           this.hit = 0.38
           this.hits++
           b.life = 0
@@ -421,11 +443,12 @@ export class Weapons {
         }
         at.addScaledVector(path, length)
       } else {
-        const target = this.trace(at, path, length, b.kind === 'Burst lasers' ? dt : 0)
+        const target = this.trace(at, path, length, kind === 'Burst lasers' ? dt : 0)
         at.addScaledVector(path, this.distance)
         if (target || this.distance < length) {
           b.life = 0
-          if (b.kind === 'Photon torpedoes') {
+          const before = this.stats.dealt
+          if (kind === 'Photon torpedoes') {
             this.flash(at, 'Impact', 0.32)
             if (target) this.damage(target, at, 48, 150)
             for (const other of this.targets) {
@@ -434,6 +457,8 @@ export class Weapons {
               if (scale > 0) this.damage(other, at, 38 * scale, 80 * scale)
             }
           } else if (target) this.damage(target, at, 18, 30)
+          // A single torpedo can hit several enemies, even when it strikes a rock first.
+          if (this.stats.dealt > before) this.stats.weapons[kind].hits++
         }
       }
       if (b.life <= 0) this.bolts.splice(i, 1)
@@ -456,6 +481,7 @@ export class Weapons {
       const target = this.trace(origin, aim, RANGE)
       this.beam.copy(aim).multiplyScalar(this.distance)
       if (target) this.damage(target, this.beam, 135 * dt, 61 * dt)
+      if (target && 'shield' in target) this.stats.weapons.Phasers.hits += dt
     } else if (this.selected === 'Photon torpedoes' && pressed && !this.torpedo) {
       this.bolts.push({ kind: this.selected, at: new Vector3(), velocity: nose.clone().multiplyScalar(8), guide: this.lock, life: RANGE / 8 })
       this.launches++
@@ -468,6 +494,7 @@ export class Weapons {
       this.burst = --this.rounds ? 0.085 : 0.43
       this.heat += 0.063
     } else return
+    if (this.drill) this.stats.weapons[this.selected].fired += this.selected === 'Phasers' ? dt : 1
     this.engaged = true
     if (this.heat >= 1) {
       this.heat = 1
@@ -520,8 +547,10 @@ export class Weapons {
     this.advanceBolts(dt)
     this.acquire()
     this.shoot(dt)
+    if (this.drill && this.engaged) this.stats.seconds += dt
     if (this.target && !this.target.hull) this.acquire()
     if (this.result) {
+      this.engaged = false
       this.bolts.length = 0
       this.threat = undefined
       this.timeToImpact = Infinity

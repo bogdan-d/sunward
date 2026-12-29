@@ -148,7 +148,7 @@ export function flightManual(app: App, closePanels: () => void) {
       ['1 2 3', 'Phasers, photon torpedoes, burst lasers'],
       [inputs.fireKey.toUpperCase(), arcade ? 'Hold to fire, or use left mouse while steering is captured.' : 'Hold to fire along the bow.'],
       ['4', 'Start, end or retry the drone drill. Strafe to dodge return fire.'],
-      ['5', 'Start, end or retry a duel with the Shrike fighter. Dodge its torpedoes.'],
+      ['5', 'Start, end or retry a duel with Shrike. Set difficulty and review results in Ops → Combat.'],
       ['6 / 7', 'Lock or release an enemy / select the next one. Aim burst lasers at the cyan diamond.'],
       ...(arcade ? [['8', 'Tracking assist follows near the bow. Steer to take over.']] : []),
       ['0', 'Safe weapons and end training'],

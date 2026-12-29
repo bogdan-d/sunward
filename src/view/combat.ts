@@ -6,6 +6,7 @@ import type { Ship } from '../sim/ship.ts'
 import { SHRIKE, type Fighter } from '../sim/fighter.ts'
 import { LASER_SPEED, RANGE, type Drone, type Weapons } from '../sim/weapons.ts'
 import { Board } from '../ui/board.ts'
+import { debrief } from '../ui/debrief.ts'
 import type { Device } from '../ui/flight-guide.ts'
 import type { FlightControls } from '../ui/flight-controls.ts'
 import type { Rig } from './camera.ts'
@@ -338,7 +339,7 @@ function hint(ship: Ship, device: Device, keys: FlightControls) {
     if (guns.fighter && !guns.lock && ship.manualArcade) return 'CLICK STEERING STICK TO FACE SHRIKE     RT  FIRE     B  CYCLE'
     return 'RT  FIRE     B  CYCLE     A  RISE     X  MENU'
   }
-  if (device === 'hand') return 'RIGHT PINCH  FIRE     LEFT PINCH  MENU'
+  if (device === 'hand') return guns.result ? 'LEFT PINCH  MENU    /    OPS → COMBAT TO RETRY' : 'RIGHT PINCH  FIRE     LEFT PINCH  MENU'
   if (device === 'touch') return guns.result ? 'OPS → COMBAT TO RETRY' : 'HOLD FIRE     OPS → COMBAT TO SWITCH'
   const hints = []
   if (!guns.result) {
@@ -363,18 +364,21 @@ function hint(ship: Ship, device: Device, keys: FlightControls) {
 function readout(board: Board, ship: Ship, device: Device, keys: FlightControls) {
   const g = ship.weapons, t = g.target
   const name = g.selected!, heat = Math.round(g.heat * 100), status = g.status
-  const remaining = g.remaining, warning = alertText(g), controls = warning || hint(ship, device, keys)
+  const report = g.result ? debrief(g) : undefined
+  const remaining = g.remaining, warning = report ? '' : alertText(g), controls = warning || hint(ship, device, keys)
   const enemy = t && 'shield' in t ? t : undefined
-  const target = g.result || (enemy ? g.enemyName : t ? 'Asteroid' : 'Free aim')
+  const target = enemy ? g.enemyName : t ? 'Asteroid' : 'Free aim'
   const mode = g.tracking ? 'Assist' : g.pinned ? 'Locked' : ''
   const rate = Math.round(g.rangeRate * 1000)
   const motion = enemy ? enemy.at.length().toFixed(2) + ' km  ' + (rate > 0 ? '+' : '') + rate + ' m/s' : ''
-  const opponent = g.fighter ? g.result ? 'Duel over' : g.fighter.tactic === 'Standby' ? 'Fire first' : g.fighter.tactic
+  const opponent = g.fighter ? g.fighter.tactic === 'Standby' ? 'Fire first' : g.fighter.tactic
     : g.drill ? remaining + ' / 3 LEFT' : 'Armed'
   const shields = t && 'shield' in t ? t.shield / ('lane' in t ? 60 : SHRIKE.shield) : 0
   const hull = t ? t.hull / ('lane' in t ? 100 : 'shield' in t ? SHRIKE.hull : 30 + 40 * t.radius) : 0
   const hot = g.hot || heat > 80, alert = g.hit > 0
-  board.write([name, heat, status, target, mode, motion, shields, hull, g.guard, opponent, controls, alert].join('|'), ink => {
+  const key = report ? [report.title, report.readout, report.stats, controls]
+    : [name, heat, status, target, mode, motion, shields, hull, g.guard, opponent, controls, alert]
+  board.write(key.join('|'), ink => {
     const cyan = '#81e5ff', amber = '#ffb56a', red = '#ff796d', white = '#ebf7ff', muted = '#a0b9cf'
     function text(label: string, x: number, y: number, size: number, tint: string, width: number) {
       ink.font = '600 ' + size + 'px monospace'
@@ -395,21 +399,33 @@ function readout(board: Board, ship: Ship, device: Device, keys: FlightControls)
     ink.lineTo(1084, 164)
     ink.lineTo(36, 164)
     ink.fill()
-    ink.fillStyle = alert ? red : warning ? amber : '#31718e'
+    ink.fillStyle = report ? g.guard ? cyan : red : alert ? red : warning ? amber : '#31718e'
     ink.fillRect(0, 0, 1120, 4)
+    if (report) {
+      text(report.title, 44, 34, 34, g.guard ? cyan : red, 464)
+      text(report.readout, 538, 34, 30, white, 535)
+      ink.textAlign = 'center'
+      const width = 1032 / report.stats.length
+      report.stats.forEach(([label, use], i) => {
+        text(label + ' ' + use, 44 + (i + 0.5) * width, 84, 30, amber, width - 18)
+      })
+      text(controls, 560, 133, 27, muted, 1010)
+      ink.textAlign = 'left'
+      return
+    }
     text(name, 44, 37, 36, white, 356)
     text(status, 44, 83, 29, hot ? red : g.lock ? '#73f2b9' : cyan, 193)
     text('Heat', 254, 69, 21, hot ? red : muted, 142)
     bar(254, 88, 140, g.heat, hot ? red : amber)
-    text(target, 430, enemy ? 26 : 37, 32, g.result ? amber : white, mode ? 188 : 340)
+    text(target, 430, enemy ? 26 : 37, 32, white, mode ? 188 : 340)
     if (mode) text(mode, 646, 26, 26, g.tracking ? cyan : amber, 120)
     if (motion) text(motion, 430, 59, 27, white, 338)
-    if (t && !g.result) {
+    if (t) {
       text('SH', 430, 92, 24, cyan, 36)
       bar(475, 87, 107, shields, cyan)
       text('HP', 610, 92, 24, amber, 36)
       bar(655, 87, 107, hull, amber)
-    } else text(g.result ? 'Practice ended' : 'Bow aligned', 440, 83, 26, muted, 310)
+    } else text('Bow aligned', 440, 83, 26, muted, 310)
     text(opponent, 802, 37, 32, opponent === 'On your six' ? red : white, 282)
     text(g.drill ? 'Guard ' + g.guard + '%' : 'Range ' + RANGE + ' km', 802, 83, 29, alert || g.guard < 30 && g.drill ? red : muted, 260)
     ink.textAlign = 'center'
