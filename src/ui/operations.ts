@@ -247,7 +247,7 @@ function combat(ship: Ship): Page {
     title: guns.result || guns.selected || 'Weapons safe', entries, actions,
     readout: guns.drill ? (guns.fighter ? 'Shrike duel' : guns.remaining + ' drones left') + ' · Guard ' + guns.guard + '%' : 'Training targets and Vesta field rocks only',
     stats: guns.selected ? [['Status', guns.status], ['Heat', percent(guns.heat)]] : undefined,
-    tip: block || guns.drillBlock || (guns.fighter ? 'Strafe when a wing launcher flashes. Guard protects your ship during the duel.' : info),
+    tip: block || guns.drillBlock || (guns.fighter ? 'Dodge after launch. Keep hitting Shrike when it breaks off to stop it recharging.' : info),
   }
 }
 

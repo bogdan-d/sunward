@@ -111,7 +111,11 @@ Asteria and Kestrel start with their weapons safe. Open **Ops → Combat** to ar
 
 In Arcade, click the sky to capture steering, then hold the left mouse button to fire. On a standard gamepad, X cycles weapons, RB fires, Y toggles drones and D-pad up toggles the duel. On a touchscreen, drag to aim and hold **Fire**. Custom steering keys take priority over weapon shortcuts. If you have assigned `Y`, use `End` to fire. **Bridge sound** in **Helm** enables weapon sounds.
 
-Opponents wait for your first shot. Strafe to dodge the drones’ pink bolts. Shrike has heavier shields and alternating wing launchers. Watch for a pink glow, then dodge as the torpedo leaves the wing. Strip the shield with phasers and hit the exposed hull with torpedoes.
+Opponents wait for your first shot. Strafe to dodge the drones’ pink bolts. Shrike has heavier shields and alternating wing launchers. It leads a moving ship, so watch for a pink glow and change course as the torpedo leaves the wing. Once launched, its torpedoes fly straight.
+
+The combat display shows Shrike’s range and manoeuvre. Turn into a flanking pass to keep it in sight. **On your six** means Shrike is behind you. Press `Z` in Arcade or click the steering stick in VR to turn toward it. Each press turns at most 180° and leaves you in control. At high speed you may need another press.
+
+Shrike dodges incoming fire and retreats when its shield is low. If it gets clear for two seconds, it can recharge up to 65% before returning to attack. A hit interrupts the recharge. Use phasers to strip the shield and torpedoes to finish the exposed hull.
 
 **Guard** is your practice shield. Losing it ends the encounter and leaves your actual ship intact. Press `4` or `5` to retry, or `0` to clear the encounter and safe the weapons. Training runs in real time at every flight time setting. End it before saving a flight.
 

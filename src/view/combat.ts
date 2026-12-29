@@ -70,15 +70,16 @@ function sentries() {
       void main() {
         float edge = pow(1.-abs(normalize(n).z), 2.);
         float wave = .5+.5*cos(65.*length(p.xy)-state.r*20.);
-        float light = state.g * (.012 + .43*edge + state.r * (.19 + .52*edge + .08*wave));
+        float light = min(1.,state.g) * (.012 + .43*edge + state.r * (.19 + .52*edge + .08*wave));
+        if (state.g > 1.) light += .36 * (1.-smoothstep(.0,.12,abs(length(p.xy)-(state.g-1.)*1.25)));
         gl_FragColor = vec4(vec3(.08,.72,1.65)*light,1.);
       }`,
   }), 3)
   hull.frustumCulled = shields.frustumCulled = false
   let count = 0
-  function instance(d: Drone | Fighter, attitude: Quaternion) {
+  function instance(d: Drone | Fighter, attitude: Quaternion, recharge = 0) {
     matrix.compose(d.at, attitude, a.setScalar(d.radius))
-    color.setRGB(d.flash / 0.16, d.shield > 0 ? 1 : 0, Math.max(0, 1 - d.reload * 1.6))
+    color.setRGB(d.flash / 0.16, d.shield > 0 ? 1 + recharge : 0, Math.max(0, 1 - d.reload * 1.6))
     for (const mesh of [hull, shields]) {
       mesh.setMatrixAt(count, matrix)
       mesh.setColorAt(count, color)
@@ -88,7 +89,7 @@ function sentries() {
   function update(guns: Weapons) {
     count = 0
     hull.geometry = guns.fighter ? (fighter ??= shrike()) : drone
-    if (guns.fighter?.hull) instance(guns.fighter, guns.fighter.attitude)
+    if (guns.fighter?.hull) instance(guns.fighter, guns.fighter.attitude, guns.fighter.tactic === 'Recharging' ? guns.time % 1 : 0)
     for (const d of guns.drones) {
       if (!d.hull) continue
       rotation.setFromUnitVectors(forward, a.copy(d.at).normalize().negate())
@@ -171,7 +172,7 @@ function tracers() {
         a.copy(SHRIKE.engine)
         a.x *= side
         a.multiplyScalar(radius).applyQuaternion(attitude).add(at)
-        b.set(0, 0, -radius * (0.48 + 0.047 * Math.sin(g.time * 38))).applyQuaternion(attitude).add(a)
+        b.set(0, 0, -radius * (0.3 + 0.64 * fighter.thrust + 0.047 * Math.sin(g.time * 38))).applyQuaternion(attitude).add(a)
         draw(a, b, 0.12 * radius, blue, 1.85, 0)
         draw(a, a, 0.24 * radius, blue, 2.1)
       }
@@ -286,7 +287,11 @@ function hint(ship: Ship, device: Device, keys: FlightControls) {
     const face = device === 'controller' ? 'CLICK STEERING STICK' : keys.label('z')
     return 'Aim clear of ' + guns.blockedBy + (guns.drill && ship.manualArcade && (device === 'keyboard' || device === 'controller') ? '    ' + face + ' TO FACE TARGET' : '')
   }
-  if (device === 'controller') return guns.result ? 'X  MENU    /    OPS → COMBAT TO RETRY' : 'RT  FIRE     B  CYCLE     A  RISE     X  MENU'
+  if (device === 'controller') {
+    if (guns.result) return 'X  MENU    /    OPS → COMBAT TO RETRY'
+    if (guns.fighter && !guns.lock && ship.manualArcade) return 'CLICK STEERING STICK TO FACE SHRIKE     RT  FIRE     B  CYCLE'
+    return 'RT  FIRE     B  CYCLE     A  RISE     X  MENU'
+  }
   if (device === 'hand') return 'RIGHT PINCH  FIRE     LEFT PINCH  MENU'
   if (device === 'touch') return guns.result ? 'OPS → COMBAT TO RETRY' : 'HOLD FIRE     OPS → COMBAT TO SWITCH'
   const hints = []
@@ -308,11 +313,13 @@ function readout(board: Board, ship: Ship, device: Device, keys: FlightControls)
   const g = ship.weapons, t = g.target
   const name = g.selected!, heat = Math.round(g.heat * 100), status = g.status
   const remaining = g.remaining, controls = hint(ship, device, keys)
-  const target = g.result || (!t ? 'Free aim' : 'lane' in t ? 'Drone 0' + (g.drones.indexOf(t) + 1) : 'shield' in t ? 'Shrike' : 'Asteroid')
+  const target = g.result || (!t ? 'Free aim' : 'lane' in t ? 'Drone 0' + (g.drones.indexOf(t) + 1) : 'shield' in t ? 'Shrike · ' + t.at.length().toFixed(1) + ' km' : 'Asteroid')
+  const opponent = g.fighter ? g.result ? 'Duel over' : g.fighter.tactic === 'Standby' ? 'Fire first' : g.fighter.tactic
+    : g.drill ? remaining + ' / 3 LEFT' : 'Armed'
   const shields = t && 'shield' in t ? t.shield / ('lane' in t ? 60 : SHRIKE.shield) : 0
   const hull = t ? t.hull / ('lane' in t ? 100 : 'shield' in t ? SHRIKE.hull : 30 + 40 * t.radius) : 0
   const hot = g.hot || heat > 80, alert = g.hit > 0
-  board.write([name, heat, status, target, shields, hull, g.guard, remaining, controls, alert].join('|'), ink => {
+  board.write([name, heat, status, target, shields, hull, g.guard, opponent, controls, alert].join('|'), ink => {
     const cyan = '#81e5ff', amber = '#ffb56a', red = '#ff796d', white = '#ebf7ff', muted = '#a0b9cf'
     function text(label: string, x: number, y: number, size: number, tint: string, width: number) {
       ink.font = '600 ' + size + 'px monospace'
@@ -346,7 +353,7 @@ function readout(board: Board, ship: Ship, device: Device, keys: FlightControls)
       text('HP', 600, 83, 24, amber, 36)
       bar(645, 78, 94, hull, amber)
     } else text(g.result ? 'Practice ended' : 'Bow aligned', 440, 83, 26, muted, 310)
-    text(g.fighter ? 'Fighter duel' : g.drill ? remaining + ' / 3 LEFT' : 'Armed', 802, 37, 32, white, 282)
+    text(opponent, 802, 37, 32, opponent === 'On your six' ? red : white, 282)
     text(g.drill ? 'Guard ' + g.guard + '%' : 'Range ' + RANGE + ' km', 802, 83, 29, alert || g.guard < 30 && g.drill ? red : muted, 260)
     ink.textAlign = 'center'
     text(controls, 560, 133, device === 'touch' ? 32 : 27, muted, 1010)

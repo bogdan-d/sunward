@@ -1,12 +1,13 @@
 import { expect, test } from 'bun:test'
+import { Vector3 } from 'three'
 import { saveBlock } from '../src/sim/flight-save.ts'
 import { Ship } from '../src/sim/ship.ts'
 import { World } from '../src/sim/world.ts'
 
-function flight() {
+function flight(home: 'earth' | 'sun' = 'earth') {
   const world = new World()
   world.update(9800, true)
-  const ship = new Ship(world, 'earth')
+  const ship = new Ship(world, home)
   ship.setArcade(true)
   return ship
 }
@@ -199,4 +200,89 @@ test('a pilot tracking Shrike can destroy it and clear incoming fire', () => {
   expect(guns.bolts).toHaveLength(0)
   expect(guns.target).toBeUndefined()
   expect(guns.beaming).toBe(false)
+})
+
+test('Shrike leads a steady strafe, but changing course after launch dodges the shot', () => {
+  for (const dodge of [false, true]) {
+    const ship = flight(), guns = ship.weapons
+    ship.thrust.x = 1
+    guns.toggleDrill('fighter')
+    guns.fire(true)
+    guns.fire(false)
+    for (let i = 0; i < 180 && !guns.bolts.length; i++) ship.step(1 / 60)
+    expect(guns.bolts[0]?.kind).toBe('Enemy torpedo')
+    if (dodge) ship.thrust.x = -1
+    fly(ship, 1.8)
+    expect(guns.hits).toBe(dodge ? 0 : 1)
+  }
+})
+
+test('Shrike can pass behind the pilot in a 100× solar orbit and a single VR turn gives control back', () => {
+  const ship = flight('sun'), guns = ship.weapons
+  ship.setArcade(false)
+  ship.rate = 100
+  const bow = new Vector3(0, 0, -1).applyQuaternion(ship.attitude)
+  guns.toggleDrill('fighter')
+  guns.fire(true)
+  guns.fire(false)
+  for (let i = 0; i < 200 && !guns.bolts.some(b => b.at.dot(bow) < 0); i++) ship.step(1 / 20)
+  expect(guns.bolts.some(b => b.at.dot(bow) < 0)).toBe(true)
+  expect(guns.lock).toBeUndefined()
+  ship.setArcade(true)
+  ship.faceTarget()
+  for (let i = 0; i < 72 * 4 && ship.arcade.facing; i++) ship.step(1 / 72, true)
+  expect(ship.arcade.facing).toBe(false)
+  expect(guns.lock).toBe(guns.fighter!)
+  expect(ship.rate).toBe(100)
+})
+
+test('a wounded Shrike withdraws, recovers only shields, and stops recharging when hit', () => {
+  const ship = flight(), guns = ship.weapons
+  guns.toggleDrill('fighter')
+  const fighter = guns.fighter!, initial = fighter.at.length()
+  guns.fire(true)
+  fly(ship, 0.75)
+  ship.faceTarget()
+  fly(ship, 0.65)
+  guns.fire(false)
+  const damagedHull = fighter.hull
+  expect(fighter.shield).toBe(0)
+  fly(ship, 3.2)
+  const far = fighter.at.length(), recovered = fighter.shield
+  expect(far).toBeGreaterThan(initial)
+  expect(recovered).toBePositive()
+  expect(fighter.hull).toBe(damagedHull)
+  ship.faceTarget()
+  fly(ship, 0.2)
+  guns.fire(true)
+  guns.fire(false)
+  fly(ship, 0.3)
+  const stopped = fighter.shield
+  expect(stopped).toBeLessThan(recovered)
+  fly(ship, 1)
+  expect(fighter.shield).toBe(stopped)
+  fly(ship, 3)
+  expect(fighter.at.length()).toBeLessThan(far)
+})
+
+test('a boosted strafe cannot drag a manual VR turn past half a revolution', () => {
+  const ship = flight(), guns = ship.weapons
+  ship.arcade.speed = 4
+  guns.toggleDrill('fighter')
+  guns.fire(true)
+  guns.fire(false)
+  fly(ship, 2.1)
+  ship.thrust.x = -1
+  ship.boost = true
+  ship.faceTarget()
+  let travel = 0
+  const previous = ship.attitude.clone()
+  for (let i = 0; i < 72 * 4; i++) {
+    ship.step(1 / 72, true)
+    travel += ship.attitude.angleTo(previous)
+    previous.copy(ship.attitude)
+  }
+  expect(travel).toBeGreaterThan(0.1)
+  expect(travel).toBeLessThanOrEqual(Math.PI + 1e-5)
+  expect(ship.arcade.facing).toBe(false)
 })

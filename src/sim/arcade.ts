@@ -22,6 +22,7 @@ export class ArcadeFlight {
   readonly velocity = new Vector3()
   private readonly travel = new Vector3()
   private kick = 0
+  private turnRemaining = 0
   private boosting = false
   private readonly offset = new Vector3()
   private frame?: State | Vessel
@@ -72,16 +73,30 @@ export class ArcadeFlight {
     this.pitch = tilted
   }
 
+  faceOnce() {
+    this.leveling = false
+    this.facing = true
+    this.turnRemaining = Math.PI
+  }
+
   /** Bring the marker to the nose without rolling, even when it starts behind us. */
   face(ship: Ship, dt: number, rate = 1) {
-    const to = ship.weapons.bearing ? wish.copy(ship.weapons.bearing) : ship.targetBearing(wish)
+    const bearing = ship.weapons.bearing
+    const to = bearing ? wish.copy(bearing) : ship.targetBearing(wish)
     to.normalize().applyQuaternion(rotation.copy(ship.attitude).invert())
     to.applyAxisAngle(right, this.pitch)
     const yaw = Math.abs(to.x) + Math.abs(to.z) < 1e-8 ? 0 : Math.atan2(-to.x, -to.z)
     const pitch = Math.asin(MathUtils.clamp(to.y, -1, 1)) - this.pitch
     const angle = Math.hypot(yaw, pitch)
-    if (!to.lengthSq()) return true
-    // Even a tenth of a degree can miss a planet over interplanetary distances.
+    if (!to.lengthSq() || !angle) return true
+    // At boost speed a fighter can circle faster than a comfortable headset turn.
+    // Bound a manual turn to half a revolution. Autopilot tracking stays continuous.
+    if (bearing && this.facing) {
+      const step = Math.min(angle, dt * rate, this.turnRemaining)
+      this.turnRemaining -= step
+      this.steer(ship.attitude, pitch * step / angle, yaw * step / angle)
+      return step === angle || !this.turnRemaining
+    }
     const aligned = angle < 0.002
     const fraction = aligned ? 1 : Math.min(1 - Math.exp(-dt * 11), dt * rate / angle)
     this.steer(ship.attitude, pitch * fraction, yaw * fraction)

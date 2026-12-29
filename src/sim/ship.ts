@@ -204,8 +204,7 @@ export class Ship {
   faceTarget() {
     if (!this.manualArcade || this.paused || this.interior || this.planning || this.planner) return
     this.command(null)
-    this.arcade.leveling = false
-    this.arcade.facing = true
+    this.arcade.faceOnce()
   }
 
   levelFlight() {
@@ -1095,7 +1094,7 @@ export class Ship {
     }
     if (this.pinned && !this.pinned.exists) this.setReference(null)
     if (this.docking?.captured(this)) this.capture(this.docking.target)
-    this.weapons.step(dt, this.field && this.previous.get(this.field.host))
+    this.weapons.step(dt, impulse, this.field && this.previous.get(this.field.host))
     if (!destination(this.target)) this.select(1)
     this.missions.lock(this, dt)
     if (this.secured) this.survey.cancel()

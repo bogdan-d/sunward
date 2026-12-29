@@ -67,7 +67,10 @@ export class Weapons {
     return this.fighter ? 'Duel won' : 'Drill complete'
   }
   get remaining() { return this.fighter ? Number(this.fighter.hull > 0) : this.drones.reduce((n, d) => n + Number(d.hull > 0), 0) }
-  get pace() { return this.drill ? 2 : Infinity }
+  get pace() {
+    if (this.fighter?.hull) return Math.max(0.2, Math.min(2, this.fighter.at.length() - 0.9))
+    return this.drill ? 2 : Infinity
+  }
   get vibration() {
     if (!this.selected) return 0
     if (this.hit > 0) return 0.8
@@ -87,7 +90,7 @@ export class Weapons {
   private tap = false
   private readonly right = new Vector3()
   private readonly up = new Vector3()
-  private readonly coast = new Vector3()
+  private readonly orbitalDrift = new Vector3()
   time = 0
   launches = 0
   lasers = 0
@@ -164,8 +167,8 @@ export class Weapons {
     const weapon = this.selected ?? WEAPONS[0]
     this.safe()
     this.select(weapon)
-    const { attitude, velocity } = this.ship
-    this.coast.copy(velocity)
+    const { attitude } = this.ship
+    this.orbitalDrift.setScalar(0)
     this.right.set(1, 0, 0).applyQuaternion(attitude)
     this.up.set(0, 1, 0).applyQuaternion(attitude)
     this.guard = 100
@@ -264,7 +267,8 @@ export class Weapons {
   private damage(target: Target, point: Vector3, shields: number, hull: number) {
     const shielded = 'shield' in target && target.shield > 0
     if ('shield' in target) {
-      target.flash = 0.16
+      if ('lane' in target) target.flash = 0.16
+      else target.hit()
       const stopped = Math.min(shields, target.shield)
       target.shield -= stopped
       hull *= 1 - stopped / shields
@@ -380,7 +384,7 @@ export class Weapons {
     }
   }
 
-  step(dt: number, before?: Vector3 | null) {
+  step(dt: number, impulse: Vector3, before?: Vector3 | null) {
     if (this.selected && (this.block || this.drill && this.drillBlock)) this.safe()
     if (!this.selected && !this.heat && !this.torpedo && !this.burst) return
     this.heat = Math.max(0, this.heat - dt * (this.hot ? 0.39 : 0.21))
@@ -395,10 +399,14 @@ export class Weapons {
     this.targets.length = 0
     this.targets.push(...this.drones)
     if (this.fighter) this.targets.push(this.fighter)
-    // Share orbital drift, retaining actual pilot displacement for dodges. The field
-    // has a moving origin of its own, so use Vesta-relative positions for that frame.
-    drift.copy(s.arcade.velocity).multiplyScalar(dt)
-    if (this.drill && !s.arcadeMode) drift.subVectors(s.velocity, this.coast).multiplyScalar(dt)
+    // Both ships free-fall together. Only thrust and drag change the pilot's speed
+    // in the duel, even when orbital gravity turns the flight path at 100×.
+    if (this.drill && !s.arcadeMode) drift.copy(this.orbitalDrift.add(impulse))
+    else {
+      this.orbitalDrift.setScalar(0)
+      drift.copy(s.arcade.velocity)
+    }
+    drift.multiplyScalar(dt)
     if (s.field?.visible) {
       offset.subVectors(s.field.host.position, s.position)
       if (before) drift.addVectors(offset, before).negate()
@@ -410,8 +418,10 @@ export class Weapons {
       f.age += dt
       if (f.age > f.duration) this.flashes.splice(i, 1)
     }
-    if (this.fighter?.hull) {
-      const shot = this.fighter.step(dt, drift, this.engaged && !this.result)
+    const fighter = this.fighter
+    if (fighter?.hull) {
+      const threat = this.bolts.some(b => b.guide === fighter && b.at.distanceToSquared(fighter.at) < 6 ** 2)
+      const shot = fighter.step(dt, drift, nose, this.engaged && !this.result, threat)
       if (shot) this.bolts.push(shot)
     } else this.dronesStep(dt)
     this.advanceBolts(dt)

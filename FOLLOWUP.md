@@ -7,8 +7,8 @@ Use this checklist for planned features and outstanding checks. Add new work und
 - [x] Equip the ship with sustained phasers, guided photon torpedoes and burst lasers. Give each weapon a distinct firing pattern, sound and cockpit readout.
 - [x] Let pilots engage practice drones and break up the rocks in the Vesta field. Keep controls available on desktop and in VR.
 - [x] **2A** — Add an optional duel with Shrike, a shielded fighter with twin engines, wing launchers and a visible breakup on destruction.
-- [ ] **2B** — Give Shrike pursuit, interception, strafing, evasive manoeuvres, shield recovery and attacks from behind.
-- [ ] Verify aiming, comfort, cockpit controls and frame times on a physical headset.
+- [x] **2B** — Give Shrike pursuit, interception, strafing, evasive manoeuvres, shield recovery and attacks from behind.
+- [ ] Verify aiming, comfort, cockpit controls and frame times on a physical headset. Try facing Shrike during a flanking pass, dodging a torpedo and turning back after a rear attack.
 
 ## Flight and exploration
 
