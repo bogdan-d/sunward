@@ -3,6 +3,7 @@ import { defineConfig } from 'vite'
 
 export default defineConfig(({ mode }) => ({
   base: './', // relative paths, so the build works from any folder
+  worker: { format: 'es' }, // load the lens and galaxy calculations only when visiting those scenes
   build: {
     target: 'esnext',
     // Let browsers keep the renderer across releases and share the core maths with lazy modules.

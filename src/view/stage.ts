@@ -18,6 +18,7 @@ import { Cutaway } from './cutaway.ts'
 import { Dust } from './debris.ts'
 import { drawWaypoint, waypoint } from './flyby.ts'
 import { Headset } from './headset.ts'
+import type { EncounterView } from './encounters/index.ts'
 import type { Starship } from './starship.ts'
 import { hole } from './hole.ts'
 import { Lighting, lightsAt, starColor } from './lighting.ts'
@@ -101,6 +102,7 @@ export class Stage {
   private readonly scene = new Scene()
   /** A local sky replaces the astronomy scene but keeps both tracked eyes, the wrist menu and hands. */
   panorama: Scene | null = null
+  encounter?: EncounterView
   private readonly post: Post
   private readonly byId = new Map(this.drawn.map((d) => [d.body.id, d]))
   private readonly time = { value: 0 }
@@ -340,18 +342,43 @@ export class Stage {
     room.value = this.headset.mixed
     this.sky.group.visible = !room.value
     this.renderer.setClearAlpha(room.value ? 0 : 1)
-    this.scene.traverse((o) => { if (o instanceof Mesh || o instanceof Points || o instanceof LineSegments) blend(o.material, on) })
+    this.blending(this.scene, on)
+    if (this.encounter) this.blending(this.encounter.scene, on)
     if (on) this.post.resize(1, 1) // it needs the memory
+  }
+
+  private blending(scene: Scene, on: boolean) {
+    scene.traverse((o) => { if (o instanceof Mesh || o instanceof Points || o instanceof LineSegments) blend(o.material, on) })
+  }
+
+  depart(encounter: EncounterView) {
+    this.encounter = encounter
+    this.panorama = encounter.scene
+    this.sky.glow.value = 1
+    this.sky.last = false
+    this.sky.figures.visible = false
+    this.sky.lens.value.w = 0
+    this.panorama.add(this.sky.group)
+    if (this.headset.on) this.blending(this.panorama, true)
+  }
+
+  returnHome() {
+    if (!this.encounter) return
+    this.scene.add(this.sky.group, this.headset.seat.home)
+    this.sky.lens.value.w = 0
+    this.encounter.close()
+    this.encounter = undefined
+    this.panorama = null
   }
 
   /** Work out where everything is drawn, move the camera, then update every view. */
   update(dt: number) {
     this.time.value += dt
     this.textures.tick()
-    this.place()
-    const { rig, headset } = this, { ship } = rig
-    const seat = ship?.driving ? ship.driving.chase ? 'chase' : 'driver' : ship?.walker ? 'suit' : ship?.interior ? 'aboard' : ''
-    const cut = !!ship !== !!this.vessel?.root.visible || (!ship && rig.flying) || seat !== this.seat
+    const { rig, headset, encounter } = this, { ship } = rig
+    if (!encounter) this.place()
+    const seat = encounter ? 'survey' : ship?.driving ? ship.driving.chase ? 'chase' : 'driver' : ship?.walker ? 'suit' : ship?.interior ? 'aboard' : ''
+    const cut = !!ship !== !!this.vessel?.root.visible || (!ship && rig.flying) || seat !== this.seat || !!encounter?.cut
     this.seat = seat
     if (headset.on && ship?.walker?.vehicle) {
       const { walker } = ship
@@ -366,14 +393,16 @@ export class Stage {
       } else if (this.vessel.audio.enabled) this.vessel.audio.close()
     }
     if (headset.on) {
-      const pose = ship?.external || ship?.walker || ship?.interior ? ship.view : ship?.attitude
-      headset.follow(rig.eye, rig.roam ? 0 : this.get(rig.focus).size, cut, dt, pose, ship?.walker?.magnification)
+      const pose = encounter?.local.helm ? rig.camera.quaternion : ship?.external || ship?.walker || ship?.interior ? ship.view : ship?.attitude
+      const size = rig.roam ? 0 : encounter ? encounter.spec.radius : this.get(rig.focus).size
+      headset.follow(rig.eye, size, cut, dt, pose, ship?.walker?.magnification, encounter ? .01 * rig.distance : undefined)
       this.fit(headset.full.x, headset.full.y, headset.share)
     }
     this.face.value = headset.on ? 0.2 * headset.seat.metre : 0
     const active = this.panorama ?? this.scene
     if (headset.seat.home.parent !== active) active.add(headset.seat.home)
     if (this.panorama) {
+      encounter?.update(dt)
       this.post.hole = null
       this.hovered = null
       for (const d of this.drawn) d.visible = false

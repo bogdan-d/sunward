@@ -59,6 +59,14 @@ Follow Voyager 2 through all four giant-planet flybys or choose **Farewell to Pl
 
 **Experiment → Scenarios → Planetary blackout** sends a gas giant between Earth and the Sun. Try 1 minute per second. The default puts the whole dayside in shadow for roughly 28 minutes. Start a new run at the same date with a 70,000 km offset to see a partial eclipse. **Compare runs** shows how much light is lost, how much of the projected dayside is in total shadow, the accumulated time in complete darkness, Earth's bulk temperature and the change in its velocity relative to the unchanged sky. Temperature changes are in millikelvin, a thousandth of a degree each.
 
+### Encounters beyond the solar system
+
+Open **Moments → Encounters** on screen or on your wrist. Catch a pulsar beam, fly over an accretion disk, visit a nursery of young stars, watch a magnetar flare, follow a neutron star merger, skim an orphan world’s auroras, fly inside a planetary nebula or watch two galaxies collide. Try **In the disk** to ride with a galaxy as its neighbour passes.
+
+Choose a viewpoint, pause at a landmark or drag the time bar. **Slower** and **Faster** change local playback from reverse through slow motion to double speed. **Return to solar system** restores the original view, experiment and clock. See [encounter models and limits](docs/exploration.md#encounter-models-and-limits) for what the simulations measure.
+
+**Take the helm** (`J`) opens Asteria’s survey bridge. These visits use free-flight controls and a local instrument strip. The regular mission, combat and fuel systems stay in the solar system. Drag to turn, fly with `W A S D`, move down and up with `Q E`, and hold Shift to boost. Use the pad on touch screens. In VR, fly with the left stick and turn or change altitude with the right. **Exit ship** (`J`, or B or Y in VR) restores the observation at the instant you boarded. **Free flight** (`F`) gives you an unobstructed view.
+
 ### Flying Asteria
 
 Press `J` or choose **View → Pilot ship**. New flights start in **Arcade**. Click the sky and move the mouse to steer. Hold `W` to fly toward the white sight, then let go to slow down. Press `Esc` to release the mouse. Dragging or the arrow keys also work. Choose **Helm → Orbital** to fly with gravity and inertia. The browser remembers your choice for new flights.

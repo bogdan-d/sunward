@@ -32,6 +32,10 @@ export interface Recording {
 }
 
 function scene(app: App) {
+  if (app.encounter) {
+    const mode = app.encounter.local.helm ? 'Survey' : app.roaming ? 'Free flight' : 'Observation'
+    return app.encounter.spec.title + ' · ' + mode
+  }
   const { ship } = app
   if (!ship) {
     if (app.aiming) return 'Throw'
@@ -94,7 +98,7 @@ export class Recorder {
     const view = headset.eyes[0]?.viewport
     if (!headset.visible || !view?.w || !view.z) return this.interrupt()
     const { ship } = app
-    const body = ship ? (ship.drive.active || ship.planner ? ship.target : ship.ground?.host ?? ship.reference).body.id
+    const body = app.encounter ? '' : ship ? (ship.drive.active || ship.planner ? ship.target : ship.ground?.host ?? ship.reference).body.id
       : rig.roam?.nearest ?? (app.wide ? '' : app.focus)
     this.measure(t, work, hz, scene(app), body, view.z, view.w, headset.full.y, renderer.info.render)
   }

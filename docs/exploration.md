@@ -1,6 +1,6 @@
 # Sunward exploration plan
 
-**Phases 1–3 implemented.** Next up is Phase 4, the extraordinary encounters. Physical headset checks remain open below.
+**Phases 1–4 implemented.** Next up is Phase 5, discovery and navigation. Physical headset checks remain open below.
 
 These phase numbers belong to exploration. See the [project checklist](../FOLLOWUP.md) for flight, physics and combat work.
 
@@ -88,14 +88,25 @@ Give each scenario adjustable conditions, repeatable starting states, replay and
 
 Coordinate these destinations with [cosmic physics](../FOLLOWUP.md#cosmic-physics) and [exploration beyond the Solar System](../FOLLOWUP.md#phase-15--beyond-the-solar-system). Give each encounter a useful starting view and a route to explore from the ship.
 
-- [ ] **The lighthouse.** Approach a pulsar and watch its rotating beams sweep across the ship.
-- [ ] **The dark heart.** Explore a supermassive black hole, its accretion disk, distorted star field and jets.
-- [ ] **The stellar nursery.** Fly through a nebula among young stars and protoplanetary disks.
-- [ ] **The magnetar.** Visualise the magnetic field and witness energetic outbursts.
-- [ ] **The final dance.** Follow two neutron stars through inspiral, merger and a kilonova.
-- [ ] **The orphan world.** Explore a starless planet by the light of auroras, volcanic activity and distant stars.
-- [ ] **The dying star.** Fly through expanding shells of a planetary nebula around a white dwarf.
-- [ ] **The galactic collision.** Watch two galaxies merge over millions of simulated years and move between overview and local views.
+- [x] **The lighthouse.** Approach a pulsar and watch its rotating beams sweep across the ship.
+- [x] **The dark heart.** Explore a supermassive black hole, its accretion disk, distorted star field and jets.
+- [x] **The stellar nursery.** Fly through a nebula among young stars and protoplanetary disks.
+- [x] **The magnetar.** Visualise the magnetic field and witness energetic outbursts.
+- [x] **The final dance.** Follow two neutron stars through inspiral, merger and a kilonova.
+- [x] **The orphan world.** Explore a starless planet by the light of auroras, volcanic activity and distant stars.
+- [x] **The dying star.** Fly through expanding shells of a planetary nebula around a white dwarf.
+- [x] **The galactic collision.** Watch two galaxies merge over millions of simulated years and move between overview and local views.
+
+### Encounter models and limits
+
+The [eight illustrations](../src/data/encounters.ts) run on a separate, reversible playback clock. Neither starting a visit nor leaving the survey bridge advances the solar simulation. The background star catalogue provides bearings and visual depth. It does not reconstruct the constellations visible from these imagined locations.
+
+- **Neutron stars.** The [lighthouse and magnetar](../src/sim/neutron.ts) have 12 km radii. A beam sweeps over the observer when the viewing direction lies within 12° of a magnetic pole. The illustration slows rotation to eight seconds a turn. A dipole shapes the field lines, with illustrative discharges between pairs of footprints. See NASA on [pulsars](https://science.nasa.gov/mission/hubble/science/science-behind-the-discoveries/hubble-pulsars/) and [magnetar flares](https://science.nasa.gov/universe/stars/neutron-stars/magnetars/where-does-gold-come-from-nasa-data-has-clues/).
+- **Merger.** Two stars of 1.4 solar masses spiral together under the [circular quadrupole approximation](https://www.tapir.caltech.edu/~chirata/ph236/2011-12/lec15.pdf). The first 20 seconds stretch about 18 milliseconds of inspiral from 48 to 24 km separation. Wave spacing, the collision and the ejecta are illustrations. The last 16 seconds compress eight days of a [kilonova](https://science.nasa.gov/universe/stories/quick-reads/when-dead-stars-collide/).
+- **Black hole.** A nonrotating hole of four million solar masses has a horizon radius of about 11.8 million km. The [light table](../src/sim/light-rays.ts) integrates [Schwarzschild rays](https://arxiv.org/abs/2010.08735) for the direct and wrapped images of a thin disk between 3 and 14 horizon radii. The sky uses an approximate point lens. The jets, colour and speed of the flow illustrate the [structure of an active black hole](https://science.nasa.gov/universe/black-holes/anatomy/).
+- **Clouds.** The [nursery and dying star](../src/sim/nebula.ts) use procedural clouds and enlarged stars. A 16-year rotating shadow takes inspiration from [Hubble’s observations of TW Hydrae](https://science.nasa.gov/mission/hubble/science/science-highlights/finding-planetary-construction-zones/). The planetary nebula ages from 5,000 to 14,600 years at 200 years per second, with an initial polar outflow of 30 km/s. The misaligned shells take inspiration from [Webb’s view of NGC 6072](https://science.nasa.gov/missions/webb/nasas-webb-traces-details-of-complex-planetary-nebula/).
+- **Orphan world.** An imagined Earth-sized [free-floating planet](https://science.nasa.gov/mission/roman-space-telescope/exoplanets/) has a warm interior and a source of charged particles. Its fractures, magnetic ovals, auroral light and rotation are artistic choices.
+- **Galaxies.** The [600-million-year encounter](../src/sim/galaxy.ts) integrates massless stellar associations in two moving gravitational fields, with drag representing dynamical friction. One unit spans one kiloparsec and each playback second spans ten million years. The model omits gas dynamics and gravity between tracers. Star formation and dust are illustrative. See [the Antennae galaxies](https://science.nasa.gov/missions/hubble/antennae-galaxies/).
 
 ## Phase 5 — Discovery and navigation
 

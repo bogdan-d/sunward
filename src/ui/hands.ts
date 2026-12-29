@@ -395,6 +395,11 @@ export function hands(app: App, menu: Panel) {
       else if (ship?.walker && ship.walker.magnification > 1) ship.walker.binoculars()
       else if (ship?.walker) ship.walk()
       else if (ship) { void app.pilot(); menu.show(true) }
+      else if (app.encounter) {
+        if (app.roaming) void app.toggleRoam()
+        else app.leaveEncounter()
+        menu.show(true)
+      }
       else void app.overview()
     }
     down = now
@@ -619,7 +624,7 @@ export function hands(app: App, menu: Panel) {
       if (piloting !== !!app.ship || roaming !== rig.roam) {
         piloting = !!app.ship
         roaming = rig.roam
-        if (piloting) menu.show(false)
+        if (piloting || app.encounter?.local.helm) menu.show(false)
         deck.reset()
         resetPull()
       }

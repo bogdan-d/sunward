@@ -26,14 +26,32 @@ export function time(app: App) {
   // notches, longer at the middle where time runs as it does for us
   const notches = h('div', { class: 'notches', attr: { 'aria-hidden': 'true' } }, ...Array.from({ length: 2 * TOP_GEAR + 1 }, (_, i) => h('i', { class: i === TOP_GEAR ? 'middle' : '' })))
   const speed = h('p', { class: 'speed' })
+  const seek = h('input', { class: 'seek', type: 'range', min: '0', step: '0.01', attr: { 'aria-label': 'Encounter time' } })
+  seek.oninput = () => app.encounter?.clock.seek(seek.valueAsNumber)
+  const counter = h('span')
+  const adjust = h('div', { class: 'playback' },
+    h('button', { on: { click: () => app.shift(-1) } }, 'Slower'), counter,
+    h('button', { on: { click: () => app.shift(1) } }, 'Faster'))
   const back = h('button', { class: 'back', on: { click: () => void app.backToNow() } }, 'Back to now')
   const arrival = h('p', { class: 'spoken', attr: { role: 'status' } })
-  const element = h('section', { class: 'time', attr: { 'aria-label': 'Time' } }, arrival, h('div', { class: 'when' }, now, picker), h('div', { class: 'drive' }, play, h('div', { class: 'lever' }, notches, lever)), h('div', { class: 'below' }, speed, back))
+  const element = h('section', { class: 'time', attr: { 'aria-label': 'Time' } }, arrival, h('div', { class: 'when' }, now, picker), adjust, h('div', { class: 'drive' }, play, h('div', { class: 'lever' }, notches, lever, seek)), h('div', { class: 'below' }, speed, back))
 
   let shown = '', travelling = false
   return {
     element,
     tick() {
+      if (app.encounter) {
+        const { clock } = app.encounter
+        if (seek.max !== String(clock.duration)) seek.max = String(clock.duration)
+        seek.valueAsNumber = clock.seconds
+        if (counter.textContent !== clock.status) counter.textContent = clock.status
+        if (shown !== 'visit' + clock.paused) {
+          shown = 'visit' + clock.paused
+          play.innerHTML = clock.paused ? PLAY : PAUSE
+          play.setAttribute('aria-label', clock.paused ? 'Play' : 'Pause')
+        }
+        return
+      }
       const d = utToDate(clock.ut)
       const text = day(d)
       if (date.textContent !== text) date.textContent = text

@@ -31,6 +31,24 @@ export interface Guide {
 
 /** One set of views and transport controls for the page and the wrist menu. */
 export function guide(app: App, adjust?: (preset: Scenario) => void): Guide | undefined {
+  const encounter = app.encounter
+  if (encounter) {
+    const { spec, clock, local } = encounter
+    const actions: Action[] = spec.views.map(([text], i) => ({
+      text, on: !app.roaming && encounter.view === i, press: () => app.encounterView(i),
+    }))
+    for (const [text, seconds, view] of spec.cues ?? []) {
+      actions.push({ text, press: () => app.encounterView(view ?? encounter.view, seconds) })
+    }
+    actions.push({ text: 'Replay', press: () => { clock.seconds = clock.rate < 0 ? clock.duration : 0; clock.play() } })
+    if (!local.helm) actions.push({ text: app.roaming ? 'Leave free flight' : 'Free flight', press: () => void app.toggleRoam() })
+    actions.push({ text: local.helm ? 'Exit ship' : 'Take the helm', press: () => void app.pilot() },
+      { text: 'Return to solar system', press: () => app.leaveEncounter() })
+    return {
+      title: spec.title, description: spec.description, date: 'Encounter · Illustration',
+      reading: () => encounter.reading(), actions,
+    }
+  }
   const { moment, history } = app
   if (app.ship || app.aiming || app.clock.travelling) return
   if (app.study) return studyGuide(app, app.study, adjust)

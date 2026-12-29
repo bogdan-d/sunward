@@ -447,12 +447,17 @@ export function keyboard(app: App, hooks: KeyHooks) {
       steer()
     } else if (key === ' ' && !el.matches('button, input[type=checkbox]')) app.pause()
     else if (key === ',' || key === '.') app.shift(key === '.' ? 1 : -1)
+    else if (app.encounter && (/^[0-9t/]$/.test(key) || key === 'home' || (app.roaming && (key === '[' || key === ']')))) return
     else if (key === '[' || key === ']') app.neighbour(key === ']' ? 1 : -1)
     else if (/^[0-9]$/.test(key)) void app.visit(NUMBERS[Number(key)]!)
     else if (key === '/') hooks.find()
     else if (key === 'h') hooks.quiet()
     else if (key === 't') app.tour(!app.touring)
     else if (key === 'escape' && document.body.hasAttribute('data-quiet')) hooks.quiet()
+    else if (key === 'escape' && app.encounter && !document.querySelector(':popover-open')) {
+      if (app.roaming) void app.toggleRoam()
+      else app.leaveEncounter()
+    }
     else if (key === 'escape' && app.aiming) void app.aim(null)
     else if (key === 'enter' && app.aiming && app.tool === 'add' && !el.matches('button')) app.toss()
     else if (key === 'home' || (key === 'escape' && !document.querySelector(':popover-open'))) void (app.telescope ? app.visit(app.focus) : app.overview())
@@ -463,7 +468,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
     else if (key.startsWith('arrow')) {
       const step = rig.roam ? -0.08 : 0.08
       rig.turn(key === 'arrowleft' ? step : key === 'arrowright' ? -step : 0, key === 'arrowup' ? step : key === 'arrowdown' ? -step : 0)
-    } else if (e.repeat || !hooks.menuKey(key)) return
+    } else if (e.repeat || (app.encounter && key !== 'p') || !hooks.menuKey(key)) return
     e.preventDefault()
   })
   let usingPad = false, facing = false, firing = false, cycling = false, drill = false, duel = false

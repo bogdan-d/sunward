@@ -59,7 +59,7 @@ export function sign(app: App) {
       const { moment, aiming } = app, note = noteFor(app.focus, app.world)
       const event = eventGuide(app)
       const site = app.ship?.planner
-      const name = site ? 'Surface survey' : app.ship?.walker ? 'Surface controls' : app.ship ? 'Flight controls' : app.roaming ? 'Free roam' : aiming ? app.draft!.name : event?.title ?? moment?.title ?? (app.wide ? 'The solar system' : current.name)
+      const name = site ? 'Surface survey' : app.ship?.walker ? 'Surface controls' : app.ship ? 'Flight controls' : app.encounter?.local.helm ? 'Asteria · Survey' : app.roaming ? 'Free roam' : aiming ? app.draft!.name : event?.title ?? moment?.title ?? (app.wide ? 'The solar system' : current.name)
       let text: string[] = []
       if (site) text = [
         sticks ? 'Use the trigger to select a point. Hold the grip over the globe or use the right stick to turn it.' : 'Touch the globe or pinch to select a point. Pinch and drag to turn it.',
@@ -134,7 +134,7 @@ export function sign(app: App) {
             'Spread both grips to fly forward. Bring them together to back away.']
           : ['Pinch and pull to turn. Spread both hands apart to fly forward, or bring them together to back away.']),
         'You slow down near a world. Change flight speed in View.',
-        'Pick a world to follow it again.',
+        app.encounter ? 'B or Y returns to your observation.' : 'Pick a world to follow it again.',
       ]
       else if (aiming && app.tool === 'move') text = ['Point to the destination and press the trigger or pinch to move there. Velocity stays the same.']
       else if (aiming && app.tool === 'push') text = ['Hold the trigger or pinch, then move your hand to add velocity in that direction. Release to apply.']

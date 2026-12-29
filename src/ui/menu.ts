@@ -1,6 +1,7 @@
 import type { App } from '../app.ts'
 import { CREDITS } from '../data/credits.ts'
 import { MOMENTS } from '../data/moments.ts'
+import { ENCOUNTERS } from '../data/encounters.ts'
 import { QUEST, type HeadsetMode } from '../view/headset.ts'
 import type { Recording } from '../view/recorder.ts'
 import { FINGERS, h } from './dom.ts'
@@ -36,6 +37,17 @@ export function menu(app: App, quiet: () => void, throwSheet: HTMLElement) {
   }
 
   const moments = h('div', { class: 'sheet moments', attr: { popover: 'auto', id: 'moments', 'aria-label': 'Moments' } }, h('ul', {}, ...MOMENTS.map((m) => h('li', {}, h('button', { on: { click: () => { moments.hidePopover(); void app.relive(m) } } }, h('span', { class: 'year' }, year(m.when)), h('span', {}, m.title))))))
+  const destinations = h('ul', {}, ...ENCOUNTERS.map(spec => h('li', {}, h('button', {
+    on: { click: () => { moments.hidePopover(); void app.explore(spec) } },
+  }, h('span', { class: 'year', attr: { 'aria-hidden': 'true' } }, '✦'), h('span', {}, spec.title)))))
+  const dated = moments.querySelector('ul')!
+  const switchList = h('button', { on: { click: () => {
+    dated.hidden = !dated.hidden
+    destinations.hidden = !dated.hidden
+    switchList.textContent = dated.hidden ? '‹ Moments' : 'Encounters ›'
+  } } }, 'Encounters ›')
+  destinations.hidden = true
+  moments.prepend(switchList, destinations)
   const away = (href: string, text: string) => h('a', { href, target: '_blank', rel: 'noreferrer' }, text)
   const credits = h('div', { class: 'sheet credits', attr: { popover: 'auto', id: 'credits', 'aria-label': 'Credits' } },
     h('ul', {}, ...CREDITS.map((c) => h('li', {}, h('span', {}, c.what), away(c.link, c.who), c.licence ? h('small', {}, c.terms ? away(c.terms, c.licence) : c.licence) : null))),
@@ -86,11 +98,17 @@ export function menu(app: App, quiet: () => void, throwSheet: HTMLElement) {
     element,
     vr: vr.button,
     diagnostics,
+    notify(message: string) {
+      trouble.textContent = message
+      trouble.showPopover()
+    },
     update() {
       for (const { box, get } of checks) box.checked = get() // the menu of a headset has the same switches
       vr.update()
       mixed.update()
       roam.textContent = app.roaming ? 'Exit free roam' : 'Free roam'
+      fly.textContent = app.encounter?.local.helm ? 'Leave helm' : 'Pilot ship'
+      tour.hidden = !!app.encounter
       tour.replaceChildren(...(app.touring ? ['Stop', h('span', { class: 'rest' }, ' the tour')] : ['Tour']))
       tour.setAttribute('aria-pressed', String(app.touring))
     },

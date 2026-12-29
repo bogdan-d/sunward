@@ -17,8 +17,11 @@ export function roamControls(app: App) {
   const face = h('button', { on: { click: () => rig.faceCentre() } })
   const leave = h('button', { attr: { 'aria-label': 'Exit free roam', 'aria-keyshortcuts': 'F' }, on: { click: () => void app.toggleRoam() } }, 'Exit')
   const keys = (text: string) => h('kbd', {}, text)
+  const heading = h('strong')
+  const instrument = h('p', { class: 'instrument' })
   const guide = h('div', { class: 'guide' },
-    h('div', { class: 'course' }, h('strong', {}, 'Free roam'), face, leave),
+    h('div', { class: 'course' }, heading, face, leave),
+    instrument,
     h('p', {}, FINGERS ? 'Drag to look. Use the pad to fly.' : 'Drag with either button to look. Scroll to move.'),
     !FINGERS && h('dl', {}, h('dt', {}, keys('W A S D')), h('dd', {}, 'Move'), h('dt', {}, keys('Q E')), h('dd', {}, 'Down / up'), h('dt', {}, keys('Shift')), h('dd', {}, 'Boost')),
     h('div', { class: 'throttle', title: 'Flight slows down near a world. Use − and + to change speed.' }, h('span', {}, 'Flight speed'), slower, value, faster),
@@ -64,7 +67,15 @@ export function roamControls(app: App) {
     slower.disabled = speed <= 0.25
     faster.disabled = speed >= 4
     value.value = `${speed}×`
-    face.textContent = app.world.get('sun').exists ? 'Face Sun' : app.world.sandbox?.centreGm ? 'Face centre' : 'Face origin'
+    heading.textContent = app.encounter?.local.helm ? 'Asteria' : 'Free roam'
+    leave.setAttribute('aria-label', app.encounter?.local.helm ? 'Exit ship' : 'Exit free roam')
+    face.textContent = app.encounter ? 'Face target' : app.world.get('sun').exists ? 'Face Sun' : app.world.sandbox?.centreGm ? 'Face centre' : 'Face origin'
   }
-  return { element, update, throttle }
+  function tick() {
+    if (app.encounter?.local.helm && (innerWidth <= 860 || innerHeight <= 520)) {
+      const text = app.encounter.reading().split('\n').slice(0,2).join(' · ')
+      if (instrument.textContent !== text) instrument.textContent = text
+    } else instrument.textContent = ''
+  }
+  return { element, update, throttle, tick }
 }

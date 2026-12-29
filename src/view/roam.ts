@@ -6,7 +6,7 @@ import type { Scale } from './scale.ts'
 import type { Drawn } from './stage.ts'
 
 const SUN = body('sun')
-type Landmark = Pick<Drawn, 'body' | 'at' | 'size'>
+export type Landmark = Pick<Drawn, 'at' | 'size'> & Partial<Pick<Drawn, 'body'>> & { pace?: number }
 
 /** Free flight in drawn coordinates. The clock moves the worlds, never the observer. */
 export class Roam {
@@ -43,7 +43,7 @@ export class Roam {
     const p = this.position
     let anchor: Landmark | undefined, nearest = 12
     for (const d of this.landmarks) {
-      if (!this.world.get(d.body.id).exists) continue
+      if (!d.body || !this.world.get(d.body.id).exists) continue
       const radii = p.distanceTo(d.at) / d.size
       // In the model even Earth's orbit is only seven solar radii away.
       if (radii < nearest && (d.body.id !== 'sun' || radii < 6)) {
@@ -74,17 +74,17 @@ export class Roam {
 
     let span = limit
     for (const d of this.landmarks) {
-      if (!this.world.get(d.body.id).exists) continue
-      span = Math.min(span, Math.max(d.size * 0.3, this.position.distanceTo(d.at) - d.size))
+      if (d.body && !this.world.get(d.body.id).exists) continue
+      span = Math.min(span, Math.max(d.pace ?? d.size * 0.3, this.position.distanceTo(d.at) - d.size))
     }
     this.position.addScaledVector(stride, span)
 
     // Keep out of solid bodies, even if a world moved into us while we stood still.
     let gap = Infinity
-    for (const { body, at, size } of this.landmarks) {
-      if (!this.world.get(body.id).exists) continue
+    for (const { body, at, size, pace } of this.landmarks) {
+      if (body && !this.world.get(body.id).exists) continue
       let distance = this.position.distanceTo(at)
-      const look = LOOKS[body.template ?? body.id]
+      const look = body && LOOKS[body.template ?? body.id]
       const clear = size * (look?.shape ? 2 : 1.07 + (look?.air?.top ?? 0))
       if (distance < clear) {
         const outward = this.step.subVectors(this.position, at)
@@ -92,9 +92,10 @@ export class Roam {
         this.position.copy(at).add(outward.setLength(clear))
         distance = clear
       }
-      if (distance - size < gap) {
-        gap = distance - size
-        this.nearest = body.id
+      const clearance = Math.max(pace ?? 0, distance - size)
+      if (clearance < gap) {
+        gap = clearance
+        if (body) this.nearest = body.id
       }
     }
     return Math.min(gap, limit)

@@ -71,7 +71,17 @@ const curtain = h('div', { class: 'curtain' })
 document.body.append(tags.element, index.element, wall.element, wall.spoken, h('div', { class: 'foot' }, clockwork.element, ruler.element), hurl.element, bar.element, roam.element, h('button', { class: 'reveal', on: { click: quiet } }, 'Show the controls'), curtain)
 
 app.onChange = () => {
+  if (visit !== app.encounter) {
+    stopKeys()
+    visit = app.encounter
+    // Measure each scene independently so an expensive encounter cannot lower solar resolution.
+    const previous = budget.quality
+    budget = visit ? freshBudget() : solar
+    if (previous !== budget.quality) resize()
+  }
   const flying = !!app.ship
+  document.body.toggleAttribute('data-encounter', !!app.encounter)
+  document.body.toggleAttribute('data-survey', !!app.encounter?.local.helm)
   if (flying !== document.body.hasAttribute('data-pilot')) {
     stopKeys()
     document.body.toggleAttribute('data-pilot', flying)
@@ -88,6 +98,10 @@ app.onChange = () => {
   roam.update()
   document.body.toggleAttribute('data-wide', app.wide)
   document.body.toggleAttribute('data-aiming', !!app.aiming)
+  if (app.encounter) {
+    document.title = app.encounter.spec.title + ' | Sunward'
+    return
+  }
   const nextHash = app.wide ? '' : `#${app.focus}`
   if (location.hash !== nextHash) history.replaceState(null, '', location.pathname + nextHash)
   document.title = app.roaming ? 'Free roam | Sunward' : app.wide ? 'Sunward' : `${app.moment?.title ?? app.world.get(app.focus).body.name} | Sunward`
@@ -103,8 +117,10 @@ const { stop: stopKeys, poll } = keyboard(app, { find: () => index.field.focus()
 // --- the picture ---
 
 // Render at the screen's own resolution, or at less when that makes frames come faster.
-let quality = 1, sum = 0, count = 0, before = 0, settled = false
-const resize = () => stage.resize(innerWidth, innerHeight, Math.min(devicePixelRatio, 2) * quality)
+const freshBudget = () => ({ quality: 1, sum: 0, count: 0, before: 0, settled: false })
+const solar = freshBudget()
+let budget = solar, visit: typeof app.encounter
+const resize = () => stage.resize(innerWidth, innerHeight, Math.min(devicePixelRatio, 2) * budget.quality)
 let tall = innerHeight > innerWidth
 addEventListener('resize', () => {
   resize()
@@ -112,6 +128,10 @@ addEventListener('resize', () => {
   // when a phone is turned, the whole system wants another view
   const turned = tall !== innerHeight > innerWidth
   tall = innerHeight > innerWidth
+  if (app.encounter) {
+    if (turned && !app.roaming) app.encounter.frame(app.encounter.view)
+    return
+  }
   if (turned && app.wide && !app.ship && !app.roaming && !app.aiming && !app.clock.travelling) {
     if (app.guided) app.frameEvent(app.viewpoint)
     else void app.overview(1)
@@ -126,6 +146,11 @@ stage.headset.onChange = (worn, report) => {
   roam.update()
   if (report) void bar.diagnostics(report)
   if (app.ship) return
+  if (app.encounter) {
+    if (!app.roaming) app.encounter.frame(app.encounter.view)
+    else app.encounter.cut = true
+    return
+  }
   if (app.guided && !app.roaming) return app.frameEvent(app.viewpoint)
   if (!worn) return
   stage.rig.release(0, 0) // the last push of a mouse must not keep turning the world around them
@@ -133,20 +158,20 @@ stage.headset.onChange = (worn, report) => {
 }
 
 function govern(dt: number) {
-  if (settled || document.hidden || dt >= 0.1) return
-  sum += dt
-  if (++count < 60) return
-  const mean = sum / count
-  sum = count = 0
-  if (before && mean > before * 0.93) {
+  if (budget.settled || document.hidden || dt >= 0.1) return
+  budget.sum += dt
+  if (++budget.count < 60) return
+  const mean = budget.sum / budget.count
+  budget.sum = budget.count = 0
+  if (budget.before && mean > budget.before * 0.93) {
     // fewer pixels did not help, so something else sets the pace, such as a 30 Hz screen
-    quality /= 0.82
-    settled = true
+    budget.quality /= 0.82
+    budget.settled = true
     return resize()
   }
-  before = mean > 1 / 45 && quality > 0.45 ? mean : 0
-  if (!before) return
-  quality *= 0.82
+  budget.before = mean > 1 / 45 && budget.quality > 0.45 ? mean : 0
+  if (!budget.before) return
+  budget.quality *= 0.82
   resize()
 }
 
@@ -171,10 +196,11 @@ document.body.toggleAttribute('data-ready', true)
 
 /** What the text leaves free. On a phone it covers the lower part of the picture, or the left when held sideways, as in style.css. */
 function room(): Room {
-  const text = (!app.wide || app.guided) && !isQuiet()
+  const text = (!app.wide || app.guided) && !isQuiet() && !app.encounter?.local.helm
+  if (app.encounter && app.roaming) return { right: 0, up: 0, back: 1, beside: 'left' }
   if (innerHeight <= 520) return { right: text ? 158 / innerHeight : 0, up: text ? app.gathering ? 0.105 : 0.045 : 0, back: 1.35, beside: 'right' }
-  if (innerWidth <= 860) return { right: 0, up: text ? app.gathering ? 0.08 : 0.17 : 0, back: 1, beside: 'above' }
-  return { right: 0, up: 0, back: 1, beside: 'left' }
+  if (innerWidth <= 860) return { right: 0, up: text ? app.encounter ? 0.22 : app.gathering ? 0.08 : 0.17 : 0, back: 1, beside: 'above' }
+  return { right: text && app.encounter ? -150 / innerHeight : 0, up: 0, back: 1, beside: 'left' }
 }
 
 async function immersive() {
@@ -183,6 +209,7 @@ async function immersive() {
   return { list, board: sign(app), grip: hands(app, list) }
 }
 let vr: Awaited<ReturnType<typeof immersive>>
+app.notice = message => stage.headset.on ? vr.list.notify(message) : bar.notify(message)
 stage.headset.prepare = async () => { vr ??= await immersive() }
 let last = performance.now(), ticks = 0, manual = false
 /** While a headset is on, it sets the pace, and every frame comes with word of where the head is. */
@@ -207,10 +234,15 @@ function frame(t: number, headset?: XRFrame) {
     app.step(dt)
     if (app.ship) return cockpit?.tick()
     tags.tick()
-    ruler.tick()
     clockwork.tick()
-    hurl.tick()
-    if (ticks++ % 12 === 0) wall.tick()
+    if (!app.encounter) {
+      ruler.tick()
+      hurl.tick()
+    }
+    if (ticks++ % 12 === 0) {
+      wall.tick()
+      if (app.roaming) roam.tick()
+    }
     stage.rig.room = room()
   }
 }

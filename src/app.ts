@@ -1,6 +1,7 @@
 import { MathUtils, Vector3 } from 'three'
 import { BODIES, body, type Body, type BodyId } from './data/bodies.ts'
 import type { Moment } from './data/moments.ts'
+import type { Encounter } from './data/encounters.ts'
 import { ease } from './ease.ts'
 import { Clock, dateToUt, LATEST, utToDate } from './sim/clock.ts'
 import { sampleAt } from './sim/history.ts'
@@ -46,7 +47,7 @@ export class App {
   /** the moment being shown, if any */
   moment: Moment | null = null
   viewpoint: Viewpoint = 'arrival'
-  get guided() { return this.gathering || !!(this.moment?.eclipse || this.moment?.flyby || this.moment?.scene || this.study) }
+  get guided() { return this.gathering || !!(this.encounter || this.moment?.eclipse || this.moment?.flyby || this.moment?.scene || this.study) }
   get outsideRecording() {
     const clip = localWindow(this.moment?.scene)
     return !!clip && (this.world.ut < clip.start - 1e-9 || this.world.ut > clip.end + 1e-9)
@@ -86,6 +87,7 @@ export class App {
   onCollision: (c: Collision) => void = () => {}
   /** called whenever the place, the moment, the mode or what exists changes */
   onChange: () => void = () => {}
+  notice: (message: string) => void = () => {}
   /** darkens the picture for a cut; provided by the interface */
   curtain: (closed: boolean) => Promise<void> = async () => {}
   prepareFlight?: () => Promise<void>
@@ -122,10 +124,68 @@ export class App {
   }
 
   get ship() { return this.stage.rig.ship }
+  get encounter() { return this.stage.encounter }
+  private get display() {
+    return this.stage.headset.on ? 'headset' : this.stage.rig.camera.aspect < 1 ? 'portrait' : 'landscape'
+  }
+  private homeDisplay?: string
+
+  /** Visit an independent scene without advancing a pending experiment. */
+  async explore(spec: Encounter) {
+    if (this.ship || this.editing) return
+    this.touring = false
+    if (this.aiming) await this.aim(null)
+    if (this.clock.travelling && this.moment) {
+      this.clock.set(dateToUt(Date.parse(this.moment.when)))
+      this.arriveAtMoment(this.moment)
+    }
+    const trip = ++this.trip
+    this.boarding = trip
+    try {
+      const { EncounterView, prepare } = await import('./view/encounters/index.ts')
+      if (trip !== this.trip) return
+      const make = await prepare(spec.id)
+      if (trip !== this.trip) return
+      const scene = make()
+      if (!this.encounter) this.homeDisplay = this.display
+      this.stage.returnHome()
+      this.stage.depart(new EncounterView(this.stage, spec, scene))
+    } catch (error) {
+      if (trip !== this.trip) return
+      console.warn('Encounter unavailable', error)
+      return this.notice('Could not load this encounter. Check your connection and try again, or reload the page.')
+    } finally {
+      if (this.boarding === trip) this.boarding = 0
+    }
+    this.onChange()
+  }
+
+  leaveEncounter() {
+    if (!this.encounter) return
+    ++this.trip
+    this.stage.returnHome()
+    if (this.homeDisplay !== this.display && !this.roaming) {
+      if (this.guided) return this.frameEvent(this.viewpoint)
+      if (this.wide) this.stage.rig.fly('sun', this.stage.wideShot(), 0.01)
+    }
+    if (this.stage.headset.on && this.telescope) return void this.visit(this.focus)
+    this.onChange()
+  }
+
+  encounterView(view: number, seconds?: number) {
+    if (!this.encounter) return
+    this.encounter.frame(view)
+    if (seconds != null) this.encounter.clock.seek(seconds)
+    this.onChange()
+  }
 
   /** Fly on a separate timeline, including a private copy of any experiment. */
   async pilot() {
     const { stage, world, clock } = this, { rig } = stage
+    if (this.encounter) {
+      this.encounter.fly(true)
+      return this.onChange()
+    }
     if (this.ship) {
       const switched = this.dock?.headset !== stage.headset.on
       this.disembark()
@@ -246,6 +306,7 @@ export class App {
 
   /** Put away what was going on and overtake any trip still on its way. Returns the number of the new one. */
   private setOut(): number {
+    this.stage.returnHome()
     this.disembark()
     this.stopAt = undefined
     if (this.aiming) this.clock.paused = this.before.paused
@@ -328,6 +389,10 @@ export class App {
   /** Leave orbit where we are, or return to the world we were exploring. */
   async toggleRoam() {
     const { stage } = this, { rig } = stage
+    if (this.encounter) {
+      this.encounter.fly(false)
+      return this.onChange()
+    }
     if (this.gathering) return this.frameEvent(rig.roam ? 'overhead' : 'free')
     if (rig.roam) {
       const { from } = rig.roam
@@ -348,6 +413,10 @@ export class App {
 
   /** The next or previous world in the list, or the next or previous planet. */
   neighbour(step: 1 | -1, planet = false) {
+    if (this.encounter) {
+      const n = this.encounter.spec.views.length
+      return this.encounterView((this.encounter.view + n + step) % n)
+    }
     const count = BODIES.length, here = BODIES.findIndex((b) => b.id === this.focus)
     for (let i = 1; i <= count; i++) {
       const b = BODIES[(here + i * step + count) % count]!
@@ -399,6 +468,7 @@ export class App {
   /** Travel to a date and stand where the event is best seen. */
   async relive(m: Moment) {
     this.touring = false
+    this.stage.returnHome()
     this.disembark()
     this.forget()
     const trip = this.setOut()
@@ -804,6 +874,12 @@ export class App {
 
   /** Stop time or let it run on. While aiming it stands still. */
   pause() {
+    if (this.encounter) {
+      const { clock } = this.encounter
+      if (clock.paused) clock.play()
+      else clock.paused = true
+      return
+    }
     if (this.aiming) return
     if (this.stopAt) {
       this.stopAt = undefined
@@ -815,12 +891,14 @@ export class App {
   }
 
   shift(step: 1 | -1) {
+    if (this.encounter) return this.encounter.clock.shift(step)
     if (this.aiming) return
     this.clock.paused = false
     this.clock.gear = MathUtils.clamp(this.clock.gear + step, -8, 8)
   }
 
   async goTo(date: Date) {
+    this.stage.returnHome()
     if (this.viewpoint === 'ground' || this.viewpoint === 'chart') this.frameEvent('orbit')
     const trip = ++this.trip // a moment still on its way must not take us off to its own date
     this.forget()
@@ -892,6 +970,14 @@ export class App {
   // --- every frame ---
 
   step(dt: number, beforeRender?: () => void) {
+    if (this.encounter) this.encounter.tick(dt)
+    else this.stepSystem(dt)
+    this.stage.update(dt)
+    beforeRender?.()
+    this.stage.render()
+  }
+
+  private stepSystem(dt: number) {
     if (this.ship) this.ship.step(dt, this.stage.headset.on)
     else this.advance(dt)
     this.stage.gathering = this.gathering && !this.ship && !this.roaming && !this.clock.travelling
@@ -902,9 +988,6 @@ export class App {
     this.stage.concealed = this.study === 'intruder' && this.viewpoint !== 'detail' ? 'blackhole' : undefined
     this.stage.moonFlyby = this.study === 'stolen' && this.viewpoint === 'experiment'
     this.events.update(this.stage, this.world, this.moment, this.viewpoint, this.study)
-    this.stage.update(dt)
-    beforeRender?.()
-    this.stage.render()
   }
 
   private advance(dt: number) {

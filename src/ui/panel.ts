@@ -4,6 +4,7 @@ import { type Body, type BodyId } from '../data/bodies.ts'
 import { INSIDES } from '../data/insides.ts'
 import { LOOKS } from '../data/looks.ts'
 import { MOMENTS } from '../data/moments.ts'
+import { ENCOUNTERS } from '../data/encounters.ts'
 import { guide } from './event.ts'
 import { GEARS, utToDate } from '../sim/clock.ts'
 import { nextGravity } from '../sim/relativity.ts'
@@ -88,7 +89,8 @@ export function panel(app: App, saves: FlightSaves) {
   const go = (b: Body, x: number, y: number, w: number): Button => ({ x, y, w, text: b.name, on: !app.wide && b.id === app.focus, press: () => void app.visit(b.id) })
   let changing = false, confirming: BodyId | null = null, offset = 0
   let momentsPage = 0
-  const moments = MOMENTS.filter(m => !m.from), perPage = 12, scenariosPerPage = 11
+  let destinations = false
+  const moments = MOMENTS.filter(m => !m.from), perPage = 11, scenariosPerPage = 11
   let tuning: BodyId | null = null
   let scenario: Scenario | null = null, values: number[] = [], replacing = false
   const choose = (preset: Scenario) => {
@@ -114,6 +116,7 @@ export function panel(app: App, saves: FlightSaves) {
     if (page === 'Replay' && !app.history) page = 'Experiment'
     const tab = (WIDTH - 2 * PAD) / pages.length
     const list: Button[] = pages.map((text, i) => ({ x: PAD + i * tab, y: 14, w: tab, text, on: text === page, press: () => {
+      if (app.encounter && text !== 'Moments' && text !== 'View') app.leaveEncounter()
       if (text !== 'Experiment' && app.aiming) void app.aim(null)
       clear()
       page = text
@@ -448,7 +451,11 @@ export function panel(app: App, saves: FlightSaves) {
     } else if (page === 'Moments') {
       const event = guide(app, preset => { page = 'Experiment'; choose(preset) })
       const start = momentsPage * perPage
-      column(left, event ? half : 2 * half, [
+      column(left, event ? half : 2 * half, destinations ? [
+        { text: '‹ Moments', press: () => destinations = false },
+        ...ENCOUNTERS.map(spec => ({ text: spec.title, on: spec === app.encounter?.spec, press: () => void app.explore(spec) })),
+      ] : [
+        { text: 'Encounters ›', press: () => destinations = true },
         ...moments.slice(start, start + perPage).map(m => ({ lead: m.when.slice(0, 4), text: m.title, on: app.moment === m, press: () => void app.relive(m) })),
         start ? { text: '‹ Earlier moments', press: () => momentsPage-- } : null,
         start + perPage < moments.length ? { text: 'Later moments ›', press: () => momentsPage++ } : null,
@@ -629,6 +636,14 @@ export function panel(app: App, saves: FlightSaves) {
         list.push({ x: right, w: half, y: top + (2 * k + 3) * ROW, text: e.text, press, on })
       })
       if (events.length > 5) list.push({ x: right, w: half, y: top + 12 * ROW, text: 'More events…', press: () => { offset += 5 } })
+    } else if (app.encounter) {
+      const { roam } = app.stage.rig
+      column(left, half, [
+        follow, record, { text: headset.mixed ? 'Leave mixed reality' : 'Leave VR', press: () => headset.leave() },
+        ...[.5, 1, 2].map(speed => roam && { text: `Fly at ${speed}×`, on: roam.speed === speed, press: () => roam.speed = speed }),
+        roam && { text: 'Face target', press: () => app.stage.rig.faceCentre() },
+      ])
+      column(right, half, guide(app)!.actions)
     } else {
       const { show, scale, planets } = app.stage, { focus } = app, under = LOOKS[focus]?.surface
       const toggle = (text: string, key: keyof typeof show) => ({ text, on: show[key], press: () => (show[key] = !show[key]) })
@@ -658,7 +673,8 @@ export function panel(app: App, saves: FlightSaves) {
       list.push({ x: right, y, w: half, text: app.tool === 'add' ? 'Cancel throw' : 'Cancel', press: () => void app.aim(null) })
       return list
     }
-    const keys = [['Slower', () => app.shift(-1)], [clock.paused ? 'Play' : 'Pause', () => app.pause()], ['Faster', () => app.shift(1)], ['Now', () => app.backToNow()]] as const
+    const visit = app.encounter?.clock
+    const keys: [string, () => void][] = [['Slower', () => app.shift(-1)], [(visit ?? clock).paused ? 'Play' : 'Pause', () => app.pause()], ['Faster', () => app.shift(1)], visit ? ['Reverse', () => { visit.rate *= -1; visit.play() }] : ['Now', () => app.backToNow()]]
     keys.forEach(([text, press], i) => list.push({ x: PAD + i * quarter, y, w: quarter, text, press }))
     return list
   }
@@ -793,7 +809,13 @@ export function panel(app: App, saves: FlightSaves) {
   const at = new Vector3(), way = new Vector3(), turn = new Quaternion()
   let piloting = false
   let lastMoment = app.moment
+  let lastEncounter: typeof app.encounter
+  let note = '', until = 0
   return {
+    notify(message: string) {
+      note = message
+      until = performance.now() + 6000
+    },
     mesh: board.mesh,
     height: HEIGHT,
     buttons: () => buttons,
@@ -839,14 +861,19 @@ export function panel(app: App, saves: FlightSaves) {
         mount.follow(headset.hands, headset.face, dt)
       else mount.holder = undefined
       if (!mount.holder) forward(planning, held)
-      if (!board.mesh.visible || (piloting === !!app.ship && lastMoment === app.moment && ticks++ % 8)) return
+      if (!board.mesh.visible || (piloting === !!app.ship && lastEncounter === app.encounter && lastMoment === app.moment && ticks++ % 8)) return
+      if (app.encounter && lastEncounter !== app.encounter) {
+        page = 'Moments'
+        destinations = true
+      }
+      lastEncounter = app.encounter
       lastMoment = app.moment
       piloting = !!app.ship
       draw()
       const { name } = GEARS[Math.abs(clock.gear)]!
       const speed = app.findingEvent ? 'seeking event' : clock.travelling ? 'travelling' : clock.paused ? 'paused' : clock.gear < 0 ? `${name}, backwards` : name.toLowerCase()
       const dateText = page === 'Replay' && app.history ? elapsed(clock.ut - app.history.start) : day(utToDate(clock.ut))
-      const when = app.ship ? app.ship.paused ? 'Paused' : app.ship.walker ? distance(app.ship.walker.distance) + ' from ' + app.ship.name
+      const when = performance.now() < until ? note : app.encounter ? app.encounter.clock.status : app.ship ? app.ship.paused ? 'Paused' : app.ship.walker ? distance(app.ship.walker.distance) + ' from ' + app.ship.name
         : app.ship.planner || app.ship.planning ? 'Flight on hold' : app.ship.landed ? 'Landed on ' + app.ship.reference.body.name : app.ship.systems.offline ? 'Drives offline' : app.ship.drive.active ? 'Warp   ' + warpSpeed(app.ship.drive.speed)
         : 'Flight   ' + app.ship.rate + '×  ·  ' + braking(app.ship) : `${dateText}, ${speed}${app.slow ? ' · ¼×' : ''}`
       const how = `${headset.rate} fps, ${Math.round(headset.share * 100)}%, ${Math.round(headset.work)} ms`

@@ -8,8 +8,7 @@ import { LENS_RADIUS, Scale, UNITS_PER_AU } from './scale.ts'
 import type { Ship } from '../sim/ship.ts'
 import { lightsAt } from './lighting.ts'
 import { level } from './seat.ts'
-import { Roam } from './roam.ts'
-import type { Drawn } from './stage.ts'
+import { Roam, type Landmark } from './roam.ts'
 
 const { clamp, damp, lerp, smoothstep } = MathUtils
 const lessMotion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -66,6 +65,8 @@ const RHO = 1.35
 export class Rig {
   readonly camera = new PerspectiveCamera(FOV, 1, 1e-6, 1e7)
   panoramaFov = 0
+  /** Orbit a point outside the solar model, in the encounter's own units. */
+  local?: { pivot: Vector3; near: number; far: number; helm: boolean }
   /** what the camera looks at, in drawn coordinates; the origin everything is rendered relative to */
   readonly target = new Vector3()
   private readonly pair = new Vector3()
@@ -116,6 +117,7 @@ export class Rig {
 
   /** On a tall screen the width sets how far back we need to stand to see all the orbits. */
   get farthest() {
+    if (this.local) return this.local.far
     const system = this.scale.distance(SUN, FARTHEST_AU * AU)
     return Math.max(system, 8 * (this.fitted?.shell ?? 0)) / Math.min(1, this.camera.aspect)
   }
@@ -123,7 +125,7 @@ export class Rig {
   // --- by hand ---
 
   /** Keep this exact viewpoint, even halfway through a flight, and let go of the moving target. */
-  detach(from: BodyId | null, drawn: readonly Drawn[]) {
+  detach(from: BodyId | null, drawn: readonly Landmark[]) {
     if (!this.distance) this.update(0)
     this.place(this.focus, { ...this.now, reach: this.distance })
     this.release(0, 0)
@@ -134,7 +136,7 @@ export class Rig {
   /** Find the centre again without leaving our position. */
   faceCentre() {
     if (!this.roam) return
-    const back = this.roam.position.clone().sub(this.at(this.world.sandbox?.centreId ?? 'sun')).normalize()
+    const back = this.roam.position.clone().sub(this.local?.pivot ?? this.at(this.world.sandbox?.centreId ?? 'sun')).normalize()
     const turn = Math.atan2(back.x, back.z) - this.now.yaw
     this.goal.yaw = this.now.yaw + Math.atan2(Math.sin(turn), Math.cos(turn))
     this.goal.pitch = clamp(Math.asin(back.y), -MAX_PITCH, MAX_PITCH)
@@ -179,7 +181,28 @@ export class Rig {
   }
 
   private within(reach: number) {
+    if (this.local) return clamp(reach, this.local.near, this.local.far)
     return clamp(reach, this.nearest(this.focus), this.farthest)
+  }
+
+  /** Leave even a partly completed flight intact while visiting a different scene. */
+  suspend() {
+    const { focus, telescope, flight, twin, roam, bearing, fitted, panoramaFov, idle } = this
+    const now = { ...this.now }, goal = { ...this.goal }, target = this.target.clone(), eye = this.eye.clone()
+    const fov = this.camera.fov
+    roam?.stop()
+    this.telescope = this.roam = this.flight = null
+    this.release(0, 0)
+    this.panoramaFov = 0
+    return () => {
+      Object.assign(this, { focus, telescope, flight, twin, roam, bearing, fitted, panoramaFov, idle })
+      Object.assign(this.now, now)
+      Object.assign(this.goal, goal)
+      this.camera.fov = fov
+      this.target.copy(target)
+      this.eye.copy(eye)
+      this.release(0, 0)
+    }
   }
 
   /** Change how the scene is scaled without losing the view. */
@@ -444,6 +467,7 @@ export class Rig {
 
   /** Frame both bodies during a disruption, returning to the hole itself when someone zooms in. */
   private aimPoint(reach: number) {
+    if (this.local) return this.local.pivot
     const at = this.at(this.focus)
     if (this.twin && this.world.get(this.twin).exists) {
       const other = this.at(this.twin), gap = at.distanceTo(other)
@@ -505,8 +529,8 @@ export class Rig {
     }
     this.idle += dt
     if (this.telescope) return this.updateTelescope()
-    camera.fov = this.panoramaFov || FOV
-    if (!this.roam) {
+    camera.fov = this.local?.helm ? 68 : this.panoramaFov || FOV
+    if (!this.roam && !this.local) {
       this.refit()
       if (!calm.headset) this.followFlyby() // or the whole sky would turn around them
     }
@@ -541,6 +565,7 @@ export class Rig {
       now.pitch = damp(now.pitch, goal.pitch, quick, dt)
       if (this.roam) {
         const gap = this.roam.move(dt, view, this.farthest, calm.headset)
+        if (this.local) this.roam.position.clampLength(0, this.local.far)
         // Keep the headset's scale steady until the nearest surface is outside arm's reach.
         now.reach = goal.reach = clamp(now.reach, gap, 2 * gap)
       } else {
@@ -585,7 +610,7 @@ export class Rig {
     const { shift, room } = this
     shift.right = damp(shift.right, room.right, 5, 1 / 60)
     shift.up = damp(shift.up, room.up, 5, 1 / 60)
-    if (shift.right + shift.up > 0.001) camera.setViewOffset(camera.aspect, 1, -shift.right, shift.up, camera.aspect, 1)
+    if (!this.local?.helm && Math.abs(shift.right) + shift.up > 0.001) camera.setViewOffset(camera.aspect, 1, -shift.right, shift.up, camera.aspect, 1)
     else camera.clearViewOffset()
     camera.position.copy(this.eye)
     camera.up.set(0, 1, 0)

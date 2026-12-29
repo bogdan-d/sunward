@@ -174,7 +174,7 @@ export class Headset {
    * Take the eyes to their places for this frame. `from` is where the app would look from, `radius` how large it draws the
    * world in focus. After a `cut` that is another world. It appears where the last one was, or before them if they have turned away from there.
    */
-  follow(from: Vector3, radius: number, cut: boolean, dt: number, helm?: Quaternion, magnification = 1) {
+  follow(from: Vector3, radius: number, cut: boolean, dt: number, helm?: Quaternion, magnification = 1, metre = from.length()) {
     const { seat, pace, eyes } = this, { xr, capabilities } = this.renderer
     const dawn = this.dark > 0 && this.dark <= dt / DAWN
     this.dark = Math.max(0, this.dark - dt / DAWN)
@@ -195,7 +195,7 @@ export class Headset {
     if (helm) {
       seat.home.position.copy(from)
       seat.home.quaternion.copy(helm)
-      seat.home.scale.setScalar(from.length())
+      seat.home.scale.setScalar(metre)
       seat.home.updateMatrixWorld()
     } else seat.stand(from, radius)
 

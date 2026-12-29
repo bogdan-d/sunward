@@ -348,6 +348,26 @@ body:has(.experiment:popover-open) .timeline { visibility: hidden; }
 .lift button { height: 50px; width: 50px; }
 .lift button:active { background: rgb(255 194 135 / 0.2); }
 
+/* Encounters have their own clock. A solar replay can still be open underneath. */
+.playback { display: flex; align-items: center; gap: 20px; font-variant-numeric: tabular-nums; }
+.playback button { padding: 6px; color: var(--ember); }
+.playback span { min-width: 132px; text-align: center; }
+body:not([data-encounter]) :is(.playback, .seek),
+[data-encounter] :is(.worlds, .scale, .timeline, .banner, .when, .below, .lever .notches, .lever input:not(.seek), [popovertarget='experiment'], .view label),
+[data-encounter]:has(.roam:not([hidden])) .label { display: none; }
+[data-encounter]:has(.roam:not([hidden]))::after { opacity: 0 !important; }
+[data-encounter] .lever { background: linear-gradient(#ffc2878f,#ffc2878f) center / calc(100% - 22px) 2px no-repeat; }
+.moments > button { display: block; color: var(--ember); text-align: left; }
+[data-survey] .foot::before { display: none; }
+.instrument:empty { display: none; }
+@media (min-width: 861px) and (min-height: 521px) {
+  [data-survey] .foot { inset: 14px auto auto var(--edge); grid-template-columns: 1fr; background: #05131bd9; border-radius: 10px; padding: 4px 14px 6px; }
+  [data-survey] .time { grid-column: 1; }
+  [data-survey] .lever { width: 254px; }
+  [data-survey] .play { margin: 0; }
+  [data-survey] .playback { gap: 12px; }
+}
+
 /* --- names in the scene --- */
 
 .names { position: fixed; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; }
@@ -402,6 +422,7 @@ body:not([data-ready]) :is(.worlds, .label, .foot, .menu, .names) { opacity: 0; 
   .menu { top: 15px; gap: 16px; font-size: 16px; }
   .sheet { top: 46px; max-width: calc(100vw - 2 * var(--edge)); }
   .label { top: auto; bottom: 148px; left: 0; width: auto; max-height: 34vh; padding: 0 var(--edge) 28px; }
+  [data-encounter] .label { bottom: 96px; max-height: 40vh; }
   body::after { width: auto; left: 0; top: auto; height: 60vh; background: linear-gradient(0deg, rgb(0 0 0 / 0.72) 52%, rgb(0 0 0 / 0.58) 66%, rgb(0 0 0 / 0.3) 81%, rgb(0 0 0 / 0.1) 92%, transparent); }
   .label h1 { font-size: 34px; }
   .label .line { font-size: 16px; margin: 6px 0 12px; }
@@ -459,6 +480,7 @@ body:not([data-ready]) :is(.worlds, .label, .foot, .menu, .names) { opacity: 0; 
 }
 /* a phone on its side: text to the left, time to the right */
 @media (max-height: 520px) {
+  [data-encounter] .label { max-height: none; bottom: 0; }
   .timeline, body:has(.roam:not([hidden])) .timeline { top: 132px; right: var(--edge); left: auto; translate: none; max-height: calc(100dvh - 145px); }
   .label { bottom: 0; width: 300px; max-height: none; top: 84px; padding-bottom: 28px; }
   .foot { left: 316px; padding-left: 0; z-index: 1; }
@@ -468,7 +490,10 @@ body:not([data-ready]) :is(.worlds, .label, .foot, .menu, .names) { opacity: 0; 
   .sheet { max-height: calc(100dvh - 60px); overflow: auto; }
   body::after { width: 460px; height: auto; top: 0; background: linear-gradient(90deg, var(--shade)); }
   .guide { top: 88px; width: max-content; left: 50%; right: auto; translate: -50% 0; }
-  .guide p { display: none; }
+  .guide p:not(.instrument) { display: none; }
+  .guide .instrument { flex-basis: 100%; text-align: center; }
+  [data-encounter] .foot { left: min(316px, 42vw); }
+  [data-encounter] .playback { gap: 6px; }
   .course, .throttle { width: auto; }
   .pad { bottom: 20px; }
   .lift { left: calc(var(--edge) + 132px); bottom: 20px; right: auto; }
