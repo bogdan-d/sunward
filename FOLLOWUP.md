@@ -26,6 +26,16 @@ Use this checklist for planned features and outstanding checks. Add new work und
 - [ ] On Quest 3, type a preset name on the wrist keyboard, replay a mixed lineup at Vesta and check that the launch trigger stays clear of the first shot. Check frame rate across wave changes and the readability of guard and score in the cockpit.
 - [ ] Check the 72 fps baseline, radar readability and tracking comfort on a physical Quest 3. Cycle drones and a trio of fighters, switch to a covering wingmate and dodge a rear torpedo. Check that the warning clears and that sound and controller pulses match the approach. At Vesta, check the opening radar warning, the wrist menu pause and the final wave among the rocks.
 
+### Combat enhancements on hold
+
+Keep subsystem damage and power management in custom battles with **Tactical** defenses. Leave Guard, regular challenges and free exploration unchanged. When work resumes, start with 3B.1.
+
+- [ ] **3B.1 — Engines and weapons.** Apply subsystem damage only when a hit penetrates a shield. Aft hits weaken acceleration and boost, while damage to manoeuvring thrusters slows turns and strafing. Forward hits make phasers generate more heat, slow torpedo reloads and reduce the burst laser firing rate. Make penalties progressive and predictable so a damaged ship stays controllable.
+- [ ] **3B.2 — Sensors, shields and damage reports.** Reduce radar range and targeting assistance when sensors take damage. Slow shield regeneration when generators take damage. Highlight affected components on a cockpit schematic, sound critical warnings, summarise damage in the battle report and allow partial repairs between waves.
+- [ ] **3C — Power management and repairs.** Let reactor damage limit available power. Route power between engines, weapons and shields, reinforce individual sectors and perform emergency repairs in flight. Offer Attack, Defense, Escape and Balanced presets on the cockpit controls and VR wrist menu.
+- [ ] **4 — Fleet battles.** Add larger enemy ships, capital ship encounters and allied fighters.
+- [ ] **5 — Combat missions.** Add patrols, escorts and distress calls.
+
 ## Flight and exploration
 
 ### Arcade flight challenges
