@@ -1,4 +1,4 @@
-import { Vector3 } from 'three'
+import { Quaternion, Vector3 } from 'three'
 import type { Field } from './field.ts'
 import { Fighter, intercept } from './fighter.ts'
 import type { Ship } from './ship.ts'
@@ -36,7 +36,7 @@ interface Flash {
 }
 const origin = new Vector3(), nose = new Vector3(), aim = new Vector3(), offset = new Vector3()
 const centre = new Vector3(), path = new Vector3(), drift = new Vector3(), relative = new Vector3()
-const sweep = new Vector3()
+const sweep = new Vector3(), inverse = new Quaternion()
 
 // Lasers leave at a fixed speed in the practice frame. The pilot's own motion
 // affects the range readout, but doesn't carry a bolt sideways after launch.
@@ -104,6 +104,13 @@ export class Weapons {
   }
   guard = 100
   hit = 0
+  threat?: Bolt
+  timeToImpact = Infinity
+  private readonly impact = new Vector3()
+  /** Ship-local direction of the last hit or the most imminent incoming shot. */
+  readonly warning = new Vector3()
+  get warningSource() { return this.hit ? this.hits : this.threat }
+  get warningInterval() { return 0.16 + 0.28 * Math.min(this.timeToImpact, 1.4) }
   heat = 0
   hot = false
   torpedo = 0
@@ -208,6 +215,9 @@ export class Weapons {
     this.fighter = undefined
     this.drones.length = this.bolts.length = this.flashes.length = this.targets.length = 0
     this.hit = 0
+    this.threat = undefined
+    this.timeToImpact = Infinity
+    this.warning.setScalar(0)
   }
 
   toggleDrill(opponent: 'drones' | 'fighter' = 'drones') {
@@ -373,6 +383,8 @@ export class Weapons {
   }
 
   private advanceBolts(dt: number) {
+    this.threat = undefined
+    this.timeToImpact = Infinity
     for (let i = this.bolts.length - 1; i >= 0; i--) {
       const b = this.bolts[i]!
       const { at, velocity, guide } = b
@@ -390,11 +402,22 @@ export class Weapons {
       const length = path.length()
       path.normalize()
       if (incoming) {
-        if (entry(at, path, origin, 0.25) <= length) {
+        const contact = entry(at, path, origin, 0.25)
+        if (contact <= length) {
+          this.impact.copy(at).addScaledVector(path, contact)
+          if (!this.impact.lengthSq()) this.impact.copy(path).negate()
           this.guard = Math.max(0, this.guard - (b.kind === 'Enemy torpedo' ? 20 : 12))
           this.hit = 0.38
           this.hits++
           b.life = 0
+        } else if (contact < Infinity && length > 0) {
+          // Project the same swept hit test past this frame. A dodge immediately
+          // clears the alert even while the projectile is still on the radar.
+          const eta = (contact - length) * elapsed / length
+          if (eta <= b.life && eta < this.timeToImpact) {
+            this.threat = b
+            this.timeToImpact = eta
+          }
         }
         at.addScaledVector(path, length)
       } else {
@@ -500,9 +523,14 @@ export class Weapons {
     if (this.target && !this.target.hull) this.acquire()
     if (this.result) {
       this.bolts.length = 0
+      this.threat = undefined
+      this.timeToImpact = Infinity
       this.pin()
       this.focus = undefined
       this.release()
     }
+    const source = this.hit ? this.impact : this.threat?.at
+    if (source) this.warning.copy(source).normalize().applyQuaternion(inverse.copy(s.attitude).invert())
+    else this.warning.setScalar(0)
   }
 }

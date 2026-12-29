@@ -5,6 +5,7 @@ import { colorOf } from '../data/looks.ts'
 import { templateOf } from '../sim/experiment.ts'
 import { LOCK, RIM } from '../sim/rover.ts'
 import type { Control } from '../sim/interior.ts'
+import type { Weapons } from '../sim/weapons.ts'
 import type { Hand } from '../view/headset.ts'
 import { paint } from '../view/paint.ts'
 import type { Contact } from '../view/armrests.ts'
@@ -78,7 +79,7 @@ export function hands(app: App, menu: Panel) {
   const deck = deckInput(app, menu)
   const menuTriggers = new WeakSet<XRInputSource>()
   let armed = false
-  let nextRumble = 0
+  let nextRumble = 0, lastWarning: Weapons['warningSource']
   let pilot = app.ship, seat = app.ship?.interior, shuttle = app.ship?.mothership, neutral = false
   const stop = () => {
     if (app.ship?.interior) app.ship.interior.stop()
@@ -582,6 +583,29 @@ export function hands(app: App, menu: Panel) {
     }
   }
 
+  function feedback(dt: number) {
+    const { ship } = app, { vessel } = stage
+    if (!ship || !vessel?.vibration || ship.paused || menu.open || !headset.visible) {
+      lastWarning = undefined
+      return
+    }
+    const guns = ship.weapons, warning = guns.warningSource
+    if (warning !== lastWarning) nextRumble = 0
+    lastWarning = warning
+    if (!warning && vessel.rumble <= 0.06) return
+    if ((nextRumble -= dt) > 0) return
+    nextRumble = guns.hit ? 0.4 : warning ? guns.warningInterval : 0.14
+    const pair = headset.hands.length === 2 && !headset.hands.some(h => h.source.hand)
+    for (const { source } of headset.hands) {
+      if (source.hand) continue
+      if (warning) {
+        const side = source.handedness === 'left' ? -1 : 1
+        const weight = pair ? Math.max(0, Math.min(1, 0.62 + side * guns.warning.x)) : 1
+        if (weight) pulse(source, weight * (guns.hit ? 0.74 : 0.35), guns.hit ? 110 : 45)
+      } else pulse(source, 0.04 + 0.19 * vessel.rumble, 36 + 34 * vessel.rumble)
+    }
+  }
+
   return {
     suspend,
     get casting() { return !!throwing.source },
@@ -595,13 +619,7 @@ export function hands(app: App, menu: Panel) {
       }
       if (headset.aligning) return suspend()
       sticks(dt)
-      const rumble = stage.vessel?.rumble ?? 0
-      if (app.ship && rumble > 0.06 && headset.visible && !menu.open && (nextRumble -= dt) <= 0) {
-        nextRumble = 0.14
-        for (const { source } of headset.hands) {
-          if (!source.hand) pulse(source, 0.04 + 0.19 * rumble, 36 + 34 * rumble)
-        }
-      }
+      feedback(dt)
       if (!throwing.source && !app.ship) pull(dt)
     },
     show,

@@ -152,7 +152,7 @@ export function flightManual(app: App, closePanels: () => void) {
       ['6 / 7', 'Lock or release an enemy / select the next one. Aim burst lasers at the cyan diamond.'],
       ...(arcade ? [['8', 'Tracking assist follows near the bow. Steer to take over.']] : []),
       ['0', 'Safe weapons and end training'],
-      ['Scroll', 'Zoom in chase view'], ['C', 'Center view'], ['M', 'Star chart'], ['N', 'Navigation instruments'], ['I', 'Inertial dampeners'],
+      ['Scroll', 'Zoom in chase view'], ['C', 'Center view'], ['M', 'Star chart or tactical radar while armed'], ['N', 'Navigation instruments'], ['I', 'Inertial dampeners'],
       ['K', 'Hold position'], ['O', 'Stabilize orbit'], ['[ ]', 'Change target'], ['F', 'Warp · ' + keys('w', 's') + ' for speed'],
       ['G', 'Jump into orbit or recover'], ['V', 'Cockpit / chase'], ['T', 'Flight time · 1× / 10× / 100×'],
       ['P', 'Pause flight'], ['Esc', 'Exit ship'], ['Enter', 'Leave seat / return to helm'], ['H', 'Headlights'],

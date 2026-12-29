@@ -78,7 +78,7 @@ Try a lunar orbit. Select **Moon** under Navigation and press **Jump**. Set flig
 | `W` / `S`, `A` / `D`, `Q` / `E` | Forward / reverse, strafe, descend / rise |
 | `−` / `+` | Change arcade speed or orbital engine power |
 | `I` / `R` | Toggle inertial dampeners / level with the horizon in Arcade or toggle rotation assist in Orbital |
-| `N` / `M` | Toggle navigation instruments / star chart and engineering display |
+| `N` / `M` | Toggle navigation instruments / chart and engineering display. The chart becomes radar while armed. |
 | `Shift` + drag in Orbital / `C` | Look around the bridge / center the camera |
 | Drag / scroll in Chase | Orbit the ship / zoom |
 | `K` / `O` | Hold position / stabilize orbit |
@@ -117,6 +117,10 @@ In Arcade, `Z` turns to face the enemy once. For help following it, press `8` or
 In Arcade, click the sky to capture steering, then hold the left mouse button to fire. On a standard gamepad, X cycles weapons, RB fires and Y toggles drones. Use the D-pad up for a duel, left to lock or release an enemy, right for the next enemy and down for tracking assist. On a touchscreen, select targets in **Ops → Combat**, drag to aim and hold **Fire**. Custom steering keys take priority over weapon shortcuts. If you have assigned `Y`, use `End` to fire. **Bridge sound** in **Helm** enables weapon sounds.
 
 Opponents wait for your first shot. Strafe to dodge the drones’ pink bolts. Shrike has heavier shields and alternating wing launchers. It leads a moving ship, so watch for a pink glow and change course as the torpedo leaves the wing. Once launched, its torpedoes fly straight.
+
+**Tactical radar** takes the place of the star chart while armed. The white arrow is your ship, with the bow pointing up the display. The rings mark 1, 10 and 80 km. Red triangles mark enemies, green squares mark friendly craft and stations, amber dots mark practice rocks, and pink diamonds mark enemy shots. Stems connect contacts above and below you to the plane of the ship. The header shows the selected enemy’s height to the nearest 50 m. Chase and portrait views use a compact radar. Press `M` to hide or show it.
+
+An amber arc and countdown warn of a predicted hit if you hold your course. The top of the sight is ahead and the bottom is aft. Change course to dodge. The countdown clears once the shot will miss, even if its marker is still visible. A red arc shows where your Guard took a hit. With **Bridge sound** on, the warning comes from the approaching shot and repeats faster as it closes.
 
 The combat display shows Shrike’s range and manoeuvre. Turn into a flanking pass to keep it in sight. **On your six** means Shrike is behind you. Press `Z` in Arcade or click the steering stick in VR to turn toward it. Each press turns at most 180° and leaves you in control. At high speed you may need another press.
 
@@ -482,6 +486,8 @@ Under **Seat**, choose a flight lesson. Look above the windshield for the curren
 | Toggle menu / exit ship | A or X / B or Y |
 
 **While armed**, use X for the menu and Y to exit. Open **Ops → Combat** to select a weapon, start a drone drill or duel Shrike. With the menu hidden, aim with the ship’s nose, use the right trigger to fire, B to cycle weapons and A to rise. The left trigger still lowers the ship. During training, click the movement stick to select the next enemy. Click the steering stick in Arcade to face your opponent. The wrist menu offers target lock and tracking assist, and pauses assisted turns while open. Keep the controller clear of cockpit controls when firing. With hand tracking, pinch empty space with your right hand to fire and your left to toggle the menu. **Safe weapons** restores the usual controls.
+
+The controller on the threatened side pulses more strongly, with a longer pulse on impact. Turn off **Vibration** to silence those cues. **Chart in reach** still brings up the planets. Put the chart back to see the radar again.
 
 In **Autopilot**, select **Land** for a round, solid world. After touchdown, choose **Walk outside**. The left stick moves relative to where you look, the right stick turns and the right grip lets you run. Click the left stick for the flashlight or the right stick to jump. The menu offers **Steady footing**, **Snap turns** and a **Motion vignette** during movement. Press B or Y to return to the bridge. **Lift off** climbs to a hover. With the menu hidden, use the left trigger to settle gently or the right to climb. Keep the controller clear of the armrest controls while using the triggers for flight.
 

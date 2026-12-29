@@ -93,9 +93,9 @@ function hardware(ctx: AudioContext) {
   return buffer
 }
 
-/** A pulsing emitter loop, a descending tube discharge, a sharp pulse and a shield impact. */
+/** Emitter loop, tube discharge, laser pulse, shield impact and approach chirp. */
 function armament(ctx: AudioContext) {
-  const hz = ctx.sampleRate, buffer = ctx.createBuffer(1, hz * 4, hz), wave = buffer.getChannelData(0)
+  const hz = ctx.sampleRate, buffer = ctx.createBuffer(1, hz * 5, hz), wave = buffer.getChannelData(0)
   let low = 0, mid = 0
   for (let i = 0; i < hz; i++) {
     const t = i / hz, a = t * 2 * Math.PI, noise = Math.random() - 0.5
@@ -108,6 +108,8 @@ function armament(ctx: AudioContext) {
       0.28 * Math.exp(-7 * t) * Math.sin(a * 276 + 240 * (1 - Math.exp(-21 * t))))
     wave[i + 2 * hz] = attack * Math.exp(-28 * t) * (0.58 * Math.sin(230 * (1 - Math.exp(-41 * t)) + a * 153) + 0.27 * noise)
     wave[i + 3 * hz] = attack * (Math.exp(-6 * t) * (4.8 * low + 0.38 * Math.sin(a * (80 - 44 * t))) + mid * Math.exp(-21 * t))
+    if (t < 0.14) wave[i + 4 * hz] = attack * Math.exp(-36 * t) *
+      (0.65 * Math.sin(a * (890 + t * 1700)) + 0.21 * Math.sin(a * 1840) + mid)
   }
   return buffer
 }
@@ -130,6 +132,7 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
   const tremor = bed(ctx, effects, aft.node, 10.5, 7)
   const electrical = bed(ctx, effects, console.node, 0.1, 5)
   let guns: AudioBuffer | undefined, beam: ReturnType<typeof bed> | undefined
+  let tactical: ReturnType<typeof speaker> | undefined, nextChirp = 0
   let listening: Ship | undefined
   let launches = 0, lasers = 0, hits = 0, explosions = 0
   let wheels: ReturnType<typeof traction> | undefined
@@ -177,7 +180,13 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
     const t = ctx.currentTime
     if (t < next) return
     next = t + 0.03
+    if (headset.on) direction.multiplyQuaternions(ship.view, headset.orientation).invert().multiply(ship.attitude)
+    else direction.copy(ship.view).invert().multiply(ship.attitude)
+    listener.setScalar(0)
+    if (ship.interior) listener.copy(ship.interior.position)
+    if (headset.on) listener.add(headset.face)
     const w = ship.weapons
+    if (!w.threat) nextChirp = 0
     if (w.selected) {
       guns ??= armament(ctx)
       beam ??= bed(ctx, guns, switches.node, 0, 1)
@@ -185,7 +194,18 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
       if (ship === listening) {
         if (w.launches > launches) play(guns, switches.node, 1, 0.98, 0.65)
         if (w.lasers > lasers) play(guns, switches.node, 2, 0.28, 0.48)
-        if (w.hits > hits || w.explosions > explosions) play(guns, gearBay.node, 3, 0.96, w.hits > hits ? 0.78 : 0.48)
+        if (w.explosions > explosions) play(guns, gearBay.node, 3, 0.96, 0.48)
+      }
+      if (w.warningSource) {
+        tactical ??= speaker(ctx, main, 0, 0, 0)
+        tactical.at.copy(w.warning).multiplyScalar(1.3).add(listener)
+        place(tactical)
+        if (w.hit) {
+          if (ship === listening && w.hits > hits) play(guns, tactical.node, 3, 0.96, 0.78)
+        } else if (t >= nextChirp) {
+          play(guns, tactical.node, 4, 0.14, 0.52)
+          nextChirp = t + w.warningInterval
+        }
       }
     } else if (beam) {
       beam.stop()
@@ -204,12 +224,6 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
       return wheels.update(ship.driving, ship.thrust.z, t, volume)
     }
     if (wheels) { wheels.stop(); wheels = undefined }
-    if (headset.on && ship.interior) direction.multiplyQuaternions(ship.view, headset.orientation).invert().multiply(ship.attitude)
-    else if (headset.on) direction.copy(headset.orientation).invert()
-    else direction.copy(ship.view).invert().multiply(ship.attitude)
-    listener.setScalar(0)
-    if (ship.interior) listener.copy(ship.interior.position)
-    if (headset.on) listener.add(headset.face)
     if (ship.output || ship.arcade.load) jets.at.copy(ship.exhaust).multiplyScalar(1.7)
     for (const source of speakers) place(source)
     if (gear !== undefined && gear !== ship.gear) {

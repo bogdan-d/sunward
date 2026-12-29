@@ -212,10 +212,56 @@ test('Shrike leads a steady strafe, but changing course after launch dodges the 
     guns.fire(false)
     for (let i = 0; i < 180 && !guns.bolts.length; i++) ship.step(1 / 60)
     expect(guns.bolts[0]?.kind).toBe('Enemy torpedo')
+    expect(guns.threat).toBe(guns.bolts[0]!)
+    const eta = guns.timeToImpact
+    expect(eta).toBeGreaterThan(0.25)
     if (dodge) ship.thrust.x = -1
-    fly(ship, 1.8)
+    fly(ship, 0.25)
+    if (dodge) {
+      expect(guns.threat).toBeUndefined()
+      expect(guns.bolts[0]?.kind).toBe('Enemy torpedo')
+    } else expect(guns.timeToImpact).toBeCloseTo(eta - 0.25, 1)
+    fly(ship, 1.55)
     expect(guns.hits).toBe(dodge ? 0 : 1)
   }
+})
+
+test('only live collision courses warn, and a hit stays on the correct side as the pilot turns', () => {
+  const ship = flight(), guns = ship.weapons
+  ship.attitude.identity()
+  guns.toggleDrill()
+  const shot = (at: Vector3, velocity: Vector3, life = 3) => {
+    const bolt = { kind: 'Enemy torpedo' as const, at, velocity, life }
+    guns.bolts.push(bolt)
+    return bolt
+  }
+  shot(new Vector3(0, 0, 0.5), new Vector3(0, 0, 1)) // receding
+  shot(new Vector3(0.26, 0, 0.5), new Vector3(0, 0, -1)) // misses
+  shot(new Vector3(0, 0, -2), new Vector3(0, 0, 1), 0.3) // expires
+  ship.step(0.1)
+  expect(guns.threat).toBeUndefined()
+  const near = shot(new Vector3(-1, 0, 0), new Vector3(1, 0, 0))
+  shot(new Vector3(0, 0, 2), new Vector3(0, 0, -1))
+  ship.step(0.1)
+  expect(guns.threat).toBe(near)
+  expect(guns.timeToImpact).toBeCloseTo(0.65, 8)
+  expect(guns.warning.x).toBeCloseTo(-1)
+  ship.paused = true
+  fly(ship, 1)
+  expect(guns.timeToImpact).toBeCloseTo(0.65, 8)
+  ship.paused = false
+  fly(ship, 0.7, 10)
+  expect(guns.hits).toBe(1)
+  expect(guns.warning.x).toBeCloseTo(-1)
+  ship.steer(0, Math.PI / 2)
+  ship.step(0.1)
+  expect(guns.warning.z).toBeCloseTo(-1)
+  fly(ship, 0.4)
+  expect(guns.warning.x).toBeCloseTo(-1)
+  guns.safe()
+  expect(guns.warning.length()).toBe(0)
+  expect(guns.threat).toBeUndefined()
+  expect(guns.timeToImpact).toBe(Infinity)
 })
 
 test('Shrike can pass behind the pilot in a 100× solar orbit and a single VR turn gives control back', () => {

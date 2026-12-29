@@ -373,7 +373,10 @@ export function panel(app: App, saves: FlightSaves) {
           : { text: 'Instruments', on: ship.instruments, press: () => ship.instruments = !ship.instruments },
         { text: 'Previous target', press: () => ship.select(-1) },
         { text: 'Next target', press: () => ship.select(1) },
-        ship.external ? null : { text: 'Star chart', on: ship.chart, press: () => { ship.chart = !ship.chart; ship.chartClose = false } },
+        ship.external && !ship.weapons.selected ? null : {
+          text: ship.weapons.selected && (ship.external || !ship.chartClose || !ship.controls) ? 'Tactical radar' : 'Star chart',
+          on: ship.chart, press: () => { ship.chart = !ship.chart; ship.chartClose = false },
+        },
         { text: 'Exit ship', press: () => void app.pilot() },
         { text: headset.mixed ? 'Leave mixed reality' : 'Leave VR', press: () => headset.leave() },
         ship.landed ? lift : gear, ship.landed ? rover : hover,

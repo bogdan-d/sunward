@@ -100,6 +100,7 @@ export function sign(app: App) {
         'Use Ops → Combat to lock a target or safe weapons. Green brackets guide torpedoes. Lead lasers with the cyan diamond.',
         ...(sticks ? ['In training, click the movement stick for the next target.' + (app.ship.manualArcade ? ' Click the steering stick to face it.' : '')] : []),
         ...(app.ship.manualArcade ? ['Tracking assist follows near the bow. Steer to take over.'] : []),
+        'Pink diamonds are enemy shots. Strafe until the amber countdown clears. A red arc marks a hit.',
       ]
       else if (guide?.lesson) text = [
         guide.heading, guide.text, 'Hide the menu to use the cockpit controls. Choose Seat to skip a step, end a lesson or start a new one.',

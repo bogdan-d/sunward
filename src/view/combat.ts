@@ -12,6 +12,7 @@ import type { Rig } from './camera.ts'
 import { shrike } from './fighter.ts'
 import { banks, parts } from './hull.ts'
 import { additive, develops, paint } from './paint.ts'
+import { Radar } from './radar.ts'
 
 const forward = new Vector3(0, 0, 1)
 const a = new Vector3(), b = new Vector3(), end = new Vector3(), port = new Vector3()
@@ -286,6 +287,45 @@ function sight(kind: 'target' | 'lead' | 'cross') {
   return mesh
 }
 
+// A narrow arc on the side of the sight that took the hit. Keep the centre clear.
+function warningArc() {
+  const mesh = new Mesh(new PlaneGeometry(2, 2), paint({
+    depthTest: false, depthWrite: false, transparent: true,
+    uniforms: { hit: { value: 0 } },
+    vertexShader: `
+      varying vec2 p;
+      void main(){
+        p = position.xy;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+      }`,
+    fragmentShader: `
+      varying vec2 p;
+      uniform float hit;
+      void main(){
+        float x = abs(p.x), y = p.y+.87*p.x*p.x;
+        float d = min(abs(y)-.12*(1.-x), max(abs(y-.27)-.035,x-.61));
+        d = min(d, max(abs(p.y-.72+x*2.)-.075,x-.18));
+        float px = max(.01,fwidth(d));
+        vec3 ink = hit > 0. ? vec3(2.,.055,.03) : vec3(1.7,.34,.06);
+        float fade = hit > 0. ? smoothstep(.0,.13,hit) : .93;
+        gl_FragColor = vec4(mix(ink,vec3(.02,.005,.01),smoothstep(.0,px,d)),fade*(1.-smoothstep(px,2.*px,d)));
+      }`,
+  }))
+  mesh.renderOrder = 35
+  return mesh
+}
+
+function alertText(g: Weapons) {
+  if (!g.hit && !g.threat) return ''
+  const { x, y, z } = g.warning
+  const side = Math.abs(x) < 0.27 ? '' : x < 0 ? ' LEFT' : ' RIGHT'
+  const vertical = Math.abs(y) < 0.32 ? '' : y < 0 ? ' BELOW' : ' ABOVE'
+  const direction = (z > 0.34 ? 'AFT' : z < -0.34 ? 'AHEAD' : '') + side + vertical
+  if (g.hit) return 'GUARD HIT    /    ' + direction.trim()
+  const name = g.threat?.kind === 'Enemy torpedo' ? 'TORPEDO' : 'INCOMING FIRE'
+  return name + '    /    ' + direction.trim() + '    /    ' + (Math.ceil(g.timeToImpact * 10) / 10).toFixed(1) + ' S'
+}
+
 function hint(ship: Ship, device: Device, keys: FlightControls) {
   const guns = ship.weapons
   if (guns.blockedBy && !guns.result) {
@@ -323,7 +363,7 @@ function hint(ship: Ship, device: Device, keys: FlightControls) {
 function readout(board: Board, ship: Ship, device: Device, keys: FlightControls) {
   const g = ship.weapons, t = g.target
   const name = g.selected!, heat = Math.round(g.heat * 100), status = g.status
-  const remaining = g.remaining, controls = hint(ship, device, keys)
+  const remaining = g.remaining, warning = alertText(g), controls = warning || hint(ship, device, keys)
   const enemy = t && 'shield' in t ? t : undefined
   const target = g.result || (enemy ? g.enemyName : t ? 'Asteroid' : 'Free aim')
   const mode = g.tracking ? 'Assist' : g.pinned ? 'Locked' : ''
@@ -355,7 +395,7 @@ function readout(board: Board, ship: Ship, device: Device, keys: FlightControls)
     ink.lineTo(1084, 164)
     ink.lineTo(36, 164)
     ink.fill()
-    ink.fillStyle = alert ? red : '#31718e'
+    ink.fillStyle = alert ? red : warning ? amber : '#31718e'
     ink.fillRect(0, 0, 1120, 4)
     text(name, 44, 37, 36, white, 356)
     text(status, 44, 83, 29, hot ? red : g.lock ? '#73f2b9' : cyan, 193)
@@ -373,21 +413,28 @@ function readout(board: Board, ship: Ship, device: Device, keys: FlightControls)
     text(opponent, 802, 37, 32, opponent === 'On your six' ? red : white, 282)
     text(g.drill ? 'Guard ' + g.guard + '%' : 'Range ' + RANGE + ' km', 802, 83, 29, alert || g.guard < 30 && g.drill ? red : muted, 260)
     ink.textAlign = 'center'
-    text(controls, 560, 133, device === 'touch' ? 32 : 27, muted, 1010)
+    if (warning) {
+      ink.fillStyle = alert ? '#8a2126' : '#643312'
+      ink.fillRect(38, 110, 1044, 48)
+      text(controls, 560, 134, 35, '#fff3d8', 1010)
+    } else text(controls, 560, 133, device === 'touch' ? 32 : 27, muted, 1010)
     ink.textAlign = 'left'
   })
 }
 
 export class CombatView {
   readonly root = new Group()
+  readonly radar = new Radar()
   private readonly space = new Group()
   private readonly drones = sentries()
   private readonly streaks = tracers()
   private readonly cross = sight('cross')
   private readonly marker = sight('target')
   private readonly lead = sight('lead')
+  private readonly arc = warningArc()
   private readonly board: Board
   private next = 0
+  private lastWarning?: Weapons['warningSource']
 
   constructor(renderer: WebGLRenderer) {
     this.board = new Board(renderer, 1120, 164, 2.45)
@@ -396,11 +443,11 @@ export class CombatView {
     mesh.material.onBeforeCompile = develops
     mesh.renderOrder = 35
     this.space.add(this.drones.hull, this.drones.shields, this.streaks.mesh)
-    this.root.add(this.space, this.cross, this.marker, this.lead, mesh)
+    this.root.add(this.space, this.cross, this.marker, this.lead, this.arc, mesh, this.radar.root)
   }
 
   update(ship: Ship, rig: Rig, device: Device, inputs: FlightControls, dt: number) {
-    const { root, cross, marker, lead, space, board } = this
+    const { root, cross, marker, lead, arc, space, board } = this
     const g = ship.weapons, km = rig.localKm
     const vr = device === 'controller' || device === 'hand'
     const width = vr ? 1 : Math.min(1, rig.camera.aspect)
@@ -435,12 +482,23 @@ export class CombatView {
     cross.material.uniforms.locked!.value = !!g.lock
     cross.position.set(0, 0, -((g.lead ?? g.bearing)?.length() ?? 4) / km).applyQuaternion(ship.attitude).applyQuaternion(inverse).add(space.position)
     cross.scale.setScalar(Math.max(0, -cross.position.z * 0.034))
+    const warning = g.warningSource
+    arc.visible = !!warning
+    if (warning) {
+      const { x, y, z } = g.warning
+      const angle = Math.atan2(x, Math.abs(z) < 0.34 && Math.abs(y) > 0.32 ? y : -z)
+      arc.position.set(0.39 * Math.sin(angle), 0.39 * Math.cos(angle), -3)
+      arc.rotation.z = -angle
+      arc.scale.set(0.21, 0.067, 1)
+      arc.material.uniforms.hit!.value = g.hit
+    }
     const scale = vr ? 1.15 : Math.min(width * 1.55, Math.max(1, 820 / innerHeight))
     board.mesh.position.set(0, ship.external && device !== 'touch' ? -1.32 : -0.81, -3)
     board.mesh.scale.setScalar(scale)
     this.next -= dt
-    if (this.next <= 0 || !root.visible) {
+    if (this.next <= 0 || !root.visible || this.lastWarning !== warning) {
       readout(board, ship, device, inputs)
+      this.lastWarning = warning
       this.next = 0.085
     }
     root.visible = true

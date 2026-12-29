@@ -34,7 +34,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
   const leave = action('Exit ship', 'Leave ship · Esc', () => void app.pilot())
   const wear = action('Enter VR', 'Enter VR', () => vr.click())
   const sound = action('Bridge sound', 'Toggle bridge sound', () => void app.stage.vessel?.audio.toggle())
-  const vibration = action('Vibration', 'Toggle engine rumble and pulsing lights', () => {
+  const vibration = action('Vibration', 'Toggle engine rumble, pulsing lights and directional combat cues', () => {
     const vessel = app.stage.vessel!
     vessel.vibration = !vessel.vibration
   })
@@ -459,6 +459,8 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
       if (setting.value !== g) setting.value = g
       mark(rotation, ship.rotationAssist)
       mark(instruments, ship.instruments)
+      const mapName = ship.weapons.selected ? 'Tactical radar' : 'Star chart'
+      if (chart.textContent !== mapName) chart.textContent = mapName
       mark(chart, ship.chart)
       const audio = app.stage.vessel!.audio
       mark(vibration, app.stage.vessel!.vibration)

@@ -10,6 +10,7 @@ import type { Board } from '../ui/board.ts'
 import { percent as pct } from '../sim/systems.ts'
 import { G } from '../sim/propulsion.ts'
 import { warpSpeed } from '../sim/warp.ts'
+import { RANGE } from '../sim/weapons.ts'
 import { paint } from './paint.ts'
 
 const radius = (km: number) => Math.min(0.15, 0.025 * Math.log1p(9 * km / AU))
@@ -129,7 +130,7 @@ export class Chart {
 }
 
 /** Live telemetry sits below the projected chart. */
-export function engineering(board: Board, ship: Ship, power: number, alert: 0 | 1 | 2, hover: Control | null) {
+export function engineering(board: Board, ship: Ship, power: number, alert: 0 | 1 | 2, hover: Control | null, elevation?: string) {
   if (ship.lab.open) {
     const { lab } = ship
     board.write(['lab', hover, lab.solarMasses, ship.target.body.name].join('|'), (c) => {
@@ -155,7 +156,8 @@ export function engineering(board: Board, ship: Ship, power: number, alert: 0 | 
     ['POWER', pct(sys.energy)], ['TEMP', Math.round(sys.kelvin) + ' K'],
   ] as const : null
   const status = ship.impact ? 'CONTACT' : ship.alert === 'collision' ? 'PROXIMITY ALERT' : ship.paused ? 'STANDBY' : sys.status.toUpperCase()
-  board.write([ship.name, name, thrust, mode, percent, alert, status, hover === 'Lab', metrics, ship.rotationAssist].join('|'), (c) => {
+  const radar = elevation !== undefined
+  board.write([ship.name, name, thrust, mode, percent, alert, status, hover === 'Lab', metrics, ship.rotationAssist, radar, elevation].join('|'), (c) => {
     const aqua = '#77e6ff', amber = '#ffae5d', chalk = '#e2f5fc'
     c.fillStyle = '#071424'
     c.fillRect(0, 0, 600, 860)
@@ -166,14 +168,24 @@ export function engineering(board: Board, ship: Ship, power: number, alert: 0 | 
       c.fillStyle = color
       c.fillText(text, x, y, max)
     }
-    label('SYSTEM   /   ' + name.toUpperCase(), 28, 56, 35, amber)
+    if (radar) {
+      label('RADAR    /    ' + RANGE + ' KM', 28, 56, 34, aqua, 312)
+      label(elevation, 365, 56, 30, chalk, 211)
+    } else label('SYSTEM   /   ' + name.toUpperCase(), 28, 56, 35, amber)
     const glow = c.createRadialGradient(300, 240, 1, 300, 240, 273)
     glow.addColorStop(0, '#153959')
     glow.addColorStop(1, '#071424')
     c.fillStyle = glow
     c.fillRect(0, 68, 600, 356)
-    label('●  TARGET', 28, 449, 26, amber)
-    label('◆  ' + ship.name.toUpperCase(), 386, 449, 26, aqua)
+    if (radar) {
+      label('▲ FOE', 28, 449, 26, '#ff7968')
+      label('□ ALLY', 146, 449, 26, '#78ffb5')
+      label('● ROCK', 279, 449, 26, amber)
+      label('◆ INBOUND', 415, 449, 26, '#ff81d0', 165)
+    } else {
+      label('●  TARGET', 28, 449, 26, amber)
+      label('◆  ' + ship.name.toUpperCase(), 386, 449, 26, aqua)
+    }
     c.fillStyle = '#214358'
     c.fillRect(28, 472, 544, 2)
     label('ENGINEERING', 28, 534, 32, aqua)

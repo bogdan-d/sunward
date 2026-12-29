@@ -466,14 +466,18 @@ export class Starship {
     const { chart, systems } = this
     systems.mesh.visible = !pilot.interior && !pilot.planner && pilot.chart && helm.visible && !(portrait && pilot.weapons.selected)
     chart.lab = pilot.lab.open
-    chart.root.visible = systems.mesh.visible && !chart.lab
+    // Leave the in-reach chart and Lab interactive when a pilot calls them up in combat.
+    const close = vr && pilot.chartClose && pilot.controls
+    const chartInUse = systems.mesh.visible && (chart.lab || close)
+    const radar = pilot.weapons.selected && pilot.chart && !chartInUse ? this.combat?.radar : undefined
+    chart.root.visible = systems.mesh.visible && !chart.lab && !radar
     systems.mesh.scale.setScalar(size)
     systems.mesh.rotation.y = -display.mesh.rotation.y
     systems.mesh.position.set(-display.mesh.position.x, -0.024, -0.984)
     chart.root.scale.setScalar(size)
     chart.root.position.set(portrait ? 0 : 0.532 * ratio, 0.098 * size - 0.018, -0.731)
     chart.root.rotation.set(0.69, portrait ? 0 : -0.62 * ratio, 0, 'YXZ')
-    if (vr && pilot.chartClose && pilot.controls) {
+    if (close) {
       systems.mesh.position.set(0.267, -0.09, -0.54)
       systems.mesh.rotation.y = -0.45
       systems.mesh.scale.setScalar(0.66)
@@ -481,11 +485,13 @@ export class Starship {
       chart.root.rotation.set(0.48, -0.44, 0, 'YXZ')
       chart.root.scale.setScalar(1.3)
     }
+    if (this.combat) this.combat.radar.root.visible = !!radar
+    radar?.update(pilot, chart.root, !systems.mesh.visible, vr ? 1 : aspect)
     this.elapsed += dt
     if (this.elapsed >= 0.12) {
       if (helm.visible) instruments(panel, pilot, power)
       if (chart.root.visible) chart.update(pilot)
-      if (systems.mesh.visible) engineering(systems, pilot, power, level, chart.hover)
+      if (systems.mesh.visible) engineering(systems, pilot, power, level, chart.hover, radar?.elevation)
       if (display.mesh.visible) drawNavigation(display, pilot)
       this.elapsed = 0
     }
