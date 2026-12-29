@@ -1,6 +1,6 @@
 # Sunward exploration plan
 
-**Phase 1 implemented.** The alignment and eclipse views have been checked on desktop, touch and emulated WebXR. Physical headset checks remain open below. Next up is Phase 2, the expanded Moments catalogue.
+**Phases 1 and 2 implemented.** Next up is Phase 3, the experimental scenarios. Physical headset checks remain open below.
 
 These phase numbers belong to exploration. See the [project checklist](../FOLLOWUP.md) for flight, physics and combat work.
 
@@ -36,18 +36,27 @@ Measure the smallest sector containing all eight planets as seen from above the 
 
 Build on the 2161 Moment from 1A and the eclipse viewpoints from 1B. Give each event below its own catalogue entry. Reuse existing trajectories where available. For each new Moment, verify the event time, observer position and viewing direction. Label reconstructed views and identify any missing trajectory or surface data.
 
-- [ ] **The medieval gathering · 11 April 1128 (Julian calendar).** Show all eight planets inside a sector about 40° wide. This Moment needs dates earlier than [Sunward’s current 1600 limit](../src/sim/clock.ts). Verify the calendar conversion and orbital positions against the [published grouping](https://cdn.ymaws.com/www.ips-planetarium.org/resource/resmgr/planetarian/v25n1-March1996.pdf#page=16) before extending the timeline.
-- [ ] **The gathering of 1666 · 19 September 1666.** Show all eight planets inside an 84.6° sector and highlight the two planets defining its edges.
-- [ ] **The gathering of 1817 · 9 June 1817.** Show the 83.2° sector and let the pilot compare it with the 1666 and 2161 gatherings from the same overhead view.
-- [ ] **Earthrise · 1968.** Follow Apollo 8 as Earth rises above the lunar horizon.
-- [ ] **Voyager’s Grand Tour.** Follow Voyager 2 past Jupiter, Saturn, Uranus and Neptune. Connect the existing Neptune Moment to the other flybys.
-- [ ] **Shoemaker–Levy 9 · 1994.** Follow the comet fragments into Jupiter and watch the impact scars rotate into view.
-- [ ] **Farewell to Pluto · 2015.** Fly with New Horizons past Pluto and Charon, then look back at the sunlit layers of Pluto’s atmosphere.
-- [ ] **Eclipse on Mars · 2022.** Watch the irregular silhouette of Phobos cross the Sun from the surface near Perseverance.
-- [ ] **The Great American Eclipse · 2024.** Follow the path of totality across North America and switch between ground and orbital views.
-- [ ] **The planetary parade · 28 February 2025.** Show [all seven other planets](https://www.space.com/watch-planetary-parade-february-2025-online-free-today) in Earth’s evening sky. Offer magnification for the faint planets, then pull back to see their actual positions around the Sun.
-- [ ] **Total solar eclipse · 12 August 2026.** Follow [the path of totality](https://science.nasa.gov/svs/map-of-the-august-12-2026-total-solar-eclipse/) across Greenland, Iceland and Spain. Switch between the moving shadow in orbit and the eclipse low in the sky from Spain.
-- [ ] **Every sunset on Earth · 2028.** Extend the New Year’s Eve lunar eclipse with a view from the Moon. Watch Earth hide the Sun while a red rim of atmosphere remains visible.
+- [x] **The medieval gathering · 11 April 1128 (Julian calendar).** Show all eight planets inside a sector about 40° wide. The [clock](../src/sim/clock.ts) now starts in 1100. The Julian date corresponds to 18 April in the proleptic Gregorian calendar.
+- [x] **The gathering of 1666 · 19 September 1666.** Show all eight planets inside an 84.6° sector and highlight the two planets defining its edges.
+- [x] **The gathering of 1817 · 9 June 1817.** Show the 83.2° sector and let the pilot compare it with the 1666 and 2161 gatherings from the same overhead view.
+- [x] **Earthrise · 1968.** Follow Apollo 8 as Earth rises above the lunar horizon.
+- [x] **Voyager’s Grand Tour.** Follow Voyager 2 past Jupiter, Saturn, Uranus and Neptune. Connect the existing Neptune Moment to the other flybys.
+- [x] **Shoemaker–Levy 9 · 1994.** Follow the comet fragments into Jupiter and watch the impact scars rotate into view.
+- [x] **Farewell to Pluto · 2015.** Fly with New Horizons past Pluto and Charon, then look back at the sunlit layers of Pluto’s atmosphere.
+- [x] **Eclipse on Mars · 2022.** Watch the irregular silhouette of Phobos cross the Sun from the surface near Perseverance.
+- [x] **The Great American Eclipse · 2024.** Follow the path of totality across North America and switch between ground and orbital views.
+- [x] **The planetary parade · 28 February 2025.** Show [all seven other planets](https://www.space.com/watch-planetary-parade-february-2025-online-free-today) in Earth’s evening sky. Offer magnification for the faint planets, then pull back to see their actual positions around the Sun.
+- [x] **Total solar eclipse · 12 August 2026.** Follow [the path of totality](https://science.nasa.gov/svs/map-of-the-august-12-2026-total-solar-eclipse/) across Greenland, Iceland and Spain. Switch between the moving shadow in orbit and the eclipse low in the sky from Spain.
+- [x] **Every sunset on Earth · 2028.** Extend the New Year’s Eve lunar eclipse with a view from the Moon. Watch Earth hide the Sun while a red rim of atmosphere remains visible.
+
+### Sources and limits of the reconstructions
+
+- **Gatherings.** The [published grouping](https://cdn.ymaws.com/www.ips-planetarium.org/resource/resmgr/planetarian/v25n1-March1996.pdf#page=16) uses a Julian date in 1128. At JD 2133160.64446759, [Horizons](https://ssd.jpl.nasa.gov/horizons/manual.html) reports 11 April. The [checks](../test/moments.test.ts) compare all four sectors with DE441 heliocentric vectors in the J2000 ecliptic frame. Sunward’s simulated widths at peak are 40.21°, 84.64°, 83.20° and 68.96°. Small-body positions in earlier centuries are uncertain.
+- **Spacecraft.** [Voyager 2](https://science.nasa.gov/mission/voyager/voyager-2/) and [New Horizons](https://science.nasa.gov/image-detail/amf-pia20038/) use the project's sampled JPL tracks. Closest approaches are minima of the interpolated tracks. Haze layers, textures and contrast are illustrative. In VR the observer moves closer along the spacecraft’s sightline.
+- **Jupiter.** [Chodas and Yeomans, Tables 4–6](https://doi.org/10.1017/S025292110011543X) supply entry estimates for 21 fragments. J and M have no independent orbital solutions. Subtracting light travel time gives the time at Jupiter. Approaches are two-body estimates. The comae are enlarged and the plumes and [impact scars](https://science.nasa.gov/resource/two-comet-shoemaker-levy-9-impact-sites-on-jupiter-1994/) are illustrative.
+- **From the Moon.** [Apollo 8](https://science.nasa.gov/svs/earthrise-in-4k/) follows a short reconstructed arc at 110 km altitude with a steady 5× window, modern cloud maps and supplemented crater detail. During the [2028 lunar eclipse](https://eclipse.gsfc.nasa.gov/LEplot/LEplot2001/LE2028Dec31T.pdf), a local [Horizons](https://ssd.jpl.nasa.gov/horizons/app.html) fit for 0° N, 0° E covers 13:52–19:52 UT. Earth hides the Sun there from 15:43 to 18:06 UT. The global peak occurs at 16:51:58 UT. The rim illustrates refraction.
+- **Mars.** The local trajectory and silhouette of Phobos are fitted to seven [Perseverance frames](https://planetarydata.jpl.nasa.gov/img/data/mars2020/mars2020_mastcamz_ops_raw/data/sol/00397/ids/edr/zcam/) at 18.47° N, 77.45° E, sol 397. The pass lasts about 35 seconds in the reconstruction. It is independent of the approximate Phobos orbit in the general view.
+- **Earth.** Ground views use NASA GSFC eclipse elements at Dallas, Burgos and Luxor, with reconstructed horizons and magnified discs. Orbital stops follow the [2024](https://eclipse.gsfc.nasa.gov/SEpath/SEpath2001/SE2024Apr08Tpath.html), [2026](https://eclipse.gsfc.nasa.gov/SEpath/SEpath2001/SE2026Aug12Tpath.html) and [2027](https://eclipse.gsfc.nasa.gov/SEpath/SEpath2001/SE2027Aug02Tpath.html) paths. The [2025 evening parade](https://science.nasa.gov/solar-system/skywatching/whats-up-february-2025-skywatching-tips-from-nasa/) uses a geometric horizon at [Teide Observatory](https://www.iac.es/en/observatorios-de-canarias/teide-observatory). Markers include planets lost in twilight.
 
 ## Phase 3 — New experimental scenarios
 
@@ -92,5 +101,5 @@ Coordinate these destinations with [cosmic physics](../FOLLOWUP.md#cosmic-physic
 
 - [ ] Make **Pale Blue Dot**, **Venus crosses the Sun** and **Jupiter meets Saturn** accessible in VR with comfortable alternatives to the desktop telescope.
 - [ ] Check that new events are reachable on desktop, touch and the VR wrist menu as the catalogue grows. Keep the pilot’s time controls intact when changing views or starting an experiment.
-- [ ] On a physical Quest 3, check viewpoint transitions, text readability, tracking comfort and the 72 fps baseline in the alignment and eclipse scenes. Use [VR diagnostics](../README.md#in-a-headset) to record frame times and render scale.
+- [ ] On a physical Quest 3, check viewpoint transitions, text readability, tracking comfort and the 72 fps baseline in the alignment, eclipse and planetary parade scenes. Compare the sky map and western horizon during playback. Use [VR diagnostics](../README.md#in-a-headset) to record frame times and render scale.
 - [ ] Repeat the headset performance check for dense debris, volumetric scenes and gravitational lensing as those encounters become available.

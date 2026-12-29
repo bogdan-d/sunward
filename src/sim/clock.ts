@@ -4,11 +4,12 @@ import { ease } from '../ease.ts'
 const J2000_UNIX_DAYS = 10957.5
 const DAY_MS = 86400000
 
-export const utToDate = (ut: number) => new Date((ut + J2000_UNIX_DAYS) * DAY_MS)
+// Date truncates fractional milliseconds, sometimes showing the previous minute at an exact contact.
+export const utToDate = (ut: number) => new Date(Math.round((ut + J2000_UNIX_DAYS) * DAY_MS))
 export const dateToUt = (d: Date | number) => +d / DAY_MS - J2000_UNIX_DAYS
 
-/** The ephemeris stays trustworthy in this range. */
-export const EARLIEST = dateToUt(Date.UTC(1600, 0, 1))
+/** Proleptic Gregorian calendar. Medieval dates are intended for the major planets. */
+export const EARLIEST = dateToUt(Date.UTC(1100, 0, 1))
 export const LATEST = dateToUt(Date.UTC(2400, 0, 1))
 
 /** Steps of the time lever: simulated seconds per real second. Negative gears run backwards. */

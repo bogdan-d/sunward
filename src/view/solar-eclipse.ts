@@ -1,4 +1,4 @@
-import { BackSide, BoxGeometry, CanvasTexture, Group, MathUtils, Mesh, RepeatWrapping, Vector2, Vector3 } from 'three'
+import { BackSide, BoxGeometry, CanvasTexture, Group, MathUtils, Mesh, RepeatWrapping, Vector2, Vector3, type IUniform } from 'three'
 import { LUXOR, solarEclipseAt, type EclipseObserver } from '../sim/solar-eclipse.ts'
 import fragmentShader from './glsl/solar-eclipse.frag?raw'
 import { paint } from './paint.ts'
@@ -16,30 +16,31 @@ const vertexShader = `
     #endif
   }`
 
+export function groundSky(fragmentShader: string, uniforms: Record<string, IUniform>) {
+  const group = new Group()
+  const sky = new Mesh(new BoxGeometry(2, 2, 2), paint({ uniforms, vertexShader, fragmentShader, side: BackSide, depthWrite: false }))
+  sky.frustumCulled = false
+  sky.renderOrder = -10
+  return group.add(sky)
+}
+
+const sites = { nile: 1, dallas: 2, burgos: 3 } as const
+
 export class SolarEclipse {
-  readonly group = new Group()
   private readonly uniforms = {
     uSun: { value: new Vector3() }, uRight: { value: new Vector3() }, uRadius: { value: 0 },
     uMoon: { value: new Vector3() }, uLight: { value: 0 }, uCorona: { value: 0 }, uFlash: { value: 0 },
-    uRoll: { value: 0 }, uFlow: { value: new Vector2() }, uNile: { value: false }, uShore: { value: null as CanvasTexture | null },
+    uRoll: { value: 0 }, uFlow: { value: new Vector2() }, uSite: { value: 0 }, uShore: { value: null as CanvasTexture | null },
   }
-
-  constructor() {
-    const sky = new Mesh(new BoxGeometry(2, 2, 2), paint({
-      uniforms: this.uniforms, vertexShader, fragmentShader, side: BackSide, depthWrite: false,
-    }))
-    sky.frustumCulled = false
-    sky.renderOrder = -10
-    this.group.add(sky)
-  }
+  readonly group = groundSky(fragmentShader, this.uniforms)
 
   /** Framed enlarges both discs up to 24×, backing off near the horizon. In true scale −Z is north, +X east. */
   update(ut: number, observer: EclipseObserver = LUXOR, framing: 'framed' | 'true' = 'framed') {
-    const sky = solarEclipseAt(ut, observer), u = this.uniforms, nile = observer.landscape === 'nile'
-    if (!u.uShore.value || u.uNile.value !== nile) {
+    const sky = solarEclipseAt(ut, observer), u = this.uniforms, site = observer.landscape ? sites[observer.landscape] : 0
+    if (!u.uShore.value || u.uSite.value !== site) {
       u.uShore.value?.dispose()
-      u.uShore.value = panorama(nile)
-      u.uNile.value = nile
+      u.uShore.value = panorama(observer.landscape)
+      u.uSite.value = site
     }
     const framed = framing === 'framed', { DEG2RAD, smoothstep, clamp } = MathUtils
     const elevation = DEG2RAD * (framed ? Math.min(16, sky.altitude) : sky.altitude)
@@ -61,14 +62,13 @@ export class SolarEclipse {
   }
 }
 
-/** A stylised Nile bank, painted once in degrees of bearing and elevation. Other locations get just the distant hills. */
-function panorama(nile: boolean) {
+/** Paint a 24° strip once, in degrees of bearing and elevation. Centre bearing looks down −Z. */
+export function horizon(seed: number, top = 20) {
   const canvas = document.createElement('canvas')
   canvas.width = 4096
   canvas.height = 384
   const c = canvas.getContext('2d')!
-  c.setTransform(canvas.width / 360, 0, 0, -16, canvas.width / 2, 320)
-  let seed = 2027
+  c.setTransform(canvas.width / 360, 0, 0, -16, canvas.width / 2, top * 16)
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647
   function shape(ink: string, ...points: number[]) {
     c.beginPath()
@@ -80,11 +80,25 @@ function panorama(nile: boolean) {
     c.fillStyle = ink
     c.fillRect(x, y, w, h)
   }
+  const texture = new CanvasTexture(canvas)
+  texture.wrapS = RepeatWrapping
+  return { c, random, shape, block, texture }
+}
 
-  for (const [layer, ink] of ['#d3aca0', '#b77f63', '#956347'].entries()) {
+function panorama(site: EclipseObserver['landscape']) {
+  const { c, random, shape, block, texture } = horizon(2027)
+  if (site === 'dallas') {
+    dallas()
+    return texture
+  }
+  const castile = site === 'burgos'
+
+  const hills = castile ? ['#d39b98', '#ac756e', '#905450'] : ['#d3aca0', '#b77f63', '#956347']
+  for (const [layer, ink] of hills.entries()) {
     const ridge = (x: number) => {
       const a = x * Math.PI / 180 + layer
-      return 3.2 - layer * 1.25 + 0.88 * Math.sin(9 * a) + 0.37 * Math.cos(34 * a) + 0.14 * Math.sin(83 * a) + random() * 0.17
+      const y = 3.2 - layer * 1.25 + 0.88 * Math.sin(9 * a) + 0.37 * Math.cos(34 * a) + 0.14 * Math.sin(83 * a) + random() * 0.17
+      return castile ? 0.52 * y : y
     }
     c.beginPath()
     c.moveTo(-180, -0.8)
@@ -97,7 +111,8 @@ function panorama(nile: boolean) {
       shape('#46284625', x, y, x + 0.7, y * 0.44, x + 1.3, 0, x + 0.8, 0)
     }
   }
-  if (nile) {
+  if (castile) burgos()
+  if (site === 'nile') {
     for (let x = -180; x < 180; x += 0.15 + random() * 0.5) {
       const h = random() ** 2 * 1.2
       block(random() < 0.5 ? '#a77855' : '#c99867', x, -0.75, random() * 0.7, h + 0.6)
@@ -114,9 +129,82 @@ function panorama(nile: boolean) {
       shape('#af8669', x + size, -0.88, x + size * 0.7, -1.04, x + 1.2 * size, -1 + 3.8 * size)
     }
   }
-  const texture = new CanvasTexture(canvas)
-  texture.wrapS = RepeatWrapping
   return texture
+
+  function oval(ink: string, x: number, y: number, w: number, h: number) {
+    c.beginPath()
+    c.ellipse(x, y, w, h, 0, 0, 2 * Math.PI)
+    c.fillStyle = ink
+    c.fill()
+  }
+
+  function dallas() {
+    // Glass towers, seen across a belt of trees from the north of downtown.
+    for (let x = -180; x < 180; x += 0.8) {
+      block(random() < 0.5 ? '#99b1bc' : '#899cae', x, -0.8, 1 + random(), 1 + random() ** 3 * 3)
+    }
+    for (const [x, w, h] of [[-25, 4, 6], [-21, 3, 10], [-17, 3, 7], [-13, 3.2, 12], [-9, 2.8, 6],
+      [-5, 2.5, 4], [1, 2, 5], [4, 3, 6], [14, 3, 4], [18, 4, 8], [23, 3, 5]] as const) {
+      block('#475d72', x, 0, w, h)
+      block('#7895a9', x, 0, w * 0.67, h)
+      block('#b7c8ca', x, h, w, 0.12)
+      for (let y = 0; y < h; y += 0.26) {
+        block('#25324895', x, y, w, 0.07)
+        if (random() < 0.6) block('#ffce8b', x + random() * (w - 0.4), y, 0.35, 0.1)
+      }
+      if (x === -13) {
+        for (const offset of [0, 0.67, 1]) block('#75e8be', x + offset * w, 0, 0.1, h)
+        block('#75e8be', x, h, w, 0.13)
+      } else if (x === -21 || x === 18) {
+        shape('#86a2b3', x, h, x + w * 0.67, h + 1.8, x + w, h)
+        block('#566880', x + w * 0.67, h, 0.09, 2.8)
+      }
+    }
+    // Reunion Tower's illuminated geodesic sphere.
+    for (const x of [9.6, 10, 10.4]) block('#435468', x, 0, 0.29, 6.7)
+    oval('#3d5267', 10.15, 7.5, 1.55, 1.55)
+    for (let j = -4; j <= 4; j++) {
+      const n = Math.round(Math.sqrt(1 - (j / 4.5) ** 2) * 8)
+      for (let i = 0; i <= n; i++) oval('#ffdfa2', 10.15 + (i * 2 - n) * 0.18, 7.5 + j * 0.33, 0.09, 0.08)
+    }
+    for (let x = -180; x < 180; x += 0.45) {
+      oval(random() < 0.5 ? '#45614c' : '#344c42', x, -0.2, 0.75, 0.5 + random() ** 3 * 1.5)
+    }
+    block('#60723e', -180, -1.35, 360, 0.75)
+    for (let i = 0; i < 1600; i++) block(i % 4 ? '#6986ca' : '#d6d3ad', random() * 360 - 180, -1.3 + random() * 0.5, 0.16, 0.09)
+  }
+
+  function burgos() {
+    // The cathedral's paired openwork spires rise above terracotta roofs.
+    block('#79473d', -16, 0, 10, 3.4)
+    shape('#af7653', -16.3, 3.4, -14, 4.8, -8, 4.8, -5.7, 3.4)
+    for (const x of [-13.7, -10.6]) {
+      block('#af7452', x - 0.7, 0, 1.4, 5.6)
+      block('#693e39', x + 0.36, 0, 0.34, 5.6)
+      for (const dx of [-0.38, 0]) oval('#482e32', x + dx, 4.68, 0.13, 0.5)
+      for (const y of [3.9, 5.42]) block('#efae6e', x - 0.86, y, 1.72, 0.14)
+      shape('#854b42', x - 0.75, 5.56, x, 9.1, x + 0.75, 5.56)
+      for (let i = 0; i < 6; i++) {
+        const w = 0.5 - i * 0.075, y = 5.75 + i * 0.44
+        shape('#f6b972', x - w, y, x, y + 0.3, x + w, y)
+      }
+      for (const dx of [-0.7, 0.7]) block('#73433a', x + dx, 5.5, 0.11, 0.93)
+    }
+    oval('#543132', -12.15, 3.1, 0.61, 0.61)
+    oval('#d8905c', -12.15, 3.1, 0.41, 0.41)
+    for (let x = -180; x < 180; x += 0.7 + random()) {
+      const y = 0.25 + random() * (1.1 + Math.cos(x * 0.48 + 1.7)), w = 1 + random()
+      block(random() < 0.5 ? '#e2a36f' : '#b47053', x, -0.8, w, y + 0.8)
+      shape('#833f37', x - 0.15, y, x + w * 0.45, y + 0.46, x + w + 0.15, y)
+      for (let i = 0.25; i < w; i += 0.45) block('#643431', x + i, y - 0.47, 0.16, 0.26)
+    }
+    block('#89573a', -180, -1.15, 360, 0.68)
+    for (let x = -180; x < 180; x += 0.6 + random() * 2.8) {
+      const h = Math.abs(x) < 6 ? 0.6 : 1 + random() ** 3 * 4
+      block('#493229', x, -1.1, 0.1, 0.8)
+      oval('#494332', x, h * 0.5 - 0.72, 0.16 + 0.07 * h, 0.5 * h)
+    }
+  }
 
   function temple() {
     for (let x = 20; x < 32; x += 1.2) {

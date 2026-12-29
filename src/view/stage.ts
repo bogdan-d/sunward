@@ -30,6 +30,7 @@ import { PlanetView } from './planet.ts'
 import { Post } from './post.ts'
 import { Scale } from './scale.ts'
 import { SectorView } from './sector.ts'
+import { Shoemaker } from './shoemaker.ts'
 import { Sky } from './sky.ts'
 import { SunView } from './sun.ts'
 import { Ejecta } from './supernova.ts'
@@ -109,6 +110,8 @@ export class Stage {
   readonly cutaway = new Cutaway()
   readonly observations = new Observations()
   gathering = false
+  impacts = false
+  private comet?: Shoemaker
   drawSector = false
   private readonly sector = new SectorView()
   private readonly original = new SectorView(true)
@@ -371,6 +374,14 @@ export class Stage {
       return
     }
     this.project()
+    if (this.impacts && !this.comet) {
+      this.comet = new Shoemaker()
+      this.scene.add(this.comet.group)
+    }
+    if (this.comet) {
+      this.comet.group.visible = this.impacts
+      if (this.impacts) this.comet.update(this, this.world)
+    }
     this.sector.update(this, this.world, this.drawSector)
     this.updateViews(dt)
     const sky = this.observations.unchangedSky
@@ -416,11 +427,11 @@ export class Stage {
     return [(V.x * 0.5 + 0.5) * this.width, (0.5 - V.y * 0.5) * this.height]
   }
 
-  rescale(value: number) {
+  rescale(value: number, spanKm?: number) {
     this.rig.rescale(() => {
       this.scale.realism = value
       if (this.rig.roam) this.place() // free flight needs the new locations before it can restore a close-up
-    })
+    }, spanKm)
   }
 
   /** Work out where everything is drawn. */

@@ -65,7 +65,7 @@ const RHO = 1.35
 /** Orbit a body, fly between worlds or steer freely. */
 export class Rig {
   readonly camera = new PerspectiveCamera(FOV, 1, 1e-6, 1e7)
-  panorama = false
+  panoramaFov = 0
   /** what the camera looks at, in drawn coordinates; the origin everything is rendered relative to */
   readonly target = new Vector3()
   private readonly pair = new Vector3()
@@ -85,7 +85,7 @@ export class Rig {
   /** where the picture is on its way there */
   private readonly shift = { right: 0, up: 0 }
   /** set while looking at the focus from another body: the field of view in degrees, and how far it is turned away, in radians */
-  telescope: { from: BodyId; fov: number; x: number; y: number } | null = null
+  telescope: { from: BodyId; fov: number; x: number; y: number; limb?: boolean } | null = null
   private readonly now: Shot = { yaw: 0.6, pitch: 0.42, reach: 400 }
   private readonly goal: Shot = { ...this.now }
   private readonly drift = { yaw: 0, pitch: 0 }
@@ -149,7 +149,7 @@ export class Rig {
     for (const s of this.flight ? [this.flight.start, this.flight.end] : [this.goal]) {
       s.yaw -= dx
       // In a ground panorama the horizon belongs to the viewer, not to the tabletop model.
-      if (!(this.panorama && calm.headset)) s.pitch = clamp(s.pitch + dy, -MAX_PITCH, MAX_PITCH)
+      if (!(this.panoramaFov && calm.headset)) s.pitch = clamp(s.pitch + dy, -MAX_PITCH, MAX_PITCH)
     }
   }
 
@@ -162,7 +162,7 @@ export class Rig {
   release(yaw: number, pitch: number) {
     this.held = false
     this.drift.yaw = this.roam ? 0 : -yaw
-    this.drift.pitch = this.roam || (this.panorama && calm.headset) ? 0 : pitch
+    this.drift.pitch = this.roam || (this.panoramaFov && calm.headset) ? 0 : pitch
   }
 
   zoom(factor: number) {
@@ -181,13 +181,22 @@ export class Rig {
   }
 
   /** Change how the scene is scaled without losing the view. */
-  rescale(change: () => void) {
+  rescale(change: () => void, spanKm?: number) {
     if (this.roam) {
       this.now.reach *= this.roam.rescale(this.scale, change)
       this.goal.reach = this.now.reach
       return
     }
     const shots = this.flight ? [this.now, this.goal, this.flight.end] : [this.now, this.goal]
+    // A wide shot of a local event must keep its outer edge in frame even at a planetary overview distance.
+    if (spanKm) {
+      const focus = this.world.get(this.focus).body
+      const old = this.scale.distance(focus, spanKm)
+      change()
+      const ratio = this.scale.distance(focus, spanKm) / old
+      for (const shot of shots) shot.reach = this.within(shot.reach * ratio)
+      return
+    }
     if (this.fitted?.shell) {
       change()
       this.refit()
@@ -283,6 +292,7 @@ export class Rig {
 
   /** Fly to a body. */
   fly(id: BodyId, shot: Partial<Shot> = {}, seconds?: number, keepPitch = false) {
+    this.bearing = null
     this.roam = null
     this.refit() // the shot is meant for the window as it is now, so it must not be fitted to it again
     this.drift.yaw = this.drift.pitch = 0
@@ -487,7 +497,7 @@ export class Rig {
     }
     this.idle += dt
     if (this.telescope) return this.updateTelescope()
-    camera.fov = this.panorama ? 52 : FOV
+    camera.fov = this.panoramaFov || FOV
     if (!this.roam) {
       this.refit()
       if (!calm.headset) this.followFlyby() // or the whole sky would turn around them
@@ -553,11 +563,14 @@ export class Rig {
   }
 
   private updateTelescope() {
-    const { from, fov, x, y } = this.telescope!
+    const { from, fov, x, y, limb } = this.telescope!
     this.target.copy(this.at(this.focus))
     this.eye.subVectors(this.at(from), this.target)
     this.camera.fov = damp(this.camera.fov, fov, 9, 1 / 60)
-    this.aim(this.camera, x, y)
+    // Keep a flyby centred on the changing limb, with manual panning relative to it.
+    const target = this.world.get(this.focus)
+    const angle = limb ? Math.asin(Math.min(1, target.body.radius / target.position.distanceTo(this.world.get(from).position))) : 0
+    this.aim(this.camera, x - angle, y)
   }
 
   private aim(camera: PerspectiveCamera, x = 0, y = 0) {

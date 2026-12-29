@@ -25,6 +25,19 @@ void main() {
   if (t1 <= t0) discard;
 
   vec4 seen = scatter(o, d, t0, t1, ground, STEPS);
+#ifdef PLUTO_HAZE
+  // Forward scattering in roughly 10 km strata. Fade them before they become subpixel.
+  float height = (sqrt(max(0.0, oo - b * b)) - 1.0) * 1188.3;
+  float stepKm = fwidth(height);
+  if (!ground && uStarCount > 0) {
+    float backlight = smoothstep(0.45, 0.88, dot(d, toBody * uDirection[0]));
+    float angle = dot(o + d * -b, vec3(0.,1.,0.));
+    float strata = sin(height * 0.54 + 1.2 * sin(height * 0.14 + angle) + .4 * sin(angle * 17.));
+    float haze = exp(-max(height, 0.0) / 64.0) * (1.0 - smoothstep(145.0, 200.0, height));
+    float layers = 1.0 + (0.32 * strata + 0.14 * sin(height * .85)) * (1.0 - smoothstep(2.0, 6.0, stepKm));
+    seen.rgb += vec3(0.027, 0.105, 0.28) * layers * haze * backlight * min(1.0, 2000.0 * uIntensity[0].g);
+  }
+#endif
   float veil = 1.0;
   behind = 0.0; // see paint.ts
   if (ground) for (int i = 0; i < uStarCount; i++) {

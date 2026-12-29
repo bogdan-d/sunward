@@ -1,9 +1,13 @@
-import { MathUtils, Scene, Vector3 } from 'three'
+import { MathUtils, Vector3 } from 'three'
 import { BODIES, body, type Body, type BodyId } from './data/bodies.ts'
 import type { Moment } from './data/moments.ts'
 import { ease } from './ease.ts'
 import { Clock, dateToUt, utToDate } from './sim/clock.ts'
 import { sector } from './sim/alignment.ts'
+import { EARTHRISE, SUNSETS, apolloObserver } from './sim/lunar-views.ts'
+import { PHOBOS_TRANSIT } from './sim/phobos-transit.ts'
+import { shoemakerObserver } from './sim/shoemaker.ts'
+import { shadowAxis } from './sim/solar-eclipse.ts'
 import { isHole, SOLAR_GM, type Change } from './sim/experiment.ts'
 import { alignment, epoch, planetaryBlackout, prepareScenario, SCENARIOS, skimOrbit, supernovaStar, type Scenario } from './sim/scenarios.ts'
 import { Sandbox, type Collision } from './sim/sandbox.ts'
@@ -14,9 +18,19 @@ import { AU, World } from './sim/world.ts'
 import { calm, type Rig, type Shot } from './view/camera.ts'
 import type { HeadsetMode } from './view/headset.ts'
 import { Stage } from './view/stage.ts'
-import { SolarEclipse } from './view/solar-eclipse.ts'
+import { EventViews } from './view/event-views.ts'
+import { shoemakerShot, TRAIN_EXTENT } from './view/shoemaker.ts'
 
 export type Viewpoint = 'arrival' | 'overhead' | 'line' | 'free' | 'orbit' | 'moon' | 'ground'
+  | 'chart' | 'system' | 'uranus' | 'neptune' | 'camera' | 'planet' | 'charon' | 'haze' | 'train'
+
+const crossing = { start: PHOBOS_TRANSIT.start - 6 / 86400, end: PHOBOS_TRANSIT.end + 4 / 86400 }
+
+function localWindow(scene?: Moment['scene']) {
+  if (scene === 'earthrise') return EARTHRISE
+  if (scene === 'sunsets') return SUNSETS
+  if (scene === 'phobos') return crossing
+}
 
 /** What a person can do here: go places, travel through time, look closer and throw things in. */
 export class App {
@@ -28,6 +42,11 @@ export class App {
   /** the moment being shown, if any */
   moment: Moment | null = null
   viewpoint: Viewpoint = 'arrival'
+  get guided() { return this.gathering || !!(this.moment?.eclipse || this.moment?.flyby || this.moment?.scene) }
+  get outsideRecording() {
+    const clip = localWindow(this.moment?.scene)
+    return !!clip && (this.world.ut < clip.start - 1e-9 || this.world.ut > clip.end + 1e-9)
+  }
   get gathering() { return !!this.moment?.gathering || this.history?.recipe?.name === alignment.name && this.wide && !this.aiming }
   touring = false
   /** the body about to be thrown in */
@@ -66,8 +85,7 @@ export class App {
   private dock: { realism: number; ut: number; sandbox: Sandbox | null; moment: Moment | null; viewpoint: Viewpoint; telescope: Rig['telescope']; headset: boolean } | null = null
   /** changes whenever something comes into being or goes */
   private present = 0
-  private readonly groundSky = new Scene()
-  private eclipse?: SolarEclipse
+  private readonly events = new EventViews()
 
   constructor(canvas: HTMLCanvasElement) {
     this.world.update(this.clock.ut, true)
@@ -94,7 +112,7 @@ export class App {
     if (this.ship) {
       const switched = this.dock?.headset !== stage.headset.on
       this.disembark()
-      if (switched && !this.roaming && (this.moment?.eclipse || this.gathering)) return this.frameEvent(this.viewpoint)
+      if (switched && !this.roaming && this.guided) return this.frameEvent(this.viewpoint)
       if (stage.headset.on && this.telescope) return this.visit(this.focus)
       return this.onChange()
     }
@@ -130,14 +148,25 @@ export class App {
     stage.scale.realism = 1
     stage.hovered = null
     const home = world.sandbox?.formation && world.get(firstSeed).exists ? firstSeed : 'earth'
-    const from = rig.roam?.nearest ?? (this.wide ? home : this.focus)
+    const from = rig.roam?.nearest ?? moment?.flyby ?? (this.wide ? home : this.focus)
     rig.release(0, 0)
     rig.ship = new Ship(world, from)
-    if (moment?.eclipse) {
+    if (moment?.flyby && world.get(moment.focus).passing?.planet === moment.flyby) {
+      const planet = world.get(moment.flyby), probe = world.get(moment.focus)
+      const offset = probe.position.clone().sub(planet.position).setLength(0.15)
+      rig.ship.arrive(planet, probe.position.clone().add(offset), world.motion(moment.focus))
+    } else if (moment?.eclipse) {
       const earth = world.get('earth'), moon = world.get('moon')
-      const offset = moon.position.clone().sub(earth.position).setLength(earth.body.radius * 2.45)
+      const offset = (shadowAxis(world) ?? moon.position.clone().sub(earth.position)).setLength(earth.body.radius * 2.45)
       rig.ship.arrive(earth, earth.position.clone().add(offset), world.motion('earth'))
       rig.ship.setAssist('hold')
+    } else if (moment?.scene === 'impact') {
+      const { at, face } = shoemakerObserver(world)
+      rig.ship.arrive(world.get('jupiter'), at, world.motion('jupiter'), face)
+      rig.ship.setAssist('hold')
+    } else if (moment?.scene === 'earthrise' && world.ut >= EARTHRISE.start && world.ut <= EARTHRISE.end) {
+      const { at, velocity } = apolloObserver(world)
+      rig.ship.arrive(world.get('moon'), at, velocity, world.get('earth').position)
     }
     stage.vessel!.board(rig.ship)
     const { sensitivity, arcade, speed } = stage.vessel!.inputs.settings
@@ -380,17 +409,22 @@ export class App {
     this.clock.gear = m.gear
     this.world.update(this.clock.ut, true)
     this.stage.place()
-    if (m.gathering || m.eclipse) return this.frameEvent(m.gathering ? 'overhead' : 'orbit')
+    if (m.gathering) return this.frameEvent('overhead')
+    if (m.eclipse || m.scene === 'sunsets') return this.frameEvent('orbit')
+    if (m.scene === 'parade') return this.frameEvent('chart')
+    if (m.scene === 'earthrise' || m.scene === 'phobos') return this.frameEvent('ground')
+    if (m.flyby || m.scene) return this.frameEvent('arrival')
     const { rig } = this.stage
     rig.fly(m.focus, m.sunward ? rig.sunward(m.focus, m.radii) : rig.compose(m.focus, m))
     this.onChange()
   }
 
   /** All observers share the same clock, including while paused or reversing. */
-  frameEvent(view: Viewpoint) {
+  frameEvent(view: Viewpoint): void {
     const { stage, world, moment } = this, { rig } = stage
     if (this.ship || this.aiming || this.clock.travelling) return
     if (view === 'arrival' && this.gathering) view = 'overhead'
+    if (view === 'ground' && this.outsideRecording) view = 'orbit'
     ++this.trip
     if (this.telescope) {
       rig.leaveTelescope()
@@ -413,18 +447,46 @@ export class App {
         : { yaw: arc.start + arc.width / 2 - (aspect < 1 ? Math.PI / 2 : Math.PI), pitch: 1.54,
           reach: reach * (stage.headset.on ? 1.75 : aspect < 1 ? Math.max(5.1, 2.45 / aspect) : 3.32 / Math.min(1.38, aspect)) }
       rig.fly('sun', shot, 0.01, true)
-    } else if (view === 'moon' && !stage.headset.on) {
-      this.before.realism = stage.scale.realism
-      this.setRealism(1)
+    } else if (view === 'system') {
+      this.wide = true
+      rig.fly('sun', stage.wideShot(), 0.01)
+    } else if (view === 'ground' || view === 'chart') {
       this.wide = false
-      rig.lookFrom('moon', 'earth', 4)
-    } else if (view === 'moon' || view === 'orbit' || view === 'ground') {
+      const west = view === 'ground' && moment?.scene === 'parade'
+      const pitch = stage.headset.on ? 0.1 : view === 'chart' ? 0.03 : west ? -0.18 : -0.15
+      const yaw = west ? 0.09 : 0
+      rig.fly(moment?.focus ?? 'earth', { yaw, pitch }, 0.01, true)
+    } else if (view === 'moon' || view === 'uranus' || view === 'neptune' || view === 'camera' || view === 'charon' || view === 'haze') {
+      const from = view === 'moon' ? 'moon' : view === 'camera' || view === 'charon' || view === 'haze' ? moment?.focus : 'earth'
+      const target = view === 'camera' || view === 'haze' ? moment?.flyby : view === 'moon' ? 'earth' : view
+      if (!from || !target || !world.get(from).exists) return this.frameEvent('arrival')
       this.wide = false
-      const direction = world.get('moon').position.clone().sub(world.get('earth').position).normalize()
-      const shot = rig.sunward('earth', 4.2)
-      if (view === 'moon') Object.assign(shot, { yaw: Math.atan2(direction.x, direction.z), pitch: Math.asin(direction.y) })
-      if (view === 'ground') Object.assign(shot, { yaw: 0, pitch: stage.headset.on ? 0.1 : -0.15 })
-      rig.fly('earth', shot, 0.01, true)
+      if (stage.headset.on) {
+        const d = world.get(from).position.clone().sub(world.get(target).position).normalize()
+        const shot = rig.compose(target, view === 'haze' ? { radii: 1.65 } : {})
+        rig.fly(target, { ...shot, yaw: Math.atan2(d.x, d.z), pitch: Math.asin(d.y) }, 0.01, true)
+      } else {
+        this.before.realism = stage.scale.realism
+        this.setRealism(1)
+        rig.lookFrom(from, target, view === 'moon' ? 4 : undefined)
+        if (view === 'haze' && rig.telescope) {
+          rig.telescope.limb = true
+          rig.camera.fov = rig.telescope.fov *= 0.17
+        }
+      }
+    } else if (moment?.scene === 'impact' && (view === 'arrival' || view === 'train')) {
+      this.wide = false
+      rig.fly('jupiter', shoemakerShot(stage, view === 'train'), 0.01, true)
+    } else if (view === 'orbit' || view === 'planet') {
+      this.wide = false
+      const focus = moment?.flyby ?? moment?.focus ?? 'earth'
+      const shot = view === 'planet' ? rig.compose(focus, { beside: focus === 'pluto' ? 'charon' : undefined }) : rig.sunward(focus, 4.2)
+      const axis = moment?.eclipse && shadowAxis(world)
+      if (axis) {
+        shot.yaw = Math.atan2(axis.x, axis.z)
+        shot.pitch = Math.asin(axis.y)
+      }
+      rig.fly(focus, shot, 0.01, true)
     } else if (moment) {
       this.wide = false
       rig.fly(moment.focus, moment.sunward ? rig.sunward(moment.focus, moment.radii) : rig.compose(moment.focus, moment), 0.01)
@@ -432,14 +494,20 @@ export class App {
     this.onChange()
   }
 
-  jumpEvent(ut: number, pause = true) {
+  jumpEvent(ut: number, pause = true, view = this.viewpoint) {
     if (!this.moment || this.ship || this.world.sandbox) return
     ++this.trip
     this.clock.set(ut)
     this.clock.paused = pause
     if (!pause) this.clock.gear = this.moment.gear
     this.world.update(this.clock.ut, true)
-    this.frameEvent(this.viewpoint)
+    this.frameEvent(view)
+  }
+
+  compareGathering(moment: Moment) {
+    if (!this.moment?.gathering || !moment.gathering || !moment.peak) return
+    this.moment = moment
+    this.jumpEvent(dateToUt(Date.parse(moment.peak)), true, 'overhead')
   }
 
   makeExact() {
@@ -456,7 +524,7 @@ export class App {
   /** Stop talking about the moment and describe the world instead. */
   dismiss() {
     ++this.trip
-    if (this.viewpoint === 'ground') this.frameEvent('orbit')
+    if (this.viewpoint === 'ground' || this.viewpoint === 'chart') this.frameEvent('orbit')
     this.moment = null
     this.viewpoint = 'arrival'
     this.onChange()
@@ -677,7 +745,7 @@ export class App {
   }
 
   async goTo(date: Date) {
-    if (this.viewpoint === 'ground') this.frameEvent('orbit')
+    if (this.viewpoint === 'ground' || this.viewpoint === 'chart') this.frameEvent('orbit')
     const trip = ++this.trip // a moment still on its way must not take us off to its own date
     this.forget()
     this.moment = null
@@ -699,7 +767,11 @@ export class App {
   /** 0 is the model, 1 is real proportions. */
   setRealism(x: number) {
     this.morph = null
-    this.stage.rescale(MathUtils.clamp(x, 0, 1))
+    this.rescale(MathUtils.clamp(x, 0, 1))
+  }
+
+  private rescale(x: number) {
+    this.stage.rescale(x, this.viewpoint === 'train' ? TRAIN_EXTENT : undefined)
   }
 
   morphTo(x: number) {
@@ -748,16 +820,8 @@ export class App {
     else this.advance(dt)
     this.stage.gathering = this.gathering && !this.ship && !this.roaming && !this.clock.travelling
     this.stage.drawSector = this.stage.gathering && this.viewpoint !== 'line'
-    const ground = this.viewpoint === 'ground' && this.moment?.eclipse
-    this.stage.rig.panorama = !!ground
-    this.stage.panorama = ground ? this.groundSky : null
-    if (ground) {
-      if (!this.eclipse) {
-        this.eclipse = new SolarEclipse()
-        this.groundSky.add(this.eclipse.group)
-      }
-      this.eclipse.update(this.world.ut, ground)
-    }
+    this.stage.impacts = (this.dock?.moment ?? this.moment)?.scene === 'impact' && !this.clock.travelling
+    this.events.update(this.stage, this.world, this.moment, this.viewpoint)
     this.stage.update(dt)
     beforeRender?.()
     this.stage.render()
@@ -768,8 +832,21 @@ export class App {
     if (this.boarding && this.boarding === this.trip) return
     if (!this.editing) clock.tick(this.slow ? dt / 4 : dt)
     const previous = world.ut, revision = world.sandbox?.revision
+    // Pause on the last available frame in either direction. Continuing leaves the recording.
+    const clip = !clock.travelling && localWindow(this.moment?.scene)
+    const outside = clip && this.outsideRecording
+    if (clip && this.viewpoint === 'ground') {
+      if ((previous < clip.end && clock.ut >= clip.end) || (previous > clip.start && clock.ut <= clip.start)) {
+        clock.set(clock.ut >= clip.end ? clip.end : clip.start)
+        clock.paused = true
+      }
+    }
     let successor = this.focus
     world.update(clock.ut, false, true, this.editing || clock.paused ? 0 : this.slow ? dt / 4 : dt)
+    if (clip && outside !== this.outsideRecording) {
+      if (this.viewpoint === 'ground') this.frameEvent('orbit')
+      else this.onChange()
+    }
     if (world.sandbox) {
       const history = this.history
       if (history && history.direction * (clock.ut - previous) < 0 && world.ut === history.start) clock.paused = true
@@ -789,7 +866,7 @@ export class App {
       const m = this.morph
       m.t = calm.matches ? 1 : Math.min(1, m.t + dt / 2.6)
       const x = MathUtils.lerp(m.from, m.to, ease(m.t))
-      stage.rescale(x)
+      this.rescale(x)
       if (m.t === 1) this.morph = null
     }
     if (this.touring && !this.editing) this.stepTour(dt)

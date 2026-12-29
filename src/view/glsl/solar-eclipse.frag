@@ -3,7 +3,8 @@ uniform vec3 uSun, uRight, uMoon;
 uniform float uRadius, uLight, uCorona, uFlash, uRoll;
 uniform vec2 uFlow;
 uniform sampler2D uShore;
-uniform bool uNile;
+uniform int uSite;
+const int NILE = 1, DALLAS = 2, BURGOS = 3;
 
 float hash(vec2 p) {
   vec3 q = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
@@ -24,6 +25,14 @@ vec3 air(float h, float facing) {
   dusk += vec3(.38, .069, .008) * exp(-16. * h) + vec3(.56, .22, .066) * exp(-40. * h);
   vec3 noon = mix(vec3(.018, .15, .45), vec3(.87, .71, .51), exp(-8. * h));
   noon += vec3(.34, .27, .16) * (.009 / (.01 + 1. - facing));
+  if (uSite == BURGOS) {
+    // At sunset the warm western sky remains bright below the Moon's shadow.
+    float west = max(0., facing);
+    float low = 1. - smoothstep(.02, .32, uSun.y);
+    noon = mix(noon, mix(vec3(.075, .12, .32), vec3(1.6, .36, .053), exp(-4. * h))
+      + vec3(1.25, .6, .13) * (.014 / (.014 + 1. - facing)), low);
+    dusk += vec3(.36, .069, .045) * exp(-10. * h) * west;
+  }
   return mix(dusk, noon, uLight);
 }
 
@@ -74,15 +83,13 @@ vec4 shore(float u, float degreesUp, float lod) {
   return land;
 }
 
-vec3 landscape(vec3 ray, float facing, vec3 sky) {
+vec3 landscape(vec3 ray, float facing, vec3 sky, float lod) {
   float angle = degrees(asin(clamp(ray.y, -1., 1.)));
   float u = .5 + atan(ray.x, -ray.z) / 6.2831853;
-  // Use the ray's footprint. At the back of the panorama the longitude derivative crosses a whole texture.
-  float lod = max(0., log2(500. * length(fwidth(ray))));
   if (angle < -.65) {
     vec2 ground = ray.xz / -ray.y;
     float bank = length(ground);
-    if (uNile && bank > 3.6) {
+    if (uSite == NILE && bank > 3.6) {
       vec2 at = vec2(u * 290., log(bank) * 52.);
       float wave = ripple(at + uFlow) * .66 + ripple(at * 2.8 - uFlow) * .34;
       float mirror = max(0., -angle - 1.5 + (wave - .5) * 4.);
@@ -92,13 +99,19 @@ vec3 landscape(vec3 ray, float facing, vec3 sky) {
       sky = mix(vec3(.012, .038, .049) * (.24 + uLight), reflection, .28 + wave * .34);
       float glitter = smoothstep(.58, .92, wave) * exp(-65. * (1. - reflected));
       sky += mix(vec3(.13, .17, .24), vec3(2.6, 1.8, .87), uLight) * glitter;
+    } else if (uSite == DALLAS || uSite == BURGOS) {
+      vec3 field = uSite == DALLAS ? vec3(.115, .165, .042) : vec3(.43, .18, .044);
+      float furrows = ripple(ground * vec2(.8, 3.));
+      float grass = ripple(ground * 14.);
+      float detail = 1. - smoothstep(5., 28., bank);
+      sky = mix(vec3(.007, .01, .012), field, uLight) * (.9 + (.55 * furrows + .42 * grass - .4) * detail);
     } else {
       vec2 stone = ground * 1.8;
       stone.x += .5 * mod(floor(stone.y), 2.);
       vec2 edge = abs(fract(stone) - .5);
       float joint = smoothstep(.479, .5, max(edge.x, edge.y));
       float sand = .75 + .19 * hash(floor(stone)) + .14 * ripple(ground * 38.) - .39 * joint;
-      if (uNile) sand *= 1. - .32 * smoothstep(3.49, 3.6, bank);
+      if (uSite == NILE) sand *= 1. - .32 * smoothstep(3.49, 3.6, bank);
       else sand = .68 + .23 * ripple(ground * 3.);
       sky = sand * mix(vec3(.012, .009, .011), vec3(.48, .27, .135), uLight);
     }
@@ -118,6 +131,8 @@ void main() {
     vec2 p = vec2(dot(ray, uRight), dot(ray, cross(uRight, uSun))) / (uRadius * facing);
     sky = eclipse(sky, p);
   }
-  if (ray.y < .343) sky = landscape(ray, facing, sky);
+  // Compute derivatives before the horizon test so a pixel quad straddling it uses a consistent mip level.
+  float lod = max(0., log2(500. * length(fwidth(ray))));
+  if (ray.y < .343) sky = landscape(ray, facing, sky, lod);
   gl_FragColor = vec4(sky * mix(vec3(.025, .09, .18), vec3(1.), smoothstep(-.22, -.02, uSun.y)), 1.);
 }

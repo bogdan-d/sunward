@@ -87,6 +87,8 @@ export function panel(app: App, saves: FlightSaves) {
 
   const go = (b: Body, x: number, y: number, w: number): Button => ({ x, y, w, text: b.name, on: !app.wide && b.id === app.focus, press: () => void app.visit(b.id) })
   let changing = false, confirming: BodyId | null = null, offset = 0
+  let momentsPage = 0
+  const moments = MOMENTS.filter(m => !m.from), perPage = 12
   let tuning: BodyId | null = null
   let scenario: Scenario | null = null, values: number[] = [], replacing = false
   const choose = (preset: Scenario) => {
@@ -445,7 +447,12 @@ export function panel(app: App, saves: FlightSaves) {
       ])
     } else if (page === 'Moments') {
       const event = guide(app)
-      column(left, event ? half : 2 * half, MOMENTS.filter((m) => !m.from).map((m) => ({ lead: m.when.slice(0, 4), text: m.title, on: app.moment === m, press: () => void app.relive(m) })))
+      const start = momentsPage * perPage
+      column(left, event ? half : 2 * half, [
+        ...moments.slice(start, start + perPage).map(m => ({ lead: m.when.slice(0, 4), text: m.title, on: app.moment === m, press: () => void app.relive(m) })),
+        start ? { text: '‹ Earlier moments', press: () => momentsPage-- } : null,
+        start + perPage < moments.length ? { text: 'Later moments ›', press: () => momentsPage++ } : null,
+      ])
       if (event) column(right, half, event.actions)
     } else if (page === 'Experiment' && scenario) {
       const preset = scenario
@@ -778,6 +785,7 @@ export function panel(app: App, saves: FlightSaves) {
 
   const at = new Vector3(), way = new Vector3(), turn = new Quaternion()
   let piloting = false
+  let lastMoment = app.moment
   return {
     mesh: board.mesh,
     height: HEIGHT,
@@ -824,7 +832,8 @@ export function panel(app: App, saves: FlightSaves) {
         mount.follow(headset.hands, headset.face, dt)
       else mount.holder = undefined
       if (!mount.holder) forward(planning, held)
-      if (!board.mesh.visible || (piloting === !!app.ship && ticks++ % 8)) return
+      if (!board.mesh.visible || (piloting === !!app.ship && lastMoment === app.moment && ticks++ % 8)) return
+      lastMoment = app.moment
       piloting = !!app.ship
       draw()
       const { name } = GEARS[Math.abs(clock.gear)]!

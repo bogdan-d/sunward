@@ -1,6 +1,19 @@
 import { Body, Equator, Horizon, KM_PER_AU, MakeTime, Observer } from 'astronomy-engine'
 import { body } from '../data/bodies.ts'
 import { dateToUt } from './clock.ts'
+import type { World } from './world.ts'
+
+/** Surface normal where the shadow axis first meets the globe. This keeps a sunset eclipse clear of the limb. */
+export function shadowAxis(world: World) {
+  const earth = world.get('earth'), moon = world.get('moon')
+  const ray = moon.position.clone().sub(world.get('sun').position).normalize()
+  const offset = moon.position.clone().sub(earth.position)
+  const distance = -offset.dot(ray)
+  if (distance <= 0) return
+  offset.addScaledVector(ray, distance)
+  const halfChord2 = earth.body.radius ** 2 - offset.lengthSq()
+  if (halfChord2 >= 0) return offset.addScaledVector(ray, -Math.sqrt(halfChord2)).normalize()
+}
 
 /** Degrees north and east, metres above sea level. Contacts use the same UT days since J2000 as Clock. */
 export interface EclipseObserver {
@@ -8,7 +21,7 @@ export interface EclipseObserver {
   latitude: number
   longitude: number
   height: number
-  landscape?: 'nile'
+  landscape?: 'nile' | 'dallas' | 'burgos'
   firstContact: number
   totalityStart: number
   peak: number
@@ -16,9 +29,26 @@ export interface EclipseObserver {
   lastContact: number
 }
 
-const egypt = (utc: string) => dateToUt(Date.parse(`2027-08-02T${utc}Z`))
+const on = (date: string) => (utc: string) => dateToUt(Date.parse(`${date}T${utc}Z`))
+const texas = on('2024-04-08'), spain = on('2026-08-12'), egypt = on('2027-08-02')
 
-// Local contacts from the GSFC elements below, rounded to the second. Greatest eclipse worldwide is later, at 10:06:38 UT.
+// Local contacts from the GSFC elements below, rounded to the second. Heights are metres above sea level.
+// Dallas, National Weather Service point forecast (505 ft). https://forecast.weather.gov/MapClick.php?lat=32.8&lon=-96.78
+export const TEXAS: EclipseObserver = {
+  name: 'Dallas', latitude: 32.8, longitude: -96.78, height: 154, landscape: 'dallas',
+  firstContact: texas('17:23:20'), totalityStart: texas('18:40:46'), peak: texas('18:42:40'),
+  sunlightReturn: texas('18:44:35'), lastContact: texas('20:02:42'),
+}
+
+// Burgos–Villafría, AEMET station 2331. Geometric last contact is below the horizon, after sunset.
+// https://www.aemet.es/documentos/es/noticias/2017/03/semanasanta2017.pdf#page=2
+export const SPAIN: EclipseObserver = {
+  name: 'Burgos', latitude: 42.35611, longitude: -3.62139, height: 891, landscape: 'burgos',
+  firstContact: spain('17:33:20'), totalityStart: spain('18:28:22'), peak: spain('18:29:14'),
+  sunlightReturn: spain('18:30:05'), lastContact: spain('19:21:39'),
+}
+
+// Greatest eclipse worldwide is later, at 10:06:38 UT.
 // https://eclipse.gsfc.nasa.gov/SEpath/SEpath2001/SE2027Aug02Tpath.html
 export const LUXOR: EclipseObserver = {
   name: 'Luxor', latitude: 25.7, longitude: 32.64, height: 80, landscape: 'nile',
@@ -28,38 +58,63 @@ export const LUXOR: EclipseObserver = {
 
 const DEG = Math.PI / 180
 const { sin, cos, tan, atan, atan2, asin, hypot, sqrt } = Math
-const T0 = egypt('10:00:00'), DELTA_T = 71.7
 type Site = Pick<EclipseObserver, 'latitude' | 'longitude' | 'height'>
 
-// Eclipse predictions by Fred Espenak, NASA's GSFC. The polynomials cover 07–13 TT on 2 August 2027, in hours from 10 TT.
-// https://eclipse.gsfc.nasa.gov/SEbeselm/SEbeselm2001/SE2027Aug02Tbeselm.html
-function egyptShadow(t: number, site: Site) {
-  const x = -0.019645 + t * (0.5447105 + t * (-0.0000444 - t * 0.0000091))
-  const y = 0.160063 + t * (-0.2111569 + t * (-0.0001217 + t * 0.0000037))
-  const dec = (17.76247 + t * (-0.010181 - t * 0.000004)) * DEG
-  const hour = (328.42249 + t * 15.002093 + site.longitude - DELTA_T / 239.346) * DEG // sidereal seconds per degree
+// Eclipse Predictions by Fred Espenak, NASA's GSFC. Coefficients in ascending powers of hours from t0 TT, valid for ±3 h.
+const elements = [
+  { // https://eclipse.gsfc.nasa.gov/SEbeselm/SEbeselm2001/SE2024Apr08Tbeselm.html
+    t0: texas('18:00:00'), deltaT: 70.6, sunArcsec: 958.2,
+    x: [-0.318157, 0.5117105, 0.0000326, -0.0000085], y: [0.219747, 0.2709586, -0.0000594, -0.0000047],
+    d: [7.58620, 0.014844, -0.000002], mu: [89.59122, 15.004084],
+    l1: [0.535813, 0.0000618, -0.0000128], l2: [-0.010274, 0.0000615, -0.0000127],
+    tanF1: 0.0046683, tanF2: 0.0046450,
+  },
+  { // https://eclipse.gsfc.nasa.gov/SEbeselm/SEbeselm2001/SE2026Aug12Tbeselm.html
+    t0: spain('18:00:00'), deltaT: 71.4, sunArcsec: 947,
+    x: [0.475593, 0.5189288, -0.0000773, -0.0000088], y: [0.771161, -0.2301664, -0.0001245, 0.0000037],
+    d: [14.79667, -0.012065, -0.000003], mu: [88.74776, 15.003093],
+    l1: [0.537954, 0.0000940, -0.0000121], l2: [-0.008142, 0.0000935, -0.0000121],
+    tanF1: 0.0046141, tanF2: 0.0045911,
+  },
+  { // https://eclipse.gsfc.nasa.gov/SEbeselm/SEbeselm2001/SE2027Aug02Tbeselm.html
+    t0: egypt('10:00:00'), deltaT: 71.7, sunArcsec: 945.5,
+    x: [-0.019645, 0.5447105, -0.0000444, -0.0000091], y: [0.160063, -0.2111569, -0.0001217, 0.0000037],
+    d: [17.76247, -0.010181, -0.000004], mu: [328.42249, 15.002093],
+    l1: [0.530596, 0.0000138, -0.0000128], l2: [-0.015464, 0.0000137, -0.0000128],
+    tanF1: 0.0046064, tanF2: 0.0045834,
+  },
+] as const
+
+function shadow(t: number, site: Site, e: typeof elements[number]) {
+  const at = ([a, b, c = 0, d = 0]: readonly [number, number, number?, number?]) => a + t * (b + t * (c + t * d))
+  const x = at(e.x), y = at(e.y), dec = at(e.d) * DEG
+  const hour = (at(e.mu) + site.longitude - e.deltaT / 239.346) * DEG // sidereal seconds per degree
   const lat = site.latitude * DEG, reduced = atan(0.99664719 * tan(lat)), height = site.height / 6378137
   const polar = 0.99664719 * sin(reduced) + height * sin(lat), radial = cos(reduced) + height * cos(lat)
   // Project the observer onto the plane normal to the shadow axis, in equatorial Earth radii.
   const east = x - radial * sin(hour)
   const north = y - polar * cos(dec) + radial * cos(hour) * sin(dec)
   const depth = polar * sin(dec) + radial * cos(hour) * cos(dec)
-  const outer = 0.530596 + t * (0.0000138 - t * 0.0000128) - depth * 0.0046064
-  const inner = -0.015464 + t * (0.0000137 - t * 0.0000128) - depth * 0.0045834
+  const outer = at(e.l1) - depth * e.tanF1
+  const inner = at(e.l2) - depth * e.tanF2
   const radius = (outer + inner) / 2
   // The field turns rapidly near the zenith. Rotate celestial east/north into the viewer's right/up.
   const q = atan2(sin(hour), tan(lat) * cos(dec) - sin(dec) * cos(hour))
   return {
     parallacticAngle: q,
     right: (north * sin(q) - east * cos(q)) / radius, up: (east * sin(q) + north * cos(q)) / radius,
-    moonRatio: (outer - inner) / (2 * radius), sunRadius: 945.5 / 3600 * DEG, // tabulated 15′45.5″ at maximum
+    moonRatio: (outer - inner) / (2 * radius), sunRadius: e.sunArcsec / 3600 * DEG,
     altitude: asin(sin(lat) * sin(dec) + cos(lat) * cos(dec) * cos(hour)) / DEG,
     azimuth: 180 + atan2(sin(hour), cos(hour) * sin(lat) - tan(dec) * cos(lat)) / DEG,
   }
 }
 
-/** Outside the published interval, follow the same ephemeris as the rest of the sky. */
+/** Outside the published intervals, follow the same ephemeris as the rest of the sky. */
 function apparentDiscs(ut: number, site: Site) {
+  for (const e of elements) {
+    const t = (ut - e.t0) * 24 + e.deltaT / 3600
+    if (Math.abs(t) <= 3) return shadow(t, site, e)
+  }
   const observer = new Observer(site.latitude, site.longitude, site.height), time = MakeTime(ut)
   const sun = Equator(Body.Sun, time, observer, true, true), moon = Equator(Body.Moon, time, observer, true, true)
   const { altitude, azimuth } = Horizon(time, observer, sun.ra, sun.dec)
@@ -86,8 +141,7 @@ function covered(radius: number, distance: number) {
 
 /** Sun altitude/azimuth in degrees, angular radius and field rotation in radians. Moon offsets and radius in apparent solar radii. */
 export function solarEclipseAt(ut: number, observer: Site = LUXOR) {
-  const t = (ut - T0) * 24 + DELTA_T / 3600
-  const sky = Math.abs(t) <= 3 ? egyptShadow(t, observer) : apparentDiscs(ut, observer)
+  const sky = apparentDiscs(ut, observer)
   const distance = hypot(sky.right, sky.up)
   return { ...sky, obscuration: covered(sky.moonRatio, distance), total: distance <= sky.moonRatio - 1 }
 }

@@ -113,7 +113,7 @@ addEventListener('resize', () => {
   const turned = tall !== innerHeight > innerWidth
   tall = innerHeight > innerWidth
   if (turned && app.wide && !app.ship && !app.roaming && !app.aiming && !app.clock.travelling) {
-    if (app.gathering) app.frameEvent(app.viewpoint === 'line' ? 'line' : 'overhead')
+    if (app.guided) app.frameEvent(app.viewpoint)
     else void app.overview(1)
   }
 })
@@ -126,7 +126,7 @@ stage.headset.onChange = (worn, report) => {
   roam.update()
   if (report) void bar.diagnostics(report)
   if (app.ship) return
-  if ((app.moment?.eclipse || app.gathering) && !app.roaming) return app.frameEvent(app.viewpoint)
+  if (app.guided && !app.roaming) return app.frameEvent(app.viewpoint)
   if (!worn) return
   stage.rig.release(0, 0) // the last push of a mouse must not keep turning the world around them
   if (app.wide && !app.roaming) stage.rig.fly('sun', stage.wideShot()) // a headset has its own view of the whole
@@ -171,7 +171,7 @@ document.body.toggleAttribute('data-ready', true)
 
 /** What the text leaves free. On a phone it covers the lower part of the picture, or the left when held sideways, as in style.css. */
 function room(): Room {
-  const text = (!app.wide || app.gathering) && !isQuiet()
+  const text = (!app.wide || app.guided) && !isQuiet()
   if (innerHeight <= 520) return { right: text ? 158 / innerHeight : 0, up: text ? app.gathering ? 0.105 : 0.045 : 0, back: 1.35, beside: 'right' }
   if (innerWidth <= 860) return { right: 0, up: text ? app.gathering ? 0.08 : 0.17 : 0, back: 1, beside: 'above' }
   return { right: 0, up: 0, back: 1, beside: 'left' }

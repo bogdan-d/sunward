@@ -160,7 +160,10 @@ export class PlanetView {
         paint({
           uniforms: { ...shared, ...air, uGap: { value: 0 } },
           // a headset gets by with half as many, except through thick haze
-          defines: veiled ? { STEPS: profile.mie[0] > 0.3 ? 16 : 8, VEILED: '' } : { STEPS: id === 'earth' ? 22 : 16 },
+          defines: {
+            ...(veiled ? { STEPS: profile.mie[0] > 0.3 ? 16 : 8, VEILED: '' } : { STEPS: id === 'earth' ? 22 : 16 }),
+            ...(id === 'pluto' && { PLUTO_HAZE: '' }),
+          },
           vertexShader: shellVert,
           fragmentShader: lightGlsl + airGlsl + scatterGlsl + shellFrag,
           side: FrontSide, depthWrite: false, transparent: true,
