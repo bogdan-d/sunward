@@ -3,7 +3,8 @@ import { body } from '../data/bodies.ts'
 import { MOMENTS } from '../data/moments.ts'
 import { dateToUt } from '../sim/clock.ts'
 import { sector } from '../sim/alignment.ts'
-import { alignment, planetaryBlackout } from '../sim/scenarios.ts'
+import { alignment, planetaryBlackout, type Scenario } from '../sim/scenarios.ts'
+import { studyGuide } from './studies.ts'
 import { solarEclipseAt } from '../sim/solar-eclipse.ts'
 import { blackoutMetrics } from '../sim/blackout.ts'
 import { paradeAt } from '../sim/parade.ts'
@@ -29,9 +30,10 @@ export interface Guide {
 }
 
 /** One set of views and transport controls for the page and the wrist menu. */
-export function guide(app: App): Guide | undefined {
+export function guide(app: App, adjust?: (preset: Scenario) => void): Guide | undefined {
   const { moment, history } = app
   if (app.ship || app.aiming || app.clock.travelling) return
+  if (app.study) return studyGuide(app, app.study, adjust)
   const view = (text: string, key: Viewpoint): Action => ({
     text, on: app.viewpoint === key, press: () => app.frameEvent(key),
   })

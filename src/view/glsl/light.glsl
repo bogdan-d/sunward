@@ -51,24 +51,69 @@ float uncovered(float b, float d) {
   return clamp(1.0 - lens / PI, 0.0, 1.0);
 }
 
-// Sunlight reaching point p, 0 in full eclipse.
-vec3 sunlight(vec3 p, int star) {
-  vec3 light = uIntensity[star];
-  for (int i = 0; i < uOccluderCount[star]; i++) {
-    // Both discs shift across the sky as we move from the subsolar point to the limb.
-    vec3 localSun = uDirection[star] - p * uStarParallax[star];
-    float solarRange = length(localSun);
-    vec3 sun = localSun / solarRange;
+// The common part of two silhouettes, clipped to the solar disc. See sharedCoverage in shadow.ts.
+float sharedCoverage(float a, float b, float da, float db, float d, float fa, float fb) {
+  if (d >= a + b) return 0.0;
+  if (d <= abs(a - b)) return min(fa, fb);
+  float aa = a * a, bb = b * b;
+  float lens = aa * (1.0 - uncovered(b / a, d / a));
+  float upper = min(min(fa, fb), lens);
+  if (da + a <= 1.0 || db + b <= 1.0) return upper;
+
+  // Only here do both silhouettes cut the solar limb. Classify their common chords.
+  float xx = da * da, yy = db * db, xy = (xx + yy - d * d) * 0.5;
+  float det = max(0.0, xx * yy - xy * xy);
+  float x = xx + 1.0 - aa, y = yy + 1.0 - bb;
+  float u = x * yy - y * xy, v = y * xx - x * xy, w = 2.0 * det - u - v;
+  float lower = clamp(max(fa + fb - 1.0, max(fa - aa, fb - bb) + lens), 0.0, upper);
+  if (det == 0.0 || x * u + y * v >= 4.0 * det) return u * v * w <= 0.0 ? upper : lower;
+  float atSun = acos(clamp(xy / (da * db), -1.0, 1.0));
+  float atA = acos(clamp((xx - xy) / (da * d), -1.0, 1.0));
+  float sectors = atSun + aa * atA + bb * (PI - atSun - atA);
+  return clamp(0.5 * (fa + fb + lens + (sqrt(det) - sectors) / PI), lower, upper);
+}
+
+float visibleSun(vec3 p, int star) {
+  // All discs shift across the sky as we move from the subsolar point to the limb.
+  vec3 localSun = uDirection[star] - p * uStarParallax[star];
+  float solarRange = length(localSun);
+  vec3 sun = localSun / solarRange;
+  float size = asin(min(uStarSize[star] / solarRange, 1.0));
+  int count = uOccluderCount[star];
+  vec3 first = vec3(0.0);
+  float a = 0.0, da = 0.0, hidden = 0.0;
+  for (int i = 0; i < count; i++) {
     vec4 body = uOccluders[star * MAX_OCCLUDERS + i];
     vec3 to = body.xyz - p;
     float range = length(to);
     vec3 dir = to / range;
     if (dot(dir, sun) <= 0.0) continue;
-    float size = asin(min(uStarSize[star] / solarRange, 1.0));
-    float apart = 2.0 * asin(clamp(0.5 * length(dir - sun), 0.0, 1.0));
-    float seen = uncovered(asin(min(body.w / range, 1.0)) / size, apart / size);
-    light *= mix(uRefracted, vec3(1.0), seen);
+    float b = asin(min(body.w / range, 1.0)) / size;
+    float db = 2.0 * asin(clamp(0.5 * length(dir - sun), 0.0, 1.0)) / size;
+    float seen = uncovered(b, db);
+    if (count == 1 || seen == 0.0) return seen;
+    if (seen == 1.0) continue;
+    if (hidden == 0.0) {
+      first = dir;
+      a = b;
+      da = db;
+      hidden = 1.0 - seen;
+    } else if (a > 0.0) {
+      float d = 2.0 * asin(clamp(0.5 * length(dir - first), 0.0, 1.0)) / size;
+      hidden += 1.0 - seen - sharedCoverage(a, b, da, db, d, hidden, 1.0 - seen);
+      a = 0.0;
+    } else {
+      // Approximate any further simultaneous transits independently.
+      hidden += (1.0 - hidden) * (1.0 - seen);
+    }
   }
+  return max(0.0, 1.0 - hidden);
+}
+
+// Sunlight reaching point p, 0 in full eclipse.
+vec3 sunlight(vec3 p, int star) {
+  vec3 light = uIntensity[star];
+  if (uOccluderCount[star] > 0) light *= mix(uRefracted, vec3(1.0), visibleSun(p, star));
   #ifdef DEBRIS_SHADOW
   float up = dot(uDirection[star], uDebrisFrame[1]);
   if (uDebris.z > 0.0 && abs(up) > 0.001) {

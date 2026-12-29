@@ -1,7 +1,7 @@
 import { CustomBlending, Mesh, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, Vector3 } from 'three'
 import { paint } from './paint.ts'
 
-/** A black hole for a headset, which has no time to bend the light around it as `Post` does: its shadow, and the ring of light that got away. */
+/** The shadow and photon ring. The headset's sky bends the starlight separately. */
 export const hole = () => {
   const m = new Mesh(new PlaneGeometry(4, 4), paint({
     uniforms: { uPole: { value: new Vector3() }, uGas: { value: 0 } },

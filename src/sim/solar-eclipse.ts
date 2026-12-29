@@ -4,8 +4,8 @@ import { dateToUt } from './clock.ts'
 import type { World } from './world.ts'
 
 /** Surface normal where the shadow axis first meets the globe. This keeps a sunset eclipse clear of the limb. */
-export function shadowAxis(world: World) {
-  const earth = world.get('earth'), moon = world.get('moon')
+export function shadowAxis(world: World, moon = world.get('moon')) {
+  const earth = world.get('earth')
   const ray = moon.position.clone().sub(world.get('sun').position).normalize()
   const offset = moon.position.clone().sub(earth.position)
   const distance = -offset.dot(ray)

@@ -1,6 +1,6 @@
 # Sunward exploration plan
 
-**Phases 1 and 2 implemented.** Next up is Phase 3, the experimental scenarios. Physical headset checks remain open below.
+**Phases 1–3 implemented.** Next up is Phase 4, the extraordinary encounters. Physical headset checks remain open below.
 
 These phase numbers belong to exploration. See the [project checklist](../FOLLOWUP.md) for flight, physics and combat work.
 
@@ -62,16 +62,27 @@ Build on the 2161 Moment from 1A and the eclipse viewpoints from 1B. Give each e
 
 Give each scenario adjustable conditions, repeatable starting states, replay and a way to compare alternative outcomes. Let pilots enter the scene with their ship.
 
-- [ ] **The stolen Moon.** Vary a passing planet’s speed and course to see whether the Moon stays with Earth, escapes or changes hosts.
-- [ ] **Two Earths.** Put two Earth-sized worlds in orbit around their common centre of mass as they travel around the Sun.
-- [ ] **The second Moon.** Add a large moon and explore overlapping eclipses and orbital disturbances.
-- [ ] **Jupiter awakens.** Increase Jupiter’s mass through the brown dwarf and stellar regimes. Follow the changes in light, heat and orbits.
-- [ ] **Saturn next door.** Bring Saturn close enough to dominate Earth’s sky and follow the gravitational effects.
-- [ ] **The great bombardment.** Disturb the asteroid belt and track hundreds of incoming objects, close passes and impacts.
-- [ ] **The wandering Earth.** Eject Earth from the Solar System and follow its journey into interstellar darkness.
-- [ ] **The invisible intruder.** Find a passing black hole by watching the stars behind it bend and nearby orbits change.
-- [ ] **The double eclipse.** Adjust two moons’ orbits until both cross the Sun together. Show the shadows from space and the overlapping silhouettes from the ground.
-- [ ] **The broken planet.** Send a rocky world close to a gas giant and follow tidal breakup, surviving fragments and debris.
+- [x] **The stolen Moon.** Vary a passing planet’s speed and course to see whether the Moon stays with Earth, escapes or changes hosts.
+- [x] **Two Earths.** Put two Earth-sized worlds in orbit around their common centre of mass as they travel around the Sun.
+- [x] **The second Moon.** Add a large moon and explore overlapping eclipses and orbital disturbances.
+- [x] **Jupiter awakens.** Increase Jupiter’s mass through the brown dwarf and stellar regimes. Follow the changes in light, heat and orbits.
+- [x] **Saturn next door.** Bring Saturn close enough to dominate Earth’s sky and follow the gravitational effects.
+- [x] **The great bombardment.** Disturb the asteroid belt and track hundreds of incoming objects, close passes and impacts.
+- [x] **The wandering Earth.** Eject Earth from the Solar System and follow its journey into interstellar darkness.
+- [x] **The invisible intruder.** Find a passing black hole by watching the stars behind it bend and nearby orbits change.
+- [x] **The double eclipse.** Adjust two moons’ orbits until both cross the Sun together. Show the shadows from space and the overlapping silhouettes from the ground.
+- [x] **The broken planet.** Send a rocky world close to a gas giant and follow tidal breakup, surviving fragments and debris.
+
+### Running and comparing experiments
+
+**Adjust setup** keeps the initial year and all selected parameters. Change one value, choose **Start as a new run**, then **Compare runs**. Both readings refer to the displayed instant. An earlier recording stops at its last sample. The app can seek ahead to a crossing or another milestone without changing the speed lever. **Take the helm** copies the current state and leaves the experiment at the dock. **Restart** restores the starting frame.
+
+- **Orbits.** The [initial conditions](../src/sim/perturbations.ts) use the selected date, positions in kilometres and velocities in km/s. The equal Earths start at their greatest separation. The stolen Moon’s offset describes the incoming straight line before gravitational deflection. Capture is the solver’s current binding estimate and can change again.
+- **Heat.** Jupiter’s radius and effective temperature come from a few five-billion-year points in [COND03](https://perso.ens-lyon.fr/isabelle.baraffe/COND03_models) and [BHAC15](https://perso.ens-lyon.fr/isabelle.baraffe/BHAC15dir/BHAC15_iso.2mass), with rounded Jupiter masses. The experiment changes mass instantly. It models heating from the new light source and orbital changes, with no simulation of ignition. A full speed boost scales each moon’s relative velocity by the square root of the ratio of the two-body gravitational parameters.
+- **Dark objects.** The visitor’s nominal perihelion and speed at infinity set an incoming two-body hyperbola. Gravity from the other planets also contributes during the run. The point lens is enlarged for visibility. Desktop rendering warps the background image, while the headset deflects the star directions and Milky Way in each eye.
+- **Tides.** A rocky world the size of Mars meets a separate giant with Jupiter’s radius and adjustable mass. The solver follows massive fragments, a surviving core when present and any bound ring. Fine dust illustrates the debris streams.
+- **Bombardment.** The [swarm](../src/sim/bombardment.ts) sends 384 massless asteroids from the belt on deliberately Earth-crossing orbits. Solar gravity alone governs their motion. A close pass comes within a million kilometres of the centre of Venus, Earth or Mars. Impacts are counted separately and end the track. Predictions use the unaltered planet positions for two years, even after further edits. Impacts leave the planet unchanged.
+- **The double eclipse.** The [observer](../src/sim/double-eclipse.ts) rotates with Earth at 8° S, 14° W. The Moon and Iris orbit in opposite directions. The view magnifies the discs up to 28× and illustrates a sea horizon. Both the local and planetary readings count the overlap once. The planetary heating calculation samples the solar disc where both shadows graze the limb.
 
 ## Phase 4 — Extraordinary universe encounters
 

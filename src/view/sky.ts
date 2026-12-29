@@ -1,4 +1,4 @@
-import { AdditiveBlending, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, Group, InterleavedBuffer, InterleavedBufferAttribute, LineSegments, Mesh, Points, type ShaderMaterial, type IUniform, type Texture, type WebGLCubeRenderTarget } from 'three'
+import { AdditiveBlending, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, Group, InterleavedBuffer, InterleavedBufferAttribute, LineSegments, Mesh, Points, Vector4, type ShaderMaterial, type IUniform, type Texture, type WebGLCubeRenderTarget } from 'three'
 import { paint } from './paint.ts'
 import type { Textures } from './textures.ts'
 
@@ -32,6 +32,8 @@ export class Sky {
   data!: SkyData
   /** the Milky Way fades out through a telescope, where its picture runs out of detail */
   readonly glow = { value: 1 }
+  /** Position and Einstein radius in scene units. Each eye computes its own apparent direction. */
+  readonly lens = { value: new Vector4(0, 0, 0, 0) }
   private readonly map: IUniform<Texture | null> = { value: null }
   private cube: WebGLCubeRenderTarget | null = null
   private readonly milkyWay: Mesh
@@ -53,14 +55,20 @@ export class Sky {
     this.milkyWay = new Mesh(
       new BoxGeometry(2, 2, 2), // the fragment shader needs only a direction
       paint({
-        uniforms: { uMap: this.map, uGlow: this.glow },
+        uniforms: { uMap: this.map, uGlow: this.glow, uLens: this.lens },
         vertexShader: `varying vec3 vDir; ${FAR} void main() { vDir = position; gl_Position = far(position); }`,
         // the panorama is laid out in right ascension and declination; turn scene axes back to the equator
         fragmentShader: `
-          uniform samplerCube uMap; uniform float uGlow; varying vec3 vDir;
+          uniform samplerCube uMap; uniform float uGlow; uniform vec4 uLens; varying vec3 vDir;
           float grain(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
           void main() {
             vec3 d = normalize(vDir);
+            if (uLens.w > 0.) {
+              vec3 axis = uLens.xyz - cameraPosition;
+              vec3 delta = d - normalize(axis);
+              float b2 = dot(delta,delta) * dot(axis,axis) / (uLens.w * uLens.w);
+              d = normalize(d - delta * (1. - smoothstep(16.,49.,b2)) / max(b2, .25));
+            }
             const float c = 0.917482, s = 0.397777;
             vec3 light = pow(textureCube(uMap, vec3(d.x, d.y * c - d.z * s, d.z * c + d.y * s), 0.9).rgb, vec3(2.4)); // a little softened
             gl_FragColor = vec4(light * 0.52 * uGlow + (grain(gl_FragCoord.xy) - 0.5) * 0.0006, 1.0);
@@ -114,9 +122,9 @@ export class Sky {
     const stars = new Points(
       g,
       paint({
-        uniforms: { uScale: this.scale },
+        uniforms: { uScale: this.scale, uLens: this.lens },
         vertexShader: `
-          attribute vec2 aLook; uniform float uScale; varying vec3 vColor; ${FAR}
+          attribute vec2 aLook; uniform float uScale; uniform vec4 uLens; varying vec3 vColor; ${FAR}
           vec3 blackbody(float t) { // t in thousands of kelvin
             return clamp(vec3(t < 6.6 ? 1.0 : 1.292936 * pow(t * 10.0 - 60.0, -0.1332047), t < 6.6 ? 0.390082 * log(t * 10.0) - 0.631841 : 1.129891 * pow(t * 10.0 - 60.0, -0.0755148), t >= 6.6 ? 1.0 : t <= 1.9 ? 0.0 : 0.543207 * log(t * 10.0 - 10.0) - 1.196254), 0.0, 1.0);
           }
@@ -127,7 +135,19 @@ export class Sky {
             float size = 1.5 + 1.15 * pow(flux, 0.26);
             vec3 c = blackbody(clamp(kelvin, 2.0, 25.0));
             vColor = mix(vec3(dot(c, vec3(0.3333))), c * c, 0.85) * min(0.055 + 0.50 * pow(flux, 0.66), 9.0);
-            gl_Position = far(position);
+            // Invert the point lens for discrete stars so the primary image moves outwards.
+            vec3 dir = position;
+            if (uLens.w > 0.) {
+              vec3 axis = uLens.xyz - cameraPosition;
+              vec3 delta = dir - normalize(axis);
+              float b2 = dot(delta,delta) * dot(axis,axis) / (uLens.w * uLens.w);
+              if (b2 < 49.) {
+                float shift = (sqrt(1. + 4. / max(b2, 1e-8)) - 1.) * .5 * (1. - smoothstep(16.,49.,b2));
+                dir += delta * shift;
+                size *= 1. + min(1.5, shift);
+              }
+            }
+            gl_Position = far(dir);
             gl_PointSize = size * uScale * 1.7;
           }`,
         fragmentShader: `varying vec3 vColor; void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float r = dot(p, p); if (r > 1.0) discard; gl_FragColor = vec4(vColor * exp(-r * 4.5), 1.0); }`,

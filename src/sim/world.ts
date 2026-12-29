@@ -72,10 +72,10 @@ export class World {
   }
 
   /** Pass `exact` to put every moon in its true place at once, instead of letting fast ones catch up. */
-  update(ut: number, exact = false, frame = false, elapsed = 0) {
+  update(ut: number, exact = false, frame = false, elapsed = 0, stopAt?: number) {
     // At rest the camera can still move. Let lagging moons catch up and always poll a running experiment.
     if (frame && !exact && !this.sandbox && this.settled && ut === this.ut) return
-    if (this.sandbox) ut = frame ? this.sandbox.tick(ut, elapsed) : this.sandbox.advance(ut, Infinity, elapsed)
+    if (this.sandbox) ut = frame ? this.sandbox.tick(ut, elapsed, stopAt) : this.sandbox.advance(ut, Infinity, elapsed)
     this.settled = !this.sandbox
     const step = exact ? Infinity : ut - this.ut
     this.ut = ut

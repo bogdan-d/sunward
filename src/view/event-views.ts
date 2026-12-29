@@ -2,6 +2,8 @@ import { Scene, type Group } from 'three'
 import type { Viewpoint } from '../app.ts'
 import type { Moment } from '../data/moments.ts'
 import type { World } from '../sim/world.ts'
+import type { Study } from '../sim/scenarios.ts'
+import { DoubleEclipse } from './double-eclipse.ts'
 import { LunarViews } from './lunar-views.ts'
 import { Parade } from './parade.ts'
 import { PhobosTransit } from './phobos-transit.ts'
@@ -13,15 +15,21 @@ export class EventViews {
   private readonly sky = new Scene()
   private active?: Group
   private eclipse?: SolarEclipse
+  private double?: DoubleEclipse
   private parade?: Parade
   private lunar?: LunarViews
   private transit?: PhobosTransit
 
-  update(stage: Stage, world: World, moment: Moment | null, view: Viewpoint) {
+  update(stage: Stage, world: World, moment: Moment | null, view: Viewpoint, study?: Study) {
     let group: Group | undefined
     let fov = 52
     const up = stage.headset.on ? 0 : stage.rig.room.up
-    if (view === 'ground' && moment?.eclipse) {
+    if (view === 'ground' && study === 'double' && world.get('earth').exists) {
+      if (up > 0.1) fov = 78
+      this.double ??= new DoubleEclipse()
+      this.double.update(world)
+      group = this.double.group
+    } else if (view === 'ground' && moment?.eclipse) {
       this.eclipse ??= new SolarEclipse()
       this.eclipse.update(world.ut, moment.eclipse)
       group = this.eclipse.group

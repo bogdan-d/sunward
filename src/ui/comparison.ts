@@ -85,6 +85,7 @@ export function comparison(app: App, elapsed: (days: number) => string) {
   against.onchange = () => {
     app.history!.comparison = against.value === 'sky' ? 'sky' : Number(against.value) || null
     refreshed = -Infinity
+    app.onChange()
   }
   metric.onchange = details.ontoggle = () => { refreshed = -Infinity; plotted = '' }
   function reset() {

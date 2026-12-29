@@ -69,6 +69,8 @@ export class Rig {
   /** what the camera looks at, in drawn coordinates; the origin everything is rendered relative to */
   readonly target = new Vector3()
   private readonly pair = new Vector3()
+  /** Orbit the common centre of an equal-mass pair until the pilot zooms in on one member. */
+  twin?: BodyId
   focus: BodyId = 'sun'
   roam: Roam | null = null
   ship: Ship | null = null
@@ -292,6 +294,7 @@ export class Rig {
 
   /** Fly to a body. */
   fly(id: BodyId, shot: Partial<Shot> = {}, seconds?: number, keepPitch = false) {
+    this.twin = undefined
     this.bearing = null
     this.roam = null
     this.refit() // the shot is meant for the window as it is now, so it must not be fitted to it again
@@ -308,6 +311,7 @@ export class Rig {
 
   /** Jump straight to a view, without flying. */
   place(id: BodyId, shot: Shot) {
+    this.twin = undefined
     this.roam = null
     this.flight = null
     this.focus = id
@@ -441,6 +445,10 @@ export class Rig {
   /** Frame both bodies during a disruption, returning to the hole itself when someone zooms in. */
   private aimPoint(reach: number) {
     const at = this.at(this.focus)
+    if (this.twin && this.world.get(this.twin).exists) {
+      const other = this.at(this.twin), gap = at.distanceTo(other)
+      return this.pair.copy(at).lerp(other, 0.5 * smoothstep(reach, 0.36 * gap, 1.15 * gap))
+    }
     const tide = this.world.sandbox?.tide
     if (this.focus !== this.world.sandbox?.holeId || !tide?.pull) return at
     const share = 0.39 * smoothstep(tide.pull, 0, 0.007) * smoothstep(reach / this.scale.radius(SUN), 2, 5)

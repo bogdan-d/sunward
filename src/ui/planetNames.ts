@@ -70,7 +70,7 @@ export function planetNames(app: App) {
       for (const label of labels) {
         const { d, disc } = label
         label.depth = 0
-        if (!d.visible) continue
+        if (!d.visible || d.body.id === stage.concealed) continue
         p.copy(d.rel).applyMatrix4(camera.matrixWorldInverse)
         if (p.z >= 0) continue
         label.depth = -p.z

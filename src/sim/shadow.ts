@@ -27,10 +27,39 @@ export function overlap(r: number, b: number, d: number) {
   return Math.max(0, Math.min(1, area / (Math.PI * r * r)))
 }
 
+/** Fraction of a unit disc hidden by BOTH silhouettes. Centres A and B are da, db
+ * from the origin and d apart. Use the same geometry for surface light in light.glsl. */
+export function sharedCoverage(a: number, b: number, da: number, db: number, d: number, fa = overlap(1, a, da), fb = overlap(1, b, db)) {
+  if (!fa || !fb || d >= a + b) return 0
+  if (fa === 1 || fb === 1 || d <= Math.abs(a - b)) return Math.min(fa, fb)
+  const aa = a * a, bb = b * b, lens = aa * overlap(a, b, d)
+  const upper = Math.min(fa, fb, lens)
+  if (da + a <= 1 || db + b <= 1) return upper
+
+  // The three common chords meet at the radical centre. Solve for its weights
+  // on A, B and the origin, leaving the common divisor 2 * det factored out.
+  const xx = da * da, yy = db * db, xy = (xx + yy - d * d) / 2, det = Math.max(0, xx * yy - xy * xy)
+  const x = xx + 1 - aa, y = yy + 1 - bb
+  const u = x * yy - y * xy, v = y * xx - x * xy, w = 2 * det - u - v
+  const lower = Math.min(upper, Math.max(0, fa + fb - 1, fa + lens - aa, fb + lens - bb))
+  if (!det || x * u + y * v >= 4 * det) {
+    // Outside the discs, each lens has both corners or neither in the third
+    // disc. One negative weight means a whole lens fits inside the third.
+    return u * v * w <= 0 ? upper : lower
+  }
+  // One corner per pair. Half the sum of the lenses counts the three sectors
+  // of the triangle of centres in excess of the triangle itself.
+  const sun = Math.acos(Math.max(-1, Math.min(1, xy / (da * db))))
+  const atA = Math.acos(Math.max(-1, Math.min(1, (xx - xy) / (da * d))))
+  const sectors = sun + aa * atA + bb * (Math.PI - sun - atA)
+  const area = (fa + fb + lens + (Math.sqrt(det) - sectors) / Math.PI) / 2
+  return Math.max(lower, Math.min(upper, area))
+}
+
 /** Average over projected area, so rays near the limb carry the right weight for heating.
  * The two discs enter symmetrically. Divide the penumbra into concentric bands,
  * weighting each by the exact area it covers on the smaller disc. */
-export function blocked(s: Projection) {
+export function blocked(s: Pick<Projection, 'distance' | 'blocker' | 'target' | 'star'>) {
   const { distance: d, blocker: b } = s
   const small = Math.min(s.target, s.star), large = Math.max(s.target, s.star)
   if (d >= small + large + b) return 0
@@ -48,13 +77,60 @@ export function blocked(s: Projection) {
   return Math.min(1, Math.max(0, sum))
 }
 
+// Two Gaussian nodes in squared solar radius, six staggered azimuths on each ring.
+const rays = Array.from({ length: 12 }, (_, i) => {
+  const radius = Math.sqrt(0.5 + (i % 2 ? 1 : -1) / Math.sqrt(12)), angle = i * Math.PI / 6
+  return { x: radius * Math.cos(angle), y: radius * Math.sin(angle) }
+})
+
+/** Project both shadows into receiver radii. Moving across the star translates
+ * them together, so only the difference in penumbra radii blurs their intersection. */
+function sharedShadow(a: Projection, b: Projection, fa: number, fb: number) {
+  if (!a.target || !b.target) {
+    const d = Math.hypot(a.x / a.star - b.x / b.star, a.y / a.star - b.y / b.star, a.z / a.star - b.z / b.star)
+    return sharedCoverage(a.blocker / a.star, b.blocker / b.star, a.distance / a.star, b.distance / b.star, d, fa, fb)
+  }
+  const d = Math.hypot(a.x / a.target - b.x / b.target, a.y / a.target - b.y / b.target, a.z / a.target - b.z / b.target)
+  const ra = a.blocker / a.target, rb = b.blocker / b.target
+  const sa = a.star / a.target, sb = b.star / b.target, blur = Math.abs(sa - sb)
+  if (d >= ra + rb + blur) return 0
+  if (d + blur <= Math.abs(ra - rb)) return Math.min(fa, fb)
+  const da = a.distance / a.target, db = b.distance / b.target
+  if (da + ra + sa <= 1 || db + rb + sb <= 1) {
+    const lens = blocked({ target: ra, blocker: rb, distance: d, star: blur })
+    return Math.min(fa, fb, ra * ra * lens)
+  }
+  // Both penumbras reach the limb. Align X with their centres and clip their
+  // common lens to the planet separately at each sample on the star.
+  const ax = d ? (da * da - db * db + d * d) / (2 * d) : 0
+  const bx = ax - d, y = Math.sqrt(Math.max(0, da * da - ax * ax))
+  let sum = 0
+  for (const ray of rays) {
+    const xa = ax - sa * ray.x, ya = y - sa * ray.y
+    const xb = bx - sb * ray.x, yb = y - sb * ray.y
+    sum += sharedCoverage(ra, rb, Math.hypot(xa, ya), Math.hypot(xb, yb), Math.hypot(xa - xb, ya - yb))
+  }
+  return Math.min(fa, fb, sum / rays.length)
+}
+
 export function transmission(target: Sphere, star: Sphere, bodies: readonly Sphere[]) {
   let light = 1
+  let first: Projection | undefined
   for (const other of bodies) {
     if (other === target || other === star) continue
     const s = projectShadow(target, star, other)
-    if (s) light *= 1 - blocked(s)
-    if (!light) break
+    if (!s) continue
+    const fraction = blocked(s)
+    if (!fraction) continue
+    if (fraction === 1) return 0
+    if (first) {
+      light = Math.max(0, light - fraction + sharedShadow(first, s, 1 - light, fraction))
+      first = undefined
+    } else {
+      if (light === 1) first = s
+      light *= 1 - fraction
+    }
+    if (!light) return 0
   }
   return light
 }

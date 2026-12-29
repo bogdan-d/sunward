@@ -220,7 +220,7 @@ export class Observations {
       return
     }
     const now = performance.now()
-    const items = stage.drawn.filter(({ body: b }) => b.id !== sim.centreId && world.get(b.id).exists &&
+    const items = stage.drawn.filter(({ body: b }) => b.id !== sim.centreId && b.id !== stage.concealed && world.get(b.id).exists &&
       (this.focus ? this.focus === b.id : !b.parent && (b.kind === 'planet' || b.kind === 'guest')))
     if (this.show.forecast) this.predict(world, items, now)
     else if (this.worker || this.paths.length) this.stop()

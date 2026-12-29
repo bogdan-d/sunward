@@ -350,10 +350,9 @@ export function experiment(app: App) {
   sheet.addEventListener('beforetoggle', (e) => {
     app.editing = e.newState === 'open'
     if (!app.editing) return
-    app.holdSample()
     if (!world.sandbox) world.update(world.ut, true)
     target = (!app.wide && world.get(app.focus).exists ? app.focus : world.get('earth').exists ? 'earth' : worlds()[0]?.[0]) ?? 'sun'
     catalogue()
   })
-  return sheet
+  return { sheet, configure: (preset: Scenario) => { sheet.showPopover(); setup(preset) } }
 }

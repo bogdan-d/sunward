@@ -47,10 +47,10 @@ const quiet = () => {
 }
 const tags = names(app)
 const index = worlds(app)
-const wall = label(app)
+const hurl = thrower(app)
+const wall = label(app, hurl.configure)
 const clockwork = time(app)
 const ruler = scale(app)
-const hurl = thrower(app)
 const bar = menu(app, quiet, hurl.sheet)
 let slots: FlightSaves | undefined
 async function saves() {

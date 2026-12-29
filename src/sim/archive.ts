@@ -41,7 +41,12 @@ const short = (s: string) => typeof s === 'string' && s.length > 0 && s.length <
 function readLayout(raw: Layout): Layout {
   const { centre, bodies, spin, north, disk, disks, streams, rings, gravity } = raw
   check(gravity === undefined || GRAVITY.includes(gravity))
-  const { formation, baseline } = raw
+  const { formation, baseline, bombardment } = raw
+  if (bombardment !== undefined) {
+    const preset = SCENARIOS.find(s => s.study === 'bombardment')!
+    const fields = [YEAR, ...preset.parameters]
+    check(Array.isArray(bombardment) && bombardment.length === fields.length && fields.every((p, i) => p.options.includes(bombardment[i]!)))
+  }
   if (baseline !== undefined) {
     check(baseline && !formation && date(baseline.ut) && bounded(baseline.energy, 1e28) && baseline.energy < 0)
     const h = baseline.angular
@@ -135,7 +140,7 @@ function readLayout(raw: Layout): Layout {
       if (r.gap !== undefined) check(date(r.gap.ut) && bounded(r.gap.radius, 1e13) && r.gap.radius > 0 && bounded(r.gap.width, 1e13) && r.gap.width > 0)
     }
   }
-  return { centre, bodies: clean, spin, north, disk, disks, streams, rings, gravity, formation, baseline }
+  return { centre, bodies: clean, spin, north, disk, disks, streams, rings, gravity, formation, bombardment, baseline }
 }
 
 /** Unknown or retired scenario settings do not prevent replay of a valid physical recording. */

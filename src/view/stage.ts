@@ -8,6 +8,8 @@ import { shellCentre } from '../sim/supernova.ts'
 import { Accretion } from './accretion.ts'
 import { Sight } from './ball.ts'
 import { Belts } from './belts.ts'
+import type { Bombardment } from '../sim/bombardment.ts'
+import { BombardmentView } from './bombardment.ts'
 import { direction, Rig, type Shot } from './camera.ts'
 import { CometView } from './comet.ts'
 import { cover } from './cover.ts'
@@ -111,6 +113,10 @@ export class Stage {
   readonly observations = new Observations()
   gathering = false
   impacts = false
+  moonFlyby = false
+  concealed?: BodyId
+  bombardment?: Bombardment
+  private swarm?: BombardmentView
   private comet?: Shoemaker
   drawSector = false
   private readonly sector = new SectorView()
@@ -374,6 +380,14 @@ export class Stage {
       return
     }
     this.project()
+    if (this.bombardment && !this.swarm) {
+      this.swarm = new BombardmentView()
+      this.scene.add(this.swarm.group)
+    }
+    if (this.swarm) {
+      this.swarm.group.visible = !!this.bombardment
+      if (this.bombardment) this.swarm.update(this, this.bombardment, this.world.ut)
+    }
     if (this.impacts && !this.comet) {
       this.comet = new Shoemaker()
       this.scene.add(this.comet.group)
@@ -453,6 +467,20 @@ export class Stage {
         return
       }
       this.scale.apply(body('sun'), d.at.copy(position))
+      // Even at escape speed the enlarged Earth and Saturn can overlap for days.
+      // Place Earth before its moons so the whole group stays together.
+      if (id === 'earth' && exists && this.world.sandbox && this.scale.realism < 1 && this.world.get('saturn').exists) {
+        const saturn = this.get('saturn')
+        if (!saturn.body.parent) {
+          place(saturn)
+          const gap = saturn.at.distanceTo(d.at) / (saturn.size + d.size)
+          if (gap < 6) {
+            const local = this.scale.apply(saturn.body, V.subVectors(position, where('saturn'))).add(saturn.at)
+            d.at.lerp(local, 1 - smoothstep(gap, 1.5, 6))
+            d.astray = true
+          }
+        }
+      }
       if (!TRACKS[id] || this.world.sandbox) return
       V.copy(d.at)
       d.astray = drawWaypoint(this.scale, waypoint(id, tt, where), d.at).distanceTo(V) > this.get('earth').size / 5
@@ -465,6 +493,22 @@ export class Stage {
     }
     for (const d of this.drawn) place(d)
     if (this.world.sandbox && this.scale.realism < 1) {
+      // Changing the Moon's host in the middle of a pass must not move either body onscreen.
+      // Use Earth's distance scale for the entire encounter, fading back to the solar view far away.
+      if (this.moonFlyby && this.world.get('earth').exists) {
+        const earth = this.get('earth'), moon = this.get('moon'), visitor = this.get('strayplanet')
+        const local = 1 - smoothstep(where('earth').distanceTo(where('strayplanet')), 4e6, 12e6)
+        for (const d of [moon, visitor]) {
+          const offset = V.subVectors(where(d.body.id), where('earth'))
+          d.at.lerp(this.scale.apply(earth.body, offset).add(earth.at), local)
+          d.astray = local > 0 && d.body.parent !== 'earth'
+        }
+        if (this.world.get('moon').exists && this.world.get('strayplanet').exists) {
+          const axis = V.subVectors(moon.at, visitor.at)
+          const apart = (moon.size + visitor.size) * (1.3 - 0.3 * this.scale.realism)
+          if (axis.length() < apart) moon.at.lerp(axis.setLength(apart).add(visitor.at), local)
+        }
+      }
       // Enlarged pieces can occupy the same pixels even after physically separating. Spread
       // their displayed centres along the separation axis, leaving the true trajectories alone.
       const pieces = this.drawn.filter((d) => d.body.remnant && this.world.get(d.body.id).exists)
@@ -484,7 +528,7 @@ export class Stage {
       // bring them to the surface of the enlarged world instead of drawing them inside it.
       for (const d of this.drawn) {
         const { id, kind, parent, remnant } = d.body
-        if (parent || remnant || (kind !== 'guest' && kind !== 'moon') || !this.planets.has(id) || !this.world.get(id).exists) continue
+        if (parent || remnant || d.astray || (kind !== 'guest' && kind !== 'moon') || !this.planets.has(id) || !this.world.get(id).exists) continue
         let host: Drawn | undefined, nearest = 2
         for (const other of this.drawn) {
           const b = other.body
@@ -667,7 +711,7 @@ export class Stage {
       const { kind, parent, id } = d.body
       if (id === 'sun') continue
       let p = this.paths.get(id)
-      if (rig.ship) {
+      if (rig.ship || id === this.concealed) {
         if (p?.opacity) { p.opacity = 0; p.mesh.visible = false }
         continue
       }
@@ -719,7 +763,7 @@ export class Stage {
       let s = kind === 'planet' ? 1 : kind === 'star' ? 0 : kind === 'dwarf' ? 0.7 : kind === 'guest' ? 1.2 : kind === 'craft' ? 0.42 : 0.5
       s *= 1 - smoothstep(d.pixels, 0.9, 2.6)
       if (parent) s *= smoothstep(Math.hypot(d.x - this.get(parent).x, d.y - this.get(parent).y) - this.get(parent).pixels, 5, 22)
-      if (!this.exists(d)) s = 0
+      if (!this.exists(d) || this.concealed === id) s = 0
       this.markers.set(id, d.rel, id === this.hovered ? s * 1.5 : s)
     }
     this.markers.flush()
@@ -798,7 +842,8 @@ export class Stage {
   /** A black hole gives off no light. What gives it away is the sky behind it, wrapped into a ring. */
   private bendLight() {
     this.post.hole = null
-    // The full-screen lens pass serves the largest hole. Other holes use the headset ring.
+    this.sky.lens.value.w = 0
+    // The desktop pass also distorts distant planets. In stereo, bend the sky directly in each eye.
     const primary = this.headset.on ? null : [...this.holes.keys()].map((id) => this.get(id)).filter((d) => d.visible).sort((a, b) => b.pixels - a.pixels)[0]
     for (const [id, lens] of this.holes) {
       const d = this.get(id)
@@ -807,10 +852,14 @@ export class Stage {
       if (state) pole.fromArray(state.disk.pole)
       else pole.set(0, 0, 0)
       const gas = u.uGas!.value = state ? Math.min(1, (state.luminosity / 3.828e26) ** 0.18) : 0
-      if (d === primary) this.post.hole = { at: d.rel, ring: clamp((d.pixels * 0.9) / this.height, 0.010, 1.9), pole, gas }
+      const searching = this.concealed === id
+      if (d === primary) this.post.hole = { at: d.rel, ring: clamp((d.pixels * 0.9) / this.height, searching ? 0.045 : 0.010, 1.9), pole, gas }
       lens.visible = d !== primary && this.exists(d)
       lens.position.copy(d.rel)
-      lens.scale.setScalar(Math.max(d.size * 0.45, this.eye.distanceTo(d.rel) * 0.008))
+      const radius = Math.max(d.size * 0.45, this.eye.distanceTo(d.rel) * (searching ? 0.025 : 0.008))
+      lens.scale.setScalar(radius)
+      if (this.headset.on && lens.visible && id === this.world.sandbox?.holeId)
+        this.sky.lens.value.set(d.rel.x, d.rel.y, d.rel.z, 2 * radius)
     }
   }
 

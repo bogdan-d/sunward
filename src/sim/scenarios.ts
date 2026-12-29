@@ -3,6 +3,9 @@ import { body, type Body, type BodyId, type Template } from '../data/bodies.ts'
 import { dateToUt } from './clock.ts'
 import { align } from './alignment.ts'
 import { blackout } from './blackout.ts'
+import { awaken, intruder, jupiterMasses, wander } from './visitors.ts'
+import { brokenPlanet, saturnNextDoor, secondMoon, stolenMoon, twoEarths } from './perturbations.ts'
+import { doubleEclipse } from './double-eclipse.ts'
 import { collapsedSun, EARTH_GM, guest, horizon, openLongitude, orbitAround, PRESETS, SOLAR_GM, type Change } from './experiment.ts'
 import { Sandbox } from './sandbox.ts'
 import { diskEdge, stirringLevels, type Formation } from './formation.ts'
@@ -30,12 +33,14 @@ interface Setup {
 
 export interface Scenario {
   name: string
+  study?: 'stolen' | 'twins' | 'second' | 'awakening' | 'saturn' | 'bombardment' | 'wander' | 'intruder' | 'double' | 'broken'
   icon: Template
   description: string
   gear: number
   parameters: Parameter[]
   prepare: (world: World, first: number, second: number, third?: number, fourth?: number) => Setup
 }
+export type Study = NonNullable<Scenario['study']>
 
 function parameter(label: string, unit: string, initial: number, ...options: number[]): Parameter {
   return { label, unit, initial, options }
@@ -93,6 +98,76 @@ export const planetaryBlackout: Scenario = {
 export const SCENARIOS: readonly Scenario[] = [
   alignment,
   planetaryBlackout,
+  {
+    name: 'The stolen Moon', icon: 'moon', gear: 5, study: 'stolen',
+    description: 'Bring a planet three times as heavy as Earth past the Moon. Vary its course to leave the Moon in orbit, set it free or let the visitor carry it away.',
+    parameters: [parameter('Speed', 'km/s', 3.5, 2.8, 3.5, 4, 6, 10, 12), parameter('Course offset', 'lunar distances', 0.6, 0.4, 0.6, 1.5, 2, 2.5, 4)],
+    prepare: stolenMoon,
+  },
+  {
+    name: 'Two Earths', icon: 'earth', gear: 4, study: 'twins',
+    description: 'Replace the Moon with a twin of Earth. Each world orbits the point halfway between them as the pair travels around the Sun.',
+    parameters: [parameter('Separation', 'km', 60000, 45000, 60000, 90000, 120000, 180000), parameter('Eccentricity', '', 0, 0, 0.1, 0.25, 0.5)],
+    prepare: twoEarths,
+  },
+  {
+    name: 'The second Moon', icon: 'moon', gear: 3, study: 'second',
+    description: 'Add a large moon inside the lunar orbit. Follow both moons, their changing separation and the shadows they cast across Earth.',
+    parameters: [parameter('Orbit radius', 'km', 120000, 60000, 90000, 120000, 180000, 240000, 300000),
+      parameter('Mass', 'Moons', 2, 0.5, 1, 2, 4, 8), parameter('Inclination', '°', 0, 0, 5, 15, 30, 60, 90)],
+    prepare: secondMoon,
+  },
+  {
+    name: 'Jupiter awakens', icon: 'reddwarf', gear: 2, study: 'awakening',
+    description: 'Give Jupiter the mass of a brown dwarf or star. Add speed to its moons to preserve their orbits, or leave them to fall. Try 1 Jupiter for a control.',
+    parameters: [parameter('Mass', 'Jupiters', 84, ...jupiterMasses), parameter('Moon speed boost', '% of required', 100, 0, 25, 50, 75, 100, 125, 150)],
+    prepare: awaken,
+  },
+  {
+    name: 'Saturn next door', icon: 'saturn', gear: 3, study: 'saturn',
+    description: 'Bring Saturn and its moons close to Earth. Watch the rings fill the sky and see whether Earth becomes a moon of Saturn.',
+    parameters: [parameter('Distance', 'km', 800000, 400000, 600000, 800000, 1200000, 1800000, 3000000),
+      parameter('Side speed', '% of circular', 100, 50, 75, 100, 125, 150, 200)],
+    prepare: saturnNextDoor,
+  },
+  {
+    name: 'The great bombardment', icon: 'vesta', gear: 7, study: 'bombardment',
+    description: 'Brake a swarm of asteroids onto paths aimed at Earth. Follow close passes and collisions for two years. Try shifting the aim or changing the spread.',
+    parameters: [
+      parameter('Extra braking', 'm/s', 0, -250, -25, -1, 0, 1, 25, 250),
+      parameter('Aim above plane', 'km', 0, -100000, -20000, 0, 20000, 100000),
+      parameter('Spread', '×', 1, 0.25, 1, 4, 16), parameter('Seed', '', 1, 1, 2, 3, 4, 5),
+    ],
+    prepare: () => ({ focus: 'sun', span: 3.2 * AU, changes: [] }),
+  },
+  {
+    name: 'The wandering Earth', icon: 'earth', gear: 7, study: 'wander',
+    description: 'Push Earth and the Moon together along their orbit. A 15 km/s boost sends them out of the Solar System. Watch the sunlight fade and the oceans freeze.',
+    parameters: [parameter('Impulse', 'km/s', 15, 0, 6, 11, 12, 13, 15, 25, 50, 100), parameter('Above orbital plane', '°', 0, -90, -45, 0, 30, 45, 60, 90)],
+    prepare: wander,
+  },
+  {
+    name: 'The invisible intruder', icon: 'blackhole', gear: 5, study: 'intruder',
+    description: 'A dark mass is passing through the planetary orbits. Find it by the starlight it bends and the changes in Earth’s path. The lens is enlarged for visibility.',
+    parameters: [parameter('Mass', 'Suns', 3, 1, 3, 5, 10, 30), parameter('Nominal perihelion', 'AU', 1.5, 0.25, 0.75, 1.5, 2, 4), parameter('Speed at infinity', 'km/s', 60, 35, 60, 90, 160)],
+    prepare: intruder,
+  },
+  {
+    name: 'The double eclipse', icon: 'moon', gear: 1, study: 'double',
+    description: 'Send the Moon and a smaller moon named Iris across the Sun in opposite directions. Adjust their crossing times and offsets north of the observer.',
+    parameters: [
+      parameter('Moon crossing', 'min', 25, 0, 10, 25, 45, 70, 120), parameter('Moon offset', 'km', 700, -4000, -1500, -700, -400, 0, 400, 700, 1500, 4000),
+      parameter('Iris crossing', 'min', 25, 0, 10, 25, 45, 70, 120), parameter('Iris offset', 'km', -400, -4000, -1500, -700, -400, 0, 400, 700, 1500, 4000),
+    ],
+    prepare: doubleEclipse,
+  },
+  {
+    name: 'The broken planet', icon: 'mars', gear: 2, study: 'broken',
+    description: 'Launch a rocky world the size of Mars past a massive gas giant. Change the closest approach to see a flyby, a tidal breakup or a direct hit.',
+    parameters: [parameter('Closest approach', 'km', 82000, 70000, 78000, 82000, 90000, 100000, 120000, 150000),
+      parameter('Giant mass', 'Jupiters', 6, 1, 3, 4, 5, 6, 8, 10)],
+    prepare: brokenPlanet,
+  },
   {
     name: 'A thousand Suns', icon: 'blackhole', gear: 5,
     description: 'Replace the Sun with a black hole. Follow Earth as its old orbital speed becomes too slow to keep it clear.',
@@ -257,9 +332,15 @@ export function prepareScenario(scenario: Scenario, values = defaults(scenario),
   const world = new World()
   world.update(instant ?? epoch(year!), true)
   const { changes, formation, planets, ...view } = scenario.prepare(world, first, second, third, fourth)
-  const sim = new Sandbox(world, { formation, planets }), recording = sim.record()
-  recording.recipe = { name: scenario.name, values: values.slice() }
+  const sim = new Sandbox(world, { formation, planets })
+  // A constructed pair or a change of stellar type is one initial condition. Never replay a
+  // half-built system or count the visitor's preparation as a physical capture.
+  if (scenario.study) for (const change of changes) sim.change(change)
+  const recipe = { name: scenario.name, values: values.slice() }
+  if (scenario.study === 'bombardment') sim.bombardment = recipe.values
+  const recording = sim.record()
+  recording.recipe = recipe
   recording.frames[0]!.events.push({ kind: 'change', text: scenario.name, focus: 'sun' })
-  for (const change of changes) sim.change(change)
+  if (!scenario.study) for (const change of changes) sim.change(change)
   return { sim, view, start: recording.start }
 }

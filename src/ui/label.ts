@@ -1,4 +1,5 @@
 import type { App } from '../app.ts'
+import type { Scenario } from '../sim/scenarios.ts'
 import { guide } from './event.ts'
 import { body, called, type Body, type BodyId } from '../data/bodies.ts'
 import FACTS from '../data/facts.json'
@@ -43,7 +44,7 @@ function temperature(t: (number | null)[]): string {
 }
 
 /** The wall label beside the world in view: what it is, where it is right now, and what is worth knowing. */
-export function label(app: App) {
+export function label(app: App, configure: (preset: Scenario) => void) {
   const element = h('aside', { class: 'label', attr: { 'aria-label': 'About this world' } })
   let live: { row: HTMLElement; value: () => string }[] = []
   let status: HTMLElement | null = null
@@ -221,7 +222,7 @@ export function label(app: App) {
   function render() {
     const b = app.world.get(app.focus).body
     note = noteFor(b.id, app.world)
-    const event = guide(app)
+    const event = guide(app, configure)
     element.style.setProperty('--tone', event ? '#9cddf6' : colorOf(templateOf(b)))
     element.hidden = false
     status = null

@@ -117,6 +117,7 @@ export class Sandbox {
 
   private ut: number
   formation?: Formation
+  bombardment?: number[]
   baseline?: Balance
   constructor(world: World, { formation, planets }: { formation?: Formation; planets?: number } = {}) {
     this.ut = world.ut
@@ -285,7 +286,7 @@ export class Sandbox {
         pole: this.tide.pole.toArray(), spin: this.tide.spin, pull: this.tide.pull,
       } : undefined
       this.layout = {
-        gravity: this.model, formation: this.formation, baseline: this.baseline,
+        gravity: this.model, formation: this.formation, bombardment: this.bombardment, baseline: this.baseline,
         bodies: this.masses.map(({ p, v, environment, ...b }) => b), centre: this.centreId, north: this.solarNorth.toArray(),
         spin: this.masses.map((m) => this.spin.get(m.id) ?? null), disk,
         streams: this.streams, disks: this.disks, rings: this.rings,
@@ -318,6 +319,7 @@ export class Sandbox {
       this.layout = layout
       this.model = layout.gravity ?? 'Newtonian'
       this.formation = layout.formation
+      this.bombardment = layout.bombardment
       this.baseline = layout.baseline
       this.streams = layout.streams ?? []
       this.disks = layout.disks ?? []
@@ -551,13 +553,16 @@ export class Sandbox {
 
   /** At fast forward, keep one bounded job in flight. Edits, pauses and reversals
    * invalidate it, so a late reply cannot overwrite a user's intervention. */
-  tick(ut: number, elapsed = 0): number {
+  tick(ut: number, elapsed = 0, stopAt?: number): number {
     const delta = ut - this.ut
     if (delta && this.recording) {
       const frame = this.recording.playback(ut)
       if (frame) { this.restore(frame, false); return this.ut }
     }
-    if (this.failed || Math.abs(delta) < 0.01) return this.advance(ut, 2, elapsed)
+    // Sample a jump in simulation time, independent of how fast the screen refreshes.
+    // A six-hour jump can contain several orbits of a newly accelerated moon.
+    const spacing = stopAt != null && this.recording ? Math.max(1 / SECONDS_PER_DAY, Math.min(3, (stopAt - this.recording.start) / 160)) : Infinity
+    if (this.failed || Math.abs(delta) < 0.01 || spacing < 0.1) return this.advance(ut, 2, elapsed, spacing)
     if (this.stars.some((b) => b.stellar?.rate)) this.aging += elapsed
     let offset = delta
     const job = this.pending
@@ -571,11 +576,12 @@ export class Sandbox {
         p.copy(bodies[i]!.p)
         v.copy(bodies[i]!.v)
       })
-      this.accept(job.ready, job.to, this.acceptProperties(bodies, job.ready.seconds))
+      this.accept(job.ready, job.to, this.acceptProperties(bodies, job.ready.seconds), stopAt != null)
       if (!this.recording) this.refresh()
       offset += job.offset
     }
-    const to = this.destination(MathUtils.clamp(this.ut + offset, EARLIEST, LATEST))
+    // While finding an event the worker may have accumulated several frames of time.
+    const to = this.destination(MathUtils.clamp(this.ut + offset, EARLIEST, Math.min(stopAt ?? LATEST, this.ut + spacing)))
     if (to === this.ut) { this.pending = null; return this.ut }
     if (!this.worker) {
       this.worker = new Worker(new URL('./gravity.worker.ts', import.meta.url), { type: 'module' })
@@ -594,16 +600,16 @@ export class Sandbox {
   }
 
   /** Run to a date or until a close encounter consumes the available time slice. */
-  advance(ut: number, budget = Infinity, elapsed = 0): number {
+  advance(ut: number, budget = Infinity, elapsed = 0, spacing = Infinity): number {
     this.pending = null
     if (ut === this.ut) return ut
     if (this.stars.some((b) => b.stellar?.rate)) this.aging += elapsed
     const end = performance.now() + budget
     while (this.ut !== ut) {
-      const to = this.destination(ut)
+      const to = this.destination(Math.min(ut, this.ut + spacing))
       const bodies = this.particles((to - this.ut) * SECONDS_PER_DAY)
       const result = integrate(bodies, (to - this.ut) * SECONDS_PER_DAY, end - performance.now(), this.model)
-      this.accept(result, to, this.acceptProperties(bodies, result.seconds))
+      this.accept(result, to, this.acceptProperties(bodies, result.seconds), spacing !== Infinity)
       if (performance.now() >= end || (!result.hit && !result.tide && !result.seconds)) break
     }
     if (!this.recording) this.refresh()
@@ -619,7 +625,7 @@ export class Sandbox {
     return ut
   }
 
-  private accept({ seconds, hit, approach, tide, ring, stages, shocks, overflow, eclipse }: Progress, to: number, events: Event[]) {
+  private accept({ seconds, hit, approach, tide, ring, stages, shocks, overflow, eclipse }: Progress, to: number, events: Event[], keep = false) {
     const direction = Math.sign(to - this.ut)
     if (!this.has(this.centre.id)) this.centre.p.addScaledVector(this.centre.v, seconds)
     this.ut = seconds === (to - this.ut) * SECONDS_PER_DAY ? to : this.ut + seconds / SECONDS_PER_DAY
@@ -645,7 +651,7 @@ export class Sandbox {
         events.push({ kind: 'tide', focus: m.id, text })
       }
       this.refresh(events)
-      this.sample(events, !!hit || !!tide || !!ring || !!stages || !!shocks || !!eclipse)
+      this.sample(events, keep || !!hit || !!tide || !!ring || !!stages || !!shocks || !!eclipse)
     }
     if (shocks) {
       const arrivals: Event[] = []

@@ -12,6 +12,8 @@ import { bridgeOrbits, type Balance } from './long-orbits.ts'
 export interface Layout {
   gravity?: Gravity
   formation?: Formation
+  /** Launch year and injection settings, retained even by standalone snapshots. */
+  bombardment?: number[]
   baseline?: Balance
   bodies: Body[]
   centre: BodyId

@@ -2,7 +2,8 @@ import { MathUtils, Vector3 } from 'three'
 import { BODIES, body, type Body, type BodyId } from './data/bodies.ts'
 import type { Moment } from './data/moments.ts'
 import { ease } from './ease.ts'
-import { Clock, dateToUt, utToDate } from './sim/clock.ts'
+import { Clock, dateToUt, LATEST, utToDate } from './sim/clock.ts'
+import { sampleAt } from './sim/history.ts'
 import { sector } from './sim/alignment.ts'
 import { EARTHRISE, SUNSETS, apolloObserver } from './sim/lunar-views.ts'
 import { PHOBOS_TRANSIT } from './sim/phobos-transit.ts'
@@ -20,9 +21,12 @@ import type { HeadsetMode } from './view/headset.ts'
 import { Stage } from './view/stage.ts'
 import { EventViews } from './view/event-views.ts'
 import { shoemakerShot, TRAIN_EXTENT } from './view/shoemaker.ts'
+import { studyShot } from './view/study.ts'
+import { Bombardment } from './sim/bombardment.ts'
 
 export type Viewpoint = 'arrival' | 'overhead' | 'line' | 'free' | 'orbit' | 'moon' | 'ground'
   | 'chart' | 'system' | 'uranus' | 'neptune' | 'camera' | 'planet' | 'charon' | 'haze' | 'train'
+  | 'experiment' | 'detail' | 'partner'
 
 const crossing = { start: PHOBOS_TRANSIT.start - 6 / 86400, end: PHOBOS_TRANSIT.end + 4 / 86400 }
 
@@ -42,7 +46,7 @@ export class App {
   /** the moment being shown, if any */
   moment: Moment | null = null
   viewpoint: Viewpoint = 'arrival'
-  get guided() { return this.gathering || !!(this.moment?.eclipse || this.moment?.flyby || this.moment?.scene) }
+  get guided() { return this.gathering || !!(this.moment?.eclipse || this.moment?.flyby || this.moment?.scene || this.study) }
   get outsideRecording() {
     const clip = localWindow(this.moment?.scene)
     return !!clip && (this.world.ut < clip.start - 1e-9 || this.world.ut > clip.end + 1e-9)
@@ -60,6 +64,19 @@ export class App {
     const recipe = this.history?.recipe
     const preset = recipe && SCENARIOS.find((s) => s.name === recipe.name)
     return preset ? { preset, values: recipe.values } : null
+  }
+  get study() { return this.viewpoint !== 'arrival' && !this.moment ? this.scenario?.preset.study : undefined }
+  private studySpan?: number
+  private stopAt?: { ut: number; gear: number; view?: Viewpoint }
+  get findingEvent() { return !!this.stopAt }
+  private readonly swarms = new WeakMap<number[], Bombardment>()
+  swarm(values: number[], start: number) {
+    let swarm = this.swarms.get(values)
+    if (!swarm || swarm.startUt !== start) {
+      swarm = new Bombardment(start, ...values.slice(1))
+      this.swarms.set(values, swarm)
+    }
+    return swarm
   }
 
   canCompare(year: number) { return this.history?.start === epoch(year) }
@@ -82,7 +99,7 @@ export class App {
   private tourWait = 0
   /** What to restore on leaving the telescope or finishing a throw. */
   private before = { realism: 0, paused: false }
-  private dock: { realism: number; ut: number; sandbox: Sandbox | null; moment: Moment | null; viewpoint: Viewpoint; telescope: Rig['telescope']; headset: boolean } | null = null
+  private dock: { realism: number; ut: number; sandbox: Sandbox | null; moment: Moment | null; viewpoint: Viewpoint; telescope: Rig['telescope']; headset: boolean; resumed?: boolean } | null = null
   /** changes whenever something comes into being or goes */
   private present = 0
   private readonly events = new EventViews()
@@ -117,13 +134,14 @@ export class App {
       return this.onChange()
     }
     if (this.editing || this.aiming || !world.states.some(canOrbit)) return
+    this.stopAt = undefined
     this.touring = false
     // Boarding during the date animation finishes the journey before taking a snapshot.
     if (clock.travelling && this.moment) {
       clock.set(dateToUt(Date.parse(this.moment.when)))
       this.arriveAtMoment(this.moment)
     }
-    const { moment, viewpoint, telescope } = this
+    const { moment, viewpoint, telescope, study } = this
     const trip = ++this.trip
     if (!moment && !(await this.stepBack(trip))) return
     if (moment || this.history) this.boarding = trip
@@ -151,13 +169,14 @@ export class App {
     const from = rig.roam?.nearest ?? moment?.flyby ?? (this.wide ? home : this.focus)
     rig.release(0, 0)
     rig.ship = new Ship(world, from)
+    const moon = world.get(study === 'second' ? 'guest11' : 'moon')
     if (moment?.flyby && world.get(moment.focus).passing?.planet === moment.flyby) {
       const planet = world.get(moment.flyby), probe = world.get(moment.focus)
       const offset = probe.position.clone().sub(planet.position).setLength(0.15)
       rig.ship.arrive(planet, probe.position.clone().add(offset), world.motion(moment.focus))
-    } else if (moment?.eclipse) {
-      const earth = world.get('earth'), moon = world.get('moon')
-      const offset = (shadowAxis(world) ?? moon.position.clone().sub(earth.position)).setLength(earth.body.radius * 2.45)
+    } else if (moment?.eclipse || (study === 'double' || study === 'second') && world.get('earth').exists && moon.exists) {
+      const earth = world.get('earth')
+      const offset = (shadowAxis(world, moon) ?? moon.position.clone().sub(earth.position)).setLength(earth.body.radius * 2.45)
       rig.ship.arrive(earth, earth.position.clone().add(offset), world.motion('earth'))
       rig.ship.setAssist('hold')
     } else if (moment?.scene === 'impact') {
@@ -191,6 +210,7 @@ export class App {
     })))
     if (this.ship !== ship) return false
     const restored = resumeFlight(this.world, file, maps)
+    this.dock.resumed = true
     landscape.clear()
     restored.instruments = ship.instruments
     restored.chart = ship.chart
@@ -227,6 +247,7 @@ export class App {
   /** Put away what was going on and overtake any trip still on its way. Returns the number of the new one. */
   private setOut(): number {
     this.disembark()
+    this.stopAt = undefined
     if (this.aiming) this.clock.paused = this.before.paused
     this.draft = this.moment = null
     this.viewpoint = 'arrival'
@@ -257,6 +278,7 @@ export class App {
   /** Tell the interface, once we have moved off anything that is no longer there. */
   private changed(successor?: BodyId) {
     const here = this.wide || this.world.get(this.focus).exists
+    if (!here && this.study) return this.frameEvent('experiment')
     if (here && this.telescope && !this.world.get(this.telescope.from).exists) void this.visit(this.focus)
     else if (here) this.onChange()
     else if (successor && this.world.get(successor).exists) void this.visit(successor)
@@ -435,6 +457,12 @@ export class App {
     if (view === 'free') {
       if (!rig.roam) rig.detach(this.wide ? null : this.focus, stage.drawn)
       this.wide = true
+    } else if (this.study) {
+      const shot = studyShot(stage, world, this.study, view)
+      this.wide = shot.focus === 'sun'
+      this.studySpan = shot.km
+      rig.fly(shot.focus, shot.shot, 0.01, true)
+      rig.twin = shot.pair
     } else if (view === 'overhead' || view === 'line') {
       this.wide = true
       const arc = sector(world)
@@ -524,6 +552,7 @@ export class App {
   /** Stop talking about the moment and describe the world instead. */
   dismiss() {
     ++this.trip
+    this.stopAt = undefined
     if (this.viewpoint === 'ground' || this.viewpoint === 'chart') this.frameEvent('orbit')
     this.moment = null
     this.viewpoint = 'arrival'
@@ -610,6 +639,7 @@ export class App {
     this.slow = slow
     if (previous?.start === start) {
       previous.addRun(sim.recording!)
+      previous.comparison = null
       sim.recording = previous
     }
     clock.set(start)
@@ -620,6 +650,10 @@ export class App {
     this.wide = !!view.span && view.focus === 'sun'
     if (preset === alignment) return this.frameEvent('overhead')
     if (preset === planetaryBlackout) return this.frameEvent('orbit')
+    if (preset.study) {
+      if (preset.study === 'intruder' || preset.study === 'wander') this.history!.comparison = 'sky'
+      return this.showStudy()
+    }
     const shot = view.span ? {
       yaw: 0.22, pitch: 0.6,
       reach: stage.scale.distance(body('sun'), view.span) * (sim.formation ? 2.8 : 3.6) / Math.min(1, stage.rig.camera.aspect),
@@ -627,6 +661,11 @@ export class App {
     if (view.yaw != null) shot.yaw = view.yaw
     stage.rig.fly(view.focus, shot, 0.01)
     this.changed()
+  }
+
+  showStudy() {
+    const study = this.scenario?.preset.study
+    if (study) this.frameEvent(study === 'double' ? 'ground' : study === 'saturn' ? 'partner' : study === 'second' ? 'detail' : 'experiment')
   }
 
   /** Let go. From now on every body moves by gravity alone. */
@@ -639,6 +678,32 @@ export class App {
     if (this.tool === 'move') this.apply({ kind: 'move', id, at: position })
     else if (this.tool === 'push') this.apply({ kind: 'push', id, delta: velocity })
     else this.apply({ kind: 'add', object, at: position, velocity })
+  }
+
+  /** Follow an existing recording or advance the solver in bounded jobs. Keep the chosen time gear. */
+  findEvent(ut: number, view?: Viewpoint) {
+    const { history, clock, world } = this
+    if (!this.study || !history || !world.sandbox || ut < history.start || ut > LATEST) return
+    if (history.direction < 0 && ut > history.start) {
+      this.seek(history.setup)
+      this.branch()
+    }
+    this.stopAt = undefined
+    const frame = sampleAt(history.frames, ut)
+    if (frame) {
+      history.playback(ut)
+      world.sandbox.restore(frame)
+      world.update(ut, true)
+      this.stage.place()
+      clock.set(ut)
+      clock.paused = true
+      if (view) return this.frameEvent(view)
+    } else {
+      world.sandbox.advance(world.ut) // cancel any outstanding step past the target
+      this.stopAt = { ut, gear: clock.gear, view }
+      clock.paused = false
+    }
+    this.changed()
   }
 
   /** All controls, including headset shortcuts, use the same physical operations. */
@@ -675,9 +740,9 @@ export class App {
     const history = this.history, sim = this.world.sandbox
     if (!sim || !history || this.aiming) return
     this.touring = false
-    const view = this.viewpoint
+    const view = this.viewpoint, study = this.study
     this.setOut()
-    if (!focus && this.gathering) this.viewpoint = view
+    if (!focus && (this.gathering || study)) this.viewpoint = view
     const frame = history.select(index)
     this.clock.set(frame.ut)
     this.clock.paused = true
@@ -696,6 +761,7 @@ export class App {
     this.unrealSince = history.start
     this.clock.gear = gear
     this.seek(history.cursor, focus)
+    if (!focus && this.scenario?.preset.study) return this.showStudy()
     if (!focus && !this.wide) void this.overview()
   }
 
@@ -710,8 +776,10 @@ export class App {
   switchRun(id: number) {
     const history = this.history
     if (!history?.branches.has(id) || this.aiming) return
+    const preset = this.scenario?.preset
     history.switchTo(id)
     this.seek(history.cursor)
+    if (this.scenario?.preset.study && this.scenario.preset !== preset) this.showStudy()
   }
 
   /** Back to the real courses. */
@@ -722,6 +790,9 @@ export class App {
   }
 
   private forget() {
+    this.stopAt = undefined
+    if (this.study) this.viewpoint = 'arrival'
+    this.stage.rig.twin = undefined
     this.slow = false
     this.world.sandbox?.dispose()
     this.world.sandbox = null
@@ -734,8 +805,13 @@ export class App {
   /** Stop time or let it run on. While aiming it stands still. */
   pause() {
     if (this.aiming) return
+    if (this.stopAt) {
+      this.stopAt = undefined
+      this.onChange()
+    }
     this.clock.paused = !this.clock.paused
-    if (this.clock.paused) this.holdSample()
+    // Ordinary replay may pause between samples. A century-scale orbit fit is display-only.
+    if (this.clock.paused && this.world.sandbox?.baseline) this.holdSample()
   }
 
   shift(step: 1 | -1) {
@@ -771,7 +847,7 @@ export class App {
   }
 
   private rescale(x: number) {
-    this.stage.rescale(x, this.viewpoint === 'train' ? TRAIN_EXTENT : undefined)
+    this.stage.rescale(x, this.viewpoint === 'train' ? TRAIN_EXTENT : this.study ? this.studySpan : undefined)
   }
 
   morphTo(x: number) {
@@ -820,8 +896,12 @@ export class App {
     else this.advance(dt)
     this.stage.gathering = this.gathering && !this.ship && !this.roaming && !this.clock.travelling
     this.stage.drawSector = this.stage.gathering && this.viewpoint !== 'line'
-    this.stage.impacts = (this.dock?.moment ?? this.moment)?.scene === 'impact' && !this.clock.travelling
-    this.events.update(this.stage, this.world, this.moment, this.viewpoint)
+    this.stage.impacts = !this.dock?.resumed && (this.dock?.moment ?? this.moment)?.scene === 'impact' && !this.clock.travelling
+    const swarm = this.world.sandbox?.bombardment
+    this.stage.bombardment = swarm ? this.swarm(swarm, epoch(swarm[0]!)) : undefined
+    this.stage.concealed = this.study === 'intruder' && this.viewpoint !== 'detail' ? 'blackhole' : undefined
+    this.stage.moonFlyby = this.study === 'stolen' && this.viewpoint === 'experiment'
+    this.events.update(this.stage, this.world, this.moment, this.viewpoint, this.study)
     this.stage.update(dt)
     beforeRender?.()
     this.stage.render()
@@ -830,7 +910,12 @@ export class App {
   private advance(dt: number) {
     const { clock, world, stage } = this
     if (this.boarding && this.boarding === this.trip) return
-    if (!this.editing) clock.tick(this.slow ? dt / 4 : dt)
+    if (this.stopAt && (clock.gear !== this.stopAt.gear || clock.paused || this.editing)) {
+      this.stopAt = undefined
+      this.onChange()
+    }
+    if (this.stopAt) clock.set(Math.min(this.stopAt.ut, world.ut + 3))
+    else if (!this.editing) clock.tick(this.slow ? dt / 4 : dt)
     const previous = world.ut, revision = world.sandbox?.revision
     // Pause on the last available frame in either direction. Continuing leaves the recording.
     const clip = !clock.travelling && localWindow(this.moment?.scene)
@@ -842,7 +927,14 @@ export class App {
       }
     }
     let successor = this.focus
-    world.update(clock.ut, false, true, this.editing || clock.paused ? 0 : this.slow ? dt / 4 : dt)
+    world.update(clock.ut, false, true, this.editing || clock.paused ? 0 : this.slow ? dt / 4 : dt, this.stopAt?.ut)
+    if (this.stopAt && world.ut === this.stopAt.ut) {
+      const { view } = this.stopAt
+      this.stopAt = undefined
+      clock.paused = true
+      if (view) this.frameEvent(view)
+      else this.onChange()
+    }
     if (clip && outside !== this.outsideRecording) {
       if (this.viewpoint === 'ground') this.frameEvent('orbit')
       else this.onChange()

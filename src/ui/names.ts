@@ -43,6 +43,7 @@ export function names(app: App) {
 
   /** Should this body be named at all in the current view? */
   function wanted(d: Drawn, focus: BodyId): boolean {
+    if (d.body.id === stage.concealed && d.body.id !== hovered()) return false
     if (!d.visible || d.x < -60 || d.x > stage.width + 60 || d.y < -20 || d.y > stage.height + 20) return false
     if (d.body.id === app.telescope?.from) return false
     if (app.roaming && d.pixels > Math.min(stage.width, stage.height) * 0.4) return false

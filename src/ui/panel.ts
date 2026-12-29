@@ -88,12 +88,12 @@ export function panel(app: App, saves: FlightSaves) {
   const go = (b: Body, x: number, y: number, w: number): Button => ({ x, y, w, text: b.name, on: !app.wide && b.id === app.focus, press: () => void app.visit(b.id) })
   let changing = false, confirming: BodyId | null = null, offset = 0
   let momentsPage = 0
-  const moments = MOMENTS.filter(m => !m.from), perPage = 12
+  const moments = MOMENTS.filter(m => !m.from), perPage = 12, scenariosPerPage = 11
   let tuning: BodyId | null = null
   let scenario: Scenario | null = null, values: number[] = [], replacing = false
   const choose = (preset: Scenario) => {
     scenario = preset
-    offset = Math.floor(SCENARIOS.indexOf(preset) / 12) * 12
+    offset = Math.floor(SCENARIOS.indexOf(preset) / scenariosPerPage) * scenariosPerPage
     values = app.scenario?.preset === preset && YEAR.options.includes(app.scenario.values[0]!) ? app.scenario.values.slice() : defaults(preset)
     replacing = false
   }
@@ -446,7 +446,7 @@ export function panel(app: App, saves: FlightSaves) {
         groups.length + systems.length > 13 ? { text: 'Other moons', press: () => { open = 'Other moons'; offset = 0 } } : null,
       ])
     } else if (page === 'Moments') {
-      const event = guide(app)
+      const event = guide(app, preset => { page = 'Experiment'; choose(preset) })
       const start = momentsPage * perPage
       column(left, event ? half : 2 * half, [
         ...moments.slice(start, start + perPage).map(m => ({ lead: m.when.slice(0, 4), text: m.title, on: app.moment === m, press: () => void app.relive(m) })),
@@ -458,8 +458,9 @@ export function panel(app: App, saves: FlightSaves) {
       const preset = scenario
       column(left, half, [
         { text: '‹ Experiment', press: clear },
-        ...SCENARIOS.slice(offset, offset + 12).map((s) => ({ text: s.name, on: s === preset, press: () => choose(s) })),
-        { text: offset ? '‹ Earlier scenarios' : 'More scenarios ›', press: () => { offset = offset ? 0 : 12 } },
+        ...SCENARIOS.slice(offset, offset + scenariosPerPage).map((s) => ({ text: s.name, on: s === preset, press: () => choose(s) })),
+        offset ? { text: '‹ Earlier scenarios', press: () => { offset -= scenariosPerPage } } : null,
+        offset + scenariosPerPage < SCENARIOS.length ? { text: 'More scenarios ›', press: () => { offset += scenariosPerPage } } : null,
       ])
       const parameters = [YEAR, ...preset.parameters]
       const keep = app.canCompare(values[0]!)
@@ -475,6 +476,7 @@ export function panel(app: App, saves: FlightSaves) {
         { text: keep ? 'Start as a new run' : replacing ? 'Replace all runs?' : 'Start scenario', on: true, press: () => {
           if (app.history && !keep && !replacing) { replacing = true; return }
           clear()
+          if (preset.study) page = 'Moments'
           void app.startScenario(preset, values)
         } },
       ])
@@ -508,6 +510,10 @@ export function panel(app: App, saves: FlightSaves) {
       ])
       if (!edit && !draft) {
         list.push({ x: right, y: top + 5 * ROW, w: half, text: 'Scenarios', press: () => choose(app.scenario?.preset ?? SCENARIOS[0]!) })
+        if (app.scenario?.preset.study) list.push({ x: right, y: top + 7 * ROW, w: half, text: 'Show guide', press: () => {
+          if (!app.study) app.showStudy()
+          page = 'Moments'
+        } })
         const gravity = app.world.sandbox?.gravity ?? 'Newtonian'
         list.push({ x: right, y: top + 6 * ROW, w: half, text: 'Gravity · ' + gravity,
           press: () => app.apply({ kind: 'gravity', model: nextGravity(gravity) }) })
@@ -606,6 +612,7 @@ export function panel(app: App, saves: FlightSaves) {
         } },
         { text: `Compare · ${history.comparisonName}  ›`, on: !!history.comparison, press: () => {
           history.comparison = comparisons[(comparisons.indexOf(history.comparison) + 1) % comparisons.length]!
+          app.onChange()
         } },
       ])
       const events = []
@@ -837,7 +844,7 @@ export function panel(app: App, saves: FlightSaves) {
       piloting = !!app.ship
       draw()
       const { name } = GEARS[Math.abs(clock.gear)]!
-      const speed = clock.travelling ? 'travelling' : clock.paused ? 'paused' : clock.gear < 0 ? `${name}, backwards` : name.toLowerCase()
+      const speed = app.findingEvent ? 'seeking event' : clock.travelling ? 'travelling' : clock.paused ? 'paused' : clock.gear < 0 ? `${name}, backwards` : name.toLowerCase()
       const dateText = page === 'Replay' && app.history ? elapsed(clock.ut - app.history.start) : day(utToDate(clock.ut))
       const when = app.ship ? app.ship.paused ? 'Paused' : app.ship.walker ? distance(app.ship.walker.distance) + ' from ' + app.ship.name
         : app.ship.planner || app.ship.planning ? 'Flight on hold' : app.ship.landed ? 'Landed on ' + app.ship.reference.body.name : app.ship.systems.offline ? 'Drives offline' : app.ship.drive.active ? 'Warp   ' + warpSpeed(app.ship.drive.speed)
