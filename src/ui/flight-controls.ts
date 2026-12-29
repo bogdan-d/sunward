@@ -24,6 +24,7 @@ export interface Preferences {
   swapSticks: boolean
   tips: boolean
   vibration: boolean
+  sound: boolean
   sensitivity: number
 }
 
@@ -34,7 +35,7 @@ export class FlightControls {
   saved = true
 
   constructor(vibration: boolean) {
-    this.settings = { arcade: true, speed: 1, inverted: false, swapSticks: false, tips: true, vibration, sensitivity: 1 }
+    this.settings = { arcade: true, speed: 1, inverted: false, swapSticks: false, tips: true, vibration, sound: true, sensitivity: 1 }
     try {
       const raw = localStorage.getItem(storage)
       if (!raw) return
@@ -42,7 +43,7 @@ export class FlightControls {
       if (keys && axisKeys.every(k => typeof keys[k] === 'string' && available(keys[k])) &&
           new Set(axisKeys.map(k => keys[k])).size === axisKeys.length)
         for (const k of axisKeys) this.keys[k] = keys[k]
-      for (const k of ['arcade', 'inverted', 'swapSticks', 'tips', 'vibration'] as const)
+      for (const k of ['arcade', 'inverted', 'swapSticks', 'tips', 'vibration', 'sound'] as const)
         if (typeof settings?.[k] === 'boolean') this.settings[k] = settings[k]
       if (speeds.includes(settings?.speed)) this.settings.speed = settings.speed
       if (Number.isFinite(settings?.sensitivity) && settings.sensitivity >= 0.25 && settings.sensitivity <= 2)

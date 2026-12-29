@@ -3,6 +3,7 @@ import { IMPULSE } from '../sim/propulsion.ts'
 import { groundKind } from '../sim/elevation.ts'
 import type { Rover } from '../sim/rover.ts'
 import type { Ship } from '../sim/ship.ts'
+import type { FlightControls } from '../ui/flight-controls.ts'
 import type { Headset } from './headset.ts'
 
 // Individual dry announcements, each in a 2.5-second slot of computer.mp3.
@@ -308,7 +309,7 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
   return { update, click }
 }
 
-/** Nothing is fetched or connected until the pilot explicitly switches on sound. */
+/** The bridge and rover share one sound preference. Leaving the ship only closes playback. */
 export class BridgeAudio {
   private context?: AudioContext
   private mix?: ReturnType<typeof cabin>
@@ -316,6 +317,8 @@ export class BridgeAudio {
   computer = true
   volume = 0.55
   failure = false
+
+  constructor(private readonly inputs: FlightControls) {}
 
   get enabled() { return !!this.context }
   get status() {
@@ -325,8 +328,14 @@ export class BridgeAudio {
     return this.context.state === 'running' || this.quiet ? 'Sound on' : 'Audio blocked'
   }
 
-  async toggle() {
+  toggle() {
+    this.inputs.adjust({ sound: !this.enabled })
     if (this.enabled) return this.close()
+    return this.start()
+  }
+
+  async start() {
+    if (this.enabled || !this.inputs.settings.sound) return
     this.failure = false
     this.quiet = false
     let current: AudioContext | undefined

@@ -195,8 +195,8 @@ export class Starship {
   readonly fieldMap: FieldMap
   private readonly swarm = rocks()
   private combat?: CombatView
-  readonly audio = new BridgeAudio()
   readonly inputs = new FlightControls(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+  readonly audio = new BridgeAudio(this.inputs)
   readonly guide = new FlightGuide(this.inputs)
   get vibration() { return this.inputs.settings.vibration }
   set vibration(on: boolean) { this.inputs.adjust({ vibration: on }) }
@@ -259,6 +259,7 @@ export class Starship {
   }
 
   board(pilot: Ship) {
+    void this.audio.start()
     pilot.weapons.onSurvivalEnd = run => records[run.mode]?.finish(run)
     this.guide.stop()
     this.gear = pilot.gear ? 1 : 0
