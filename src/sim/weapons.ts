@@ -180,7 +180,8 @@ export class Weapons {
   }
 
   get drillBlock() {
-    return this.block || ((this.ship.ground?.height ?? this.ship.bodyClearance) < 8 ? 'Climb to 8 km to start combat training.' : '')
+    const height = Math.min(this.ship.ground?.height ?? Infinity, this.ship.bodyClearance)
+    return this.block || (height < 8 ? 'Climb to 8 km to start combat training.' : '')
   }
 
   get status() {
@@ -599,7 +600,6 @@ export class Weapons {
     drift.multiplyScalar(dt)
     if (s.field?.visible) {
       offset.subVectors(s.field.host.position, s.position)
-      drift.addVectors(offset, previous.get(s.field.host)!).negate()
       this.targets.push(...s.field.rocks)
     }
     this.cover.update(s, previous, drift, dt, RANGE)
@@ -617,7 +617,7 @@ export class Weapons {
       for (const fighter of this.fighters) {
         if (!fighter.hull) continue
         const threat = this.bolts.some(b => b.guide === fighter && b.at.distanceToSquared(fighter.at) < 6 ** 2)
-        const shot = fighter.command(dt, drift, nose, active, threat, this.fighters)
+        const shot = fighter.command(dt, drift, nose, active, threat, this.fighters, this.cover)
         if (shot) this.bolts.push(shot)
       }
       for (const f of this.fighters) if (f.hull) f.at.addScaledVector(f.velocity, dt).sub(drift)

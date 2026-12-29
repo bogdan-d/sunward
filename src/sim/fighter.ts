@@ -1,4 +1,5 @@
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three'
+import type { Cover, Obstacle, Rock } from './cover.ts'
 
 export const SHRIKE = { shield: 150, hull: 240, port: new Vector3(0.52, -0.02, 0.6), engine: new Vector3(0.27, 0, -0.78) }
 export const DIFFICULTIES = ['Cadet', 'Standard', 'Veteran'] as const
@@ -13,6 +14,7 @@ const basis = new Matrix4(), facing = new Quaternion(), origin = new Vector3()
 const pilot = new Vector3(), radial = new Vector3(), across = new Vector3(), vertical = new Vector3()
 const course = new Vector3(), aim = new Vector3(), bank = new Vector3(), relative = new Vector3()
 const change = new Vector3(), separation = new Vector3()
+const waypoint = new Vector3(), tangent = new Vector3(), offset = new Vector3()
 const torpedoSpeed = 3.6
 type Maneuver = 'Standby' | 'Strafing' | 'Pursuit' | 'Flanking' | 'On your six' | 'Evading' | 'Breaking off' | 'Covering'
 
@@ -47,8 +49,11 @@ export class Fighter {
   private nextDodge: number
   private sweep = 1
   private charging = false
+  private placed = false
+  private shelter?: Rock
+  private rounding = false
 
-  get tactic() { return this.charging ? 'Recharging' : this.maneuver }
+  get tactic() { return this.charging ? 'Recharging' : this.shelter ? 'Taking cover' : this.rounding ? 'Flanking' : this.maneuver }
   get flash() { return Math.max(0, 0.16 - this.sinceHit) }
   get thrust() { return Math.min(1, this.velocity.length() / 2.4) }
 
@@ -75,6 +80,38 @@ export class Fighter {
   hit() {
     this.sinceHit = 0
     this.charging = false
+  }
+
+  private place(cover: Cover, wing: readonly Fighter[]) {
+    this.placed = true
+    // Keep the normal formation unless a rock occupies this slot.
+    for (let i = 0; i <= 16; i++) {
+      const angle = Math.ceil(i / 2) * Math.PI / 8 * (i % 2 ? this.sweep : -this.sweep)
+      waypoint.copy(this.at).applyAxisAngle(this.up, angle)
+      if (cover.nearby.some(o => o.before.distanceToSquared(waypoint) < (o.radius + this.radius + 0.25) ** 2)) continue
+      if (wing.some(f => f !== this && f.at.distanceToSquared(waypoint) < 1)) continue
+      this.at.copy(waypoint)
+      break
+    }
+  }
+
+  /** Pick a reachable shadow on the far side of a rock and follow it as the rock moves. */
+  private refuge(cover: Cover) {
+    let best: Obstacle | undefined, cost = Infinity
+    for (const o of cover.nearby) {
+      if (!o.rock || o.radius < this.radius || o.before.lengthSq() > 7 ** 2 || o.before.dot(radial) <= 0) continue
+      if (relative.subVectors(pilot, o.velocity).lengthSq() > 3.2 ** 2) continue
+      const distance = o.before.length() + o.radius + this.radius + 0.6
+      if (distance > 8) continue
+      const travel = waypoint.copy(o.before).setLength(Math.max(2.5, distance)).distanceTo(this.at)
+      if (travel > 5.5) continue
+      if (o.rock === this.shelter) return o
+      if (travel < cost) {
+        cost = travel
+        best = o
+      }
+    }
+    return best
   }
 
   private choose(range: number, nose: Vector3, threat: boolean, wing: readonly Fighter[], retreat?: Fighter): Maneuver {
@@ -125,10 +162,29 @@ export class Fighter {
     return 'Strafing'
   }
 
-  private steer(dt: number, range: number, wing: readonly Fighter[], retreat?: Fighter) {
+  private steer(dt: number, range: number, wing: readonly Fighter[], cover: Cover, blocked?: Obstacle, retreat?: Fighter) {
     const mode = this.maneuver
     const boost = mode === 'Evading' && this.difficulty === 'Veteran'
-    if (mode === 'Pursuit') {
+    const refuge = mode === 'Breaking off' ? this.refuge(cover) : undefined
+    this.shelter = refuge?.rock
+    this.rounding = !!blocked && mode !== 'Breaking off'
+    if (refuge) {
+      const distance = Math.max(2.5, refuge.before.length() + refuge.radius + this.radius + 0.6)
+      course.copy(refuge.before).setLength(distance).sub(this.at).multiplyScalar(2.2)
+        .clampLength(0, 3.6).add(refuge.velocity)
+    } else if (blocked && this.rounding) {
+      // Follow the surface until the pilot comes back into sight. A single
+      // waypoint at the widest part of a moon can still be below the horizon.
+      offset.subVectors(this.at, blocked.before)
+      const gap = offset.length() - blocked.radius
+      tangent.copy(blocked.before).negate().projectOnPlane(offset)
+      if (tangent.lengthSq() < 0.1) {
+        if (!this.slot && wing.length > 1) tangent.copy(vertical)
+        else tangent.copy(across).multiplyScalar(this.sweep)
+      }
+      course.copy(tangent).setLength(3).addScaledVector(offset.normalize(), Math.max(-2.5, (1.1 - gap) * 2))
+        .addScaledVector(pilot, 0.85)
+    } else if (mode === 'Pursuit') {
       const speed = Math.min(10, Math.max(3.6, range * 0.55, pilot.length() + 1.8))
       course.copy(pilot).multiplyScalar(Math.min(2, intercept(this.at, pilot, speed))).sub(this.at).setLength(speed)
     } else if (mode === 'Covering' && retreat) {
@@ -162,6 +218,12 @@ export class Fighter {
       const gap = separation.length()
       if (gap < 1.6) course.addScaledVector(separation, 5 * (1.6 - gap) / (gap || 1))
     }
+    if (cover.nearby.length) {
+      // A fast rock can force a larger displacement than the thrusters command.
+      // Don't carry its accelerated orbital speed into the rest of the fight.
+      this.velocity.clampLength(0, Math.max(4.6, course.length()))
+      cover.avoid(this.at, this.radius, course, tangent.copy(across).multiplyScalar(this.sweep))
+    }
     this.velocity.add(course.sub(this.velocity).clampLength(0, (boost ? 12 : 6) * dt))
     // Leave room for a flyby even when the pilot reverses a high-speed boost.
     const closing = radial.dot(pilot) - radial.dot(this.velocity)
@@ -170,18 +232,21 @@ export class Fighter {
   }
 
   /** Choose velocity and launch before any fighter changes position. */
-  command(dt: number, drift: Vector3, nose: Vector3, engaged: boolean, threat: boolean, wing: readonly Fighter[]) {
+  command(dt: number, drift: Vector3, nose: Vector3, engaged: boolean, threat: boolean, wing: readonly Fighter[], cover: Cover) {
+    if (!this.placed) this.place(cover, wing)
     this.sinceHit += dt
     if (!engaged) {
       this.velocity.setScalar(0)
-      if (this.maneuver !== 'Standby') return
       // Hold formation with the pilot until the first shot. Clamping each ship
       // independently would pile them up at the same range on a long boost.
-      if (wing.length > 1) this.velocity.copy(drift).divideScalar(dt)
-      else {
-        relative.subVectors(this.at, drift)
-        this.velocity.copy(relative).clampLength(1.2, 6).sub(relative).divideScalar(dt)
+      if (this.maneuver === 'Standby') {
+        if (wing.length > 1) this.velocity.copy(drift).divideScalar(dt)
+        else {
+          relative.subVectors(this.at, drift)
+          this.velocity.copy(relative).clampLength(1.2, 6).sub(relative).divideScalar(dt)
+        }
       }
+      cover.slide(this.at, this.radius, this.velocity, dt)
       return
     }
     this.time += dt
@@ -198,11 +263,13 @@ export class Fighter {
       this.started = this.time
       this.maneuver = next
     }
-    this.steer(dt, range, wing, retreat)
-    this.charging = next === 'Breaking off' && range > 4.5 && this.sinceHit > 2
+    const blocked = cover.first(offset.copy(drift).negate(), this.at, 0, -dt)
+    this.steer(dt, range, wing, cover, blocked, retreat)
+    cover.slide(this.at, this.radius, this.velocity, dt)
+    this.charging = next === 'Breaking off' && this.sinceHit > 2 && (!!blocked || !this.shelter && range > 4.5)
     if (this.charging) this.shield = Math.min(SHRIKE.shield * 0.65, this.shield + 34 * dt)
 
-    const attack = next !== 'Breaking off' && next !== 'Evading', skill = tactics[this.difficulty]
+    const attack = !blocked && next !== 'Breaking off' && next !== 'Evading', skill = tactics[this.difficulty]
     // A torpedo inherits the launcher's motion, including a fast pursuit or a sideways pass.
     relative.subVectors(pilot, this.velocity)
     if (this.difficulty === 'Cadet') relative.addScaledVector(pilot, -0.5)
@@ -227,6 +294,10 @@ export class Fighter {
       const arrival = intercept(at, relative, torpedoSpeed)
       if (arrival < 4) {
         const velocity = relative.clone().multiplyScalar(arrival).sub(at).setLength(torpedoSpeed).add(this.velocity)
+        if (cover.first(offset.subVectors(at, drift), waypoint.copy(velocity).multiplyScalar(arrival), arrival, -dt)) {
+          this.reload = 0.2 * skill.reaction
+          return
+        }
         shot = { kind: 'Enemy torpedo' as const, at, velocity, life: 4 }
         this.side *= -1
         const reload = skill.reload * this.reloadScale

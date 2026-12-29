@@ -840,7 +840,10 @@ export class Ship {
       const r = s.body.radius
       const end = delta.subVectors(this.position, s.position)
       const range = end.length()
-      this.bodyClearance = Math.min(this.bodyClearance, range - r)
+      // The active terrain is sampled after movement. A moon like Phobos can be
+      // closer than the landable world supplying that terrain.
+      if (s !== this.ground?.host || range >= 4 * r || !landable(s))
+        this.bodyClearance = Math.min(this.bodyClearance, range - r)
       if (s.body.kind === 'craft') continue
       if (range < 4 * r && range / r < nearest && landable(s)) {
         nearest = range / r
@@ -1103,7 +1106,7 @@ export class Ship {
       if (!moving) velocity.addScaledVector(gravityAt(world, this, gravity), seconds / 2)
       if (this.ground) {
         this.ground.sample(this)
-        this.bodyClearance = this.ground.height + this.ground.stand
+        this.bodyClearance = Math.min(this.bodyClearance, this.ground.height + this.ground.stand)
       }
     }
     if (this.pinned && !this.pinned.exists) this.setReference(null)

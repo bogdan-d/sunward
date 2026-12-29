@@ -15,6 +15,7 @@ Use this checklist for planned features and outstanding checks. Add new work und
 - [x] **2D.3A** — Survive five waves of fighters with partial guard recovery, a cockpit countdown and a report for the whole run.
 - [x] **2D.3B** — Add endless survival, score each run, reward uninterrupted kills and track personal records separately for both modes.
 - [x] **2D.4A** — Let both sides use destructible asteroid cover, block shots at planetary surfaces and mark obstructed targets without dropping the pilot’s pin.
+- [x] **2D.4B** — Have Shrikes avoid moving rocks and planetary surfaces, seek cover to recharge and flank a protected pilot before firing.
 - [ ] Check the 72 fps baseline, radar readability and tracking comfort on a physical Quest 3. Cycle drones and a trio of fighters, switch to a covering wingmate and dodge a rear torpedo. Check that the warning clears and that sound and controller pulses match the approach.
 
 ## Flight and exploration
