@@ -1,7 +1,7 @@
 import { MakeTime } from 'astronomy-engine'
 import { MathUtils, Quaternion, Vector3 } from 'three'
 import { ADDITIONS, BODIES, FRAGMENTS, body, type Body, type BodyId } from '../data/bodies.ts'
-import { AU, SECONDS_PER_DAY, World } from './world.ts'
+import { SECONDS_PER_DAY, World } from './world.ts'
 import { EARLIEST, LATEST } from './clock.ts'
 import { DENSITY, horizon, isHole, type Change } from './experiment.ts'
 import { integrate, tidalLoad, type Particle, type Progress } from './gravity.ts'
@@ -16,10 +16,11 @@ import { Recording, intervention, type Event, type Frame, type Layout } from './
 import type { Request, Result } from './gravity.worker.ts'
 import { captureWind, END, massive, PEAK, phase, stellarState, trackFor } from './stellar.ts'
 import { collapse, flashFlux, recoil, shellCentre, shockWorld } from './supernova.ts'
-import { hierarchical, orbitFactor, type Gravity } from './relativity.ts'
+import type { Gravity } from './relativity.ts'
 import { embryos, type Formation } from './formation.ts'
 import { balance, changeSince, planetSystems, type Balance } from './long-orbits.ts'
 import { closeBinary, type Binary } from './overflow.ts'
+import { intercept, preview } from './trajectory.ts'
 
 function climateEvent(events: Event[], before: Body, after: Body, loss = 0) {
   if (loss >= 0.01) events.push({ kind: 'climate', focus: after.id,
@@ -67,7 +68,7 @@ export class SolarTide {
     // Tidal acceleration across the star relative to its own surface gravity.
     const tide = (hole.gm / Math.max(1e-10, sun.gm)) * (sun.radius / Math.max(1e-6, r)) ** 3
     this.pull = Math.max(0, Math.min(1, (tide - 0.03) * 1.1 / (tide + 0.94)))
-    this.pole.crossVectors(this.radial, D.subVectors(sun.v, hole.v))
+    this.pole.subVectors(sun.v, hole.v).crossVectors(this.radial, this.pole)
     this.spin = Math.min(1, this.pole.length() / Math.sqrt(hole.gm * sun.radius))
     if (r) this.radial.normalize()
     else this.radial.set(1, 0, 0)
@@ -433,7 +434,9 @@ export class Sandbox {
           if (m.stellar && (m.gm !== action.values.gm || m.radius !== action.values.radius || action.values.temperature != null)) m.stellar = undefined
           if (isHole(m) && m.gm !== action.values.gm) this.disks = this.disks.filter((d) => d.host !== m.id)
           if (m.gm !== action.values.gm) this.rings = this.rings.filter((r) => r.host !== m.id)
-          if (('tilt' in action.values && action.values.tilt !== m.tilt) || ('day' in action.values && action.values.day !== m.day)) this.spin.set(m.id, this.ut)
+          const tiltChanged = 'tilt' in action.values && action.values.tilt !== m.tilt
+          if (tiltChanged) m.spinAxis = undefined
+          if (tiltChanged || 'day' in action.values && action.values.day !== m.day) this.spin.set(m.id, this.ut)
           m.environment = action.values.environment ?? adjustEnvironment(m, action.values)
           Object.assign(m, action.values, { gm: action.values.gm ?? 0 })
           climateEvent(extra, before, m)
@@ -534,6 +537,12 @@ export class Sandbox {
           m.parent = h.id
         }
       }
+      // Changing a reference frame must not freeze the rest of the system
+      // during replay or sever every other world's trail.
+      if (m.parent !== previous && events && this.layout) {
+        this.sample([], true)
+        this.layout = undefined
+      }
       if (events && m.parent !== previous && m.kind !== 'craft') {
         const host = this.find((m.parent ?? previous)!)
         if (host) events.push({ kind: 'orbit', focus: m.id, outcome: m.parent ? 'capture' : 'escape', text: m.parent ? `${m.name} captured by ${host.name}` : `${m.name} escaped ${host.name}` })
@@ -561,7 +570,7 @@ export class Sandbox {
     }
     // Sample a jump in simulation time, independent of how fast the screen refreshes.
     // A six-hour jump can contain several orbits of a newly accelerated moon.
-    const spacing = stopAt != null && this.recording ? Math.max(1 / SECONDS_PER_DAY, Math.min(3, (stopAt - this.recording.start) / 160)) : Infinity
+    const spacing = stopAt != null && this.recording ? Math.max(1 / SECONDS_PER_DAY, Math.min(3, Math.abs(stopAt - this.recording.start) / 160)) : Infinity
     if (this.failed || Math.abs(delta) < 0.01 || spacing < 0.1) return this.advance(ut, 2, elapsed, spacing)
     if (this.stars.some((b) => b.stellar?.rate)) this.aging += elapsed
     let offset = delta
@@ -581,7 +590,9 @@ export class Sandbox {
       offset += job.offset
     }
     // While finding an event the worker may have accumulated several frames of time.
-    const to = this.destination(MathUtils.clamp(this.ut + offset, EARLIEST, Math.min(stopAt ?? LATEST, this.ut + spacing)))
+    const low = delta < 0 ? Math.max(stopAt ?? EARLIEST, this.ut - spacing) : EARLIEST
+    const high = delta > 0 ? Math.min(stopAt ?? LATEST, this.ut + spacing) : LATEST
+    const to = this.destination(MathUtils.clamp(this.ut + offset, low, high))
     if (to === this.ut) { this.pending = null; return this.ut }
     if (!this.worker) {
       this.worker = new Worker(new URL('./gravity.worker.ts', import.meta.url), { type: 'module' })
@@ -606,7 +617,7 @@ export class Sandbox {
     if (this.stars.some((b) => b.stellar?.rate)) this.aging += elapsed
     const end = performance.now() + budget
     while (this.ut !== ut) {
-      const to = this.destination(Math.min(ut, this.ut + spacing))
+      const to = this.destination(MathUtils.clamp(ut, this.ut - spacing, this.ut + spacing))
       const bodies = this.particles((to - this.ut) * SECONDS_PER_DAY)
       const result = integrate(bodies, (to - this.ut) * SECONDS_PER_DAY, end - performance.now(), this.model)
       this.accept(result, to, this.acceptProperties(bodies, result.seconds), spacing !== Infinity)
@@ -707,30 +718,34 @@ export class Sandbox {
     // On a tie keep the original world when it collides with its duplicate.
     if (isHole(small) !== isHole(big) ? isHole(small) : small.gm > big.gm || (small.gm === big.gm && small.radius >= big.radius))
       [big, small] = [small, big]
-    const result = impact(big, small, this.masses, this.ut, direction)
+    const orientation = (m: Mass) => {
+      const spin = new Quaternion()
+      World.orient({ body: m, position: m.p, spin }, MakeTime(this.ut), this.spin.get(m.id), m.parent && this.find(m.parent)?.p)
+      return spin
+    }
+    const result = impact(big, small, this.masses, this.ut, direction, m => new Vector3(0, 1, 0).applyQuaternion(orientation(m)))
     if (result) {
-      const { parts, text, plume, loss } = result
-      const first = parts[0]!, graze = parts[1]?.id === small.id
+      const { parts, text, plume, loss, graze } = result
+      const first = parts[0]!, survived = parts[1]?.id === small.id
       this.masses.splice(this.masses.indexOf(small), 1)
       this.masses.splice(this.masses.indexOf(big), 1, ...parts)
-      if (!graze) this.bound.delete(small.id)
+      if (!survived) this.bound.delete(small.id)
       if (first.id !== big.id) this.bound.delete(big.id)
-      for (const b of parts) if (b.id !== big.id && b.id !== small.id) this.spin.set(b.id, this.ut)
+      for (const b of parts) if (!graze || parts.length > 2 && b !== first) this.spin.set(b.id, this.ut)
       if (plume) {
         if (plume.hot && first.remnant !== 'fragment') {
-          const spin = new Quaternion()
-          World.orient({ body: first, position: first.p, spin }, MakeTime(this.ut), this.spin.get(first.id), first.parent && this.find(first.parent)?.p)
+          const spin = orientation(first)
           plume.site = new Vector3().fromArray(plume.position).normalize().applyQuaternion(spin.invert()).toArray()
           const radius = Math.cbrt(plume.plume!)
           if (radius > (first.scar?.radius ?? 0)) first.scar = { site: plume.site, radius }
         }
         this.streams = [...this.streams, plume].slice(-STREAM_LIMIT)
       }
-      this.collisions.push({ lost: small.id, alsoLost: first.id !== big.id ? big.id : undefined, into: graze ? small.id : first.id, message: text })
+      this.collisions.push({ lost: small.id, alsoLost: first.id !== big.id ? big.id : undefined, into: graze ? parts[1]!.id : first.id, message: text })
       this.prepare()
-      const changes: Event[] = [{ kind: 'impact', focus: first.id, text }]
+      const changes: Event[] = [{ kind: 'impact', focus: first.id, text, contact: [big.id, small.id] }]
       climateEvent(changes, big, first, loss)
-      if (graze) climateEvent(changes, small, parts[1]!, result.secondaryLoss)
+      if (survived) climateEvent(changes, small, parts[1]!, result.secondaryLoss)
       this.sample(changes, true)
       return
     }
@@ -937,51 +952,16 @@ export class Sandbox {
     return m ? out.subVectors(m.v, this.centre.v) : out.setScalar(0)
   }
 
-  /** A quick preview uses only major perturbers, so a moon's short orbit never consumes the whole preview. */
-  predict(id: BodyId, position: Vector3, velocity: Vector3, days = Math.min(9000, Math.max(80, 440 * (position.length() / AU) ** 1.5)), object = body(id)): Vector3[] {
-    const copy = (m: Mass): Mass => ({ ...m, p: m.p.clone(), v: m.v.clone() })
-    const thrown = this.guest(object, position, velocity)
-    const centre = copy(this.centre)
-    const largest = Math.max(thrown.gm, ...this.masses.filter((m) => m.kind === 'guest' && m.id !== id).map((m) => m.gm))
-    const all = this.masses.filter((m) => m !== this.centre && m.id !== id && !m.parent && m.gm >= Math.max(1e4, largest * 0.001)).map(copy)
-    const anchored = this.has(centre.id)
-    if (anchored) all.unshift(centre)
-    all.push(thrown)
-    const path = [position.clone()]
-    const forces = all.map(() => new Vector3())
-    const relativistic = this.model === 'Relativistic'
-    let step = accelerate(all, forces, relativistic)
-    for (let t = 0, i = 0; t < days * SECONDS_PER_DAY && i < 1400; i++) {
-      const h = Math.min(step, days * SECONDS_PER_DAY - t)
-      if (!anchored) centre.p.addScaledVector(centre.v, h)
-      for (let k = 0; k < all.length; k++) {
-        const m = all[k]!
-        m.v.addScaledVector(forces[k]!, h / 2)
-        m.p.addScaledVector(m.v, h)
-      }
-      step = accelerate(all, forces, relativistic)
-      for (let k = 0; k < all.length; k++) all[k]!.v.addScaledVector(forces[k]!, h / 2)
-      t += h
-      path.push(thrown.p.clone().sub(centre.p))
-      if (all.some((m) => m !== thrown && m.p.distanceTo(thrown.p) <= m.radius + thrown.radius)) break
-    }
-    return path
+  intercept(object: Body, position: Vector3, id: BodyId, direction = 1) {
+    const target = this.find(id)
+    if (target) return intercept(this.masses, this.centre, this.guest(object, position, new Vector3()), target, direction, this.model)
   }
-}
 
-const D = new Vector3()
-
-function accelerate(all: Mass[], forces: Vector3[], relativistic: boolean) {
-  let quickest = Infinity
-  for (const f of forces) f.setScalar(0)
-  for (let i = 0; i < all.length; i++) for (let j = 0; j < i; j++) {
-    const a = all[i]!, b = all[j]!
-    D.subVectors(b.p, a.p)
-    const r2 = Math.max(D.lengthSq(), 1), r3 = r2 * Math.sqrt(r2)
-    const scale = relativistic && hierarchical(a.gm, b.gm) ? orbitFactor(D.x, D.y, D.z, r2, a.v, b.v) : 1
-    forces[i]!.addScaledVector(D, b.gm * scale / r3)
-    forces[j]!.addScaledVector(D, -a.gm * scale / r3)
-    quickest = Math.min(quickest, r3 / (a.gm + b.gm), 64 * r2 / a.v.distanceToSquared(b.v))
+  preview(object: Body, position: Vector3, velocity: Vector3, direction = 1, days?: number) {
+    return preview(this.masses, this.centre, this.guest(object, position, velocity), direction, this.model, days)
   }
-  return Math.max(0.01, 0.02 * Math.sqrt(quickest))
+
+  predict(id: BodyId, position: Vector3, velocity: Vector3, days?: number) {
+    return this.preview(body(id), position, velocity, 1, days).path
+  }
 }

@@ -104,6 +104,8 @@ export interface Body extends Spec {
   /** Original surface to use for a new instance. */
   template?: Template
   tilt?: number
+  /** Pole of a remnant in scene axes, including the direction of the impact. */
+  spinAxis?: number[]
   temperature?: number
   environment?: Environment
   /** Largest surviving impact basin, fixed in the rotating surface frame. */

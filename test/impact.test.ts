@@ -3,11 +3,36 @@ import { Vector3 } from 'three'
 import { body, FRAGMENTS } from '../src/data/bodies.ts'
 import { archive, unpack } from '../src/sim/archive.ts'
 import type { Mass } from '../src/sim/debris.ts'
-import { guest } from '../src/sim/experiment.ts'
+import { guest, PRESETS } from '../src/sim/experiment.ts'
+import { integrate } from '../src/sim/gravity.ts'
+import { GRAVITY, type Gravity } from '../src/sim/relativity.ts'
 import { impact } from '../src/sim/impact.ts'
+import { impactRecord } from '../src/sim/impact-record.ts'
 import { Orbit } from '../src/sim/kepler.ts'
 import { Sandbox } from '../src/sim/sandbox.ts'
-import { World } from '../src/sim/world.ts'
+import { AU, World } from '../src/sim/world.ts'
+
+test('fast forward resolves the first collision even when counter-orbiting planets start with zero relative speed', () => {
+  const r = 1.5e6, gm = body('sun').gm!
+  const run = (model: Gravity, step: number) => {
+    const planets = [-1, 1].map(side => ({
+      p: new Vector3(side * r, 0, 0), v: new Vector3(0, 0, Math.sqrt(gm / r)), gm: 1.2e6, radius: 9600,
+    }))
+    const system = [{ p: new Vector3(), v: new Vector3(), gm, radius: body('sun').radius }, ...planets]
+    for (let t = 0; t < 9000; t += step) {
+      const progress = integrate(system, step, Infinity, model)
+      if (!progress.hit) continue
+      expect(planets[0]!.p.distanceTo(planets[1]!.p)).toBeCloseTo(19200, 2)
+      return t + progress.seconds
+    }
+    throw new Error('missed first conjunction')
+  }
+  for (const model of GRAVITY) {
+    const first = run(model, 300)
+    expect(first).toBeWithin(7800, 7900)
+    expect(Math.abs(run(model, 21600) - first)).toBeLessThan(0.1)
+  }
+})
 
 test('radial ejecta start at the impact site and move at the launch speed on both sides of escape', () => {
   const at = new Vector3(6384.51, 0, 0)
@@ -23,17 +48,75 @@ test('impacts conserve mass and momentum without adding kinetic energy in a movi
   const b: Mass = { ...body('mars'), gm: 42828, p: a.p.clone().add(new Vector3(a.radius + body('mars').radius, 0, 0)), v: new Vector3() }
   const centre = (parts: Mass[], field: 'p' | 'v') =>
     parts.reduce((v, m) => v.addScaledVector(m[field], m.gm / (a.gm + b.gm)), new Vector3())
-  for (const [normal, tangent] of [[4, 0], [8, 24], [30, 2], [100, 4]] as const) {
+  for (const [normal, tangent] of [[4, 1], [8, 24], [30, 2], [100, 4]] as const) {
     b.v.copy(a.v).add(new Vector3(-normal, 0, tangent))
     const { parts } = impact(a, b, [a, b], 0, 1)!
     expect(parts.reduce((sum, m) => sum + m.gm, 0)).toBeCloseTo(a.gm + b.gm, 7)
     for (const field of ['p', 'v'] as const) expect(centre(parts, field).distanceTo(centre([a, b], field))).toBeLessThan(1e-8)
     const kinetic = (ms: Mass[]) => ms.reduce((e, m) => e + m.gm * m.v.lengthSq(), 0)
     expect(kinetic(parts)).toBeLessThan(kinetic([a, b]))
+    const angular = (ms: Mass[]) => {
+      const p = centre(ms, 'p'), v = centre(ms, 'v')
+      return ms.reduce((l, m) => {
+        const pole = new Vector3().fromArray(m.spinAxis ?? [0, 1, 0])
+        if (m.day) l.addScaledVector(pole, 0.4 * m.gm * m.radius ** 2 * 2 * Math.PI / (m.day * 86400))
+        return l.addScaledVector(m.p.clone().sub(p).cross(m.v.clone().sub(v)), m.gm)
+      }, new Vector3())
+    }
+    const initial = angular([a, b])
+    expect(angular(parts).distanceTo(initial) / initial.length()).toBeLessThan(1e-8)
   }
 })
 
+test('a steep high-speed graze erodes the projectile while a glancing pass stays intact', () => {
+  const a: Mass = { ...body('earth'), gm: 398600, p: new Vector3(), v: new Vector3() }
+  const b: Mass = { ...a, id: 'guest4', p: new Vector3(a.radius * 2, 0, 0), v: new Vector3(-26.5, 0, 46) }
+  const result = impact(a, b, [a, b], 0, 1)!
+  expect(result.graze).toBeTrue()
+  expect(result.parts[0]!.gm).toBe(a.gm)
+  expect(result.parts[1]!.gm).toBeLessThan(b.gm)
+  expect(result.parts[2]!.remnant).toBe('fragment')
+  b.v.set(-2, 0, 53)
+  expect(impact(a, b, [a, b], 0, 1)!.parts[1]!.gm).toBe(b.gm)
+})
+
 const start = 9856.5
+
+test('a hand throw from the orbital plane intercepts a moving Earth in the full simulation', () => {
+  for (const direction of [1, -1]) {
+    const world = new World()
+    world.update(start, true)
+    const sim = world.sandbox = new Sandbox(world), history = sim.record()
+    const object = guest(world, PRESETS.find(p => p.name === 'Rocky planet')!)!
+    const at = world.get('earth').position.clone().setY(0).add(new Vector3(.4 * AU, 0, 0))
+    const initial = sim.snapshot()
+    const shot = sim.intercept(object, at, 'earth', direction)!
+    expect(shot.targetPath.at(-1)!.distanceTo(shot.targetPath[0]!)).toBeGreaterThan(.1 * AU)
+    expect(sim.snapshot().state).toEqual(initial.state)
+    sim.change({ kind: 'add', object, at, velocity: shot.velocity })
+    sim.advance(start + direction * shot.seconds * 1.03 / 86400)
+    const hit = impactRecord(history.frames, history.lastImpact)!
+    expect(hit.a.id).toBe(object.id)
+    expect(hit.b.id).toBe('earth')
+    expect(hit.direction).toBe(direction)
+    expect(Math.abs(hit.ut - start) * 86400 / shot.seconds).toBeCloseTo(1, 2)
+    expect(hit.b.v.clone().sub(hit.a.v).dot(hit.axis)).toBeLessThan(0)
+  }
+})
+
+test('the freehand preview resolves the Moon even when a fast shot crosses it between dots', () => {
+  const world = new World()
+  world.update(start, true)
+  const sim = new Sandbox(world), moon = world.get('moon')
+  const object = guest(world, PRESETS.find(p => p.name === 'Asteroid')!)!
+  const at = moon.position.clone().add(new Vector3(0, 30000, 0))
+  const velocity = world.velocity('moon').add(new Vector3(0, -70, 0))
+  const { closest } = sim.preview(object, at, velocity)
+  expect(closest?.body.id).toBe('moon')
+  expect(closest?.clearance).toBe(0)
+  expect(Math.abs(closest!.seconds - (30000 - object.radius - moon.body.radius) / 70)).toBeLessThan(1)
+})
+
 function collide(normal: number, tangent = 0, direction = 1) {
   const world = new World()
   world.update(start, true)
@@ -87,10 +170,17 @@ test('speed distinguishes merging, ejection and breakup for the same head-on enc
   const fast = collide(40)
   expect(fast.sim.has('earth')).toBeFalse()
   expect(fast.sim.has(fast.copy.id)).toBeFalse()
-  expect(FRAGMENTS.filter((m) => fast.sim.has(m.id))).toHaveLength(2)
+  const clumps = FRAGMENTS.flatMap(m => fast.sim.find(m.id) ?? [])
+  expect(clumps.length).toBeGreaterThan(2)
+  expect(clumps.reduce((sum, m) => sum + m.gm, 0)).toBeCloseTo(2 * fast.copy.gm!, 6)
   expect(fast.sim.find(fast.event.focus)!.remnant).toBe('fragment')
   const { history } = unpack(JSON.parse(JSON.stringify(archive(fast.sim, 3, fast.event.focus))))
   const i = history.frames.findIndex((f) => f.events.some((e) => e.kind === 'impact'))
+  const hit = impactRecord(history.frames, i)!
+  expect(hit.parts.map(p => p.id)).toEqual(clumps.map(p => p.id))
+  expect(hit.a.p.distanceTo(hit.b.p)).toBeCloseTo(2, 4)
+  expect(hit.speed).toBeCloseTo(40, 0)
+  expect(hit.parts.reduce((sum, p) => sum.addScaledVector(p.v, p.gm), new Vector3()).length()).toBeLessThan(1e-8)
   fast.sim.restore(history.select(i - 1))
   expect(fast.sim.has('earth') && fast.sim.has(fast.copy.id)).toBeTrue()
   expect(fast.sim.streams).toHaveLength(0)

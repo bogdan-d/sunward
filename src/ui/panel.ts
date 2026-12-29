@@ -578,6 +578,7 @@ export function panel(app: App, saves: FlightSaves) {
             if (edit) app.apply({ kind: 'move', id: b.id, at, velocity })
             else app.launch(b.id, at, velocity)
           } } : null,
+          app.canAssist ? { text: 'Aim assist', on: app.aimAssist, press: () => { app.aimAssist = !app.aimAssist } } : null,
           edit ? { text: 'Move by hand', press: () => void app.aim(b, 'move') } : null,
           edit ? { text: 'Push by hand', press: () => void app.aim(b, 'push') } : null,
           ...(edit && b.id !== (app.world.sandbox?.centreId ?? 'sun') ? [{ text: 'Stop orbital motion', press: () => {
@@ -601,6 +602,7 @@ export function panel(app: App, saves: FlightSaves) {
       const move = (n: number) => app.seek(history.cursor + n)
       const step = Math.max(1, Math.round(history.last / 10))
       column(left, half, [
+        app.impactAction() ?? null,
         { text: 'Restart', press: () => app.seek(history.setup) },
         { text: 'Latest', press: () => app.seek(history.last) },
         { text: 'Back 10%', press: () => move(-step) },
@@ -635,9 +637,10 @@ export function panel(app: App, saves: FlightSaves) {
       const visible = events.slice(offset, offset + 5)
       visible.forEach(({ index, e, when }, k) => {
         const press = () => app.seek(index, e.focus)
+        const watch = e.contact ? () => void app.watchImpact(index) : press
         const on = history.cursor === index
         list.push({ x: right, w: half, y: top + (2 * k + 2) * ROW, text: when, press, on })
-        list.push({ x: right, w: half, y: top + (2 * k + 3) * ROW, text: e.text, press, on })
+        list.push({ x: right, w: half, y: top + (2 * k + 3) * ROW, text: e.contact ? 'Watch · ' + e.text : e.text, press: watch, on })
       })
       if (events.length > 5) list.push({ x: right, w: half, y: top + 12 * ROW, text: 'More events…', press: () => { offset += 5 } })
     } else if (app.encounter) {

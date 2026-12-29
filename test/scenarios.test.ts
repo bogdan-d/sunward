@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test'
 import { body, moonsOf } from '../src/data/bodies.ts'
 import { archive, unpack } from '../src/sim/archive.ts'
-import { SOLAR_GM } from '../src/sim/experiment.ts'
+import { guest, PRESETS, SOLAR_GM } from '../src/sim/experiment.ts'
 import { defaults, prepareScenario, SCENARIOS } from '../src/sim/scenarios.ts'
-import { AU } from '../src/sim/world.ts'
+import { AU, World } from '../src/sim/world.ts'
 import { recordedReading } from '../src/sim/compare.ts'
 import { sampleAt } from '../src/sim/history.ts'
 import { shellCentre } from '../src/sim/supernova.ts'
@@ -61,6 +61,41 @@ test('rocky embryos accrete under their own gravity, with slower encounters grow
   sim.restore(saved.frames[hit]!)
   expect(sim.has(second.id)).toBeFalse()
   expect(sim.growth!.count).toBe(initial.count - 1)
+})
+
+test('sparse formation replay follows the inner orbit and saves only actual solver samples', () => {
+  const { sim, start } = prepareScenario(preset('Planet formation'))
+  sim.advance(start + 3)
+  sim.advance(start + 3 + 48.7)
+  const history = sim.recording!
+  const saved = history.frames.length
+  const mid = start + 3 + 48.7 / 2
+  sim.restore(history.playback(mid)!)
+  const ember = recordedReading(sim.snapshot(), 'guest0')!
+  expect(ember.radius / AU).toBeCloseTo(0.36, 3)
+  expect(ember.eccentricity).toBeLessThan(0.001)
+  const restored = unpack(JSON.parse(JSON.stringify(archive(sim, 8)))).history
+  expect(restored.frames.length).toBe(saved)
+  expect(recordedReading(sampleAt(restored.frames, mid)!, 'guest0')!.position.distanceTo(ember.position)).toBeLessThan(0.001)
+})
+
+test('the twins share one stable outer orbit but an aimed throw targets an individual Earth', () => {
+  const { sim, start } = prepareScenario(preset('Two Earths'))
+  const world = new World()
+  world.sandbox = sim
+  const centre = new Vector3()
+  world.update(start, true)
+  const year = world.orbit('earth', centre)!.period
+  const object = guest(world, PRESETS.find(p => p.name === 'Rocky planet')!)!
+  const at = world.get('earth').position.clone().setY(0).add(new Vector3(.02 * AU, 0, 0))
+  const shot = sim.intercept(object, at, 'earth')!
+  world.update(start + 5, true)
+  expect(Math.abs(world.orbit('earth', centre)!.period - year)).toBeLessThan(.01)
+  sim.restore(sim.recording!.select(sim.recording!.setup))
+  sim.change({ kind: 'add', object, at, velocity: shot.velocity })
+  sim.advance(start + 1.05 * shot.seconds / 86400)
+  const first = sim.recording!.frames.flatMap(f => f.events).find(e => e.contact)
+  expect(first?.contact).toContain('earth')
 })
 
 test('long orbits carry moon mass and a fixed conservation baseline across saves and interventions', () => {

@@ -57,6 +57,7 @@ export class Path {
   readonly body: Body
   opacity = 0
   private parent: Body
+  private readonly system = new Vector3()
   /** the line around the parent, four numbers for each point: where it is, and how far along */
   private readonly line: Float64Array
   /** the same as the GPU gets it: seven numbers for each, and one more point that marks the extra piece */
@@ -137,12 +138,15 @@ export class Path {
     }
     const then = tt - state.lag
     if (this.span) this.lead(scale, wide && scale.realism === 0)
-    const orbit = this.span ? null : this.rebuild(world, then, scale)
+    const system = world.sandbox && !state.body.parent ? this.system : undefined
+    const orbit = this.span ? null : this.rebuild(world, then, scale, system)
     if (!this.span && !orbit) { this.mesh.visible = false; return }
     const phase = !orbit ? this.along(tt) : this.open ? orbit.anomaly(tt) / this.reach / 2 : MathUtils.euclideanModulo(orbit.anomaly(then) / (2 * Math.PI), 1)
-    this.place(at, phase)
+    if (system) scale.apply(host, system)
+    this.place(system ?? at, phase)
     const u = this.mesh.material.uniforms
     u.uBody!.value.copy(rel)
+    if (system) u.uBody!.value.add(system).sub(at)
     u.uClear!.value = size
     u.uOpacity!.value = this.opacity
     u.uWidth!.value = width
@@ -190,7 +194,7 @@ export class Path {
   }
 
   /** The orbit of anything else. */
-  private rebuild(world: World, tt: number, scale: Scale) {
+  private rebuild(world: World, tt: number, scale: Scale, system?: Vector3) {
     // planets drift slowly off yesterday's ellipse; refresh it every half percent of a turn
     const lifetime = this.open || !this.orbit ? 400 : Math.min(this.orbit.period / 200, 4000)
     const free = world.sandbox !== null
@@ -198,7 +202,7 @@ export class Path {
     const hub = free ? new Vector3() : hubOf(this.body.id, tt)
     const unchanged = this.madeFor === scale.realism && !hub.lengthSq()
     if (unchanged && !stale) return this.orbit!
-    const orbit = stale ? world.orbit(this.body.id) : this.orbit
+    const orbit = stale ? world.orbit(this.body.id, system) : this.orbit
     if (!orbit) return null
     // Gravity can change an orbit in one frame. Check against the last curve actually sent to the GPU.
     if (unchanged && free && this.free && this.orbit!.samePath(orbit)) {

@@ -61,6 +61,14 @@ export function tidalLoad(gravity: number, binding: number, r: number, speed2: n
   return 2 * gravity / (binding * r ** 3) * impulse
 }
 
+/** First surface crossing on a straight drift. The rationalized root keeps
+ * precision as the remaining gap goes to zero. */
+export function contactTime(gap2: number, closing: number, speed2: number) {
+  if (gap2 <= 0) return 0
+  const disc = closing * closing - speed2 * gap2
+  return closing > 0 && disc >= 0 ? gap2 / (closing + Math.sqrt(disc)) : Infinity
+}
+
 /**
  * Split the gravitational kicks by pair. Phobos and Mars can take hundreds of small steps
  * without recomputing Neptune's pull on Earth at every one. All bodies drift on the same
@@ -145,7 +153,13 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity,
           span = Math.min(span, 0.035 * timescale, 0.05 * r / Math.sqrt(speed2))
         }
       }
-      const precision = timescale > 86400 || (r < 10 * radius && inward ** 2 > 0.04 * circular2) ? scale : 0.012
+      // Only relax the step for short, nearly circular orbits. Radial speed
+      // vanishes at periapsis, just where an eccentric orbit needs accuracy.
+      const eccentricity2 = 1 + (speed2 / circular2 - 2) * ((speed2 - inward * inward) / circular2)
+      let precision = scale
+      if (timescale < 86400 && eccentricity2 < 1) {
+        precision = eccentricity2 < 0.01 ? 0.012 : scale * Math.max(fine ? 0.5 : 0.2, 1 - eccentricity2)
+      }
       pair.step = Math.min(precision * timescale, 0.18 * r / Math.sqrt(speed2))
       // A drop from rest has no crossing speed until the first kick.
       if (speed2 < 0.9 * circular2) span = Math.min(span, 0.12 * timescale)
@@ -154,12 +168,13 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity,
       // Within range, solve first contact along the relative drift and refine on approach.
       if (r < 1.5 * radius) {
         span = Math.min(span, Math.max(0.002 * r, 0.6 * (r - radius)) / Math.sqrt(speed2 + circular2))
-        const disc = (r * inward) ** 2 - speed2 * (r2 - radius * radius)
-        if (inward > 0 && disc >= 0)
-          span = Math.min(span, (r2 - radius * radius) / (r * inward + Math.sqrt(disc)) * 1.000001 + 1e-8)
+        const contact = contactTime(r2 - radius * radius, r * inward, speed2)
+        span = Math.min(span, contact * 1.000001 + 1e-8)
       }
-      // Limit each block's work even for a tight orbit around a compact object.
-      span = Math.min(span, pair.step * 512)
+      // Two counter-orbiting bodies can start with identical velocities and meet
+      // a quarter turn later. Recheck all pairs before a primary can turn either
+      // orbit that far, even when neither body is falling towards the other yet.
+      span = Math.min(span, 0.6 * timescale, pair.step * 512)
     }
     if (!span) break
     for (const w of watches) {

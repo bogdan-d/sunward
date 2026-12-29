@@ -59,12 +59,12 @@ function build(app: App, adjust?: (preset: Scenario) => void, edit?: () => void)
     for (const [text, seconds, view] of spec.cues ?? []) {
       actions.push({ text, press: () => app.encounterView(view ?? encounter.view, seconds) })
     }
-    actions.push({ text: 'Replay', press: () => { clock.seconds = clock.rate < 0 ? clock.duration : 0; clock.play() } })
+    actions.push({ text: spec.id === 'impact-replay' ? 'Play again' : 'Replay', press: () => { clock.seconds = clock.rate < 0 ? clock.duration : 0; clock.play() } })
     if (!local.helm) actions.push({ text: app.roaming ? 'Leave free flight' : 'Free flight', press: () => void app.toggleRoam() })
     actions.push({ text: local.helm ? 'Exit ship' : 'Take the helm', press: () => void app.pilot() },
-      { text: 'Return to solar system', press: () => app.leaveEncounter() })
+      { text: spec.id === 'impact-replay' ? 'Return to experiment' : 'Return to solar system', press: () => app.leaveEncounter() })
     return {
-      title: spec.title, description: spec.description, date: 'Encounter · Illustration',
+      title: spec.title, description: spec.description, date: spec.id === 'impact-replay' ? 'Impact · Reconstruction' : 'Encounter · Illustration',
       reading: () => encounter.reading(), actions,
     }
   }

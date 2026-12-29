@@ -88,7 +88,7 @@ export function timeline(app: App) {
     if (e.key === 'Escape') { e.preventDefault(); panel.hidden = true; update(); toggle.focus() }
   }
   let source: Recording | null = null, version = -1, lastCursor = -1
-  let entries: { index: number; el: HTMLButtonElement; dot: HTMLElement }[] = []
+  let entries: { index: number; el: HTMLButtonElement; dot: HTMLElement; watch?: HTMLButtonElement }[] = []
   function update() {
     if (source !== app.history) {
       runs.reset()
@@ -130,11 +130,12 @@ export function timeline(app: App) {
           const el = button('', () => { app.seek(index, e.focus); tick() })
           el.append(h('time', {}, elapsed(ut - r.start)), h('span', {}, e.text))
           const dot = h('i', { class: e.kind })
-          entries.push({ index, el, dot })
+          const watch = e.contact ? button('Watch impact', () => void app.watchImpact(index)) : undefined
+          entries.push({ index, el, dot, watch })
         }
       })
       events.textContent = entries.length === 1 ? '1 event' : entries.length + ' events'
-      eventList.replaceChildren(...entries.slice().reverse().map(({ el }) => h('li', {}, el)))
+      eventList.replaceChildren(...entries.slice().reverse().map(({ el, watch }) => h('li', {}, el, watch ?? null)))
       marks.replaceChildren(...entries.map(({ dot }) => dot))
       lastCursor = -1
     }

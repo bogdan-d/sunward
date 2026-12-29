@@ -111,7 +111,8 @@ export class World {
     const { id, parent, pole, day } = s.body
     if (since !== undefined) {
       const tilt = (s.body.tilt ?? 0) * DEG
-      spinAbout(Y.set(Math.sin(tilt), Math.cos(tilt), 0), day ? (360 / day) * (time.ut - since) : 0, s.spin)
+      const axis = s.body.spinAxis ? Y.fromArray(s.body.spinAxis) : Y.set(Math.sin(tilt), Math.cos(tilt), 0)
+      spinAbout(axis, day ? (360 / day) * (time.ut - since) : 0, s.spin)
     } else if (id === 'earth') {
       const [angle, today] = [SiderealTime(time) * 15 * DEG, Rotation_EQD_EQJ(time)]
       const greenwich = fromEngine(RotateVector(today, new Vector(Math.cos(angle), Math.sin(angle), 0, time)), 1, X)
@@ -125,18 +126,28 @@ export class World {
     else if (day) spinAbout(fixedOrbits.get(id)?.normal ?? TILTED, (360 / day) * time.tt, s.spin)
   }
 
-  /** The orbit a body is on right now, relative to its parent (km). */
-  orbit(id: BodyId): Orbit | null {
+  /** Instantaneous orbit relative to the parent (km). For drawing the
+   * outer orbit of a system, optionally fit and return its barycentre. */
+  orbit(id: BodyId, system?: Vector3): Orbit | null {
     const time = MakeTime(this.ut)
     // whatever everything else goes round has no orbit itself
     if (!this.get(id).exists || id === (this.sandbox?.centreId ?? 'sun')) return null
     if (this.sandbox) {
       const here = this.get(id), host = this.get(here.body.parent ?? this.sandbox.centreId)
       if (!host.exists || !host.body.gm) return null
-      const r = here.position.clone().sub(host.position)
+      const r = (system ?? new Vector3()).copy(here.position)
+      const v = this.velocity(id)
+      let gm = here.body.gm ?? 0
+      if (system) for (const moon of this.states) {
+        if (!moon.exists || moon.body.parent !== id || !moon.body.gm) continue
+        gm += moon.body.gm
+        r.lerp(moon.position, moon.body.gm / gm)
+        v.lerp(this.velocity(moon.body.id), moon.body.gm / gm)
+      }
+      r.sub(host.position)
       if (!r.lengthSq()) return null
-      const v = this.velocity(id).sub(this.velocity(host.body.id))
-      return Orbit.fromState(r, v.multiplyScalar(SECONDS_PER_DAY), (host.body.gm + (here.body.gm ?? 0)) * SECONDS_PER_DAY ** 2, time.tt)
+      v.sub(this.velocity(host.body.id)).multiplyScalar(SECONDS_PER_DAY)
+      return Orbit.fromState(r, v, (host.body.gm + gm) * SECONDS_PER_DAY ** 2, time.tt)
     }
     if (id === 'moon') return osculating(GeoMoonState(time), body('earth').gm! + body('moon').gm!, time.tt)
     if (body(id).parent) return fixedOrbits.get(id)!

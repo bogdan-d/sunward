@@ -1,4 +1,4 @@
-import { AdditiveBlending, CustomBlending, OneFactor, OneMinusDstColorFactor, ShaderMaterial, type IUniform, type Material, type ShaderMaterialParameters } from 'three'
+import { AdditiveBlending, InstancedMesh, Line, Mesh, Points, type Object3D, CustomBlending, OneFactor, OneMinusDstColorFactor, ShaderMaterial, type IUniform, type Material, type ShaderMaterialParameters } from 'three'
 import { noiseUniforms } from './noise.ts'
 
 /**
@@ -70,4 +70,18 @@ export const additive = { blending: AdditiveBlending, depthWrite: false, transpa
 export function blend(m: Material, screen: boolean) {
   if (screen && m.blending === AdditiveBlending) Object.assign(m, { blending: CustomBlending, blendSrc: OneMinusDstColorFactor, blendDst: OneFactor })
   else if (!screen && m.blending === CustomBlending && m.blendSrc === OneMinusDstColorFactor) m.blending = AdditiveBlending
+}
+
+/** Release a temporary model. Shared planet maps live in shader uniforms
+ * and remain owned by the texture cache. */
+export function disposeModel(root: Object3D) {
+  root.traverse(o => {
+    if (!(o instanceof Mesh || o instanceof Points || o instanceof Line)) return
+    if (o instanceof InstancedMesh) o.dispose()
+    o.geometry.dispose()
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      m.map?.dispose()
+      m.dispose()
+    }
+  })
 }

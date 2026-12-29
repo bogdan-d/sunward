@@ -4,20 +4,21 @@ import type { Moment } from './data/moments.ts'
 import type { Encounter } from './data/encounters.ts'
 import { Library } from './discovery.ts'
 import { ease } from './ease.ts'
-import { Clock, dateToUt, LATEST, utToDate } from './sim/clock.ts'
+import { Clock, dateToUt, EARLIEST, LATEST, utToDate } from './sim/clock.ts'
 import { sampleAt } from './sim/history.ts'
+import { impactRecord, type ImpactRecord } from './sim/impact-record.ts'
 import { sector } from './sim/alignment.ts'
 import { EARTHRISE, SUNSETS, apolloObserver } from './sim/lunar-views.ts'
 import { PHOBOS_TRANSIT } from './sim/phobos-transit.ts'
 import { shoemakerObserver } from './sim/shoemaker.ts'
 import { shadowAxis } from './sim/solar-eclipse.ts'
-import { isHole, SOLAR_GM, type Change } from './sim/experiment.ts'
+import { isHole, planetOrRock, SOLAR_GM, type Change } from './sim/experiment.ts'
 import { alignment, epoch, planetaryBlackout, prepareScenario, SCENARIOS, scenarioSetup, skimOrbit, supernovaStar, type Scenario } from './sim/scenarios.ts'
 import { Sandbox, type Collision } from './sim/sandbox.ts'
 import { canOrbit } from './sim/propulsion.ts'
 import { firstSeed } from './sim/formation.ts'
 import type { Recording } from './sim/history.ts'
-import { AU, World } from './sim/world.ts'
+import { AU, SECONDS_PER_DAY, World } from './sim/world.ts'
 import { calm, type Rig, type Shot } from './view/camera.ts'
 import type { HeadsetMode } from './view/headset.ts'
 import { Stage } from './view/stage.ts'
@@ -63,6 +64,9 @@ export class App {
   /** the body about to be thrown in */
   tool: 'add' | 'move' | 'push' = 'add'
   draft: Body | null = null
+  aimAssist = true
+  get canAssist() { return this.tool === 'add' && !!this.draft && planetOrRock(this.draft) }
+  get throwDirection() { return Math.sign(this.clock.gear || 1) }
   get aiming() { return this.draft?.id ?? null }
   editing = false
   slow = false
@@ -74,7 +78,8 @@ export class App {
   }
   get study() { return this.viewpoint !== 'arrival' && !this.moment ? this.scenario?.preset.study : undefined }
   private studySpan?: number
-  private stopAt?: { ut: number; gear: number; view?: Viewpoint }
+  private stopAt?: { ut: number; gear: number; view?: Viewpoint; thrown?: BodyId }
+  private interception?: { id: BodyId; until: number; direction: number }
   get findingEvent() { return !!this.stopAt }
   private readonly swarms = new WeakMap<number[], Bombardment>()
   swarm(values: number[], start: number) {
@@ -138,8 +143,31 @@ export class App {
   }
   private homeDisplay?: string
 
+  watchImpact(index: number) {
+    const record = this.history && impactRecord(this.history.frames, index)
+    if (record) return this.explore(record)
+    this.notice('This recording does not have both sides of the impact.')
+  }
+
+  /** A throw can take weeks at real time. Only jump on an explicit request,
+   * and wait for the solver to confirm contact before playing the scene. */
+  impactAction() {
+    if (this.stopAt?.thrown) return { text: 'Stop search', press: () => this.pause() }
+    if (this.interception && this.history?.live && !this.stopAt) {
+      const { id, until } = this.interception
+      return { text: 'Find impact', press: () => {
+        this.world.sandbox!.advance(this.world.ut)
+        this.stopAt = { ut: until, gear: this.clock.gear, thrown: id }
+        this.clock.paused = false
+        this.onChange()
+      } }
+    }
+    if (this.history && this.history.lastImpact >= 0)
+      return { text: 'Watch impact', press: () => void this.watchImpact(this.history!.lastImpact) }
+  }
+
   /** Visit an independent scene without advancing a pending experiment. */
-  async explore(spec: Encounter) {
+  async explore(visit: Encounter | ImpactRecord) {
     if (this.ship || this.editing) return
     this.touring = false
     if (this.aiming) await this.aim(null)
@@ -152,9 +180,11 @@ export class App {
     try {
       const { EncounterView, prepare } = await import('./view/encounters/index.ts')
       if (trip !== this.trip) return
-      const make = await prepare(spec.id)
+      const make = 'id' in visit
+        ? await prepare(visit.id).then(build => () => ({ spec: visit, scene: build() }))
+        : await import('./view/encounters/impact.ts').then(({ reconstruction }) => () => reconstruction(this.stage.textures, visit))
       if (trip !== this.trip) return
-      const scene = make()
+      const { spec, scene } = make()
       if (!this.encounter) this.homeDisplay = this.display
       this.stage.returnHome()
       this.stage.depart(new EncounterView(this.stage, spec, scene))
@@ -920,7 +950,7 @@ export class App {
   }
 
   /** Let go. From now on every body moves by gravity alone. */
-  launch(id: BodyId, position: Vector3, velocity: Vector3) {
+  launch(id: BodyId, position: Vector3, velocity: Vector3, seconds?: number) {
     const { clock } = this
     if (!this.draft || id !== this.draft.id) return
     const object = this.draft
@@ -928,7 +958,15 @@ export class App {
     clock.paused = this.before.paused
     if (this.tool === 'move') this.apply({ kind: 'move', id, at: position })
     else if (this.tool === 'push') this.apply({ kind: 'push', id, delta: velocity })
-    else this.apply({ kind: 'add', object, at: position, velocity })
+    else {
+      this.apply({ kind: 'add', object, at: position, velocity })
+      if (seconds && (!this.history?.direction || this.history.direction === this.throwDirection)) {
+        const direction = this.throwDirection
+        const until = MathUtils.clamp(this.world.ut + direction * (seconds * 1.05 + 60) / SECONDS_PER_DAY, EARLIEST, LATEST)
+        this.interception = { id, until, direction }
+        this.onChange()
+      }
+    }
   }
 
   /** Follow an existing recording or advance the solver in bounded jobs. Keep the chosen time gear. */
@@ -959,6 +997,7 @@ export class App {
 
   /** All controls, including headset shortcuts, use the same physical operations. */
   apply(change: Change) {
+    this.interception = undefined
     this.touring = false
     this.setOut(this.guided && !!this.history)
     this.holdSample()
@@ -991,6 +1030,7 @@ export class App {
   seek(index: number, focus?: BodyId) {
     const history = this.history, sim = this.world.sandbox
     if (!sim || !history || this.aiming) return
+    this.interception = undefined
     this.touring = false
     this.setOut(!focus && this.guided)
     const frame = history.select(index)
@@ -1045,6 +1085,7 @@ export class App {
   }
 
   private forget() {
+    this.interception = undefined
     this.stopAt = undefined
     if (this.origin || this.scenario) this.viewpoint = 'arrival'
     this.origin = undefined
@@ -1184,7 +1225,7 @@ export class App {
       this.stopAt = undefined
       this.onChange()
     }
-    if (this.stopAt) clock.set(Math.min(this.stopAt.ut, world.ut + 3))
+    if (this.stopAt) clock.set(MathUtils.clamp(this.stopAt.ut, world.ut - 3, world.ut + 3))
     else if (!this.editing) clock.tick(this.slow ? dt / 4 : dt)
     const previous = world.ut, revision = world.sandbox?.revision
     // Pause on the last available frame in either direction. Continuing leaves the recording.
@@ -1196,8 +1237,23 @@ export class App {
         clock.paused = true
       }
     }
-    let successor = this.focus
+    let successor = this.focus, replay = -1
     world.update(clock.ut, false, true, this.editing || clock.paused ? 0 : this.slow ? dt / 4 : dt, this.stopAt?.ut)
+    if (this.interception && this.history) {
+      const { id, until, direction } = this.interception
+      const contact = world.sandbox?.revision !== revision
+        ? this.history.frames.findLastIndex(f => (f.ut - previous) * direction >= 0 && f.events.some(e => e.contact?.includes(id))) : -1
+      if (contact >= 0 || !world.get(id).exists || (world.ut - until) * direction >= 0 || !this.history.live) {
+        if (this.stopAt?.thrown) {
+          replay = contact
+          this.stopAt = undefined
+          clock.paused = true
+          if (contact < 0) this.notice('No planetary contact on this pass. Check the Timeline for what happened.')
+        }
+        this.interception = undefined
+        this.onChange()
+      }
+    }
     if (this.stopAt && world.ut === this.stopAt.ut) {
       const { view } = this.stopAt
       this.stopAt = undefined
@@ -1224,6 +1280,7 @@ export class App {
       this.present = present
       this.changed(successor)
     }
+    if (replay >= 0) void this.watchImpact(replay)
     if (this.morph) {
       const m = this.morph
       m.t = calm.matches ? 1 : Math.min(1, m.t + dt / 2.6)

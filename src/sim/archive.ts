@@ -14,16 +14,14 @@ import { GRAVITY } from './relativity.ts'
 export function archive(sim: Sandbox, gear: number, focus?: BodyId) {
   const history = sim.recording!
   const layouts: Layout[] = [], indices = new Map<Layout, number>()
-  const samples = history.frames.slice()
-  let cursor = history.cursor
-  const now = sim.snapshot()
-  // An interpolated position between sparse century samples is for display only.
-  if (samples[cursor]!.ut !== now.ut && (!sim.baseline || history.live)) samples.splice(++cursor, 0, now)
+  // Playback between sparse samples is an estimate. Only solver states
+  // belong in a recording that can be resumed or branched.
+  const { cursor } = history
   const encode = (frames: Frame[]) => frames.map(({ layout, ...f }) => {
     if (!indices.has(layout)) indices.set(layout, layouts.push(layout) - 1)
     return { ...f, layout: indices.get(layout)! }
   })
-  const frames = encode(samples)
+  const frames = encode(history.frames)
   const branches = Array.from(history.branches, ([id, other]) => ({ id, cursor: other.cursor, recipe: other.recipe, frames: encode(other.frames) }))
   return { version: 1, gear, focus, cursor, layouts, frames, recipe: history.recipe, run: history.run, branches }
 }
@@ -93,9 +91,11 @@ function readLayout(raw: Layout): Layout {
       const ids = blast.reached
       if (ids !== undefined) check(Array.isArray(ids) && ids.length <= BODIES.length && ids.every(known) && new Set(ids).size === ids.length)
     }
-    const { scar } = b
+    const { scar, spinAxis } = b
+    if (spinAxis !== undefined) check(vector(spinAxis) && Math.abs(Math.hypot(...spinAxis) - 1) < 1e-6)
     if (scar !== undefined) check(scar && vector(scar.site) && bounded(scar.radius, 1) && scar.radius > 0)
-    return { ...original, name, template, gm, radius, day, material, temperature, tilt, remnant, stellar, blast, scar }
+    if (b.parent !== undefined) check(known(b.parent) && b.parent !== id)
+    return { ...original, parent: b.parent, name, template, gm, radius, day, material, temperature, tilt, spinAxis, remnant, stellar, blast, scar }
   })
   check(centre === 'sun' || (ids.has(centre) && !ids.has('sun')))
   if (disk) {
@@ -206,6 +206,8 @@ function decode(frames: Archive['frames'], cursor: number, scenes: Layout[]) {
     for (const e of events) {
       check(['change', 'impact', 'orbit', 'tide', 'climate'].includes(e.kind) && known(e.focus) && short(e.text))
       if (e.outcome !== undefined) check(e.outcome === 'capture' || e.outcome === 'escape')
+      if (e.contact !== undefined) check(e.kind === 'impact' && Array.isArray(e.contact) && e.contact.length === 2
+        && e.contact.every(known) && e.contact[0] !== e.contact[1])
     }
     if (temperatures !== undefined) check(Array.isArray(temperatures) && temperatures.length === scene.bodies.length
       && temperatures.every((t) => t === null || (bounded(t, 1e9) && t >= 0)))

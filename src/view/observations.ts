@@ -2,6 +2,7 @@ import { BufferAttribute, BufferGeometry, DynamicDrawUsage, LineSegments, Vector
 import { body, type Body, type BodyId } from '../data/bodies.ts'
 import { relativeVelocity } from '../sim/experiment.ts'
 import { acceleration } from '../sim/observe.ts'
+import { RecordedArc } from '../sim/long-orbits.ts'
 import { particle } from '../sim/debris.ts'
 import type { Forecast, Projection } from '../sim/forecast.worker.ts'
 import { indexAt, sampleAt, type Frame, type Layout, type Recording } from '../sim/history.ts'
@@ -88,20 +89,50 @@ export class Observations {
     return offsets.get(id)
   }
 
-  private trail(stage: Stage, frames: Frame[], cursor: number, subject: Body, at: Vector3, anchor: Vector3 | undefined, tint: 'trails' | 'comparison') {
+  /** Draw at most one revolution, independently of refresh rate and recording
+   * thinning. Subdivide in physical space before applying the model scale. */
+  private trail(stage: Stage, frames: Frame[], cursor: number, head: Frame, subject: Body, at: Vector3, anchor: Vector3 | undefined, tint: 'trails' | 'comparison') {
     const { id, parent } = subject
-    const previous = at.clone(), p = new Vector3(), ref = new Vector3()
-    const first = Math.max(0, cursor - 240)
-    for (let i = cursor; i >= first; i--) {
-      const { state, layout, ut } = frames[i]!
+    const previous = at.clone(), p = new Vector3(), direction = new Vector3(), arc = new RecordedArc()
+    let a = head, angle = 0, count = 0
+    const turn = 2 * Math.PI
+    for (let i = cursor; i >= Math.max(0, cursor - 240); i--) {
+      const b = frames[i]!
+      if (a === b) continue
+      const { layout } = b
       const k = this.offset(layout, id), c = parent ? this.offset(layout, parent) : 0
-      if (k == null || c == null || !sameObject(layout.bodies[k / 6 - 1]!, subject)) break
-      p.fromArray(state, k).sub(ref.fromArray(state, c))
-      stage.scale.apply(parent ? layout.bodies[c / 6 - 1]! : SUN, p)
-      if (anchor) p.add(anchor)
-      if (i === cursor || frames[i + 1]!.ut !== ut)
-        this.line(previous, p, tint, 0.1 + 1.25 * (i - first) / Math.max(1, cursor - first))
-      previous.copy(p)
+      if (!k || c == null || layout.centre !== head.layout.centre) break
+      const source = layout.bodies[k / 6 - 1]!
+      if (!sameObject(source, subject) || source.parent !== parent) break
+      if (a.layout !== layout) {
+        // Only walk through an edit to a different object, never draw a jump.
+        const j = this.offset(a.layout, id)
+        if (!j || a.ut !== b.ut || source.gm !== a.layout.bodies[j / 6 - 1]!.gm) break
+        for (let n = 0; n < 6; n++) if (b.state[k + n] !== a.state[j + n]) return
+        a = b
+        continue
+      }
+      if (a.ut === b.ut) continue
+      const host = c ? layout.bodies[c / 6 - 1] : layout.bodies.find(m => m.id === layout.centre)
+      arc.set(a, b, k, c, (host?.gm ?? 0) + (source.gm ?? 0))
+      if (!Number.isFinite(arc.sweep)) return
+      const steps = Math.max(1, Math.ceil(arc.sweep * 32))
+      direction.copy(arc.start)
+      for (let j = 1; j <= steps; j++) {
+        if (count++ >= 420) return
+        if (j === steps) p.copy(arc.end)
+        else arc.point(j / steps, p)
+        const delta = direction.angleTo(p)
+        if (delta > 0.1 || angle + delta > turn) return
+        angle += delta
+        direction.copy(p)
+        stage.scale.apply(parent && host ? host : SUN, p)
+        if (anchor) p.add(anchor)
+        const age = Math.max(angle / turn, (cursor - i) / Math.max(1, Math.min(cursor, 240)))
+        this.line(previous, p, tint, 1.35 - 1.25 * age)
+        previous.copy(p)
+      }
+      a = b
     }
   }
 
@@ -162,7 +193,7 @@ export class Observations {
       this.line(a, b, 'comparison', 2)
     }
     if (!frames) return this.original(stage, id, this.sky!, 'comparison')
-    this.trail(stage, frames, index, other.body, at, anchor, 'comparison')
+    this.trail(stage, frames, index, sample!, other.body, at, anchor, 'comparison')
   }
 
   private stop() {
@@ -199,7 +230,7 @@ export class Observations {
       worker.terminate()
       this.worker = undefined
     }
-    worker.postMessage({ bodies, tracks, seconds } satisfies Forecast)
+    worker.postMessage({ bodies, tracks, seconds, gravity: sim.gravity } satisfies Forecast)
   }
 
   update(stage: Stage, world: World) {
@@ -225,7 +256,7 @@ export class Observations {
     if (this.show.forecast) this.predict(world, items, now)
     else if (this.worker || this.paths.length) this.stop()
     this.centre.subVectors(this.origin, stage.rig.target)
-    const key = [history.run, history.comparison, this.focus, ...Object.values(this.show), sim.revision, sim.seekCount, stage.scale.realism, Math.floor(now / 70)].join('|')
+    const key = [history.run, history.comparison, this.focus, ...Object.values(this.show), sim.revision, sim.seekCount, stage.scale.realism, world.ut].join('|')
     if (this.key === key) return
     this.key = key
     this.origin.copy(stage.rig.target)
@@ -236,9 +267,11 @@ export class Observations {
       this.baseline = new World()
       this.baseline.update(history.start, true)
     }
+    const current = history.frames[history.cursor]!
+    const head = current.ut === world.ut ? current : sim.snapshot()
     items.forEach((d, index) => {
       const { body: b, at } = d
-      if (this.show.trails) this.trail(stage, history.frames, history.cursor, b, at, b.parent && stage.get(b.parent).at, 'trails')
+      if (this.show.trails) this.trail(stage, history.frames, history.cursor, head, b, at, b.parent && stage.get(b.parent).at, 'trails')
       if (this.show.original) this.original(stage, b.id, this.baseline!, 'original')
       if (this.show.velocity || this.show.gravity) {
         const length = Math.max(1.7 * d.size, stage.rig.distance * 0.055)

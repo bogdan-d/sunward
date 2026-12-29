@@ -21,6 +21,7 @@ import { Headset } from './headset.ts'
 import type { EncounterView } from './encounters/index.ts'
 import type { Starship } from './starship.ts'
 import { hole } from './hole.ts'
+import { LiveImpact } from './impact.ts'
 import { Lighting, lightsAt, starColor } from './lighting.ts'
 import { Markers } from './markers.ts'
 import { Observations } from './observations.ts'
@@ -141,8 +142,9 @@ export class Stage {
   private readonly shells: Ejecta[] = []
   private dust?: Dust
   private readonly markers: Markers
-  private readonly textures: Textures
+  readonly textures: Textures
   private readonly sight = new Sight()
+  private readonly collision = new LiveImpact()
   private frame = 0
   private cover = 1
 
@@ -482,6 +484,16 @@ export class Stage {
   place() {
     const { tt } = MakeTime(this.world.ut)
     const where = (id: BodyId) => this.world.get(id).position
+    const separation = (a: Drawn, b: Drawn) => where(a.body.id).distanceTo(where(b.body.id)) / (a.body.radius + b.body.radius)
+    // At low speeds an approaching planet can become a moon. Its radius and
+    // its orbit then use different scales, but contact must still look like contact.
+    const localPosition = (d: Drawn, host: Drawn, offset: Vector3) => {
+      this.scale.apply(host.body, offset.subVectors(where(d.body.id), where(host.body.id)))
+      const size = d.size + host.size, gap = offset.length() / size
+      if (this.world.sandbox && gap < 1.6 && this.planets.has(d.body.id) && !isHole(host.body))
+        offset.setLength(size * this.scale.encounter(separation(d, host), gap, 1.6))
+      return offset.add(host.at)
+    }
     // A captured object can precede its new host in the catalogue.
     const place = (d: Drawn) => {
       if (d.size) return
@@ -492,8 +504,7 @@ export class Stage {
       if (parent && exists) {
         const host = this.get(parent)
         place(host)
-        d.at.subVectors(position, where(parent))
-        this.scale.apply(host.body, d.at).add(host.at)
+        localPosition(d, host, d.at)
         return
       }
       this.scale.apply(body('sun'), d.at.copy(position))
@@ -505,7 +516,7 @@ export class Stage {
           place(saturn)
           const gap = saturn.at.distanceTo(d.at) / (saturn.size + d.size)
           if (gap < 6) {
-            const local = this.scale.apply(saturn.body, V.subVectors(position, where('saturn'))).add(saturn.at)
+            const local = localPosition(d, saturn, V)
             d.at.lerp(local, 1 - smoothstep(gap, 1.5, 6))
             d.astray = true
           }
@@ -529,13 +540,12 @@ export class Stage {
         const earth = this.get('earth'), moon = this.get('moon'), visitor = this.get('strayplanet')
         const local = 1 - smoothstep(where('earth').distanceTo(where('strayplanet')), 4e6, 12e6)
         for (const d of [moon, visitor]) {
-          const offset = V.subVectors(where(d.body.id), where('earth'))
-          d.at.lerp(this.scale.apply(earth.body, offset).add(earth.at), local)
+          d.at.lerp(localPosition(d, earth, V), local)
           d.astray = local > 0 && d.body.parent !== 'earth'
         }
         if (this.world.get('moon').exists && this.world.get('strayplanet').exists) {
           const axis = V.subVectors(moon.at, visitor.at)
-          const apart = (moon.size + visitor.size) * (1.3 - 0.3 * this.scale.realism)
+          const apart = (moon.size + visitor.size) * (1 + 0.3 * (1 - this.scale.realism) * smoothstep(separation(moon, visitor), 1, 2))
           if (axis.length() < apart) moon.at.lerp(axis.setLength(apart).add(visitor.at), local)
         }
       }
@@ -546,7 +556,8 @@ export class Stage {
         for (let i = 0; i < pieces.length; i++) for (let j = 0; j < i; j++) {
           const a = pieces[i]!, b = pieces[j]!
           const gap = V.subVectors(a.at, b.at).length()
-          const apart = (a.size + b.size) * (1 + (a.body.remnant === 'core' || b.body.remnant === 'core' ? 0.9 : 0.25) * (1 - this.scale.realism))
+          const spread = a.body.remnant === 'core' || b.body.remnant === 'core' ? 0.9 : 0.25
+          const apart = (a.size + b.size) * (1 + spread * (1 - this.scale.realism) * smoothstep(separation(a, b), 1, 2))
           if (!gap || gap >= apart) continue
           const share = a.body.remnant === 'core' ? 0 : b.body.remnant === 'core' ? 1 : 0.5
           V.multiplyScalar((apart - gap) / gap)
@@ -554,24 +565,33 @@ export class Stage {
           b.at.addScaledVector(V, share - 1)
         }
       }
-      // Unbound visitors have no parent to enlarge their distance from. Near contact,
-      // bring them to the surface of the enlarged world instead of drawing them inside it.
-      for (const d of this.drawn) {
-        const { id, kind, parent, remnant } = d.body
-        if (parent || remnant || d.astray || (kind !== 'guest' && kind !== 'moon') || !this.planets.has(id) || !this.world.get(id).exists) continue
-        let host: Drawn | undefined, nearest = 2
-        for (const other of this.drawn) {
-          const b = other.body
-          if (other === d || b.parent === id || !this.planets.has(b.id) || !this.world.get(b.id).exists) continue
-          if (b.kind === kind && !b.remnant && b.id > id) continue
-          const gap = d.at.distanceTo(other.at) / (d.size + other.size)
-          if (gap < nearest) { host = other; nearest = gap }
+      // Preserve the pair's apparent centre of mass while bringing enlarged
+      // surfaces together. The same displacement carries each world's moons.
+      const free = this.drawn.filter(d => !d.body.parent && !d.astray && this.planets.has(d.body.id) && this.world.get(d.body.id).exists)
+      const edge = 3.5
+      const close: { d: Drawn; host: Drawn; gap: number; radii: number }[] = []
+      for (let i = 1; i < free.length; i++) for (let j = 0; j < i; j++) {
+        const d = free[i]!, host = free[j]!
+        if (d.body.remnant && host.body.remnant) continue
+        const gap = d.at.distanceTo(host.at) / (d.size + host.size)
+        if (!gap || gap >= edge) continue
+        close.push({ d, host, gap, radii: separation(d, host) })
+      }
+      // A moon escaping during impact must not displace the colliding pair.
+      for (const { d, host, gap, radii } of close.sort((a, b) => a.radii - b.radii)) {
+        if (d.astray && host.astray) continue
+        const axis = V.subVectors(where(d.body.id), where(host.body.id))
+        const apart = this.scale.encounter(radii, gap, edge) * (d.size + host.size)
+        const offset = W.subVectors(d.at, host.at)
+        axis.normalize().lerp(offset.normalize(), smoothstep(gap, 1, edge)).setLength(apart)
+        axis.sub(offset.subVectors(d.at, host.at))
+        const a = d.body.gm ?? 0, b = host.body.gm ?? 0
+        const share = d.astray ? 1 : host.astray ? 0 : a + b ? a / (a + b) : 0.5
+        for (const member of this.drawn) {
+          if (member === d || member.body.parent === d.body.id) member.at.addScaledVector(axis, 1 - share)
+          if (member === host || member.body.parent === host.body.id) member.at.addScaledVector(axis, -share)
         }
-        if (!host) continue
-        const axis = V.subVectors(where(id), where(host.body.id))
-        const radii = axis.length() / (d.body.radius + host.body.radius)
-        const apart = (d.size + host.size) * (1 + Math.min(1, Math.max(0, radii - 1) * 0.6))
-        d.at.lerp(axis.setLength(apart).add(host.at), (1 - smoothstep(nearest, 1, 2)) * (1 - this.scale.realism))
+        d.astray = host.astray = true
       }
     }
     // At contact gravity changes its origin from the Sun to the hole. Ease the picture across that last radius.
@@ -701,6 +721,7 @@ export class Stage {
       }
       view.update(world.get(id), d.size, d.pixels, embers, ring, !!world.sandbox)
     }
+    this.collision.update(this, world, this.scene)
     if (rig.ship) this.vessel?.landscape.update(rig, rig.ship.ground ? this.planets.get(rig.ship.ground.host.body.id) : undefined, dt)
     const earth = this.planets.get('earth')!
     earth.cloudTurn = (this.time.value * 0.00006) % 1

@@ -140,7 +140,8 @@ export function sign(app: App) {
       else if (aiming && app.tool === 'push') text = ['Hold the trigger or pinch, then move your hand to add velocity in that direction. Release to apply.']
       else if (aiming) text = [
         sticks ? 'Hold the trigger where you want to start.' : 'Pinch where you want to start.',
-        'Move the tip of the ray to aim. The farther you move it, the faster the throw.',
+        app.canAssist && app.aimAssist ? 'Aim the ray at a world to intercept it. Aim into open space to throw freely.'
+          : 'Move the tip of the ray to aim. The farther you move it, the faster the throw.',
         'Let go to launch, or select Cancel throw with your other hand.',
       ]
       else if (event) {

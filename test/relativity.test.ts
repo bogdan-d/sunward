@@ -32,6 +32,18 @@ test('Mercury advances about 43 arcseconds per century against a matched two-bod
   expect(advance('Relativistic', 1600) - advance('Fine Newtonian', 1600)).toBeCloseTo(net, 3)
 })
 
+test('a fast eccentric satellite keeps its orbital energy through repeated periapsis passes', () => {
+  const gm = 398600.4418, a = 80000, e = 0.9, r = a * (1 - e)
+  const planet = { p: new Vector3(), v: new Vector3(), gm, radius: 6378 }
+  for (const model of ['Newtonian', 'Fine Newtonian'] as const) {
+    const moon = { p: new Vector3(r, 0, 0), v: new Vector3(0, Math.sqrt(gm * (1 + e) / r), 0), gm: 0, radius: 20 }
+    const period = 2 * Math.PI * Math.sqrt(a ** 3 / gm)
+    integrate([planet, moon], 120 * period, Infinity, model)
+    const size = 1 / (2 / moon.p.length() - moon.v.lengthSq() / gm)
+    expect(Math.abs(size / a - 1)).toBeLessThan(model === 'Newtonian' ? 0.001 : 0.0001)
+  }
+})
+
 test('changing gravity branches a replay and each run restores its own solver', () => {
   const world = new World()
   world.update(9800, true)

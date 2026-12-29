@@ -3,12 +3,11 @@ import type { App } from '../app.ts'
 import { body, type BodyId } from '../data/bodies.ts'
 import { colorOf } from '../data/looks.ts'
 import { templateOf } from '../sim/experiment.ts'
-import type { Sandbox } from '../sim/sandbox.ts'
 import { AU } from '../sim/world.ts'
 import type { Hand } from '../view/headset.ts'
 import { Board, INK } from './board.ts'
-import { number } from './dom.ts'
-import { FASTEST } from './throw.ts'
+import { duration, number } from './dom.ts'
+import { Aim, FASTEST } from './throw.ts'
 
 const SUN = body('sun')
 const DOTS = 600, SPACING = 0.012 // metres between dots
@@ -16,7 +15,7 @@ const DOTS = 600, SPACING = 0.012 // metres between dots
 interface Throw {
   id: BodyId
   source: XRInputSource
-  trial: Sandbox
+  aim: Aim
   range: number
   start: Vector3
   km: Vector3
@@ -24,7 +23,7 @@ interface Throw {
 }
 
 /** Place the object on the orbital plane. From then on the tip of the ray moves freely in three dimensions. */
-export function throwInVR(app: App) {
+export function throwInVR(app: App, pointed: (hand: Hand) => BodyId | null) {
   const { scale, rig, headset, renderer } = app.stage, { home } = headset.seat
   let shot: Throw | null = null, next = 0
   const from = new Vector3(), way = new Vector3(), tip = new Vector3(), move = new Vector3()
@@ -34,7 +33,7 @@ export function throwInVR(app: App) {
   home.add(group)
   const origin = new Mesh(new SphereGeometry(0.011, 16, 10), new MeshBasicMaterial())
   const line = new Mesh(new CylinderGeometry(0.0013, 0.0013, 1, 6, 1, true).translate(0, 0.5, 0).rotateX(Math.PI / 2), new MeshBasicMaterial({ color: INK }))
-  const speed = new Board(renderer, 272, 72, 0.155)
+  const speed = new Board(renderer, 420, 116, 0.215)
   const dots = new BufferAttribute(new Float32Array(DOTS * 3), 3).setUsage(DynamicDrawUsage)
   const path = new Points(new BufferGeometry().setAttribute('position', dots), new ShaderMaterial({
     uniforms: { tint: { value: origin.material.color }, size: { value: 4 } },
@@ -47,15 +46,16 @@ export function throwInVR(app: App) {
   group.add(origin, line, speed.mesh, path)
 
   /** Draw evenly spaced dots even where gravity takes much shorter steps. */
-  function trace({ trial, id, km, velocity }: Throw) {
+  function trace({ aim, id, km, velocity }: Throw) {
     const at = app.tool === 'push' ? app.world.get(id).position : km
     const initial = app.tool === 'push' ? app.world.velocity(id).add(velocity) : app.tool === 'move' ? app.world.velocity(id) : velocity
-    const points = id === trial.centreId ? [] : trial.predict(id, at, initial, undefined, app.draft!)
+    const points = aim.plan?.path ?? (id === aim.trial.centreId ? [] : aim.trial.preview(app.draft!, at, initial, app.throwDirection).path)
     inverse.copy(home.matrixWorld).invert()
     let n = 0, left = SPACING
     const previous = app.tool === 'push' ? from.copy(app.stage.get(id).at).sub(rig.target).applyMatrix4(inverse) : from.copy(origin.position)
-    for (const p of points) {
-      scale.apply(SUN, p).sub(rig.target).applyMatrix4(inverse)
+    const p = new Vector3()
+    for (const point of points) {
+      scale.apply(SUN, p.copy(point)).sub(rig.target).applyMatrix4(inverse)
       const length = previous.distanceTo(p)
       while (left <= length && n < DOTS) {
         way.lerpVectors(previous, p, left / length)
@@ -86,7 +86,7 @@ export function throwInVR(app: App) {
       if (!app.aiming || shot) return
       const start = at.clone().addScaledVector(ahead, range)
       const km = scale.launchPosition(home.localToWorld(start.clone()).add(rig.target))
-      shot = { id: app.aiming, source, trial: app.rehearsal(), range, start, km, velocity: new Vector3() }
+      shot = { id: app.aiming, source, aim: new Aim(app), range, start, km, velocity: new Vector3() }
       origin.material.color.set(colorOf(templateOf(app.draft!)))
       home.worldToLocal(scale.apply(SUN, origin.position.copy(km)).sub(rig.target))
       line.position.copy(origin.position)
@@ -95,7 +95,7 @@ export function throwInVR(app: App) {
     /** A cancelled pinch also sends selectend. Only select means to let go. */
     end(source: XRInputSource, launch: boolean) {
       if (!shot || shot.source !== source) return
-      if (launch && app.aiming === shot.id) app.launch(shot.id, shot.km, shot.velocity)
+      if (launch && app.aiming === shot.id && (!shot.aim.target || shot.aim.plan)) app.launch(shot.id, shot.km, shot.velocity, shot.aim.plan?.seconds)
       shot = null
       group.visible = false
     },
@@ -110,7 +110,10 @@ export function throwInVR(app: App) {
       // Ignore a little tremor. A quarter metre gives about Earth's orbital speed.
       const kms = Math.min(FASTEST, Math.max(0, length - 0.015) * 125)
       velocity.copy(move).transformDirection(home.matrixWorld).multiplyScalar(kms)
-      line.visible = kms > 0
+      const was = shot.aim.target
+      const plan = shot.aim.lead(shot.km, kms && app.canAssist && app.aimAssist ? pointed(hand) : null)
+      if (plan) velocity.copy(plan.velocity)
+      line.visible = kms > 0 && !plan
       line.scale.z = origin.position.distanceTo(tip)
       line.lookAt(home.localToWorld(way.copy(tip)))
       const distance = tip.distanceTo(headset.face)
@@ -118,15 +121,17 @@ export function throwInVR(app: App) {
       speed.mesh.position.copy(tip).addScaledVector(home.up, 0.042 * distance)
       speed.mesh.lookAt(home.localToWorld(way.copy(headset.face)))
       const now = performance.now()
-      if (!next || (now >= next && !last.equals(velocity))) {
+      if (!next || shot.aim.target !== was || (now >= next && !last.equals(velocity))) {
         trace(shot)
         last.copy(velocity)
         next = now + 60
-        const text = app.tool === 'move' ? 'Keep velocity' : kms ? `${number(kms)} km/s` : 'At rest'
-        speed.write(text, (ink) => {
+        const text = app.tool === 'move' ? 'Keep velocity' : kms ? number(velocity.length()) + ' km/s' : 'At rest'
+        const lead = plan ? plan.target.name + ' · ≈ ' + duration(plan.seconds) : shot.aim.target ? 'No intercept · retry' : ''
+        speed.write(lead + text, (ink) => {
           ink.textAlign = 'center'
-          speed.line(text, 136, 36, 44, INK, 250)
-          speed.ground(272, 72, 16)
+          if (lead) speed.line(lead, 210, 31, 39, '#a4efff', 390)
+          speed.line(text, 210, lead ? 84 : 58, 44, INK, 390)
+          speed.ground(420, 116, 16)
         })
       }
       path.material.uniforms.size!.value = 4.5 * headset.share

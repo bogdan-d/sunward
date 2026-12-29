@@ -34,6 +34,10 @@ export const PRESETS: readonly Preset[] = [
 
 export const templateOf = (b: Body) => b.template ?? (b.id as Template)
 export const isHole = (b: Body) => templateOf(b) === 'blackhole'
+export function planetOrRock(b: Body) {
+  return !!b.gm && b.kind !== 'craft' && !['sun', 'reddwarf', 'blackhole'].includes(templateOf(b))
+}
+
 export { horizon }
 
 export function axialTilt(world: World, b: Body) {
@@ -64,7 +68,8 @@ export function guest(world: World, source: Preset | Body): Body | null {
   const day = source.day ?? ('id' in source ? world.orbit(source.id)?.period : undefined)
   const environment = 'id' in source ? source.environment : undefined
   const scar = 'id' in source ? source.scar : undefined
-  return { id, template, kind: 'guest', name, gm, radius: template === 'blackhole' ? horizon(gm!) : radius, day: Number.isFinite(day) ? day : 0, material, temperature, tilt, environment, scar }
+  const spinAxis = 'id' in source ? source.spinAxis : undefined
+  return { id, template, kind: 'guest', name, gm, radius: template === 'blackhole' ? horizon(gm!) : radius, day: Number.isFinite(day) ? day : 0, material, temperature, tilt, spinAxis, environment, scar }
 }
 
 export type Change =

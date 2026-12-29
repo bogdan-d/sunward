@@ -57,25 +57,80 @@ export function changeSince(start: Balance, current: Balance) {
   }
 }
 
-/** After thinning a long recording an inner planet can make several turns
- * between samples. Blend the two osculating orbits at the requested time. */
-export function bridgeOrbits(a: Frame, b: Frame, ut: number, state: number[]) {
-  const sun = a.layout.bodies.find(body => body.id === 'sun')
-  if (!sun?.gm || a.layout.centre !== 'sun') return
-  const t = (ut - a.ut) / (b.ut - a.ut)
-  const weight = t * t * (3 - 2 * t)
-  for (const [i, body] of a.layout.bodies.entries()) {
-    if (body.kind !== 'planet' || body.parent) continue
-    const k = 6 * (i + 1), gm = sun.gm + (body.gm ?? 0)
-    const orbit = (f: Frame) => {
-      const { state: s } = f
-      const p = new Vector3().fromArray(s, k).sub(new Vector3().fromArray(s))
-      const v = new Vector3().fromArray(s, k + 3).sub(new Vector3().fromArray(s, 3))
-      return p.lengthSq() && v.lengthSq() ? Orbit.fromState(p, v, gm, (f.ut - ut) * 86400) : null
-    }
-    const first = orbit(a), last = orbit(b)
-    if (!first?.closed || !last?.closed) continue
-    first.position(0).lerp(last.position(0), weight).add(new Vector3().fromArray(state)).toArray(state, k)
-    first.velocity(0).lerp(last.velocity(0), weight).add(new Vector3().fromArray(state, 3)).toArray(state, k + 3)
+/** A recorded interval in the frame of the central body or a satellite's host.
+ * Short spans use endpoint velocities. On sparse bound orbits a cubic can cut
+ * straight through the primary, so propagate from both ends of the interval. */
+export class RecordedArc {
+  readonly start = new Vector3()
+  readonly end = new Vector3()
+  private readonly v = new Vector3()
+  private readonly w = new Vector3()
+  private readonly tmp = new Vector3()
+  private first?: Orbit
+  private last?: Orbit
+  private dt = 0
+  sweep = 0
+
+  set(a: Frame, b: Frame, k: number, ref: number, gm: number) {
+    const { start, end, v, w, tmp } = this
+    const dt = this.dt = (b.ut - a.ut) * 86400
+    start.fromArray(a.state, k).sub(tmp.fromArray(a.state, ref))
+    end.fromArray(b.state, k).sub(tmp.fromArray(b.state, ref))
+    v.fromArray(a.state, k + 3).sub(tmp.fromArray(a.state, ref + 3))
+    w.fromArray(b.state, k + 3).sub(tmp.fromArray(b.state, ref + 3))
+    this.first = this.last = undefined
+    const r = start.length(), s = end.length()
+    this.sweep = Math.abs(dt) * Math.max(v.length() / r, w.length() / s)
+    if (!r || !s || !gm || this.sweep < 0.2 && dt * dt * gm < 0.04 * Math.min(r, s) ** 3) return
+    const first = Orbit.fromState(start, v, gm, 0), last = Orbit.fromState(end, w, gm, dt)
+    // An encounter or an escape is not a repeating ellipse.
+    if (!first.closed || !last.closed || Math.abs(first.period / last.period - 1) > 0.1) return
+    this.first = first
+    this.last = last
+    this.sweep = Math.max(this.sweep, Math.abs(dt) * 2 * Math.PI / first.period)
   }
+
+  get orbital() { return !!this.first }
+
+  point(t: number, out: Vector3, velocity?: Vector3) {
+    const { first, last, tmp, dt } = this
+    const weight = t * t * (3 - 2 * t)
+    if (first && last) {
+      const time = t * dt
+      if (velocity) first.velocity(time, velocity).lerp(last.velocity(time, tmp), weight)
+      return first.position(time, out).lerp(last.position(time, tmp), weight)
+    }
+    const h = dt * t * (1 - t)
+    return out.lerpVectors(this.start, this.end, weight).addScaledVector(this.v, h * (1 - t)).addScaledVector(this.w, -h * t)
+  }
+}
+
+/** Correct the coarse Hermite sample in each body's local frame. Satellites
+ * inherit the parent's correction even when their own arc needs no correction. */
+export function bridgeOrbits(a: Frame, b: Frame, ut: number, state: number[]) {
+  const { bodies, centre } = a.layout
+  const t = (ut - a.ut) / (b.ut - a.ut)
+  const arc = new RecordedArc(), p = new Vector3(), v = new Vector3()
+  const raw = state.slice(), done = new Set<number>()
+  const correct = (i: number) => {
+    const body = bodies[i]!
+    if (body.id === centre || done.has(i)) return
+    done.add(i)
+    const j = bodies.findIndex(host => host.id === (body.parent ?? centre))
+    if (j < 0) return
+    const host = bodies[j]!
+    if (body.parent) correct(j)
+    const k = 6 * (i + 1), ref = body.parent ? 6 * (j + 1) : 0
+    arc.set(a, b, k, ref, (body.gm ?? 0) + (host.gm ?? 0))
+    if (arc.orbital) {
+      arc.point(t, p, v)
+      for (let d = 0; d < 3; d++) {
+        state[k + d] = state[ref + d]! + p.getComponent(d)
+        state[k + 3 + d] = state[ref + 3 + d]! + v.getComponent(d)
+      }
+    } else if (ref) {
+      for (let d = 0; d < 6; d++) state[k + d] = raw[k + d]! + (state[ref + d]! - raw[ref + d]!)
+    }
+  }
+  for (let i = 0; i < bodies.length; i++) correct(i)
 }

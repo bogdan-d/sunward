@@ -29,6 +29,8 @@ export interface Event {
   focus: BodyId
   kind: 'change' | 'impact' | 'orbit' | 'tide' | 'climate'
   outcome?: 'capture' | 'escape'
+  /** Incoming bodies in the solver sample immediately before this impact. */
+  contact?: [BodyId, BodyId]
 }
 export interface Frame {
   ut: number
@@ -95,6 +97,7 @@ export class Recording {
   }
 
   get last() { return this.frames.length - 1 }
+  get lastImpact() { return this.frames.findLastIndex((f, i) => f.events.some(e => e.contact) && this.frames[i - 1]?.ut === f.ut) }
   get start() { return this.frames[0]!.ut }
   get end() { return this.frames[this.last]!.ut }
   get live() { return this.cursor === this.last }
@@ -112,7 +115,7 @@ export class Recording {
     const now = performance.now()
     const keep = boundary || frame.events.length || now >= this.nextSample || Math.abs(frame.ut - this.frames[Math.max(0, this.last - 1)]!.ut) > 0.05
     if (keep) this.nextSample = now + 50
-    if (!boundary && !last.events.length && this.last > 0 && last.ut !== this.frames[this.last - 1]!.ut && (!keep || ++this.count % this.stride))
+    if (!boundary && frame.ut !== last.ut && !last.events.length && this.last > 0 && last.ut !== this.frames[this.last - 1]!.ut && (!keep || ++this.count % this.stride))
       this.frames.pop()
     this.frames.push(frame)
     if (frame.events.length) this.eventsVersion++
@@ -223,7 +226,7 @@ export function sampleAt(frames: Frame[], ut: number, i = indexAt(frames, ut)): 
       state[k + 3] = v + t * (w - v) + (Math.abs(dt) < 1 ? 0 : 3 * t * (1 - t) * (2 * d / dt - v - w))
     }
   }
-  if (a.layout.baseline && Math.abs(dt) > 86400) bridgeOrbits(a, b, ut, state)
+  if (Math.abs(dt) > 60) bridgeOrbits(a, b, ut, state)
   const temperatures = a.temperatures?.map((v, i) => {
     const end = b.temperatures?.[i]
     return v == null || end == null ? v : v + t * (end - v)

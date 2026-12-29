@@ -47,7 +47,7 @@ const quiet = () => {
 }
 const tags = names(app)
 const index = worlds(app)
-const hurl = thrower(app)
+const hurl = thrower(app, tags.at)
 const clockwork = time(app)
 const ruler = scale(app)
 const bar = menu(app, quiet, hurl.sheet)

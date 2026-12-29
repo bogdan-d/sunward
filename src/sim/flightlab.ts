@@ -96,9 +96,11 @@ export class FlightLab {
       if (!into.exists) continue
       this.say(event.message ?? lost.body.name + (isHole(into.body) ? ' fell into ' : ' hit ') + into.body.name)
       if (!ship.target.exists && (lost === ship.target || event.alsoLost === ship.target.body.id)) {
-        const tracking = ship.autopilot?.command === 'Face target' || ship.autopilot?.command === 'Follow object'
+        const order = ship.autopilot?.command
+        if (ship.pinned === ship.target) ship.pinned = into
         ship.target = into
-        ship.command(tracking ? 'Face target' : null)
+        if (order === 'Follow object' && into.body.remnant === 'fragment') ship.command('Follow object')
+        else ship.command(order === 'Follow object' || order === 'Face target' ? 'Face target' : null)
       }
     }
   }

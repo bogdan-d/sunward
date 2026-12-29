@@ -47,7 +47,7 @@ export function hands(app: App, menu: Panel) {
   let roaming = rig.roam
   let piloting = false
   const names = planetNames(app)
-  const throwing = throwInVR(app)
+  const throwing = throwInVR(app, pointed)
   let pushed = false, down = new Set<string>(), lead = 0, apart = 0, across = 0
   let zoomed = false
 
@@ -123,6 +123,15 @@ export function hands(app: App, menu: Panel) {
   }
 
   /** What a hand points at, and how far away that is. */
+  function pointed({ at, ahead }: Hand) {
+    home.updateMatrixWorld()
+    const from = V.copy(at).applyMatrix4(home.matrixWorld), way = W.copy(ahead).transformDirection(home.matrixWorld)
+    return names.at(from, way) ?? worldAt(app, SLACK, (d) => {
+      const range = T.subVectors(d.rel, from).length()
+      return { away: T.angleTo(way), radius: Math.asin(Math.min(1, d.size / range)) }
+    })
+  }
+
   function aim(hand: Hand): { target: Target; range: number; spot?: boolean } {
     const { at, ahead } = hand
     const hit = menu.hit(at, ahead, hand.source)
@@ -145,12 +154,7 @@ export function hands(app: App, menu: Panel) {
       const range = throwing.range(hand)
       return { target: null, range: range ?? REACH, spot: range !== null }
     }
-    home.updateMatrixWorld()
-    const from = V.copy(at).applyMatrix4(home.matrixWorld), way = W.copy(ahead).transformDirection(home.matrixWorld)
-    const world = names.at(from, way) ?? worldAt(app, SLACK, (d) => {
-      const range = T.subVectors(d.rel, from).length()
-      return { away: T.angleTo(way), radius: Math.asin(Math.min(1, d.size / range)) }
-    })
+    const world = pointed(hand)
     // the ring shows what is meant; the ray need not reach that far
     return { target: world && (world !== app.focus || app.wide) ? { world } : null, range: REACH }
   }
@@ -535,7 +539,7 @@ export function hands(app: App, menu: Panel) {
     // the hand that found something last goes first
     const targets = [rays[lead]!.on, rays[1 - lead]!.on].flatMap((t) => t ?? [])
     menu.mark(targets.flatMap((t) => ('button' in t ? [t.button] : []))[0] ?? null)
-    stage.hovered = targets.flatMap((t) => ('world' in t ? [t.world] : []))[0] ?? null
+    stage.hovered = shot?.aim.plan?.target.id ?? targets.flatMap((t) => ('world' in t ? [t.world] : []))[0] ?? null
     ring.visible = tag.mesh.visible = stage.hovered !== null
     if (app.ship && stage.vessel) {
       const target = targets.flatMap((t) => 'deck' in t ? [t.deck] : [])[0]

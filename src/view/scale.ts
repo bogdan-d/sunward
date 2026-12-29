@@ -101,6 +101,15 @@ export class Scale {
     return this.radius(from) * (x < NEAR ? x : NEAR * (x / NEAR) ** this.spread)
   }
 
+  /** Both distances are in sums of radii. Interpolate the gap logarithmically
+   * from physical contact to the unmodified model at the edge of a close pass. */
+  encounter(radii: number, gap: number, edge: number) {
+    if (gap >= edge || this.realism === 1) return gap
+    if (radii <= 1) return 1
+    const stretch = (1 - this.realism) * 0.45
+    return 1 + (edge - 1) * Math.log1p(stretch * (radii - 1)) / Math.log1p(stretch * (edge * radii / gap - 1))
+  }
+
   /** Inverse of `distance`. */
   km(from: Body, drawn: number): number {
     if (from.id === 'sun' || isHole(from)) return AU * (Math.max(drawn - this.offset, 1e-9) / UNITS_PER_AU) ** (1 / this.exponent)

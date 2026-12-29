@@ -1,11 +1,11 @@
-import { Group, Line, Mesh, Points, Scene, SRGBColorSpace, Vector3 } from 'three'
+import { Group, Scene, SRGBColorSpace, Vector3 } from 'three'
 import type { Encounter, EncounterId } from '../../data/encounters.ts'
 import { Playback } from '../../sim/encounter.ts'
 import { Board, EMBER, INK, SOFT } from '../../ui/board.ts'
 import { bridge } from '../hull.ts'
 import { QUEST } from '../headset.ts'
 import { order } from '../loader.ts'
-import { develops } from '../paint.ts'
+import { develops, disposeModel } from '../paint.ts'
 import type { Landmark } from '../roam.ts'
 import type { Stage } from '../stage.ts'
 import { galaxyCore } from '../../sim/galaxy.ts'
@@ -15,7 +15,9 @@ import { heart } from './dark.ts'
 import { dance, lighthouse, magnetar } from './neutron.ts'
 import { orphan } from './orphan.ts'
 
-interface Model {
+export type SceneSpec = Omit<Encounter, 'id'> & { id: EncounterId | 'impact-replay' }
+
+export interface Model {
   group: Group
   update(seconds: number, eye: Vector3, headset: boolean): void
   reading(seconds: number, eye: Vector3): string
@@ -118,7 +120,7 @@ export class EncounterView {
   view = 0
   cut = true
 
-  constructor(private readonly stage: Stage, readonly spec: Encounter, private readonly model: Model) {
+  constructor(private readonly stage: Stage, readonly spec: SceneSpec, private readonly model: Model) {
     this.clock = new Playback(spec.duration, spec.loop)
     this.landmarks = model.landmarks ?? [{ at: new Vector3(), size: spec.radius, pace: spec.radius ? undefined : 2 }]
     this.scene.add(model.group)
@@ -207,13 +209,6 @@ export class EncounterView {
     this.restore()
     this.model.dispose?.()
     // The shared sky and headset have already gone back to the solar scene.
-    this.scene.traverse(o => {
-      if (!(o instanceof Mesh || o instanceof Points || o instanceof Line)) return
-      o.geometry.dispose()
-      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
-        m.map?.dispose()
-        m.dispose()
-      }
-    })
+    disposeModel(this.scene)
   }
 }
