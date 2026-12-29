@@ -97,7 +97,7 @@ app.curtain = (closed) => {
   // with a headset on nobody sees the page, and its timers may be asleep
   return stage.headset.on ? Promise.resolve() : new Promise((done) => setTimeout(done, closed ? 320 : 0))
 }
-pointer(app, canvas, tags.at)
+pointer(app, canvas, hurl.field, tags.at)
 const { stop: stopKeys, poll } = keyboard(app, { find: () => index.field.focus(), quiet, throttle: roam.throttle, menuKey: bar.key })
 
 // --- the picture ---

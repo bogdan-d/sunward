@@ -19,7 +19,7 @@ export function roamControls(app: App) {
   const keys = (text: string) => h('kbd', {}, text)
   const guide = h('div', { class: 'guide' },
     h('div', { class: 'course' }, h('strong', {}, 'Free roam'), face, leave),
-    h('p', {}, FINGERS ? 'Drag to look. Use the pad to fly.' : 'Drag to look. Scroll to move.'),
+    h('p', {}, FINGERS ? 'Drag to look. Use the pad to fly.' : 'Drag with either button to look. Scroll to move.'),
     !FINGERS && h('dl', {}, h('dt', {}, keys('W A S D')), h('dd', {}, 'Move'), h('dt', {}, keys('Q E')), h('dd', {}, 'Down / up'), h('dt', {}, keys('Shift')), h('dd', {}, 'Boost')),
     h('div', { class: 'throttle', title: 'Flight slows down near a world. Use − and + to change speed.' }, h('span', {}, 'Flight speed'), slower, value, faster),
   )

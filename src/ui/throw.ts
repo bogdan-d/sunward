@@ -110,6 +110,7 @@ export function thrower(app: App) {
 
   return {
     sheet,
+    field,
     tick() {
       replay.tick()
       const sim = app.world.sandbox

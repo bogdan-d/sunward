@@ -11,10 +11,10 @@ function arcadeControls(app: App) {
 }
 
 /** Mouse, touch and trackpad on the picture itself. */
-export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number, y: number) => BodyId | null) {
+export function pointer(app: App, canvas: HTMLCanvasElement, field: HTMLElement, nameAt: (x: number, y: number) => BodyId | null) {
   const { stage } = app
   const { rig } = stage
-  const down = new Map<number, { x: number; y: number }>()
+  const down = new Map<number, { x: number; y: number; right: boolean }>()
   const under = (x: number, y: number, near: number) => nameAt(x, y) ?? worldAt(app, { near, large: 40, close: 5 }, (d) => ({ away: Math.hypot(d.x - x, d.y - y), radius: d.pixels }))
   const origin = new Vector3(), ray = new Vector3(), inverse = new Quaternion()
   function targetAt(e: PointerEvent) {
@@ -48,15 +48,26 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
     app.ship!.steer((stage.vessel!.inputs.settings.inverted ? y : -y) * speed, -x * speed)
   })
 
-  canvas.addEventListener('pointerdown', (e) => {
-    if (e.button === 2 || document.pointerLockElement === canvas) return
+  const begin = (e: PointerEvent) => {
+    const right = e.button === 2
+    if (document.pointerLockElement === canvas || (right && app.ship)) return
+    // Gecko reserves Shift + right-click. Let the mousedown safeguard clear held keys.
+    if (right && e.shiftKey && navigator.userAgent.includes('Gecko/')) return
+    if (right) e.preventDefault()
     canvas.setPointerCapture(e.pointerId)
-    down.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    down.set(e.pointerId, { x: e.clientX, y: e.clientY, right })
     if (down.size === 1) moved = 0
     trail = []
     spread = 0
     if (!app.ship) rig.hold(true)
+  }
+  canvas.addEventListener('pointerdown', begin)
+  field.addEventListener('pointerdown', e => {
+    if (e.button === 2) begin(e)
   })
+  const suppressMenu = (e: MouseEvent) => { if (!app.ship) e.preventDefault() }
+  canvas.addEventListener('contextmenu', suppressMenu)
+  field.addEventListener('contextmenu', suppressMenu)
   canvas.addEventListener('pointermove', (e) => {
     if (document.pointerLockElement === canvas) return
     const p = down.get(e.pointerId)
@@ -68,6 +79,7 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
     const [dx, dy] = [e.clientX - p.x, e.clientY - p.y]
     p.x = e.clientX
     p.y = e.clientY
+    if (p.right && app.ship) return
     if (app.ship && down.size === 1) {
       moved += Math.hypot(dx, dy)
       if (app.ship.planner) {
@@ -85,7 +97,9 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
     if (down.size === 1) {
       moved += Math.hypot(dx, dy)
       if (moved > 5) canvas.style.cursor = 'grabbing'
-      rig.turn(dx * grip(), dy * grip())
+      // When aiming a throw, keep the orbital plane below the camera.
+      rig.turn(dx * grip(), app.aiming ? 0 : dy * grip())
+      if (p.right) return
       trail.push({ t: e.timeStamp, dx, dy })
       if (trail.length > 12) trail.shift()
     } else {
@@ -100,15 +114,23 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
     }
   })
   const up = (e: PointerEvent) => {
-    if (!down.delete(e.pointerId)) return
+    const p = down.get(e.pointerId)
+    if (!p) return
+    down.delete(e.pointerId)
     spread = 0
     if (down.size) return
+    // Right-drag is for precise turns. Releasing it never flings the view or picks a world.
+    if (p.right || e.button === 2 || e.type !== 'pointerup') {
+      if (!app.ship) rig.release(0, 0)
+      canvas.style.cursor = ''
+      return
+    }
     if (app.ship) {
-      const hit = moved <= 5 && e.type === 'pointerup' && targetAt(e)
+      const hit = moved <= 5 && targetAt(e)
       if (hit && 'station' in hit) app.ship.interior?.use(hit.station)
       else if (hit && app.ship.planner) stage.vessel?.globe.pick(app.ship.planner, hit.point)
       else if (hit && 'control' in hit) app.ship.lab.press(hit.control)
-      else if (moved <= 5 && e.type === 'pointerup' && e.button === 0 && e.pointerType === 'mouse' && arcadeControls(app)) {
+      else if (moved <= 5 && e.button === 0 && e.pointerType === 'mouse' && arcadeControls(app)) {
         // A denied capture leaves drag steering available.
         app.ship.centerView()
         canvas.requestPointerLock?.()?.catch(() => {})
@@ -120,13 +142,14 @@ export function pointer(app: App, canvas: HTMLCanvasElement, nameAt: (x: number,
     const sum = (k: 'dx' | 'dy') => recent.reduce((total, s) => total + s[k], 0)
     rig.release(span ? (sum('dx') / span) * grip() : 0, span ? (sum('dy') / span) * grip() : 0)
     canvas.style.cursor = ''
-    if (moved <= 5 && e.type === 'pointerup') {
+    if (moved <= 5) {
       const id = under(e.clientX, e.clientY, e.pointerType === 'mouse' ? 10 : 22)
       if (id && (id !== app.focus || app.wide)) void app.visit(id)
     }
   }
   canvas.addEventListener('pointerup', up)
   canvas.addEventListener('pointercancel', up)
+  canvas.addEventListener('lostpointercapture', up)
   canvas.addEventListener('pointerleave', () => (stage.hovered = null))
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault()
@@ -247,8 +270,8 @@ export function keyboard(app: App, hooks: KeyHooks) {
   // The browser menu can take the key release without blurring the window.
   document.addEventListener('contextmenu', e => {
     if (document.pointerLockElement) e.preventDefault()
-    else stop()
-  }, true)
+    else if (!e.defaultPrevented) stop()
+  })
   // Firefox skips contextmenu on Shift + right-click, including while boosting.
   document.addEventListener('mousedown', (e) => {
     if (e.button !== 2) return

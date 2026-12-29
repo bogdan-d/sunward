@@ -23,6 +23,8 @@ See the [project checklist](FOLLOWUP.md) for planned features, open verification
 
 Sunward opens with the whole solar system in view, running in real time. Choosing a world keeps your speed. The clock holds while you edit on the page or aim a throw. Launching, applying changes or cancelling preserves your speed, direction and pause setting.
 
+On desktop, drag with the left button to spin the view. Drag with the right button for a precise turn that stops when you release. A right-click stops the spin without selecting a world. While aiming a throw, drag sideways with the right button to rotate the view and use the left button to launch.
+
 - **Visit a world.** Choose from 53 places including the Sun, 8 planets, 28 moons, 5 dwarf planets, comets, asteroids and spacecraft. Click one, pick it from the list, or press `/` and type.
 - **Pilot a ship.** Choose **View → Pilot ship** or press `J` to take the helm of Asteria. Start in Earth orbit from the overview, or visit a planet or moon first. Switch to **Chase** to see the ship from outside.
 - **Walk on the Moon.** Select **Moon**, set flight time to **100×** and choose **Autopilot → Land**. After touchdown, choose **Walk outside**. Look past the ship for Earth.
@@ -35,7 +37,9 @@ Sunward opens with the whole solar system in view, running in real time. Choosin
 - **See it from Earth**, as through a telescope.
 - **Step inside** with a VR headset.
 
-In free roam you slow down near a world and speed up in open space. Use `−` and `+` to adjust **Flight speed** from ¼× to 4× independently of the clock. **Face Sun** turns you in place. Press `F` again to return, pick a world to follow it or press `Esc` for the whole system. While flying, use **View** for asteroids and clouds because `A` and `E` steer.
+In free roam, drag with either mouse button to look around as you fly. In Firefox, start a right-drag before holding `Shift` to boost. Firefox reserves `Shift` + right-click for its menu.
+
+You slow down near a world and speed up in open space. Use `−` and `+` to adjust **Flight speed** from ¼× to 4× independently of the clock. **Face Sun** turns you in place. Press `F` again to return, pick a world to follow it or press `Esc` for the whole system. While flying, use **View** for asteroids and clouds because `A` and `E` steer.
 
 ### Flying Asteria
 
