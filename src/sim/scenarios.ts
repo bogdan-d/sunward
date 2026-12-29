@@ -1,6 +1,8 @@
 import { MathUtils, Vector3 } from 'three'
 import { body, type Body, type BodyId, type Template } from '../data/bodies.ts'
 import { dateToUt } from './clock.ts'
+import { align } from './alignment.ts'
+import { blackout } from './blackout.ts'
 import { collapsedSun, EARTH_GM, guest, horizon, openLongitude, orbitAround, PRESETS, SOLAR_GM, type Change } from './experiment.ts'
 import { Sandbox } from './sandbox.ts'
 import { diskEdge, stirringLevels, type Formation } from './formation.ts'
@@ -32,7 +34,7 @@ export interface Scenario {
   description: string
   gear: number
   parameters: Parameter[]
-  prepare: (world: World, first: number, second: number) => Setup
+  prepare: (world: World, first: number, second: number, third?: number, fourth?: number) => Setup
 }
 
 function parameter(label: string, unit: string, initial: number, ...options: number[]): Parameter {
@@ -69,7 +71,28 @@ export function supernovaStar(object: Body, mass: number, distance: number) {
   }
 }
 
+export const alignment: Scenario = {
+  name: 'Perfect Alignment', icon: 'neptune', gear: 5,
+  description: 'Line up all eight planets on one side of the Sun. Keep their speeds, distances and moons. Watch Mercury pull ahead.',
+  parameters: [],
+  prepare: world => ({ focus: 'sun', span: 31 * AU, changes: align(world) }),
+}
+
+export const planetaryBlackout: Scenario = {
+  name: 'Planetary blackout', icon: 'jupiter', gear: 1,
+  description: 'Send a gas giant across the Sun. Follow the moving shadow and measure Earth’s cooling and deflection. Try a 70,000 km offset for a partial eclipse.',
+  parameters: [
+    parameter('Radius', '× Jupiter', 1, 0.5, 0.75, 1, 1.25, 1.5),
+    parameter('Distance', 'million km', 5, 3, 5, 8, 12, 16),
+    parameter('Speed', 'km/s', 50, 25, 50, 75, 100),
+    parameter('Offset', 'km', 0, 0, 45000, 50000, 70000, 90000, 110000),
+  ],
+  prepare: blackout,
+}
+
 export const SCENARIOS: readonly Scenario[] = [
+  alignment,
+  planetaryBlackout,
   {
     name: 'A thousand Suns', icon: 'blackhole', gear: 5,
     description: 'Replace the Sun with a black hole. Follow Earth as its old orbital speed becomes too slow to keep it clear.',
@@ -229,11 +252,11 @@ export const defaults = (scenario: Scenario) => [YEAR.initial, ...scenario.param
 export const epoch = (year: number) => dateToUt(Date.UTC(year, 0, 1, 12))
 
 /** Build from an exact, independent ephemeris. The existing run is untouched until setup succeeds. */
-export function prepareScenario(scenario: Scenario, values = defaults(scenario)) {
-  const [year, first = 0, second = 0] = values
+export function prepareScenario(scenario: Scenario, values = defaults(scenario), instant?: number) {
+  const [year, first = 0, second = 0, third = 0, fourth = 0] = values
   const world = new World()
-  world.update(epoch(year!), true)
-  const { changes, formation, planets, ...view } = scenario.prepare(world, first, second)
+  world.update(instant ?? epoch(year!), true)
+  const { changes, formation, planets, ...view } = scenario.prepare(world, first, second, third, fourth)
   const sim = new Sandbox(world, { formation, planets }), recording = sim.record()
   recording.recipe = { name: scenario.name, values: values.slice() }
   recording.frames[0]!.events.push({ kind: 'change', text: scenario.name, focus: 'sun' })

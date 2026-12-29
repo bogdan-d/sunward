@@ -52,6 +52,7 @@ export function names(app: App) {
       if (focus === app.world.sandbox?.holeId && app.world.sandbox?.tide?.visible) return false
     }
     if (d.body.id === hovered()) return true
+    if (stage.gathering && d.body.kind !== 'planet') return false
     if (d.body.kind === 'star') return d.pixels < 8
     if (!d.body.parent) return true
     const parent = stage.get(d.body.parent)
@@ -69,10 +70,15 @@ export function names(app: App) {
     },
     tick() {
       const at = hovered(), shown = stage.show.names && pointing
-      element.hidden = !shown && !at
+      element.hidden = !!stage.panorama || (!shown && !at)
       if (element.hidden) return
       // keep clear of the panels
       const taken: Box[] = panels()
+      if (stage.gathering) for (const d of stage.drawn) {
+        if (!d.visible || (d.body.kind !== 'planet' && d.body.id !== 'sun')) continue
+        const r = Math.max(2, d.pixels)
+        taken.push([d.x - r, d.y - r, d.x + r, d.y + r])
+      }
       const focus = stage.rig.roam?.nearest ?? app.focus
       const systemOf = (id: BodyId) => app.world.get(id).body.parent ?? id
       const order = tags
@@ -86,13 +92,20 @@ export function names(app: App) {
             t.width = 0
           }
           t.width ||= tag.offsetWidth
-          const r = MathUtils.clamp(d.pixels, Math.min(d.pixels * t.girth, 50), 400), x = d.x + r * 0.74 + 9, y = d.y - r * 0.68 - 10
-          const box: Box = [x - 4, y - 1, x + t.width + 4, y + 19]
-          on = x > 2 && x + t.width < stage.width - 2 && !taken.some((o) => box[0] < o[2] && box[2] > o[0] && box[1] < o[3] && box[3] > o[1])
-          if (on) {
+          const r = MathUtils.clamp(d.pixels, Math.min(d.pixels * t.girth, 50), 400)
+          const dx = r * 0.74 + 9, dy = -r * 0.68 - 10
+          const shifts = stage.gathering ? [0, -14, 14, -25, 25, -36, 36] : [0]
+          const sides = stage.gathering ? [dx, -dx - t.width] : [dx]
+          on = false
+          place: for (const shift of shifts) for (const left of sides) {
+            const x = d.x + left, y = d.y + dy + shift
+            const box: Box = [x - 4, y - 1, x + t.width + 4, y + 19]
+            if (x <= 2 || x + t.width >= stage.width - 2 || y <= 0 || y + 19 >= stage.height || taken.some((o) => box[0] < o[2] && box[2] > o[0] && box[1] < o[3] && box[3] > o[1])) continue
+            on = true
             taken.push(box)
             t.box = box
             tag.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`
+            break place
           }
         }
         if (on !== t.on) {

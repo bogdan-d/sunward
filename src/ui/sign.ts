@@ -1,4 +1,5 @@
 import type { App } from '../app.ts'
+import { guide as eventGuide } from './event.ts'
 import { plot } from './burn.ts'
 import { massLabel, relativeVelocity } from '../sim/experiment.ts'
 import { distance, number } from './dom.ts'
@@ -56,8 +57,9 @@ export function sign(app: App) {
       const current = app.world.get(app.focus).body
       const sticks = [...renderer.xr.getSession()!.inputSources].some((s) => !s.hand)
       const { moment, aiming } = app, note = noteFor(app.focus, app.world)
+      const event = eventGuide(app)
       const site = app.ship?.planner
-      const name = site ? 'Surface survey' : app.ship?.walker ? 'Surface controls' : app.ship ? 'Flight controls' : app.roaming ? 'Free roam' : aiming ? app.draft!.name : moment?.title ?? (app.wide ? 'The solar system' : current.name)
+      const name = site ? 'Surface survey' : app.ship?.walker ? 'Surface controls' : app.ship ? 'Flight controls' : app.roaming ? 'Free roam' : aiming ? app.draft!.name : event?.title ?? moment?.title ?? (app.wide ? 'The solar system' : current.name)
       let text: string[] = []
       if (site) text = [
         sticks ? 'Use the trigger to select a point. Hold the grip over the globe or use the right stick to turn it.' : 'Touch the globe or pinch to select a point. Pinch and drag to turn it.',
@@ -141,6 +143,14 @@ export function sign(app: App) {
         'Move the tip of the ray to aim. The farther you move it, the faster the throw.',
         'Let go to launch, or select Cancel throw with your other hand.',
       ]
+      else if (event) {
+        if (last !== app.focus || performance.now() - measured > 250) {
+          last = app.focus
+          measured = performance.now()
+          metrics = event.reading().split('\n')
+        }
+        text = [event.date, ...metrics, ...(metrics.length > 4 ? [] : [event.description]), 'Open Moments for viewpoints and replay.']
+      }
       else if (moment) text = [moment.text]
       else if (app.history?.comparison && app.stage.observations.comparison) {
         const { id, run, source, active, other, message } = app.stage.observations.comparison

@@ -5,6 +5,7 @@ uniform int uStarCount;
 uniform vec3 uDirection[2];
 uniform vec3 uIntensity[2];
 uniform float uStarSize[2];
+uniform float uStarParallax[2];       // receiver radius / centre-to-star distance
 uniform vec4 uOccluders[2 * MAX_OCCLUDERS];
 uniform int uOccluderCount[2];
 uniform vec3 uRefracted;               // light bent into the shadow by the blocking planet's air
@@ -47,20 +48,25 @@ float uncovered(float b, float d) {
   if (b > 20.0) return smoothstep(-1.0, 1.0, d - b);
   float x = (d * d + 1.0 - b * b) / (2.0 * d);
   float lens = acos(clamp(x, -1.0, 1.0)) + b * b * acos(clamp((d - x) / b, -1.0, 1.0)) - d * sqrt(max(0.0, 1.0 - x * x));
-  return 1.0 - lens / PI;
+  return clamp(1.0 - lens / PI, 0.0, 1.0);
 }
 
 // Sunlight reaching point p, 0 in full eclipse.
 vec3 sunlight(vec3 p, int star) {
   vec3 light = uIntensity[star];
   for (int i = 0; i < uOccluderCount[star]; i++) {
+    // Both discs shift across the sky as we move from the subsolar point to the limb.
+    vec3 localSun = uDirection[star] - p * uStarParallax[star];
+    float solarRange = length(localSun);
+    vec3 sun = localSun / solarRange;
     vec4 body = uOccluders[star * MAX_OCCLUDERS + i];
     vec3 to = body.xyz - p;
     float range = length(to);
     vec3 dir = to / range;
-    if (dot(dir, uDirection[star]) <= 0.0) continue;
-    float apart = 2.0 * asin(clamp(0.5 * length(dir - uDirection[star]), 0.0, 1.0));
-    float seen = uncovered(asin(min(body.w / range, 1.0)) / uStarSize[star], apart / uStarSize[star]);
+    if (dot(dir, sun) <= 0.0) continue;
+    float size = asin(min(uStarSize[star] / solarRange, 1.0));
+    float apart = 2.0 * asin(clamp(0.5 * length(dir - sun), 0.0, 1.0));
+    float seen = uncovered(asin(min(body.w / range, 1.0)) / size, apart / size);
     light *= mix(uRefracted, vec3(1.0), seen);
   }
   #ifdef DEBRIS_SHADOW

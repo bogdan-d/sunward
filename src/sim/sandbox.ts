@@ -6,6 +6,7 @@ import { EARLIEST, LATEST } from './clock.ts'
 import { DENSITY, horizon, isHole, type Change } from './experiment.ts'
 import { integrate, tidalLoad, type Particle, type Progress } from './gravity.ts'
 import { equilibrium, initialTemperature, radiation, reservoir, starTemperature } from './thermal.ts'
+import { BLACKOUT_GIANT, transmission } from './shadow.ts'
 import { adjustEnvironment, climateTransition, environmentFor } from './environment.ts'
 import { impact } from './impact.ts'
 import { binding, feed, particle, split, stream, STREAM_LIMIT, type Mass, type Stream } from './debris.ts'
@@ -166,8 +167,10 @@ export class Sandbox {
     let flux = 0
     const ring = surface && this.ringAt(surface.id)
     const light = (p: Vector3) => ring ? 1 - ringShade(ring, surface!.radius, p.x - at.x, p.y - at.y, p.z - at.z) : 1
-    for (const star of this.stars)
-      flux += light(star.p) * radiation(star.radius, starTemperature(star)!) / Math.max(star.radius ** 2, star.p.distanceToSquared(at))
+    for (const star of this.stars) {
+      const visible = surface?.id === 'earth' ? transmission(surface, star, this.masses) : 1
+      flux += visible * light(star.p) * radiation(star.radius, starTemperature(star)!) / Math.max(star.radius ** 2, star.p.distanceToSquared(at))
+    }
     for (const source of this.blasts) {
       const p = shellCentre(source.blast!, this.ut) ?? source.p
       flux += light(p) * flashFlux(source.blast!, this.ut, p.distanceToSquared(at))
@@ -193,6 +196,9 @@ export class Sandbox {
     return this.masses.map((m) => {
       const b = particle(m, m.p, m.v), source = starTemperature(m), surface = reservoir(m)
       b.id = m.id
+      // Even the slowest blackout crossing lasts less than a day. Don't fill long recordings with repeated contacts.
+      if (m.template === 'jupiter' && m.name === BLACKOUT_GIANT && this.recording && Math.abs(this.ut - this.recording.start) < 1)
+        b.recordTransit = true
       if (source != null) b.power = radiation(m.radius, source)
       if (m.blast) b.flash = { source: m.blast, ut: this.ut }
       if (source != null && (this.aging || this.stars.length > 1) && seconds) {
@@ -613,12 +619,17 @@ export class Sandbox {
     return ut
   }
 
-  private accept({ seconds, hit, approach, tide, ring, stages, shocks, overflow }: Progress, to: number, events: Event[]) {
+  private accept({ seconds, hit, approach, tide, ring, stages, shocks, overflow, eclipse }: Progress, to: number, events: Event[]) {
     const direction = Math.sign(to - this.ut)
     if (!this.has(this.centre.id)) this.centre.p.addScaledVector(this.centre.v, seconds)
     this.ut = seconds === (to - this.ut) * SECONDS_PER_DAY ? to : this.ut + seconds / SECONDS_PER_DAY
     if (this.disks.length) this.updateDisks()
     if (this.recording && seconds) {
+      if (eclipse && eclipse !== 'sample') {
+        const text = eclipse === 'total' ? 'Earth’s entire dayside in shadow'
+          : eclipse === 'partial' ? 'Partial eclipse on Earth' : 'Sunlight restored on Earth'
+        events.push({ kind: 'climate', focus: 'earth', text })
+      }
       if (overflow) {
         const donor = this.masses[overflow[0]]!, receiver = this.masses[overflow[1]]!
         events.push({ kind: 'orbit', focus: donor.id, text: `Roche lobe overflow · ${donor.name} → ${receiver.name}` })
@@ -634,7 +645,7 @@ export class Sandbox {
         events.push({ kind: 'tide', focus: m.id, text })
       }
       this.refresh(events)
-      this.sample(events, !!hit || !!tide || !!ring || !!stages || !!shocks)
+      this.sample(events, !!hit || !!tide || !!ring || !!stages || !!shocks || !!eclipse)
     }
     if (shocks) {
       const arrivals: Event[] = []

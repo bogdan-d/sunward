@@ -1,4 +1,5 @@
 import { heatStep, radiation, type Heat } from './thermal.ts'
+import { eclipseWatch, type Eclipse } from './shadow.ts'
 import { captureWind, END, massive, nextPhase, PEAK, phase, stellarState, type StellarTrack } from './stellar.ts'
 import type { Disk } from './accretion.ts'
 import type { DebrisRing, RingEvent } from './rings.ts'
@@ -16,6 +17,7 @@ export interface Particle {
   radius: number
   hole?: boolean
   solar?: boolean
+  recordTransit?: boolean
   binding?: number
   remnant?: 'core' | 'fragment'
   power?: number
@@ -38,6 +40,7 @@ interface Pair {
 
 export interface Progress {
   seconds: number
+  eclipse?: Eclipse
   shocks?: [source: number, target: number][]
   ring?: RingEvent
   stages?: number[]
@@ -82,6 +85,7 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity,
   const fine = gravity !== 'Newtonian'
   const scale = fine ? 0.00125 : 0.005
   const warm = heatStep(input, all)
+  const eclipses = eclipseWatch(input)
   const fronts = input.some(m => m.flash) ? shellWatches(input, direction) : []
   const stars = input.flatMap((b, i) => b.star?.pace ? [{ i, b, ...b.star }] : [])
   const companions = input.filter((b) => b.star)
@@ -96,6 +100,7 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity,
   do {
     // Reassess the hierarchy at least four times a day, sooner for a fast approach.
     let span = Math.min(21600, Math.abs(seconds - elapsed))
+    if (eclipses) span = eclipses.limit(span)
     const binary = companions.length >= 2 ? closeBinary(companions) : undefined
     if (binary?.flowing) span = Math.min(span, binary.period / 200)
     for (const front of fronts) span = Math.min(span, front.limit(elapsed))
@@ -221,7 +226,8 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity,
     const ring = warm?.(span, elapsed)
     let shocks: Progress['shocks']
     for (const front of fronts) if (front.gap(elapsed) <= 0) (shocks ??= []).push([front.source, front.target])
-    if (ring || stages || shocks || overflow) return { seconds: elapsed, ring, stages, shocks, overflow }
+    const eclipse = eclipses?.contact()
+    if (ring || stages || shocks || overflow || eclipse) return { seconds: elapsed, ring, stages, shocks, overflow, eclipse }
     for (const w of watches) {
       const r = w.range(), inbound = w.closing()
       if (r <= w.limit && (w.r > w.limit || (w.inbound && !inbound)))

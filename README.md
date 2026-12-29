@@ -43,6 +43,16 @@ In free roam, drag with either mouse button to look around as you fly. In Firefo
 
 You slow down near a world and speed up in open space. Use `−` and `+` to adjust **Flight speed** from ¼× to 4× independently of the clock. **Face Sun** turns you in place. Press `F` again to return, pick a world to follow it or press `Esc` for the whole system. While flying, use **View** for asteroids and clouds because `A` and `E` steer.
 
+### Rare events
+
+Open **Moments** on screen or on your wrist. Choose **The Great Gathering** and **Pause at peak**. The blue sector is the shortest arc containing all eight heliocentric longitudes. On 19 May 2161 it spans about 69°, in agreement with [Planetarian, March 1996, p. 16](https://cdn.ymaws.com/www.ips-planetarium.org/resource/resmgr/planetarian/v25n1-March1996.pdf#page=16). **Make it exact** starts a hypothetical run at the instant on the clock. Each planet keeps its distance, speed and local moon system. **Compare sky** adds the unchanged sector in violet. Try **Beyond Neptune** for the view along the line. Step up to a day per second to see the planets separate.
+
+In **Total eclipse over Egypt**, choose **Luxor**, then **Totality**. Switch between the reconstructed ground view, Earth orbit and the view back from the Moon without advancing the clock. In a headset the lunar view brings Earth closer along that sightline. Contact buttons pause at the selected instant. **Replay** starts the event again at its original forward speed from the current viewpoint. **Take the helm** starts a private flight above the dayside. Use the flight clock to follow the shadow, then leave the ship to return to the same viewpoint and time.
+
+The local sky magnifies both discs 24×. The globe uses geometric positions, so its shadow axis can differ by a few tens of kilometres from the [2027 eclipse path predicted by Fred Espenak, NASA GSFC](https://eclipse.gsfc.nasa.gov/SEpath/SEpath2001/SE2027Aug02Tpath.html).
+
+**Experiment → Scenarios → Planetary blackout** sends a gas giant between Earth and the Sun. Try 1 minute per second. The default puts the whole dayside in shadow for roughly 28 minutes. Start a new run at the same date with a 70,000 km offset to see a partial eclipse. **Compare runs** shows how much light is lost, how much of the projected dayside is in total shadow, the accumulated time in complete darkness, Earth's bulk temperature and the change in its velocity relative to the unchanged sky. Temperature changes are in millikelvin, a thousandth of a degree each.
+
 ### Flying Asteria
 
 Press `J` or choose **View → Pilot ship**. New flights start in **Arcade**. Click the sky and move the mouse to steer. Hold `W` to fly toward the white sight, then let go to slow down. Press `Esc` to release the mouse. Dragging or the arrow keys also work. Choose **Helm → Orbital** to fly with gravity and inertia. The browser remembers your choice for new flights.

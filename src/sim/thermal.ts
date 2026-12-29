@@ -6,6 +6,7 @@ import { diskAt, horizon, SIGMA } from './accretion.ts'
 import { ringAt, ringEvent, ringShade, type RingState, type RingEvent } from './rings.ts'
 import { flashFlux, shellCentre } from './supernova.ts'
 import { environmentState, evolveEnvironment, type Environment } from './environment.ts'
+import { transmission } from './shadow.ts'
 
 export const SOLAR_TEMPERATURE = 5772
 
@@ -74,13 +75,16 @@ export function evolve(s: Heat, flux: number, seconds: number) {
 export type LightSource = Pick<Particle, 'p' | 'radius' | 'power' | 'disk' | 'flash'>
 const flashPosition = new Vector3()
 
-export function incoming(target: Pick<Particle, 'p' | 'radius'>, stars: LightSource[], ring?: RingState, seconds = 0) {
+type Surface = Pick<Particle, 'p' | 'radius'>
+
+export function incoming(target: Surface, stars: LightSource[], ring?: RingState, seconds = 0, blockers?: Surface[]) {
   let flux = 0
   for (const star of stars) {
     const x = target.p.x - star.p.x, y = target.p.y - star.p.y, z = target.p.z - star.p.z
     const light = ring ? 1 - ringShade(ring, target.radius, x, y, z) : 1
     const d2 = x * x + y * y + z * z
-    flux += light * (star.power ?? 0) / Math.max((star.disk ? 3 * star.radius : star.radius) ** 2, d2)
+    const visible = blockers && !star.disk ? transmission(target, star, blockers) : 1
+    flux += visible * light * (star.power ?? 0) / Math.max((star.disk ? 3 * star.radius : star.radius) ** 2, d2)
     if (star.flash) {
       const { source } = star.flash, ut = star.flash.ut + seconds / 86400
       const p = shellCentre(source, ut, flashPosition)
@@ -102,7 +106,8 @@ export function heatStep(bodies: Particle[], moving: Particle[]) {
   const targets = bodies.filter((b) => b.heat)
   if (!targets.length && !disks.length) return
   const rings = targets.map((b) => b.ring && ringAt(b.ring.source, b, b.ring.ut))
-  const previous = targets.map((b, i) => incoming(b, stars, rings[i]))
+  const irradiance = (b: Particle, i: number, seconds: number) => incoming(b, stars, rings[i], seconds, b.id === 'earth' ? bodies : undefined)
+  const previous = targets.map((b, i) => irradiance(b, i, 0))
   return (elapsed: number, seconds: number) => {
     let event: RingEvent | undefined
     for (const { b, i, start, disk } of disks) {
@@ -124,7 +129,7 @@ export function heatStep(bodies: Particle[], moving: Particle[]) {
         rings[i] = state
         event ??= ringEvent(state, index, bodies)
       }
-      const flux = incoming(target, stars, rings[i], seconds)
+      const flux = irradiance(target, i, seconds)
       const heat = target.heat!, mean = (previous[i]! + flux) / 2
       if (heat.environment) {
         const next = evolveEnvironment(target, heat.template!, heat.environment, heat.kelvin, mean, elapsed)

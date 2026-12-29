@@ -29,6 +29,7 @@ import { Path } from './paths.ts'
 import { PlanetView } from './planet.ts'
 import { Post } from './post.ts'
 import { Scale } from './scale.ts'
+import { SectorView } from './sector.ts'
 import { Sky } from './sky.ts'
 import { SunView } from './sun.ts'
 import { Ejecta } from './supernova.ts'
@@ -95,6 +96,8 @@ export class Stage {
   width = 1
   height = 1
   private readonly scene = new Scene()
+  /** A local sky replaces the astronomy scene but keeps both tracked eyes, the wrist menu and hands. */
+  panorama: Scene | null = null
   private readonly post: Post
   private readonly byId = new Map(this.drawn.map((d) => [d.body.id, d]))
   private readonly time = { value: 0 }
@@ -105,6 +108,11 @@ export class Stage {
   private readonly face = { value: 0 }
   readonly cutaway = new Cutaway()
   readonly observations = new Observations()
+  gathering = false
+  drawSector = false
+  private readonly sector = new SectorView()
+  private readonly original = new SectorView(true)
+  get originalSector() { return this.original.arc }
   private readonly sun: SunView
   private readonly stars = new Map<BodyId, SunView>()
   private readonly holes = new Map<BodyId, ReturnType<typeof hole>>()
@@ -148,7 +156,7 @@ export class Stage {
     this.sun = new SunView(this.solarTime, this.cutaway.uniforms)
     this.belts = new Belts(this.pixelScale, this.scale, this.rig.target)
     this.markers = new Markers(this.pixelScale)
-    this.scene.add(this.sky.group, this.sun.group, this.belts.points, this.markers.points, this.observations.lines)
+    this.scene.add(this.sky.group, this.sun.group, this.belts.points, this.markers.points, this.observations.lines, this.sector.mesh, this.original.mesh)
     for (const b of BODIES) if (b.kind === 'planet') this.addPath(b.id)
     for (const lamp of this.lamps) this.scene.add(lamp, lamp.target)
     this.scene.add(new AmbientLight(0x8fa6d0, 0.10), this.headset.seat.home)
@@ -354,8 +362,20 @@ export class Stage {
       this.fit(headset.full.x, headset.full.y, headset.share)
     }
     this.face.value = headset.on ? 0.2 * headset.seat.metre : 0
+    const active = this.panorama ?? this.scene
+    if (headset.seat.home.parent !== active) active.add(headset.seat.home)
+    if (this.panorama) {
+      this.post.hole = null
+      this.hovered = null
+      for (const d of this.drawn) d.visible = false
+      return
+    }
     this.project()
+    this.sector.update(this, this.world, this.drawSector)
     this.updateViews(dt)
+    const sky = this.observations.unchangedSky
+    this.original.update(this, sky ?? this.world, this.gathering && !!sky)
+    this.original.mesh.visible &&= this.drawSector
   }
 
   render() {
@@ -366,12 +386,13 @@ export class Stage {
       this.renderer.setRenderTarget(this.post.sceneTarget)
       void this.renderer.compileAsync(this.scene, this.rig.camera)
     }
-    if (!this.headset.on) return this.post.render(this.scene, this.camera, this.frame)
+    const scene = this.panorama ?? this.scene
+    if (!this.headset.on) return this.post.render(scene, this.camera, this.frame)
     // straight into the headset's own buffer, and only once: its chip saves work at the edges of the view and smooths edges for
     // next to nothing, as long as nothing else is drawn in between
     exposure.value = (1 - this.headset.dark) ** 2
     this.renderer.clear()
-    this.renderer.render(this.scene, this.camera)
+    this.renderer.render(scene, this.camera)
   }
 
   /** Where a point on screen (CSS pixels) meets the plane of Earth's orbit, as a true position in km. */
@@ -653,6 +674,7 @@ export class Stage {
         if (kind === 'guest') want = world.sandbox?.formation && id !== this.hovered && id !== rig.focus ? 0.24 : 0.8
         // a line that passes its body by would only confuse; those of spacecraft go astray with them
         if (kind === 'craft' ? world.sandbox : d.astray) want = 0
+        if (this.gathering && kind !== 'planet') want = 0
       }
       if (!want && !p?.mesh.visible) continue
       p ??= this.addPath(id)
@@ -661,7 +683,7 @@ export class Stage {
       p.update(world, tt, this.scale, V.subVectors(d.rel, centre), d.rel, d.size, (id === this.hovered ? 2.4 : 1.5) * this.pixelScale.value, overview)
     }
 
-    this.belts.opacity.value = damp(this.belts.opacity.value, show.asteroids ? 0.10 + 0.90 * smoothstep(width, 10, 110) : 0, 5, dt)
+    this.belts.opacity.value = damp(this.belts.opacity.value, show.asteroids && !this.gathering ? 0.10 + 0.90 * smoothstep(width, 10, 110) : 0, 5, dt)
     this.belts.update(tt, world.sandbox)
     if (world.sandbox?.formation && show.asteroids && world.get('sun').exists) {
       if (!this.nursery) {
@@ -709,7 +731,7 @@ export class Stage {
     if (tide && !present) at.copy(hole.rel).addScaledVector(tide.radial, sun.size * (1 + 0.6 * (1 - core)))
     const range = this.eye.distanceTo(at), size = sun.size
     this.sun.group.visible = core > 0.001 && this.rig.telescope?.from !== 'sun' && this.sight.has(at, this.sun.reach(range, size))
-    this.sun.exposed = damp(this.sun.exposed, this.sunExposure(this.sun.showing), 18, dt)
+    this.sun.exposed = damp(this.sun.exposed, this.sunExposure(this.sun.showing) * (this.drawSector ? 0.16 : 1), 18, dt)
     if (this.sun.group.visible) this.sun.update(this.world.get('sun'), range, size, sun.pixels, tide)
     if (tide?.visible && (present || !this.world.sandbox?.accreting(hole.body.id)) && tide.pull > 0.19 && this.sight.has(hole.rel, 10 * sun.size)) {
       this.gas ??= this.addDisk()

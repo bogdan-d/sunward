@@ -12,7 +12,7 @@ export function scale(app: App) {
   return {
     element,
     tick() {
-      element.inert = !!app.telescope // a telescope only makes sense at true scale
+      element.inert = !!app.telescope || !!app.stage.panorama
       const x = app.stage.scale.realism
       if (x === last) return
       last = x

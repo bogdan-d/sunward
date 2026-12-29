@@ -1,4 +1,5 @@
 import type { BodyId } from './bodies.ts'
+import { LUXOR, type EclipseObserver } from '../sim/solar-eclipse.ts'
 
 /** A date worth travelling to, and where to stand when you get there. */
 export interface Moment {
@@ -8,6 +9,10 @@ export interface Moment {
   focus: BodyId
   /** speed on arrival, as a step of the time lever */
   gear: number
+  /** Best instant, UTC, when the opening shot has a lead-in. */
+  peak?: string
+  gathering?: boolean
+  eclipse?: EclipseObserver
   /** look at the focus from this body, at true scale */
   from?: BodyId
   /** field of view for looking from somewhere, degrees */
@@ -31,8 +36,9 @@ export const MOMENTS: readonly Moment[] = [
   { title: 'Saturn’s rings vanish', when: '2025-05-06T15:00:00Z', focus: 'saturn', gear: 2, text: 'Every 15 years the Sun shines exactly along the rings. They go dark, and moons throw long shadows across them.' },
   { title: 'A visitor from another star', when: '2025-10-03T02:00:00Z', focus: 'atlas', beside: 'mars', gear: 3, text: 'Comet 3I/ATLAS passes Mars on its only trip through our solar system.' },
   { title: 'Ring of fire', when: '2027-02-06T14:20:00Z', focus: 'earth', sunward: true, gear: 2, text: 'The Moon is too far away to cover the Sun completely. Its pale shadow crosses Chile, Argentina and the Atlantic.' },
-  { title: 'Total eclipse over Egypt', when: '2027-08-02T08:20:00Z', focus: 'earth', sunward: true, gear: 2, text: 'Darkness lasts more than six minutes at Luxor, the longest on land until 2114. Watch the shadow cross from Spain to Arabia.' },
+  { title: 'Total eclipse over Egypt', when: '2027-08-02T09:52:00Z', focus: 'earth', eclipse: LUXOR, sunward: true, gear: 1, text: 'Watch the Moon’s shadow sweep across Egypt toward Arabia. Darkness lasts more than six minutes at Luxor.' },
   { title: 'Red Moon on New Year’s Eve', when: '2028-12-31T14:50:00Z', focus: 'moon', sunward: true, gear: 2, text: 'The Moon slides into Earth’s shadow and turns copper, lit only by every sunrise and sunset on Earth at once.' },
   { title: 'Apophis skims past Earth', when: '2029-04-13T20:20:00Z', focus: 'apophis', gear: 2, radii: 7, text: 'An asteroid 340 m wide passes closer than our television satellites. It will miss.' },
   { title: 'Halley’s Comet returns', when: '2061-07-20T00:00:00Z', focus: 'halley', beside: 'earth', gear: 3, text: 'Back for the first time since 1986, and this time on the same side of the Sun as Earth.' },
+  { title: 'The Great Gathering', when: '2161-05-19T00:00:00Z', peak: '2161-05-19T10:50:26Z', focus: 'sun', gathering: true, gear: 3, text: 'Seen from above the Sun, all eight planets fit inside a 69° slice of the sky. Watch the two edges shift as Mercury races around the Sun.' },
 ]

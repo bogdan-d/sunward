@@ -74,7 +74,7 @@ export function experiment(app: App) {
 
   function setup(preset: Scenario, reset = false) {
     const current = app.scenario
-    const values = !reset && current?.preset === preset ? current.values : defaults(preset)
+    const values = !reset && current?.preset === preset && YEAR.options.includes(current.values[0]!) ? current.values : defaults(preset)
     const parameters = [YEAR, ...preset.parameters]
     const inputs = parameters.map((p, i) => choice(p.options.map((x) => [String(x), String(x)] as const), String(values[i])))
     const launch = () => {

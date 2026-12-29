@@ -1,4 +1,5 @@
 import type { App } from '../app.ts'
+import { guide } from './event.ts'
 import { body, called, type Body, type BodyId } from '../data/bodies.ts'
 import FACTS from '../data/facts.json'
 import { INSIDES } from '../data/insides.ts'
@@ -220,13 +221,22 @@ export function label(app: App) {
   function render() {
     const b = app.world.get(app.focus).body
     note = noteFor(b.id, app.world)
-    element.style.setProperty('--tone', colorOf(templateOf(b)))
+    const event = guide(app)
+    element.style.setProperty('--tone', event ? '#9cddf6' : colorOf(templateOf(b)))
     element.hidden = false
     status = null
     live = []
     travelled ||= !app.wide
     element.scrollTop = 0
-    if (app.moment) {
+    element.classList.toggle('guided', !!event)
+    if (event) {
+      const readout = h('p', { class: 'event-reading' }, event.reading())
+      live.push({ row: readout, value: event.reading })
+      element.replaceChildren(h('p', { class: 'date' }, event.date), h('h1', { class: 'event' }, event.title),
+        readout, h('div', { class: 'actions' }, ...event.actions.map(a => h('button', {
+          on: { click: a.press }, attr: a.on == null ? {} : { 'aria-pressed': String(a.on) },
+        }, a.text))), h('p', { class: 'line' }, event.description))
+    } else if (app.moment) {
       const m = app.moment
       element.replaceChildren(h('p', { class: 'date' }, day(new Date(m.when))), h('h1', { class: 'event' }, m.title), h('p', { class: 'line' }, m.text), ...(b.id === m.focus ? [h('div', { class: 'actions' }, h('button', { on: { click: () => app.dismiss() } }, `About ${called(b.id)}`))] : []))
     } else if (app.roaming) {

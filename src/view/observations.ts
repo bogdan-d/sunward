@@ -40,6 +40,7 @@ export class Observations {
   private run?: number
   private baseline?: World
   private sky?: World
+  get unchangedSky() { return this.comparison?.source === 'sky' ? this.sky : undefined }
   comparison?: { id: BodyId; ut: number; run: number; source: Recording['comparison']; active?: Reading; other?: Reading; message?: string }
   private readonly indices = new WeakMap<Layout, Map<BodyId, number>>()
   private worker?: Worker

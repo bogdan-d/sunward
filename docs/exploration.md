@@ -1,6 +1,6 @@
 # Sunward exploration plan
 
-**Next up — Exploration 1A, the great planetary alignment.** The proposed order is to implement, verify, commit and push 1A before starting 1B. Start the shared viewpoint controls in 1A and extend them to surface observers in 1B. Tick items as they ship and leave outstanding headset checks open.
+**Phase 1 implemented.** The alignment and eclipse views have been checked on desktop, touch and emulated WebXR. Physical headset checks remain open below. Next up is Phase 2, the expanded Moments catalogue.
 
 These phase numbers belong to exploration. See the [project checklist](../FOLLOWUP.md) for flight, physics and combat work.
 
@@ -18,19 +18,19 @@ At the start of this plan, Sunward has [13 Moments](../src/data/moments.ts) and 
 
 Measure the smallest sector containing all eight planets as seen from above the Sun. Reuse this view for the 1128, 1666 and 1817 Moments in Phase 2. The 2025 parade shows how the planets appear in Earth’s sky.
 
-- [ ] **The Great Gathering · 19 May 2161.** Add a Moment showing all eight planets from above the Sun. Highlight the smallest sector containing their directions and show its angle. A daily scan of Sunward’s positions from 1600 through 2399 found a minimum of about 69°, consistent with [Planetarian, March 1996](https://cdn.ymaws.com/www.ips-planetarium.org/resource/resmgr/planetarian/v25n1-March1996.pdf#page=16).
-- [ ] **Perfect Alignment.** Add a separate experiment that puts all eight planets in one straight line on the same side of the Sun. Preserve their distances and orbital speeds, rotate their velocities with them and keep each planet’s moons together.
-- [ ] **Make it exact.** Let the pilot move from the dated Moment into the experiment, advance time to see the planets separate and compare the outcome with the original arrangement.
-- [ ] **Viewpoints.** Offer an overhead view, a view looking down the line from beyond Neptune and free flight between planets. Switching views keeps the current instant, speed and pause state.
-- [ ] **Check the geometry.** Verify the measured sector at the real date and the straight line at the experiment’s start. Check that replay reproduces the setup and returning to the real timeline restores the original orbits.
+- [x] **The Great Gathering · 19 May 2161.** Add a Moment showing all eight planets from above the Sun. Highlight the smallest sector containing their directions and show its angle. A daily scan of Sunward’s positions from 1600 through 2399 found a minimum of about 69°, consistent with [Planetarian, March 1996](https://cdn.ymaws.com/www.ips-planetarium.org/resource/resmgr/planetarian/v25n1-March1996.pdf#page=16).
+- [x] **Perfect Alignment.** Add a separate experiment that puts all eight planets in one straight line on the same side of the Sun. Preserve their distances and orbital speeds, rotate their velocities with them and keep each planet’s moons together.
+- [x] **Make it exact.** Let the pilot move from the dated Moment into the experiment, advance time to see the planets separate and compare the outcome with the original arrangement.
+- [x] **Viewpoints.** Offer an overhead view, a view looking down the line from beyond Neptune and free flight between planets. Switching views keeps the current instant, speed and pause state.
+- [x] **Check the geometry.** Verify the measured sector at the real date and the straight line at the experiment’s start. Check that replay reproduces the setup and returning to the real timeline restores the original orbits.
 
 ### 1B — The eclipse experience
 
-- [ ] **Total eclipse over Egypt · 2 August 2027.** Extend the existing Moment. Watch the Moon’s shadow cross Earth, stand in Luxor as the sky darkens and the corona appears, follow the shadow aboard the ship or look back from the Moon.
-- [ ] **Switch perspectives.** Keep all observers on the same clock. Let the pilot jump to first contact, totality and the return of sunlight, then replay from another viewpoint.
-- [ ] **Planetary blackout.** Add a hypothetical gas giant crossing between the Sun and Earth. Adjust its size, distance and speed. Start with a Jupiter-sized body about five million kilometres from Earth and a central crossing that puts the entire dayside in shadow.
-- [ ] **Follow the consequences.** Compare shadow coverage, time in darkness, temperature and changes to Earth’s orbit across runs.
-- [ ] **Check the distinction.** Compare the real shadow with [NASA’s predicted eclipse path](https://eclipse.gsfc.nasa.gov/SEpath/SEpath2001/SE2027Aug02Tpath.html). Confirm the experimental shadow can cover the whole dayside and that moving the giant off centre can produce a partial eclipse.
+- [x] **Total eclipse over Egypt · 2 August 2027.** Extend the existing Moment. Watch the Moon’s shadow cross Earth, stand in Luxor as the sky darkens and the corona appears, follow the shadow aboard the ship or look back from the Moon.
+- [x] **Switch perspectives.** Keep all observers on the same clock. Let the pilot jump to first contact, totality and the return of sunlight, then replay from another viewpoint.
+- [x] **Planetary blackout.** Add a hypothetical gas giant crossing between the Sun and Earth. Adjust its size, distance and speed. Start with a Jupiter-sized body about five million kilometres from Earth and a central crossing that puts the entire dayside in shadow.
+- [x] **Follow the consequences.** Compare shadow coverage, time in darkness, temperature and changes to Earth’s orbit across runs.
+- [x] **Check the distinction.** Compare the real shadow with [NASA’s predicted eclipse path](https://eclipse.gsfc.nasa.gov/SEpath/SEpath2001/SE2027Aug02Tpath.html). Confirm the experimental shadow can cover the whole dayside and that moving the giant off centre can produce a partial eclipse.
 
 ## Phase 2 — More historical and future Moments
 

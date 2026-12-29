@@ -41,6 +41,7 @@ export class Lighting {
     uDirection: { value: this.directions },
     uIntensity: { value: [new Color(), new Color()] },
     uStarSize: { value: new Float32Array(2) },
+    uStarParallax: { value: new Float32Array(2) },
     uOccluders: { value: Array.from({ length: 2 * MAX_OCCLUDERS }, () => new Vector4()) },
     uOccluderCount: { value: new Int32Array(2) },
     uRefracted: { value: new Color(0, 0, 0) },
@@ -73,6 +74,7 @@ export class Lighting {
       const range = sun.length()
       sun.normalize()
       const size = u.uStarSize.value[i] = Math.min(1, radius / (range || 1))
+      u.uStarParallax.value[i] = here.radius / (range || 1)
       const color = starColor(kelvin, u.uIntensity.value[i]!).multiplyScalar(intensity)
       total += intensity
       let n = 0

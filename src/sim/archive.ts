@@ -1,7 +1,7 @@
 import { BODIES, body, isBodyId, type Body, type BodyId } from '../data/bodies.ts'
-import { EARLIEST, LATEST, TOP_GEAR } from './clock.ts'
+import { EARLIEST, LATEST, TOP_GEAR, utToDate } from './clock.ts'
 import { MAX_FRAMES, Recording, type Frame, type Layout, type Run } from './history.ts'
-import { epoch, SCENARIOS, YEAR } from './scenarios.ts'
+import { alignment, epoch, SCENARIOS, YEAR } from './scenarios.ts'
 import type { Sandbox } from './sandbox.ts'
 import { STREAM_LIMIT } from './debris.ts'
 import { canHostRing } from './rings.ts'
@@ -143,6 +143,8 @@ function readRecipe(recipe: Run['recipe'], start: number) {
   if (!recipe || !Array.isArray(recipe.values)) return
   const preset = SCENARIOS.find((s) => s.name === recipe.name)
   if (!preset || recipe.values.length !== preset.parameters.length + 1) return
+  if (preset === alignment && recipe.values[0] === utToDate(start).getUTCFullYear())
+    return { name: preset.name, values: recipe.values.slice() }
   if ([YEAR, ...preset.parameters].every((p, i) => p.options.includes(recipe.values[i]!)) && epoch(recipe.values[0]!) === start)
     return { name: preset.name, values: recipe.values.slice() }
 }

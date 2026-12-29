@@ -65,6 +65,7 @@ const RHO = 1.35
 /** Orbit a body, fly between worlds or steer freely. */
 export class Rig {
   readonly camera = new PerspectiveCamera(FOV, 1, 1e-6, 1e7)
+  panorama = false
   /** what the camera looks at, in drawn coordinates; the origin everything is rendered relative to */
   readonly target = new Vector3()
   private readonly pair = new Vector3()
@@ -147,7 +148,8 @@ export class Rig {
     }
     for (const s of this.flight ? [this.flight.start, this.flight.end] : [this.goal]) {
       s.yaw -= dx
-      s.pitch = clamp(s.pitch + dy, -MAX_PITCH, MAX_PITCH)
+      // In a ground panorama the horizon belongs to the viewer, not to the tabletop model.
+      if (!(this.panorama && calm.headset)) s.pitch = clamp(s.pitch + dy, -MAX_PITCH, MAX_PITCH)
     }
   }
 
@@ -160,7 +162,7 @@ export class Rig {
   release(yaw: number, pitch: number) {
     this.held = false
     this.drift.yaw = this.roam ? 0 : -yaw
-    this.drift.pitch = this.roam ? 0 : pitch
+    this.drift.pitch = this.roam || (this.panorama && calm.headset) ? 0 : pitch
   }
 
   zoom(factor: number) {
@@ -280,12 +282,12 @@ export class Rig {
   // --- flights ---
 
   /** Fly to a body. */
-  fly(id: BodyId, shot: Partial<Shot> = {}, seconds?: number) {
+  fly(id: BodyId, shot: Partial<Shot> = {}, seconds?: number, keepPitch = false) {
     this.roam = null
     this.refit() // the shot is meant for the window as it is now, so it must not be fitted to it again
     this.drift.yaw = this.drift.pitch = 0
     const end = { ...this.compose(id), ...shot }
-    if (calm.headset) end.pitch = level(end.pitch)
+    if (calm.headset && !keepPitch) end.pitch = level(end.pitch)
     // take the short way round
     end.yaw = this.now.yaw + (((((end.yaw - this.now.yaw) % TURN) + TURN * 1.5) % TURN) - Math.PI)
     const fromWidth = this.distance || this.now.reach
@@ -485,7 +487,7 @@ export class Rig {
     }
     this.idle += dt
     if (this.telescope) return this.updateTelescope()
-    camera.fov = FOV
+    camera.fov = this.panorama ? 52 : FOV
     if (!this.roam) {
       this.refit()
       if (!calm.headset) this.followFlyby() // or the whole sky would turn around them

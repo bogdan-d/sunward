@@ -62,6 +62,7 @@ button { background: none; border: 0; padding: 0; text-align: left; cursor: poin
 /* shade behind it, kept outside so that it reaches the bottom of the window */
 body::after { content: ''; position: fixed; z-index: 1; right: 0; top: 0; bottom: 0; width: 620px; background: linear-gradient(270deg, var(--shade)); pointer-events: none; transition: opacity 0.5s; }
 body:is([data-wide], [data-quiet])::after { opacity: 0; }
+body:has(.label.guided):not([data-quiet])::after { opacity: 1; }
 
 .label { position: fixed; z-index: 2; right: 0; top: 0; bottom: 92px; width: 352px; padding: 84px var(--edge) 28px 24px; mask: linear-gradient(#000 calc(100% - 28px), transparent); overflow: hidden auto; scrollbar-width: none; display: flex; flex-direction: column; pointer-events: none; }
 .label > * { pointer-events: auto; }
@@ -70,6 +71,13 @@ body:is([data-wide], [data-quiet])::after { opacity: 0; }
 .label .date { color: var(--tone); font-size: 17px; margin-bottom: 6px; }
 .label .status { color: var(--tone); margin-top: 6px; }
 .label .status:empty { display: none; }
+.label .event-reading { font-size: 19px; font-variant-numeric: tabular-nums; white-space: pre-line; margin: 15px 0; color: var(--tone); }
+.label .event-reading:empty { display: none; }
+.label.guided .actions { margin: 12px 0 4px; gap: 6px; }
+.label.guided .actions button { padding: 6px 10px; margin: 0; text-decoration: none; border: 1px solid #a2dcf536; background: #05131bd9; border-radius: 6px; }
+.label.guided .actions button:is(:hover, [aria-pressed='true']) { color: #fff; background: #173c50; border-color: var(--tone); }
+.label.guided .actions button[aria-pressed='true'] { box-shadow: inset 0 -2px var(--tone); }
+.label.guided .line { color: var(--soft); }
 .label .line { font-size: 18px; line-height: 1.36; margin: 12px 0 18px; text-wrap: pretty; }
 .label dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 16px; margin-bottom: 18px; }
 .label dt { color: var(--faint); }
@@ -404,6 +412,11 @@ body:not([data-ready]) :is(.worlds, .label, .foot, .menu, .names) { opacity: 0; 
   .lever { width: min(330px, 70vw); }
   .scale { justify-self: center; margin: 0; height: 28px; }
   [data-wide] .label { padding-top: 0; background: none; }
+  .label.guided .event-reading { margin: 6px 0; font-size: 17px; }
+  .label.guided .actions { margin-top: 5px; }
+  .label.guided h1 { font-size: 30px; }
+  body:has(.label.guided) .worlds .list { display: none; }
+  body:has(.label.guided) .banner { top: 46px; }
   .label .hint { margin: 0; max-width: none; padding: 7px 12px 9px; border-radius: 14px; background: rgb(0 0 0 / 0.5); }
   .aim .note { top: 96px; width: 84vw; }
   /* just the way back, above the world in view */

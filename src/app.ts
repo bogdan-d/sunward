@@ -1,18 +1,22 @@
-import { MathUtils, Vector3 } from 'three'
+import { MathUtils, Scene, Vector3 } from 'three'
 import { BODIES, body, type Body, type BodyId } from './data/bodies.ts'
 import type { Moment } from './data/moments.ts'
 import { ease } from './ease.ts'
-import { Clock, dateToUt } from './sim/clock.ts'
+import { Clock, dateToUt, utToDate } from './sim/clock.ts'
+import { sector } from './sim/alignment.ts'
 import { isHole, SOLAR_GM, type Change } from './sim/experiment.ts'
-import { epoch, prepareScenario, SCENARIOS, skimOrbit, supernovaStar, type Scenario } from './sim/scenarios.ts'
+import { alignment, epoch, planetaryBlackout, prepareScenario, SCENARIOS, skimOrbit, supernovaStar, type Scenario } from './sim/scenarios.ts'
 import { Sandbox, type Collision } from './sim/sandbox.ts'
 import { canOrbit } from './sim/propulsion.ts'
 import { firstSeed } from './sim/formation.ts'
 import type { Recording } from './sim/history.ts'
 import { AU, World } from './sim/world.ts'
-import { calm, type Shot } from './view/camera.ts'
+import { calm, type Rig, type Shot } from './view/camera.ts'
 import type { HeadsetMode } from './view/headset.ts'
 import { Stage } from './view/stage.ts'
+import { SolarEclipse } from './view/solar-eclipse.ts'
+
+export type Viewpoint = 'arrival' | 'overhead' | 'line' | 'free' | 'orbit' | 'moon' | 'ground'
 
 /** What a person can do here: go places, travel through time, look closer and throw things in. */
 export class App {
@@ -23,6 +27,8 @@ export class App {
   wide = true
   /** the moment being shown, if any */
   moment: Moment | null = null
+  viewpoint: Viewpoint = 'arrival'
+  get gathering() { return !!this.moment?.gathering || this.history?.recipe?.name === alignment.name && this.wide && !this.aiming }
   touring = false
   /** the body about to be thrown in */
   tool: 'add' | 'move' | 'push' = 'add'
@@ -50,15 +56,18 @@ export class App {
 
   /** counts trips, so that one which had to wait can tell when it has been overtaken */
   private trip = 0
+  private boarding = 0
   /** trips waiting for the picture to go dark */
   private dimming = 0
   private morph: { from: number; to: number; t: number } | null = null
   private tourWait = 0
   /** What to restore on leaving the telescope or finishing a throw. */
   private before = { realism: 0, paused: false }
-  private dock: { realism: number; ut: number; sandbox: Sandbox | null } | null = null
+  private dock: { realism: number; ut: number; sandbox: Sandbox | null; moment: Moment | null; viewpoint: Viewpoint; telescope: Rig['telescope']; headset: boolean } | null = null
   /** changes whenever something comes into being or goes */
   private present = 0
+  private readonly groundSky = new Scene()
+  private eclipse?: SolarEclipse
 
   constructor(canvas: HTMLCanvasElement) {
     this.world.update(this.clock.ut, true)
@@ -83,17 +92,32 @@ export class App {
   async pilot() {
     const { stage, world, clock } = this, { rig } = stage
     if (this.ship) {
+      const switched = this.dock?.headset !== stage.headset.on
       this.disembark()
+      if (switched && !this.roaming && (this.moment?.eclipse || this.gathering)) return this.frameEvent(this.viewpoint)
+      if (stage.headset.on && this.telescope) return this.visit(this.focus)
       return this.onChange()
     }
     if (this.editing || this.aiming || !world.states.some(canOrbit)) return
     this.touring = false
-    const trip = this.setOut()
-    if (!(await this.stepBack(trip)) || trip !== this.trip) return
-    const [{ Ship }] = await Promise.all([import('./sim/ship.ts'), stage.prepareShip(), this.prepareFlight?.()])
+    // Boarding during the date animation finishes the journey before taking a snapshot.
+    if (clock.travelling && this.moment) {
+      clock.set(dateToUt(Date.parse(this.moment.when)))
+      this.arriveAtMoment(this.moment)
+    }
+    const { moment, viewpoint, telescope } = this
+    const trip = ++this.trip
+    if (!moment && !(await this.stepBack(trip))) return
+    if (moment || this.history) this.boarding = trip
+    const [{ Ship }] = await Promise.all([import('./sim/ship.ts'), stage.prepareShip(), this.prepareFlight?.()]).finally(() => {
+      if (this.boarding === trip) this.boarding = 0
+    })
     if (trip !== this.trip) return
     if (clock.travelling) clock.set(world.ut)
-    this.dock = { realism: stage.scale.realism, ut: world.ut, sandbox: world.sandbox }
+    this.dock = { realism: stage.scale.realism, ut: world.ut, sandbox: world.sandbox, moment, viewpoint, telescope: moment && telescope, headset: stage.headset.on }
+    this.moment = null
+    rig.telescope = null
+    stage.lookInside(false)
     if (world.sandbox) {
       const initial = new World()
       initial.update(world.ut, true)
@@ -109,6 +133,12 @@ export class App {
     const from = rig.roam?.nearest ?? (this.wide ? home : this.focus)
     rig.release(0, 0)
     rig.ship = new Ship(world, from)
+    if (moment?.eclipse) {
+      const earth = world.get('earth'), moon = world.get('moon')
+      const offset = moon.position.clone().sub(earth.position).setLength(earth.body.radius * 2.45)
+      rig.ship.arrive(earth, earth.position.clone().add(offset), world.motion('earth'))
+      rig.ship.setAssist('hold')
+    }
     stage.vessel!.board(rig.ship)
     const { sensitivity, arcade, speed } = stage.vessel!.inputs.settings
     rig.ship.sensitivity = sensitivity
@@ -151,6 +181,10 @@ export class App {
     world.sandbox = this.dock.sandbox
     world.update(this.dock.ut, true)
     stage.scale.realism = this.dock.realism
+    this.moment = this.dock.moment
+    this.viewpoint = this.dock.viewpoint
+    rig.telescope = this.dock.telescope
+    if (rig.telescope) rig.camera.fov = rig.telescope.fov
     this.dock = null
     stage.vessel?.audio.close()
     stage.vessel?.landscape.clear()
@@ -166,6 +200,7 @@ export class App {
     this.disembark()
     if (this.aiming) this.clock.paused = this.before.paused
     this.draft = this.moment = null
+    this.viewpoint = 'arrival'
     this.stage.lookInside(false)
     return ++this.trip
   }
@@ -242,6 +277,7 @@ export class App {
   /** Leave orbit where we are, or return to the world we were exploring. */
   async toggleRoam() {
     const { stage } = this, { rig } = stage
+    if (this.gathering) return this.frameEvent(rig.roam ? 'overhead' : 'free')
     if (rig.roam) {
       const { from } = rig.roam
       return from && this.world.get(from).exists ? this.visit(from) : this.overview()
@@ -312,6 +348,7 @@ export class App {
   /** Travel to a date and stand where the event is best seen. */
   async relive(m: Moment) {
     this.touring = false
+    this.disembark()
     this.forget()
     const trip = this.setOut()
     const ut = dateToUt(new Date(m.when))
@@ -331,16 +368,84 @@ export class App {
     this.moment = m
     // run the clock, then go and look
     if ((far || this.roaming) && !lost) this.pullBack()
+    const journey = this.clock.travel(ut, calm.matches ? 0 : far ? 2.6 : 1.2)
     this.changed()
-    await this.clock.travel(ut, calm.matches ? 0 : far ? 2.6 : 1.2)
+    await journey
     if (trip !== this.trip) return
+    this.arriveAtMoment(m)
+  }
+
+  private arriveAtMoment(m: Moment) {
     this.wide = false
     this.clock.gear = m.gear
     this.world.update(this.clock.ut, true)
     this.stage.place()
+    if (m.gathering || m.eclipse) return this.frameEvent(m.gathering ? 'overhead' : 'orbit')
     const { rig } = this.stage
     rig.fly(m.focus, m.sunward ? rig.sunward(m.focus, m.radii) : rig.compose(m.focus, m))
     this.onChange()
+  }
+
+  /** All observers share the same clock, including while paused or reversing. */
+  frameEvent(view: Viewpoint) {
+    const { stage, world, moment } = this, { rig } = stage
+    if (this.ship || this.aiming || this.clock.travelling) return
+    if (view === 'arrival' && this.gathering) view = 'overhead'
+    ++this.trip
+    if (this.telescope) {
+      rig.leaveTelescope()
+      this.setRealism(this.before.realism)
+    }
+    stage.place()
+    this.viewpoint = view
+    if (view === 'free') {
+      if (!rig.roam) rig.detach(this.wide ? null : this.focus, stage.drawn)
+      this.wide = true
+    } else if (view === 'overhead' || view === 'line') {
+      this.wide = true
+      const arc = sector(world)
+      if (!arc) return void this.overview()
+      const reach = stage.get('neptune').at.distanceTo(stage.get('sun').at)
+      const n = stage.get('neptune').at
+      const aspect = stage.headset.on ? 1 : rig.camera.aspect
+      const shot = view === 'line'
+        ? { yaw: Math.atan2(n.x, n.z), pitch: Math.asin(n.y / n.length()) + 0.048, reach: reach * 1.24 }
+        : { yaw: arc.start + arc.width / 2 - (aspect < 1 ? Math.PI / 2 : Math.PI), pitch: 1.54,
+          reach: reach * (stage.headset.on ? 1.75 : aspect < 1 ? Math.max(5.1, 2.45 / aspect) : 3.32 / Math.min(1.38, aspect)) }
+      rig.fly('sun', shot, 0.01, true)
+    } else if (view === 'moon' && !stage.headset.on) {
+      this.before.realism = stage.scale.realism
+      this.setRealism(1)
+      this.wide = false
+      rig.lookFrom('moon', 'earth', 4)
+    } else if (view === 'moon' || view === 'orbit' || view === 'ground') {
+      this.wide = false
+      const direction = world.get('moon').position.clone().sub(world.get('earth').position).normalize()
+      const shot = rig.sunward('earth', 4.2)
+      if (view === 'moon') Object.assign(shot, { yaw: Math.atan2(direction.x, direction.z), pitch: Math.asin(direction.y) })
+      if (view === 'ground') Object.assign(shot, { yaw: 0, pitch: stage.headset.on ? 0.1 : -0.15 })
+      rig.fly('earth', shot, 0.01, true)
+    } else if (moment) {
+      this.wide = false
+      rig.fly(moment.focus, moment.sunward ? rig.sunward(moment.focus, moment.radii) : rig.compose(moment.focus, moment), 0.01)
+    }
+    this.onChange()
+  }
+
+  jumpEvent(ut: number, pause = true) {
+    if (!this.moment || this.ship || this.world.sandbox) return
+    ++this.trip
+    this.clock.set(ut)
+    this.clock.paused = pause
+    if (!pause) this.clock.gear = this.moment.gear
+    this.world.update(this.clock.ut, true)
+    this.frameEvent(this.viewpoint)
+  }
+
+  makeExact() {
+    if (!this.moment?.gathering || this.clock.travelling) return
+    const start = this.world.ut
+    return this.startScenario(alignment, [utToDate(start).getUTCFullYear()], start)
   }
 
   private pullBack() {
@@ -350,7 +455,10 @@ export class App {
 
   /** Stop talking about the moment and describe the world instead. */
   dismiss() {
+    ++this.trip
+    if (this.viewpoint === 'ground') this.frameEvent('orbit')
     this.moment = null
+    this.viewpoint = 'arrival'
     this.onChange()
   }
 
@@ -423,10 +531,10 @@ export class App {
   }
 
   /** Cut straight to the experiment so a fast clock cannot skip an encounter during the flight. */
-  async startScenario(preset: Scenario, values: number[]) {
+  async startScenario(preset: Scenario, values: number[], instant?: number) {
     const trip = this.setOut()
     if (!(await this.stepBack(trip)) || trip !== this.trip) return
-    const { sim, start, view } = prepareScenario(preset, values)
+    const { sim, start, view } = prepareScenario(preset, values, instant)
     const { stage, world, clock, slow } = this
     const previous = this.history
     this.touring = false
@@ -442,6 +550,8 @@ export class App {
     world.update(start, true)
     stage.place()
     this.wide = !!view.span && view.focus === 'sun'
+    if (preset === alignment) return this.frameEvent('overhead')
+    if (preset === planetaryBlackout) return this.frameEvent('orbit')
     const shot = view.span ? {
       yaw: 0.22, pitch: 0.6,
       reach: stage.scale.distance(body('sun'), view.span) * (sim.formation ? 2.8 : 3.6) / Math.min(1, stage.rig.camera.aspect),
@@ -497,7 +607,9 @@ export class App {
     const history = this.history, sim = this.world.sandbox
     if (!sim || !history || this.aiming) return
     this.touring = false
+    const view = this.viewpoint
     this.setOut()
+    if (!focus && this.gathering) this.viewpoint = view
     const frame = history.select(index)
     this.clock.set(frame.ut)
     this.clock.paused = true
@@ -536,6 +648,7 @@ export class App {
 
   /** Back to the real courses. */
   restore() {
+    ++this.trip
     this.forget()
     this.changed()
   }
@@ -564,6 +677,7 @@ export class App {
   }
 
   async goTo(date: Date) {
+    if (this.viewpoint === 'ground') this.frameEvent('orbit')
     const trip = ++this.trip // a moment still on its way must not take us off to its own date
     this.forget()
     this.moment = null
@@ -632,6 +746,18 @@ export class App {
   step(dt: number, beforeRender?: () => void) {
     if (this.ship) this.ship.step(dt, this.stage.headset.on)
     else this.advance(dt)
+    this.stage.gathering = this.gathering && !this.ship && !this.roaming && !this.clock.travelling
+    this.stage.drawSector = this.stage.gathering && this.viewpoint !== 'line'
+    const ground = this.viewpoint === 'ground' && this.moment?.eclipse
+    this.stage.rig.panorama = !!ground
+    this.stage.panorama = ground ? this.groundSky : null
+    if (ground) {
+      if (!this.eclipse) {
+        this.eclipse = new SolarEclipse()
+        this.groundSky.add(this.eclipse.group)
+      }
+      this.eclipse.update(this.world.ut, ground)
+    }
     this.stage.update(dt)
     beforeRender?.()
     this.stage.render()
@@ -639,6 +765,7 @@ export class App {
 
   private advance(dt: number) {
     const { clock, world, stage } = this
+    if (this.boarding && this.boarding === this.trip) return
     if (!this.editing) clock.tick(this.slow ? dt / 4 : dt)
     const previous = world.ut, revision = world.sandbox?.revision
     let successor = this.focus

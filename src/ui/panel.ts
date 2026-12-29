@@ -4,6 +4,7 @@ import { type Body, type BodyId } from '../data/bodies.ts'
 import { INSIDES } from '../data/insides.ts'
 import { LOOKS } from '../data/looks.ts'
 import { MOMENTS } from '../data/moments.ts'
+import { guide } from './event.ts'
 import { GEARS, utToDate } from '../sim/clock.ts'
 import { nextGravity } from '../sim/relativity.ts'
 import { Board, EMBER, INK, sidePanel, SOFT } from './board.ts'
@@ -91,7 +92,7 @@ export function panel(app: App, saves: FlightSaves) {
   const choose = (preset: Scenario) => {
     scenario = preset
     offset = Math.floor(SCENARIOS.indexOf(preset) / 12) * 12
-    values = app.scenario?.preset === preset ? app.scenario.values.slice() : defaults(preset)
+    values = app.scenario?.preset === preset && YEAR.options.includes(app.scenario.values[0]!) ? app.scenario.values.slice() : defaults(preset)
     replacing = false
   }
   let host: BodyId = 'sun', radii = 8
@@ -443,8 +444,9 @@ export function panel(app: App, saves: FlightSaves) {
         groups.length + systems.length > 13 ? { text: 'Other moons', press: () => { open = 'Other moons'; offset = 0 } } : null,
       ])
     } else if (page === 'Moments') {
-      // through a telescope there is nothing to see with two eyes
-      column(left, 2 * half, MOMENTS.filter((m) => !m.from).map((m) => ({ lead: m.when.slice(0, 4), text: m.title, on: app.moment === m, press: () => void app.relive(m) })))
+      const event = guide(app)
+      column(left, event ? half : 2 * half, MOMENTS.filter((m) => !m.from).map((m) => ({ lead: m.when.slice(0, 4), text: m.title, on: app.moment === m, press: () => void app.relive(m) })))
+      if (event) column(right, half, event.actions)
     } else if (page === 'Experiment' && scenario) {
       const preset = scenario
       column(left, half, [
@@ -626,7 +628,7 @@ export function panel(app: App, saves: FlightSaves) {
         { text: 'Tour', on: app.touring, press: () => app.tour(!app.touring) },
         { text: app.roaming ? 'Exit free roam' : 'Free roam', on: app.roaming, press: () => void app.toggleRoam() },
         { text: 'Pilot ship', press: () => { clear(); shipPage = 'Flight'; void app.pilot() } },
-        !app.wide && INSIDES[focus] && !app.world.get(focus).body.stellar ? { text: 'Look inside', on: app.opened, press: () => app.lookInside(!app.opened) } : null,
+        !app.wide && !app.stage.panorama && INSIDES[focus] && !app.world.get(focus).body.stellar ? { text: 'Look inside', on: app.opened, press: () => app.lookInside(!app.opened) } : null,
         !app.wide && under && planets.has(focus) && !app.opened ? { text: under.label, on: app.unveiled, press: () => app.unveil(!app.unveiled) } : null,
         app.world.sandbox ? { text: 'Back to the real courses', press: () => app.restore() } : null,
         follow,

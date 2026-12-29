@@ -1,6 +1,6 @@
 import { Vector3 } from 'three'
 import type { Body, BodyId } from '../data/bodies.ts'
-import { diskAt } from './accretion.ts'
+import { diskAt, horizon } from './accretion.ts'
 import { EARTH_GM } from './experiment.ts'
 import { conditions } from './environment.ts'
 import type { Frame } from './history.ts'
@@ -73,7 +73,8 @@ function irradiance(frame: Frame, target: Body, k: number) {
     const star = physicalBody(frame, i), kelvin = starTemperature(star)
     const gas = disk && diskAt(disk, star.gm!, ut)
     sources.push({
-      p: new Vector3().fromArray(state, 6 * (i + 1)), radius: gas?.inner ?? star.radius,
+      p: new Vector3().fromArray(state, 6 * (i + 1)), radius: gas ? horizon(gas.hole) : star.radius,
+      disk: disk && { source: disk, ut },
       power: gas?.power ?? (kelvin != null ? radiation(star.radius, kelvin) : 0),
       flash: b.blast && { source: b.blast, ut },
     })
@@ -81,7 +82,8 @@ function irradiance(frame: Frame, target: Body, k: number) {
   const n = layout.rings?.findIndex((r) => r.host === target.id) ?? -1
   const radius = frame.ringRadii?.[n] ?? target.radius
   const ring = n < 0 ? undefined : ringAt(layout.rings![n]!, { gm: target.gm, radius }, ut)
-  return incoming({ p: new Vector3().fromArray(state, k), radius }, sources, ring)
+  const blockers = target.id === 'earth' ? layout.bodies.map((b, i) => ({ p: new Vector3().fromArray(state, 6 * (i + 1)), radius: b.radius })) : undefined
+  return incoming({ p: new Vector3().fromArray(state, k), radius }, sources, ring, 0, blockers)
 }
 
 /** Frame coordinates are inertial. Compare motion relative to each run's moving origin. */
