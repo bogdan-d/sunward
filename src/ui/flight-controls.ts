@@ -87,6 +87,8 @@ export class FlightControls {
     return axisKeys.find(k => this.keys[k] === key) ?? (Object.hasOwn(axes, key) ? '' : key)
   }
 
+  get fireKey() { return this.resolve('y') === 'y' ? 'y' : 'end' }
+
   bind(axis: Axis, key: string, arcade = false) {
     if (!available(key)) return 'That key is reserved. Try a movement key or a number.'
     const other = axisKeys.find(k => this.keys[k] === key)

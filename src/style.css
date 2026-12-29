@@ -515,6 +515,7 @@ body[data-pilot] > :not(canvas, .flight, .curtain, .loading, .diagnostics), body
 .helm:not([hidden]) ~ .flight-site { visibility: hidden; }
 .flight-help, .helm { width: 342px; padding: 20px; background: #09121ef5; border: 1px solid #69bdde3b; max-height: calc(100dvh - 86px); overflow: auto; }
 .helm { position: absolute; z-index: 1; top: 66px; right: var(--edge); width: min(282px, 94vw); border-radius: 9px; pointer-events: auto; }
+.helm[aria-label="Operations"] { width: min(340px, 96vw); }
 .orders output { font-size: 19px; color: #86daf6; }
 .orders p { color: #adc8dc; font-size: 15px; margin-top: 12px; }
 .orders fieldset { gap: 9px; }
@@ -582,6 +583,18 @@ body[data-pilot] > :not(canvas, .flight, .curtain, .loading, .diagnostics), body
 .flight:not(.docking) .docking-pad, .flight.docking .flight-touch:not(.docking-pad) { display: none; }
 .flight.docking .flight-status.event { white-space: pre-line; max-width: 94vw; font-variant-numeric: tabular-nums; }
 .wide-cockpit .flight-touch, .flight-touch.docking-pad { bottom: max(8%, 20px); }
+.flight-touch:has(.fire:not([hidden])) { bottom: 18.5%; gap: 5px; }
+.flight-touch .fire { border-color: #ffb56a; background: #522817; color: #ffdbb4; }
+.flight-touch .fire:active { background: #b53a15; }
+@media (orientation: landscape) {
+  .flight-touch:where(:has(.fire:not([hidden]))) { display: grid; grid-template-columns: auto auto; }
+  .flight-touch:has(.fire:not([hidden])) { bottom: max(10%, 12px); }
+}
+@media (max-width: 380px) {
+  .flight-touch:has(.fire:not([hidden])) button { padding-inline: 9px; }
+  .helm[aria-label="Operations"] { padding-inline: 12px; }
+  .helm[aria-label="Operations"] .ops-tabs { font-size: 13px; }
+}
 .docking-pad > div { display: grid; gap: 6px; }
 .docking-pad > div:first-child { grid-template-columns: repeat(2, 1fr); }
 .docking-pad > div:first-child button:is(:first-child, :last-child) { grid-column: span 2; }

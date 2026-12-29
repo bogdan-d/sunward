@@ -30,6 +30,7 @@ export function saveBlock(ship: Ship) {
   if (ship.jumpTime || ship.drive.active) return 'Finish the jump or exit warp first.'
   if (ship.interior || ship.walker || ship.planner || ship.planning) return 'Return to the helm first.'
   if (ship.field) return 'Clear the practice field first.'
+  if (ship.weapons.drill) return 'End the drone drill before saving.'
   return ''
 }
 

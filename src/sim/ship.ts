@@ -14,6 +14,7 @@ import { orbitSpeed } from './relativity.ts'
 import { SECONDS_PER_DAY, type State, type World } from './world.ts'
 import { Autopilot, type Command } from './autopilot.ts'
 import { Field } from './field.ts'
+import { Weapons } from './weapons.ts'
 import { Systems } from './systems.ts'
 import { Docking, Vessel } from './vessel.ts'
 import { network, Orbiter } from './traffic.ts'
@@ -185,6 +186,7 @@ export class Ship {
 
   readonly drive = new WarpDrive()
   readonly arcade = new ArcadeFlight()
+  readonly weapons = new Weapons(this)
   get arcadeMode() { return this.arcade.enabled && !this.finiteFuel && !this.systems.simulation }
   get manualArcade() {
     return this.arcadeMode && !this.drive.active && !this.secured && !this.impact && !this.jumpTime &&
@@ -434,6 +436,7 @@ export class Ship {
   }
 
   private releaseControls() {
+    this.weapons.release()
     this.arcade.halt()
     this.thrust.setScalar(0)
     this.turn.setScalar(0)
@@ -455,6 +458,7 @@ export class Ship {
   /** Leaving the controls keeps the ship's trajectory, time rate, assists and flight plan active. */
   changeSeat() {
     if (this.walker || this.jumpTime || this.planner || this.mothership) return
+    this.weapons.safe()
     this.releaseControls()
     this.outside = false
     this.centerView()
@@ -489,6 +493,7 @@ export class Ship {
   }
 
   private transfer(host: State) {
+    this.weapons.safe()
     this.lab.endPass()
     this.arcade.reset()
     this.stop()
@@ -588,6 +593,7 @@ export class Ship {
     if (this.autopilot && this.drive.active) return this.command(null)
     this.setAssist('coast')
     this.gear = false
+    this.weapons.safe()
     this.drive.toggle()
   }
 
@@ -694,7 +700,7 @@ export class Ship {
 
   flyField() {
     if (this.jumpTime) return
-    if (this.field) { this.field = null; return }
+    if (this.field) { this.weapons.safe(); this.field = null; return }
     if (this.rockets || this.moored) return
     const host = this.world.get('vesta')
     if (!canOrbit(host)) return
@@ -708,6 +714,7 @@ export class Ship {
   /** A jump changes orbit at the midpoint. It never gives the ship a superluminal velocity. */
   jump(port?: Vessel) {
     if (!this.canJump || port?.lost) return
+    this.weapons.safe()
     if (port !== this.contact) this.contact = undefined
     this.survey.cancel()
     this.lab.endPass()
@@ -753,6 +760,7 @@ export class Ship {
   }
 
   private orbit() {
+    this.weapons.safe()
     const s = this.target
     const disk = this.world.sandbox?.accreting(s.body.id)
     const r = Math.max(arrivalRange(s), disk ? disk.radius * 2.8 : 0)
@@ -928,6 +936,8 @@ export class Ship {
 
   private tick(dt: number, headset: boolean) {
     this.interior?.step(dt)
+    if (this.weapons.selected && this.weapons.block) this.weapons.safe()
+    if (this.paused) this.weapons.release()
     if (!dt || this.paused || this.planner || this.planning || this.walker?.map) return
     this.refresh -= dt
     this.lab.tick(dt)
@@ -1085,6 +1095,7 @@ export class Ship {
     }
     if (this.pinned && !this.pinned.exists) this.setReference(null)
     if (this.docking?.captured(this)) this.capture(this.docking.target)
+    this.weapons.step(dt, this.field && this.previous.get(this.field.host))
     if (!destination(this.target)) this.select(1)
     this.missions.lock(this, dt)
     if (this.secured) this.survey.cancel()

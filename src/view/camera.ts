@@ -442,7 +442,8 @@ export class Rig {
       // depth. Close to a surface, bring the bridge down to its true scale.
       const { walker, ground } = ship
       const traffic = ship.trafficRange
-      const km = this.localKm = walker ? 0.001 : clamp(Math.min(ship.clearance - 0.18, traffic - 0.5) / 10, 0.001, 1)
+      // Bring the chase model and its gun mounts to the same scale as nearby targets.
+      const km = this.localKm = walker ? 0.001 : clamp(Math.min(ship.clearance - 0.18, traffic - 0.5) / 10, 0.001, ship.weapons.selected ? 0.04 : 1)
       const metre = km * UNITS_PER_AU / AU
       this.eye.set(0, 0, metre).applyQuaternion(ship.view)
       this.observer.copy(walker?.position ?? ship.position)
@@ -455,9 +456,9 @@ export class Rig {
           const d = ship.viewDistance * this.hullScale / (0.78 * width)
           this.hullOffset.set(0, -0.09 * d, -d)
           const gap = Math.min(ground?.height ?? Infinity, traffic)
-          if (gap < 0.6) {
+          if (gap < 0.6 || ship.weapons.selected) {
             // Ease from the distant chase model to an actual 60 m ship, then keep the lens above the ground.
-            this.pair.copy(this.hullOffset).applyQuaternion(ship.view).multiplyScalar(-km * (1 - smoothstep(gap, 0.36, 0.6)))
+            this.pair.copy(this.hullOffset).applyQuaternion(ship.view).multiplyScalar(-km * (ship.weapons.selected ? 1 : 1 - smoothstep(gap, 0.36, 0.6)))
             const lift = ground ? Math.max(0, -ground.height - ground.stand * 0.4 - this.pair.dot(ground.up)) : 0
             this.observer.add(this.pair)
             if (lift && ground) {

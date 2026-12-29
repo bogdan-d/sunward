@@ -123,9 +123,9 @@ export function flightManual(app: App, closePanels: () => void) {
       b.replaceChildren(label, h('kbd', {}, capture === axis ? '…' : key(axis)))
       mark(b, capture === axis)
     })
-    intro.textContent = FINGERS ? 'Drag to steer   ·   Hold Thrust to accelerate   ·   Controls for lessons'
+    intro.textContent = FINGERS ? 'Drag to steer   ·   Hold Thrust to accelerate   ·   Ops → Combat'
       : arcade ? (locked ? 'Esc releases mouse' : 'Click sky to steer') + '   ·   ' + keys('w', 'a', 's', 'd') + ' move   ·   ' +
-        key(' ') + ' boost   ·   ' + key('x') + ' brake   ·   ' + key('z') + ' face target   ·   ' + app.ship!.arcade.speed + '×'
+        key(' ') + ' boost   ·   ' + key('x') + ' brake   ·   ' + key('z') + ' face target   ·   ' + app.ship!.arcade.speed + '×   ·   Ops → Combat'
       : keys('w', 'a', 's', 'd') + ' to thrust   ·   Drag to steer   ·   ' + key('shift') + ' to boost   ·   ' + key(' ') + ' to brake   ·   Controls for lessons'
     if (!about.hidden) reference.replaceChildren(...[
       [keys('w', 's'), 'Forward / reverse'], [keys('a', 'd'), 'Strafe'], [keys('q', 'e'), 'Descend / rise'],
@@ -137,11 +137,17 @@ export function flightManual(app: App, closePanels: () => void) {
         [key('z'), 'Face target · also Tab while captured'], ['R', 'Level the ship with the local horizon'],
         ['− =', 'Adaptive speed · also cockpit scroll'],
         ['Gamepad', 'Left stick moves, right turns, triggers lower / raise, A boosts, B brakes, LB faces target.'],
+        ['Gamepad', 'X cycles weapons, RB fires, Y toggles the drone drill.'],
         ['Helm', 'Switch to Orbital for free coasting and roll. Warp, hover and manual docking use orbital controls.'],
       ] : [
         [keys('z', 'x'), 'Roll'], [key('shift'), 'Boost while thrusting'], [key(' '), 'Cut warp and brake'], ['− +', 'Engine power'],
         ['Drag', 'Steer or orbit the chase camera'], ['Shift + drag', 'Look around the bridge'], ['R', 'Rotation assist'],
       ]),
+      ['Ops', 'Combat arms the ship or starts a drone drill. Custom steering keys take priority over weapon shortcuts.'],
+      ['1 2 3', 'Phasers, photon torpedoes, burst lasers'],
+      [inputs.fireKey.toUpperCase(), arcade ? 'Hold to fire, or use left mouse while steering is captured.' : 'Hold to fire along the bow.'],
+      ['4', 'Start, end or retry the drone drill. Strafe to dodge return fire.'],
+      ['0', 'Safe weapons and clear the drill'],
       ['Scroll', 'Zoom in chase view'], ['C', 'Center view'], ['M', 'Star chart'], ['N', 'Navigation instruments'], ['I', 'Inertial dampeners'],
       ['K', 'Hold position'], ['O', 'Stabilize orbit'], ['[ ]', 'Change target'], ['F', 'Warp · ' + keys('w', 's') + ' for speed'],
       ['G', 'Jump into orbit or recover'], ['V', 'Cockpit / chase'], ['T', 'Flight time · 1× / 10× / 100×'],
@@ -160,7 +166,7 @@ export function flightManual(app: App, closePanels: () => void) {
     }
     const hide = !guide.text || !!app.ship?.planning || !!app.ship?.planner
     if (strip.hidden !== hide) strip.hidden = hide
-    const hideIntro = busy || !inputs.settings.tips
+    const hideIntro = busy || !inputs.settings.tips || !!app.ship?.weapons.selected
     if (intro.hidden !== hideIntro) intro.hidden = hideIntro
     if (hide) return
     const content = guide.heading + guide.text

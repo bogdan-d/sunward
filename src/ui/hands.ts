@@ -77,6 +77,7 @@ export function hands(app: App, menu: Panel) {
 
   const deck = deckInput(app, menu)
   const menuTriggers = new WeakSet<XRInputSource>()
+  let armed = false
   let nextRumble = 0
   let pilot = app.ship, seat = app.ship?.interior, shuttle = app.ship?.mothership, neutral = false
   const stop = () => {
@@ -187,7 +188,14 @@ export function hands(app: App, menu: Panel) {
         walker.binoculars()
         return
       }
-      if (target && 'deck' in target) return deck.begin(hand, target.deck, false)
+      if (target && 'deck' in target) {
+        menuTriggers.add(hand.source)
+        return deck.begin(hand, target.deck, false)
+      }
+      if (hand.source.hand && hand.source.handedness === 'right' && app.ship?.weapons.selected && !menu.open && !target) {
+        app.ship.weapons.fire(true, 'pinch')
+        return
+      }
       if (spot) {
         resetPull()
         pulse(hand.source, 0.4, 20)
@@ -216,6 +224,7 @@ export function hands(app: App, menu: Panel) {
       }
     })
     session.addEventListener('selectend', (e) => {
+      if (e.inputSource.hand && e.inputSource.handedness === 'right') app.ship?.weapons.fire(false, 'pinch')
       if (e.inputSource.hand) wheel.delete(e.inputSource)
       deck.end(e.inputSource, false)
       throwing.end(e.inputSource, false)
@@ -299,9 +308,11 @@ export function hands(app: App, menu: Panel) {
 
   function sticks(dt: number) {
     let x = 0, y = 0, lift = 0
+    let firing = false
     let pitch = 0, yaw = 0, roll = 0, boost = false, brake = false
     const { ship } = app
     const now = new Set<string>(), { hands } = headset
+    const weapons = !!ship?.weapons.selected
     const swap = !!ship && !ship.walker && !ship.interior && !ship.planner && !ship.planning && stage.vessel!.inputs.settings.swapSticks
     const steering = steerWheel()
     if (!ship && hands.length && hands.every((h) => h.source.hand)) menu.show(true) // they have no button to bring it back with
@@ -311,7 +322,10 @@ export function hands(app: App, menu: Panel) {
       if (!gamepad || hand || (rig.roam && !ship && !hands.some(h => h.source === source))) continue
       if (ship) {
         const tracked = hands.find((h) => h.source === source)
-        if (!tracked) continue
+        if (!tracked) {
+          if (gamepad.buttons[0]?.value) menuTriggers.add(source)
+          continue
+        }
         const capture = deck.grabs.get(source)
         const right = handedness === 'right'
         if (right !== swap) {
@@ -332,8 +346,13 @@ export function hands(app: App, menu: Panel) {
         }
         const trigger = stick(gamepad.buttons[0]?.value ?? 0)
         if (!trigger) menuTriggers.delete(source)
-        else if (menu.open) menuTriggers.add(source)
-        else if (!menuTriggers.has(source) && !capture && !deck.consumed.has(source) && !deck.hit(tracked)) lift += (right ? 1 : -1) * trigger
+        else if (menu.open || !headset.visible || ship.paused || ship.inspecting || right && armed !== weapons ||
+          capture || deck.consumed.has(source) || deck.hit(tracked)) menuTriggers.add(source)
+        else if (!menuTriggers.has(source)) {
+          if (right && weapons) firing = trigger > 0.2
+          else lift += (right ? 1 : -1) * trigger
+        }
+        if (right && weapons && !menu.open && gamepad.buttons[4]?.pressed) lift += 1
       } else if (rig.roam && handedness === 'right') {
         yaw = stick(gamepad.axes[2] ?? 0)
         lift = -(gamepad.axes[3] ?? 0)
@@ -343,6 +362,7 @@ export function hands(app: App, menu: Panel) {
       }
       for (const i of [4, 5]) if (gamepad.buttons[i]?.pressed) now.add(`${handedness} ${i}`)
     }
+    armed = weapons
     if (ship && !headset.visible) { down = now; return stop() }
     for (const key of now) if (!down.has(key)) {
       if (ship?.interior) {
@@ -357,6 +377,8 @@ export function hands(app: App, menu: Panel) {
       } else if (ship?.planner) {
         if (key.endsWith('4')) menu.show(!menu.open)
         else if (key.endsWith('5')) ship.finishPlan('Cancel')
+      } else if (weapons && (key === 'right 4' || key === 'right 5')) {
+        if (!menu.open && key === 'right 5') ship!.weapons.cycle()
       } else if (ship?.manualArcade && menu.open && key.endsWith('stick')) continue
       else if (key === 'left stick') {
         if (ship?.driving) ship.driving.lights = !ship.driving.lights
@@ -373,6 +395,11 @@ export function hands(app: App, menu: Panel) {
     }
     down = now
     if (ship) {
+      if (menu.open || ship.paused || ship.inspecting) ship.weapons.release()
+      else {
+        ship.weapons.fire(firing, 'controller')
+        if (!hands.some(h => h.source.hand && h.source.handedness === 'right')) ship.weapons.fire(false, 'pinch')
+      }
       if (ship !== pilot || ship.interior !== seat || ship.mothership !== shuttle) {
         neutral = !!seat || shuttle !== ship.mothership || !!pilot && ship !== pilot
         pilot = ship
@@ -542,6 +569,7 @@ export function hands(app: App, menu: Panel) {
     rig.roam?.stop()
     const ship = app.ship
     if (ship) {
+      ship.weapons.release()
       ship.thrust.setScalar(0)
       ship.turn.setScalar(0)
       ship.boost = ship.brake = false

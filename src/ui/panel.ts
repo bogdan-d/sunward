@@ -251,7 +251,7 @@ export function panel(app: App, saves: FlightSaves) {
         column(left, half, [null, ...ops.entries])
         column(right, half, [null, ...ops.actions.map(action => ({ ...action, press: () => {
           action.press()
-          if (ship.docking?.manual) board.mesh.visible = false
+          if (action.dismiss || ship.docking?.manual) board.mesh.visible = false
         } }))])
         return list
       }

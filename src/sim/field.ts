@@ -23,7 +23,8 @@ export class Field {
       const r = x.length()
       const y = across.clone().addScaledVector(up, (random() - 0.5) * 0.45)
       y.addScaledVector(x, -y.dot(x) / (r * r)).setLength(i % 11 ? r : -r)
-      return { x, y, at: x.clone(), rate: Math.sqrt(host.body.gm! / r ** 3), radius: 0.23 + 2.35 * random() ** 2 }
+      const radius = 0.23 + 2.35 * random() ** 2
+      return { x, y, at: x.clone(), rate: Math.sqrt(host.body.gm! / r ** 3), radius, hull: 30 + 40 * radius }
     })
   }
 

@@ -1,0 +1,373 @@
+import {
+  Color, CylinderGeometry, Group, InstancedMesh, Matrix4, Mesh, PlaneGeometry, Quaternion,
+  SphereGeometry, SRGBColorSpace, TorusGeometry, Vector3, type WebGLRenderer,
+} from 'three'
+import type { Ship } from '../sim/ship.ts'
+import { LASER_SPEED, RANGE, type Weapons } from '../sim/weapons.ts'
+import { Board } from '../ui/board.ts'
+import type { Device } from '../ui/flight-guide.ts'
+import type { FlightControls } from '../ui/flight-controls.ts'
+import type { Rig } from './camera.ts'
+import { banks, parts } from './hull.ts'
+import { additive, develops, paint } from './paint.ts'
+
+const forward = new Vector3(0, 0, 1)
+const a = new Vector3(), b = new Vector3(), end = new Vector3(), port = new Vector3()
+const rotation = new Quaternion(), matrix = new Matrix4(), color = new Color()
+const blue = new Color(0.06, 1.15, 2.8), ember = new Color(3.2, 0.62, 0.055)
+const red = new Color(3, 0.065, 0.21), pink = new Color(2.4, 0.11, 0.98)
+
+function sentries() {
+  const { add, box, geometry } = parts()
+  const shell = 0x96a6b6, dark = 0x293950, trim = 0xff9942
+  // Three swept vanes around a recessed, luminous firing aperture.
+  for (let i = 0; i < 3; i++) {
+    const angle = i * Math.PI * 2 / 3
+    const fin = (tint: number, x: number, y: number, z: number, w: number, h: number, d: number, cant = 0) =>
+      box(tint, x * Math.cos(angle) - y * Math.sin(angle), y * Math.cos(angle) + x * Math.sin(angle), z, w, h, d, angle + cant)
+    fin(dark, 0, 0.58, -0.07, 0.18, 0.74, 0.24)
+    fin(shell, 0.12, 0.66, 0, 0.18, 0.56, 0.22, -0.44)
+    fin(shell, -0.17, 0.64, -0.02, 0.13, 0.47, 0.16, 0.59)
+    fin(trim, 0, 0.83, 0.07, 0.08, 0.23, 0.045)
+    fin(dark, 0, 0.48, 0.11, 0.51, 0.16, 0.1)
+  }
+  for (const [radius, z, tint] of [[0.52, -0.02, shell], [0.41, 0.12, dark], [0.18, 0.18, trim]] as const) {
+    add(new CylinderGeometry(radius * 0.85, radius, 0.26, 12).rotateX(Math.PI / 2).translate(0, 0, z), tint)
+  }
+  add(new TorusGeometry(0.32, 0.027, 6, 24).translate(0, 0, 0.253), trim)
+  const hull = new InstancedMesh(geometry(), paint({
+    vertexShader: `
+      attribute vec4 tint;
+      varying vec3 coat;
+      void main() {
+        vec3 n = normalize(normalMatrix * mat3(instanceMatrix) * normal);
+        float diffuse = max(dot(n, normalize(vec3(0.52,0.84,0.46))), 0.);
+        float rim = pow(1.-abs(n.z), 3.);
+        coat = tint.w > 0. ? vec3(3.6,.18,.045)*(1.+instanceColor.b*2.)
+          : tint.rgb * (.22 + diffuse) + vec3(.12,.25,.37) * rim;
+        coat += vec3(.69,.31,.16)*instanceColor.r;
+        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position,1.);
+      }`,
+    fragmentShader: `varying vec3 coat; void main(){ gl_FragColor = vec4(coat, 1.); }`,
+  }), 3)
+  const shields = new InstancedMesh(new SphereGeometry(1.05, 32, 20), paint({
+    ...additive,
+    vertexShader: `
+      varying vec3 n, state, p;
+      void main() {
+        n = normalMatrix * mat3(instanceMatrix) * normal;
+        p = position;
+        state = instanceColor;
+        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position,1.);
+      }`,
+    fragmentShader: `
+      varying vec3 n, state, p;
+      void main() {
+        float edge = pow(1.-abs(normalize(n).z), 2.);
+        float wave = .5+.5*cos(65.*length(p.xy)-state.r*20.);
+        float light = state.g * (.012 + .43*edge + state.r * (.19 + .52*edge + .08*wave));
+        gl_FragColor = vec4(vec3(.08,.72,1.65)*light,1.);
+      }`,
+  }), 3)
+  hull.frustumCulled = shields.frustumCulled = false
+  function update(guns: Weapons) {
+    let count = 0
+    for (const d of guns.drones) {
+      if (!d.hull) continue
+      rotation.setFromUnitVectors(forward, a.copy(d.at).normalize().negate())
+      rotation.multiply(spin.setFromAxisAngle(forward, d.lane + guns.time * 0.36))
+      matrix.compose(d.at, rotation, a.setScalar(d.radius))
+      color.setRGB(d.flash / 0.16, d.shield > 0 ? 1 : 0, Math.max(0, 1 - d.reload * 1.6))
+      for (const mesh of [hull, shields]) {
+        mesh.setMatrixAt(count, matrix)
+        mesh.setColorAt(count, color)
+      }
+      count++
+    }
+    for (const mesh of [hull, shields]) {
+      mesh.visible = count > 0
+      mesh.count = count
+      if (!count) continue
+      mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = true
+    }
+  }
+  const spin = new Quaternion()
+  return { hull, shields, update }
+}
+
+/** One draw for the plasma cores, halos, tracer ribbons and flying sparks. Expand the
+ * ribbons in each eye's view so they remain visible even when looking down the barrel. */
+function tracers() {
+  const mesh = new InstancedMesh(new PlaneGeometry(2, 2), paint({
+    ...additive,
+    vertexShader: `
+      varying vec2 p;
+      varying vec3 tint;
+      varying float point;
+      void main() {
+        p = position.xy;
+        tint = instanceColor;
+        vec3 start = (modelViewMatrix * vec4(instanceMatrix[0].xyz, 1.)).xyz;
+        vec3 end = (modelViewMatrix * vec4(instanceMatrix[1].xyz, 1.)).xyz;
+        float unit = length(modelViewMatrix[0].xyz);
+        vec3 at = mix(start, end, uv.x);
+        float width = mix(instanceMatrix[2].x, instanceMatrix[2].y, uv.x) * unit;
+        point = instanceMatrix[2].z;
+        if (point > .5) at.xy += p * width;
+        else {
+          vec3 across = cross(-start, end-start);
+          at += across * (p.y * max(width, -at.z*.0025) / max(length(across), 1.e-25));
+        }
+        gl_Position = projectionMatrix * vec4(at, 1.);
+      }`,
+    fragmentShader: `
+      varying vec2 p;
+      varying vec3 tint;
+      varying float point;
+      void main() {
+        float r = point > .5 ? length(p) : abs(p.y);
+        float decay = max(0.,1.-r);
+        float light = .45*decay*decay + 1.4*pow(decay,5.);
+        float core = 1.-smoothstep(.0,.18,r);
+        gl_FragColor = vec4(tint*(light + .75 * core) + vec3(dot(tint,vec3(.55)))*core*core, 1.);
+      }`,
+  }), 320)
+  mesh.frustumCulled = false
+  mesh.renderOrder = 5
+  let count = 0
+  function draw(from: Vector3, to: Vector3, radius: number, tint: Color, strength = 1, tip = radius) {
+    if (count === mesh.instanceMatrix.count) return
+    // Store two endpoints and their radii in the per-instance attribute.
+    matrix.set(from.x, to.x, radius, 0, from.y, to.y, tip, 0, from.z, to.z, Number(from === to), 0, 0, 0, 0, 1)
+    mesh.setMatrixAt(count, matrix)
+    mesh.setColorAt(count++, color.copy(tint).multiplyScalar(strength))
+  }
+  function update(ship: Ship, rig: Rig) {
+    const g = ship.weapons, km = rig.localKm
+    count = 0
+    for (const d of g.drones) if (d.hull) {
+      const windup = Math.max(0, 1 - d.reload * 1.6)
+      a.copy(d.at).setLength(d.at.length() - 0.075)
+      draw(a, a, 0.085 + windup * 0.22, pink, 0.58 + windup * 2)
+    }
+    const bank = banks[ship.name]
+    for (const sign of [-1, 1]) {
+      if (ship.external) port.set(sign * bank.x, bank.y, bank.z).multiplyScalar(rig.hullScale * km)
+      else port.set(sign * 0.42, -0.27, -0.96).multiplyScalar(km)
+      port.applyQuaternion(ship.attitude)
+      if (g.beaming) {
+        draw(port, g.beam, 0.018 * km, ember, 1.4 + 0.23 * Math.sin(g.time * 61), Math.min(0.19, g.beam.length() * 0.01))
+        draw(port, port, km * 0.096, ember, 1.15)
+      }
+      for (const { at, kind, velocity, life } of g.bolts) {
+        if (kind !== 'Burst lasers') continue
+        const age = RANGE / LASER_SPEED - life
+        const flare = Math.max(0, 1 - age / 0.062)
+        if (flare) draw(port, port, km * 0.13, blue, 1.6 * flare)
+        if (!age) continue
+        // The paired bolts leave the gun banks and meet on the firing line.
+        a.copy(at).addScaledVector(port, Math.max(0, 1 - age * 10))
+        if (age < 0.032) b.copy(port)
+        else b.copy(a).addScaledVector(velocity, -0.026)
+        draw(b, a, age < 0.032 ? km * 0.011 : 0.005, blue, 1.8, 0.023)
+        draw(a, a, Math.min(0.084, at.length() * 0.049), blue, 1.45)
+      }
+    }
+    if (g.beaming) draw(g.beam, g.beam, Math.min(0.35, g.beam.length() * 0.038), ember)
+    const side = port.set(1, 0, 0).applyQuaternion(ship.attitude)
+    for (const { at, kind, velocity } of g.bolts) {
+      const range = at.length()
+      if (range >= 0.001 && kind !== 'Burst lasers') {
+        const torpedo = kind === 'Photon torpedoes', tint = torpedo ? red : pink
+        const radius = Math.min(torpedo ? 0.19 : 0.106, range * 0.092)
+        a.copy(at).addScaledVector(velocity, torpedo ? -Math.min(0.098, range / 9) : -0.16)
+        draw(a, at, radius * 0.05, tint, 0.68, radius * 0.41)
+        draw(at, at, radius, tint, 2.6)
+        if (torpedo) {
+          a.copy(at).addScaledVector(side, -radius * 1.28)
+          b.copy(at).addScaledVector(side, radius * 1.28)
+          draw(a, b, radius * 0.044, tint, 0.67)
+        }
+      }
+    }
+    for (const f of g.flashes) {
+      const blast = f.kind === 'Explosion'
+      const t = f.age / (blast ? 0.72 : 0.24)
+      const tint = f.kind === 'Shield' ? blue : ember
+      draw(f.at, f.at, f.size * (1 + t * 1.6), tint, (1 - t) ** 2 * (blast ? 6 : 1.8))
+      if (!blast) continue
+      for (let i = 1; i <= 28; i++) {
+        const z = i * 0.07 - 1
+        end.set(Math.cos(i * 2.4), Math.sin(i * 2.4), z).setLength(f.size * (1.2 + i % 5 * 0.61))
+        a.copy(f.at).addScaledVector(end, t ** 0.55)
+        b.copy(f.at).addScaledVector(end, 0.8 * t ** 0.55)
+        draw(a, b, 0.023 * f.size, ember, 1.5 * (1 - t))
+      }
+    }
+    mesh.visible = count > 0
+    mesh.count = count
+    if (count) mesh.instanceColor!.needsUpdate = mesh.instanceMatrix.needsUpdate = true
+  }
+  return { mesh, update }
+}
+
+function sight(target: boolean) {
+  const mesh = new Mesh(new PlaneGeometry(2, 2), paint({
+    depthTest: false, depthWrite: false, transparent: true,
+    uniforms: { target: { value: target }, edge: { value: false }, locked: { value: false } },
+    vertexShader: `
+      varying vec2 p;
+      void main() {
+        p = position.xy;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+      }`,
+    fragmentShader: `
+      uniform bool target, edge, locked;
+      varying vec2 p;
+      void main() {
+        vec2 q = abs(p);
+        float px = max(fwidth(p.x),fwidth(p.y));
+        float r = length(p);
+        float d;
+        if (edge) d = max(abs(p.x-.5+q.y*1.1)-.06, q.y-.65);
+        else if (target) d = max(abs(max(q.x,q.y)-.83), .53-min(q.x,q.y));
+        else d = min(r-.054, min(max(abs(r-.57),min(q.x,q.y)-.19),max(min(q.x,q.y),.72-max(q.x,q.y))));
+        vec3 ink = locked ? vec3(.08,1.35,.67) : target ? vec3(1.35,.35,.08) : vec3(.76,.94,1.);
+        gl_FragColor = vec4(mix(ink,vec3(.006,.01,.018),smoothstep(.55,1.35,d/px)),1.-smoothstep(1.05,2.25,d/px));
+      }`,
+  }))
+  mesh.renderOrder = target ? 32 : 33
+  return mesh
+}
+
+function hint(ship: Ship, device: Device, keys: FlightControls) {
+  const guns = ship.weapons
+  if (guns.blockedBy && !guns.result) {
+    const face = device === 'controller' ? 'CLICK STEERING STICK' : keys.label('z')
+    return 'Aim clear of ' + guns.blockedBy + (guns.drill && ship.manualArcade && (device === 'keyboard' || device === 'controller') ? '    ' + face + ' TO FACE DRONE' : '')
+  }
+  if (device === 'controller') return guns.result ? 'X  MENU    /    OPS → COMBAT TO RETRY' : 'RT  FIRE     B  CYCLE     A  RISE     X  MENU'
+  if (device === 'hand') return 'RIGHT PINCH  FIRE     LEFT PINCH  MENU'
+  if (device === 'touch') return guns.result ? 'OPS → COMBAT TO RETRY' : 'HOLD FIRE     OPS → COMBAT TO SWITCH'
+  const hints = []
+  if (!guns.result) {
+    if (ship.manualArcade && document.pointerLockElement) hints.push('LMB  FIRE')
+    else hints.push(keys.fireKey.toUpperCase() + '  FIRE')
+    if (['1', '2', '3'].every(k => keys.resolve(k) === k)) hints.push('1–3  SELECT')
+  }
+  if (guns.drill && ship.manualArcade && !guns.result) hints.push(keys.label('z') + '  FACE')
+  else if (keys.resolve('4') === '4') hints.push(guns.result ? '4  RETRY' : guns.drill ? '4  END' : '4  DRILL')
+  if (keys.resolve('0') === '0') hints.push('0  SAFE')
+  return hints.join('     ')
+}
+
+function readout(board: Board, ship: Ship, device: Device, keys: FlightControls) {
+  const g = ship.weapons, t = g.target
+  const name = g.selected!, heat = Math.round(g.heat * 100), status = g.status
+  const remaining = g.remaining, controls = hint(ship, device, keys)
+  const target = g.result || (t ? 'shield' in t ? 'Drone 0' + (g.drones.indexOf(t) + 1) : 'Asteroid' : 'Free aim')
+  const shields = t && 'shield' in t ? t.shield / 60 : 0
+  const hull = t ? t.hull / ('shield' in t ? 100 : 30 + 40 * t.radius) : 0
+  const hot = g.hot || heat > 80, alert = g.hit > 0
+  board.write([name, heat, status, target, shields, hull, g.guard, remaining, controls, alert].join('|'), ink => {
+    const cyan = '#81e5ff', amber = '#ffb56a', red = '#ff796d', white = '#ebf7ff', muted = '#a0b9cf'
+    function text(label: string, x: number, y: number, size: number, tint: string, width: number) {
+      ink.font = '600 ' + size + 'px monospace'
+      ink.textBaseline = 'middle'
+      ink.fillStyle = tint
+      ink.fillText(label.toUpperCase(), x, y, width)
+    }
+    function bar(x: number, y: number, width: number, amount: number, tint: string) {
+      ink.fillStyle = '#294055'
+      ink.fillRect(x, y, width, 9)
+      ink.fillStyle = tint
+      ink.fillRect(x, y, Math.ceil(width * amount), 9)
+    }
+    ink.fillStyle = '#071523ec'
+    ink.beginPath()
+    ink.moveTo(0, 0)
+    ink.lineTo(1120, 0)
+    ink.lineTo(1084, 164)
+    ink.lineTo(36, 164)
+    ink.fill()
+    ink.fillStyle = alert ? red : '#31718e'
+    ink.fillRect(0, 0, 1120, 4)
+    text(name, 44, 37, 36, white, 356)
+    text(status, 44, 83, 29, hot ? red : g.lock ? '#73f2b9' : cyan, 193)
+    text('Heat', 254, 69, 21, hot ? red : muted, 142)
+    bar(254, 88, 140, g.heat, hot ? red : amber)
+    text(target, 440, 37, 33, g.result ? amber : white, 318)
+    if (t && !g.result) {
+      text('SH', 440, 83, 24, cyan, 36)
+      bar(485, 78, 94, shields, cyan)
+      text('HP', 600, 83, 24, amber, 36)
+      bar(645, 78, 94, hull, amber)
+    } else text(g.result ? 'Practice ended' : 'Bow aligned', 440, 83, 26, muted, 310)
+    text(g.drill ? remaining + ' / 3 LEFT' : 'Armed', 802, 37, 32, white, 282)
+    text(g.drill ? 'Guard ' + g.guard + '%' : 'Range ' + RANGE + ' km', 802, 83, 29, alert || g.guard < 30 && g.drill ? red : muted, 260)
+    ink.textAlign = 'center'
+    text(controls, 560, 133, device === 'touch' ? 32 : 27, muted, 1010)
+    ink.textAlign = 'left'
+  })
+}
+
+export class CombatView {
+  readonly root = new Group()
+  private readonly space = new Group()
+  private readonly drones = sentries()
+  private readonly streaks = tracers()
+  private readonly cross = sight(false)
+  private readonly marker = sight(true)
+  private readonly board: Board
+  private next = 0
+
+  constructor(renderer: WebGLRenderer) {
+    this.board = new Board(renderer, 1120, 164, 2.45)
+    const { mesh } = this.board
+    mesh.material.map!.colorSpace = SRGBColorSpace
+    mesh.material.onBeforeCompile = develops
+    mesh.renderOrder = 35
+    this.space.add(this.drones.hull, this.drones.shields, this.streaks.mesh)
+    this.root.add(this.space, this.cross, this.marker, mesh)
+  }
+
+  update(ship: Ship, rig: Rig, device: Device, inputs: FlightControls, dt: number) {
+    const { root, cross, marker, space, board } = this
+    const g = ship.weapons, km = rig.localKm
+    const vr = device === 'controller' || device === 'hand'
+    const width = vr ? 1 : Math.min(1, rig.camera.aspect)
+    const inverse = space.quaternion.copy(root.parent!.quaternion).invert()
+    space.position.subVectors(ship.position, rig.observer).applyQuaternion(inverse).divideScalar(km)
+    space.scale.setScalar(1 / km)
+    this.drones.update(g)
+    this.streaks.update(ship, rig)
+    const target = g.target
+    marker.visible = !!target && !g.result
+    if (target && marker.visible) {
+      const p = marker.position.copy(target.at)
+      if (!('shield' in target)) p.add(a.subVectors(ship.field!.host.position, ship.position))
+      p.applyQuaternion(inverse).divideScalar(km).add(space.position)
+      if (p.z >= 0 && !p.x && !p.y) p.x = 1
+      const reach = Math.max(Math.abs(p.x) / ((ship.external ? 0.55 : 0.418) * width), Math.abs(p.y) / (ship.external ? 0.52 : p.y < 0 ? 0.17 : 0.31))
+      const edge = reach > -p.z
+      marker.material.uniforms.edge!.value = edge
+      marker.material.uniforms.locked!.value = !!g.lock
+      marker.rotation.z = edge ? Math.atan2(p.y, p.x) : 0
+      if (edge) p.set(3 * p.x / reach, 3 * p.y / reach, -3)
+      marker.scale.setScalar(edge ? 0.10 : Math.max(target.radius * 1.44 / km, -p.z * 0.038))
+    }
+    cross.visible = !g.result
+    cross.material.uniforms.locked!.value = !!g.lock
+    cross.position.set(0, 0, -(g.bearing?.length() ?? 4) / km).applyQuaternion(ship.attitude).applyQuaternion(inverse).add(space.position)
+    cross.scale.setScalar(Math.max(0, -cross.position.z * 0.034))
+    const scale = vr ? 1.15 : Math.min(width * 1.55, Math.max(1, 820 / innerHeight))
+    board.mesh.position.set(0, ship.external && device !== 'touch' ? -1.32 : -0.81, -3)
+    board.mesh.scale.setScalar(scale)
+    this.next -= dt
+    if (this.next <= 0 || !root.visible) {
+      readout(board, ship, device, inputs)
+      this.next = 0.085
+    }
+    root.visible = true
+  }
+}

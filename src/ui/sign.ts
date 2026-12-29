@@ -94,6 +94,13 @@ export function sign(app: App) {
         sticks ? 'In binoculars, tilt the right stick up or down to zoom.' : 'In binoculars, pinch left to zoom and right to exit.',
         sticks ? 'A or X toggles the menu. B or Y returns to the bridge.' : 'Choose Board ship to return to the bridge.',
       ]
+      else if (app.ship?.weapons.selected) text = [
+        sticks ? 'X opens the menu. Right trigger fires along the bow. B switches weapons. Hold A to rise and left trigger to descend.'
+          : 'Pinch empty space with your right hand to fire. Pinch with your left to show or hide the menu.',
+        'Use Ops → Combat to start a drone drill or safe the weapons. Drones shoot back after your first shot.',
+        'Phasers strip shields. Aim at a hull to lock a torpedo. Burst lasers fire three shots.',
+        ...(app.ship.manualArcade ? ['Click the steering stick to face a drone. Strafe to dodge incoming fire.'] : []),
+      ]
       else if (guide?.lesson) text = [
         guide.heading, guide.text, 'Hide the menu to use the cockpit controls. Choose Seat to skip a step, end a lesson or start a new one.',
       ]
@@ -104,7 +111,7 @@ export function sign(app: App) {
         'Use Seat for flight lessons, turn speed or recentering.',
       ]
       else if (app.ship?.manualArcade && !app.ship.inspecting) text = [
-        'Arcade flight · Hide the menu with A or X to fly. Look around freely.',
+        'Hide the menu with A or X to fly. Open Ops → Combat for weapons and practice drones.',
         app.stage.vessel!.inputs.settings.swapSticks ? 'Right stick moves. Left steers.' : 'Left stick moves. Right steers.',
         'Click the steering stick to face the target. Right trigger to rise, left to descend.',
         'Right grip boosts. Release to slow down or squeeze the left grip to stop.',

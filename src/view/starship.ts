@@ -11,6 +11,7 @@ import { AU } from '../sim/world.ts'
 import { BridgeAudio } from './audio.ts'
 import { Armrests, blinders } from './armrests.ts'
 import { rocks } from './rocks.ts'
+import { CombatView } from './combat.ts'
 import { Chart, engineering } from './chart.ts'
 import { lightsAt, starColor } from './lighting.ts'
 import { bridge, cruiser, exhaust, kestrel, undercarriage } from './hull.ts'
@@ -192,6 +193,7 @@ export class Starship {
   readonly globe: Globe
   readonly fieldMap: FieldMap
   private readonly swarm = rocks()
+  private combat?: CombatView
   readonly audio = new BridgeAudio()
   readonly inputs = new FlightControls(!matchMedia('(prefers-reduced-motion: reduce)').matches)
   readonly guide = new FlightGuide(this.inputs)
@@ -224,7 +226,7 @@ export class Starship {
   private gear = 0
   private shutters = 0
 
-  constructor(renderer: WebGLRenderer, textures: Textures) {
+  constructor(private readonly renderer: WebGLRenderer, textures: Textures) {
     this.landscape = new Landscape(renderer)
     this.globe = new Globe(renderer, textures)
     this.fieldMap = new FieldMap(renderer)
@@ -430,13 +432,21 @@ export class Starship {
       }
     }
     this.swarm.update(pilot, eye.length(), light, this.time)
+    if (this.swarm.mesh.visible) this.swarm.mesh.position.subVectors(pilot.position, rig.observer).applyQuaternion(this.swarm.mesh.quaternion).divideScalar(rig.localKm)
+    if (pilot.weapons.selected) {
+      if (!this.combat) {
+        this.combat = new CombatView(this.renderer)
+        root.add(this.combat.root)
+      }
+      this.combat.update(pilot, rig, device, this.inputs, dt)
+    } else if (this.combat) this.combat.root.visible = false
     this.helmet.update(pilot, headset, rig.camera, light, dt)
     light.applyQuaternion(inverse.copy(pilot.attitude).invert())
 
     // The pilot's pose and all touch targets stay fixed. Only the dash and chassis vibrate.
     const air = Math.min(1, pilot.systems.space.pressure / 100000)
     this.rumble = this.vibration && !pilot.paused && !pilot.secured && !pilot.impact && !pilot.interior && !pilot.planner && !pilot.planning
-      ? Math.min(1, 0.75 * power + 0.55 * air + (this.gear > 0 && this.gear < 1 ? 0.19 : 0)) : 0
+      ? Math.max(pilot.weapons.vibration, Math.min(1, 0.75 * power + 0.55 * air + (this.gear > 0 && this.gear < 1 ? 0.19 : 0))) : 0
     const vibration = this.rumble * (Math.sin(this.time * 87) * 0.0014 + Math.sin(this.time * 43) * 0.00072)
     helm.position.y = vibration
     panel.mesh.position.set(0, -0.529 + vibration, -0.989)
@@ -449,12 +459,12 @@ export class Starship {
     const ratio = vr ? 1 : Math.min(1, aspect / 1.6)
     const portrait = !vr && aspect < 0.78
     const size = portrait ? Math.min(1, aspect * 1.65) : ratio
-    display.mesh.visible = !pilot.interior && !pilot.planner && pilot.instruments && helm.visible && !(portrait && pilot.chart)
+    display.mesh.visible = !pilot.interior && !pilot.planner && pilot.instruments && helm.visible && !(portrait && (pilot.chart || pilot.weapons.selected))
     display.mesh.scale.setScalar(size)
     display.mesh.rotation.y = portrait ? 0 : 0.38
     display.mesh.position.set(portrait ? 0 : -0.716 * ratio, -0.024, -0.984)
     const { chart, systems } = this
-    systems.mesh.visible = !pilot.interior && !pilot.planner && pilot.chart && helm.visible
+    systems.mesh.visible = !pilot.interior && !pilot.planner && pilot.chart && helm.visible && !(portrait && pilot.weapons.selected)
     chart.lab = pilot.lab.open
     chart.root.visible = systems.mesh.visible && !chart.lab
     systems.mesh.scale.setScalar(size)
@@ -485,7 +495,7 @@ export class Starship {
     jump.material.uniforms.time!.value = pilot.jumpTime || this.travel
     jump.material.uniforms.cruise!.value = cruise
     jump.renderOrder = cruise ? -1 : 20
-    nav.visible = !pilot.interior && !pilot.planner && !pilot.jumpTime && !pilot.impact && !pilot.secured
+    nav.visible = !pilot.weapons.selected && !pilot.interior && !pilot.planner && !pilot.jumpTime && !pilot.impact && !pilot.secured
     this.nose.visible = nav.visible && !pilot.external
     const tracked = pilot.docking?.target ?? pilot.contact
     const pin = tracked ? null : pilot.waypoint

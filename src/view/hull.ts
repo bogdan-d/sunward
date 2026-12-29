@@ -127,9 +127,27 @@ export function parts() {
   return { add, box, oval, geometry, mesh }
 }
 
+// Port and starboard share a mount. Keep the emitter faces registered with the beams in chase view.
+export const banks = {
+  Asteria: new Vector3(0.59, 0.116, -1.417),
+  Kestrel: new Vector3(0.41, 0.107, -1.314),
+}
+
+function emitters({ x, y, z }: Vector3, { add, box }: ReturnType<typeof parts>) {
+  for (const sign of [-1, 1]) {
+    box(graphite, sign * x, y - 0.023, z + 0.104, 0.14, 0.076, 0.236)
+    box(steel, sign * x, y + 0.01, z + 0.13, 0.1, 0.066, 0.18)
+    for (const [radius, depth, tint] of [[0.048, 0.078, bronze], [0.039, 0.046, ink], [0.025, 0.026, ember]] as const) {
+      add(new CylinderGeometry(radius, radius, 0.055, 12).rotateX(Math.PI / 2).translate(sign * x, y, z + depth), tint)
+    }
+  }
+}
+
 /** Asteria, a survey cruiser with a terraced forward deck and split drive booms. Bow points down −Z. */
 export function cruiser() {
-  const { add, box, oval, mesh } = parts()
+  const hull = parts()
+  const { add, box, oval, mesh } = hull
+  emitters(banks.Asteria, hull)
   const deck = (c: number, r: number, y: number, h: number) =>
     add(new CylinderGeometry(r * 0.96, r, h, 80).scale(1, 1, 0.88).translate(0, y, -0.71), c)
   deck(steel, 0.98, 0, 0.102)
@@ -216,7 +234,9 @@ export function cruiser() {
 
 /** A short lifting body with canted stabilizers and a pressure hatch between the drives. */
 export function kestrel() {
-  const { add, oval, box, mesh } = parts()
+  const hull = parts()
+  const { add, oval, box, mesh } = hull
+  emitters(banks.Kestrel, hull)
   const drum = (c: number, x: number, y: number, z: number, a: number, b: number, h: number) =>
     add(new CylinderGeometry(a, b, h, 24).rotateX(Math.PI / 2).translate(x, y, z), c)
   oval(graphite, 0, -0.02, 0, 0.646, 0.291, 1.585)

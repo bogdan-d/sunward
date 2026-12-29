@@ -7,11 +7,12 @@ import { LIGHT_SPEED } from '../sim/relativity.ts'
 import type { Ship } from '../sim/ship.ts'
 import type { Scan } from '../sim/survey.ts'
 import { percent } from '../sim/systems.ts'
+import { WEAPONS } from '../sim/weapons.ts'
 import { day, distance, h, mark, number } from './dom.ts'
 import { arrival } from './systems.ts'
 import { recoilReport } from './stellar.ts'
 
-interface Control { text: string; press: () => void; on?: boolean }
+interface Control { text: string; press: () => void; on?: boolean; dismiss?: boolean }
 interface Page {
   title: string
   readout: string
@@ -222,7 +223,29 @@ function blackHoleStudy(ship: Ship): Page {
   }
 }
 
-const pages = ['Traffic', 'Science', 'Missions', 'Physics'] as const
+function combat(ship: Ship): Page {
+  const guns = ship.weapons
+  const block = ship.paused ? 'Resume flight to arm weapons.' : guns.block
+  const entries = block ? [] : WEAPONS.map(text => ({ text, on: guns.selected === text, press: () => guns.select(text) }))
+  const actions: Control[] = []
+  if (!block && !guns.drillBlock) actions.push({
+    text: guns.result ? 'Retry drill' : guns.drill ? 'End drill' : 'Start drone drill',
+    press: () => guns.toggleDrill(), dismiss: !guns.drill || !!guns.result,
+  })
+  if (guns.selected) actions.push({ text: 'Safe weapons', press: () => guns.safe() })
+  const info = guns.selected === 'Phasers' ? 'Hold to strip shields. Release to cool the emitters.'
+    : guns.selected === 'Photon torpedoes' ? 'Lock on before launch. A direct hit breaks an unshielded hull.'
+    : guns.selected === 'Burst lasers' ? 'Fire three quick shots per burst. Keep the nose on target.'
+    : 'Choose a weapon or start a drill. Drones return fire after your first shot.'
+  return {
+    title: guns.result || guns.selected || 'Weapons safe', entries, actions,
+    readout: guns.drill ? guns.remaining + ' drones left · Guard ' + guns.guard + '%' : 'Practice drones and Vesta field rocks only',
+    stats: guns.selected ? [['Status', guns.status], ['Heat', percent(guns.heat)]] : undefined,
+    tip: block || guns.drillBlock || info,
+  }
+}
+
+const pages = ['Traffic', 'Science', 'Missions', 'Physics', 'Combat'] as const
 
 export class Operations {
   private page: typeof pages[number] = 'Traffic'
@@ -233,7 +256,7 @@ export class Operations {
   read(ship: Ship) {
     const tabs = pages.map(text => ({ text, on: this.page === text, press: () => { this.page = text; this.monitor = false } }))
     const content = this.page === 'Science' ? this.science(ship) : this.page === 'Missions' ? this.missions(ship)
-      : this.page === 'Physics' ? this.physics(ship) : traffic(ship)
+      : this.page === 'Physics' ? this.physics(ship) : this.page === 'Combat' ? combat(ship) : traffic(ship)
     return { ...content, tabs, page: this.page }
   }
 
@@ -379,7 +402,7 @@ export function operationsMenu(app: App, close: () => void) {
       if (row.textContent !== b.text) row.textContent = b.text
       row.onclick = () => {
         b.press()
-        if (app.ship?.docking?.manual || app.ship?.planner) close()
+        if (b.dismiss || app.ship?.docking?.manual || app.ship?.planner) close()
         // A second click may come before the next telemetry refresh. Retarget the controls now.
         next = 0
         tick()
@@ -406,6 +429,7 @@ export function operationsMenu(app: App, close: () => void) {
       Science: ['Instrument', 'Science log'],
       Missions: app.ship.missions.active ? ['Objective', 'Assignment'] : ['Expeditions', 'Rescues'],
       Physics: ['Current flight', 'New encounter'],
+      Combat: ['Arm weapon', 'Training'],
     } as const
     const [left, right] = labels[menu.page]
     controls(entries, left, menu.entries)

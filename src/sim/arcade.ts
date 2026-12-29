@@ -74,7 +74,8 @@ export class ArcadeFlight {
 
   /** Bring the marker to the nose without rolling, even when it starts behind us. */
   face(ship: Ship, dt: number, rate = 1) {
-    const to = ship.targetBearing(wish).normalize().applyQuaternion(rotation.copy(ship.attitude).invert())
+    const to = ship.weapons.bearing ? wish.copy(ship.weapons.bearing) : ship.targetBearing(wish)
+    to.normalize().applyQuaternion(rotation.copy(ship.attitude).invert())
     to.applyAxisAngle(right, this.pitch)
     const yaw = Math.abs(to.x) + Math.abs(to.z) < 1e-8 ? 0 : Math.atan2(-to.x, -to.z)
     const pitch = Math.asin(MathUtils.clamp(to.y, -1, 1)) - this.pitch
@@ -126,7 +127,7 @@ export class ArcadeFlight {
       }
     }
     this.rotating = ground?.host === this.frame && ground.height < 50
-    return Math.max(0, Math.min(gap, ship.field?.nearest ?? Infinity))
+    return Math.max(0, Math.min(gap, ship.field?.nearest ?? Infinity, ship.weapons.pace))
   }
 
   /** Stick response, braking and the distance covered use wall time, even at 100×. */

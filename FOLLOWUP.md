@@ -1,6 +1,54 @@
 # Sunward follow-up
 
-Use this checklist for planned features and outstanding checks. Add new work under the relevant phase and tick items as they ship.
+Use this checklist for planned features and outstanding checks. Add new work under the relevant phase and tick items as they ship. Keep challenges optional, preserve free exploration and check new effects against the Quest 3 performance baseline.
+
+## Space combat
+
+- [x] Equip the ship with sustained phasers, guided photon torpedoes and burst lasers. Give each weapon a distinct firing pattern, sound and cockpit readout.
+- [x] Let pilots engage practice drones and break up the rocks in the Vesta field. Keep controls available on desktop and in VR.
+- [ ] Verify aiming, comfort, cockpit controls and frame times on a physical headset.
+
+## Flight and exploration
+
+### Arcade flight challenges
+
+- [ ] Mark a lunar course along crater rims and valleys. Add optional timing, personal records, difficulty settings and instant restarts.
+- [ ] Add a moving asteroid slalom, a run through Saturn’s ring ice and a canyon course through Valles Marineris.
+- [ ] Build courses around gravity assists and let pilots race a ghost of their best flight.
+
+### Atmospheric flight and weather
+
+- [ ] Follow the transition from orbit to the surface through cloud layers, turbulence, wind and reentry plasma. Extend the existing drag model for atmospheric flight and keep Arcade easy to steer.
+- [ ] Add Earth’s storms, lightning, oceans and sunsets. Extend Mars’s dust effects with dust devils and local storm fronts.
+- [ ] Fly into Jupiter’s Great Red Spot, descend through Venus’s clouds, cross Titan’s methane lakes in the rain and follow Neptune’s dark storms.
+- [ ] Explore solar prominences and coronal loops up close. Budget cloud and plasma effects separately for desktop and VR.
+
+### Surface discoveries
+
+- [ ] Add local geological features, lunar lava tubes, active volcanoes on Io, geysers on Enceladus and shifting ice on Europa.
+- [ ] Find historic landing sites and abandoned probes. Deploy a reconnaissance drone and place scientific instruments near discoveries.
+- [ ] Link fieldwork to the sample collection and shipboard analysis in Phase 14.
+- [ ] Explore drilling through Europa’s ice and deploying a submarine into a model subsurface ocean.
+
+### Cinematic cameras
+
+- [ ] Add a free camera with adjustable field of view, fixed viewpoints and mounts for planets, spacecraft, asteroids and thrown objects.
+- [ ] Set camera keyframes, replay events from different viewpoints and export high-resolution stills and video.
+
+## Physics and missions
+
+### Planetary defense
+
+- [ ] Discover an incoming asteroid, forecast the impact time and location, then plan an interception mission.
+- [ ] Compare a kinetic impactor, a gravity tractor and fragmentation. Let the simulation determine which fragments still reach the planet.
+- [ ] Follow entry, impact and climate effects. Compare each intervention against an untouched timeline.
+
+### Cosmic physics
+
+- [ ] Add a light travel time view that shows events as their light reaches each observer. Keep apparent positions separate from the physics calculation.
+- [ ] Extend black hole passes to rotating holes, frame dragging and improved lensing. Explore Doppler shifts and aberration during fast flights.
+- [ ] Model neutron star mergers with expanding ejecta and gravitational wave signals.
+- [ ] Explore nebula collapse and star formation, then galaxy encounters at a larger scale.
 
 ## Phase 13 — Life outside the ship
 
@@ -31,23 +79,29 @@ Start with 13A and 13B so a pilot can walk from Asteria’s captain’s chair th
 - [ ] Approach a station, dock and walk from Asteria through the docking corridor and airlock without a loading screen.
 - [ ] Explore observation decks, hangars, engineering sections and living quarters.
 - [ ] Simulate artificial gravity in rotating stations.
-- [ ] Refuel, repair and resupply Asteria while docked.
+- [ ] Connect the existing docking services to walkable repair, refuelling and resupply areas.
 
 ## Phase 14 — A persistent universe
 
-- [ ] Preserve ships, stations and deployed equipment between visits.
-- [ ] Build research outposts and orbital infrastructure.
+- [ ] Preserve a fleet of ships, stations and deployed equipment between visits.
+- [ ] Build research outposts, space stations and a network of settlements.
 - [ ] Deploy satellites, probes and telescopes.
 - [ ] Collect physical samples and analyse them aboard Asteria.
-- [ ] Connect resource extraction to cargo transport and supply missions.
+- [ ] Offer optional mining, cargo transport and supply missions between worlds.
 
 ## Phase 15 — Beyond the Solar System
 
 - [ ] Add nearby star systems and their known exoplanets.
-- [ ] Plan interstellar journeys on a three-dimensional galactic map.
+- [ ] Plan interstellar journeys on a navigable three-dimensional map of the Milky Way and configure long-range warp travel.
 - [ ] Model relativistic travel and time dilation during interstellar flights.
 - [ ] Make binary stars, pulsars, neutron stars and black holes destinations for exploration.
-- [ ] Generate planetary systems consistent with their host stars.
+- [ ] Generate planetary systems consistent with their host stars, including multiple-star systems. Leave room for rogue planets between stars.
+- [ ] Keep a discovery catalogue of visited systems and surveyed worlds.
+
+## Multiplayer exploration
+
+- [ ] Share a solar system between desktop and VR players. Fly separate ships or split piloting, navigation and engineering duties aboard Asteria.
+- [ ] Coordinate rescues and spacewalks, and run physics experiments together.
 
 ## Open verification and performance work
 

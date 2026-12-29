@@ -93,6 +93,25 @@ function hardware(ctx: AudioContext) {
   return buffer
 }
 
+/** A pulsing emitter loop, a descending tube discharge, a sharp pulse and a shield impact. */
+function armament(ctx: AudioContext) {
+  const hz = ctx.sampleRate, buffer = ctx.createBuffer(1, hz * 4, hz), wave = buffer.getChannelData(0)
+  let low = 0, mid = 0
+  for (let i = 0; i < hz; i++) {
+    const t = i / hz, a = t * 2 * Math.PI, noise = Math.random() - 0.5
+    low += 0.016 * (noise - low)
+    mid += 0.19 * (noise - mid)
+    const attack = Math.min(1, 360 * t)
+    wave[i] = (0.25 + 0.065 * Math.sin(17 * a)) * Math.sin(264 * a + 1.4 * Math.sin(59 * a)) +
+      0.14 * Math.sin(528 * a + 0.7 * Math.sin(19 * a)) + 0.33 * mid
+    wave[i + hz] = attack * (Math.exp(-5 * t) * (0.5 * Math.sin(a * 54 + 136 * (1 - Math.exp(-13 * t))) + 2.8 * low) +
+      0.28 * Math.exp(-7 * t) * Math.sin(a * 276 + 240 * (1 - Math.exp(-21 * t))))
+    wave[i + 2 * hz] = attack * Math.exp(-28 * t) * (0.58 * Math.sin(230 * (1 - Math.exp(-41 * t)) + a * 153) + 0.27 * noise)
+    wave[i + 3 * hz] = attack * (Math.exp(-6 * t) * (4.8 * low + 0.38 * Math.sin(a * (80 - 44 * t))) + mid * Math.exp(-21 * t))
+  }
+  return buffer
+}
+
 /** Place sources in the listener's frame so orbital speed does not affect the sound. */
 function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
   const main = ctx.createGain(), background = ctx.createGain()
@@ -110,6 +129,9 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
   const impulse = bed(ctx, effects, jets.node, 10.5, 7)
   const tremor = bed(ctx, effects, aft.node, 10.5, 7)
   const electrical = bed(ctx, effects, console.node, 0.1, 5)
+  let guns: AudioBuffer | undefined, beam: ReturnType<typeof bed> | undefined
+  let listening: Ship | undefined
+  let launches = 0, lasers = 0, hits = 0, explosions = 0
   let wheels: ReturnType<typeof traction> | undefined
   let speaking: AudioBufferSourceNode | null = null, pending: Announcement | null = 'online'
   let alarm = 0, next = 0
@@ -155,6 +177,25 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
     const t = ctx.currentTime
     if (t < next) return
     next = t + 0.03
+    const w = ship.weapons
+    if (w.selected) {
+      guns ??= armament(ctx)
+      beam ??= bed(ctx, guns, switches.node, 0, 1)
+      beam(t, w.beaming ? 0.32 : 0, 0.93 + w.heat * 0.26)
+      if (ship === listening) {
+        if (w.launches > launches) play(guns, switches.node, 1, 0.98, 0.65)
+        if (w.lasers > lasers) play(guns, switches.node, 2, 0.28, 0.48)
+        if (w.hits > hits || w.explosions > explosions) play(guns, gearBay.node, 3, 0.96, w.hits > hits ? 0.78 : 0.48)
+      }
+    } else if (beam) {
+      beam.stop()
+      beam = undefined
+    }
+    listening = ship
+    launches = w.launches
+    lasers = w.lasers
+    hits = w.hits
+    explosions = w.explosions
     if (ship.driving) {
       if (!wheels) {
         smooth(main.gain, 0, t)

@@ -1,0 +1,408 @@
+import { Vector3 } from 'three'
+import type { Field } from './field.ts'
+import type { Ship } from './ship.ts'
+
+export const WEAPONS = ['Phasers', 'Photon torpedoes', 'Burst lasers'] as const
+export const RANGE = 80, LASER_SPEED = 36
+export type Weapon = typeof WEAPONS[number]
+type Trigger = 'key' | 'mouse' | 'gamepad' | 'touch' | 'controller' | 'pinch'
+type Rock = Field['rocks'][number]
+export interface Drone {
+  at: Vector3
+  radius: number
+  shield: number
+  hull: number
+  flash: number
+  reload: number
+  lane: number
+}
+type Target = Drone | Rock
+interface Bolt {
+  kind: 'Photon torpedoes' | 'Burst lasers' | 'Return fire'
+  at: Vector3
+  velocity: Vector3
+  guide?: Target
+  life: number
+}
+interface Flash {
+  at: Vector3
+  kind: 'Shield' | 'Impact' | 'Explosion'
+  age: number
+  size: number
+}
+const origin = new Vector3(), nose = new Vector3(), aim = new Vector3(), offset = new Vector3()
+const centre = new Vector3(), path = new Vector3(), drift = new Vector3(), relative = new Vector3()
+
+// First contact along a unit ray. Use the same test for a sustained beam and each swept bolt.
+function entry(from: Vector3, direction: Vector3, at: Vector3, radius: number) {
+  relative.subVectors(at, from)
+  const c = relative.lengthSq() - radius * radius
+  if (c <= 0) return 0
+  const forward = relative.dot(direction)
+  const chord = forward * forward - c
+  return forward > 0 && chord >= 0 ? forward - Math.sqrt(chord) : Infinity
+}
+
+/** Ranges in km in a frame coasting with the pilot. Only practice targets participate in combat. */
+export class Weapons {
+  selected: Weapon | null = null
+  readonly drones: Drone[] = []
+  readonly bolts: Bolt[] = []
+  readonly flashes: Flash[] = []
+  readonly beam = new Vector3()
+  beaming = false
+  blockedBy = ''
+  lock?: Target
+  private focus?: Drone
+  get bearing() { return this.focus?.at }
+  get target() { return this.lock ?? this.focus }
+  get drill() { return this.drones.length > 0 }
+  get result() { return !this.drill ? '' : !this.guard ? 'Shields down' : this.remaining ? '' : 'Drill complete' }
+  get remaining() { return this.drones.reduce((n, d) => n + Number(d.hull > 0), 0) }
+  get pace() { return this.drill ? 2 : Infinity }
+  get vibration() {
+    if (!this.selected) return 0
+    if (this.hit > 0) return 0.8
+    if (this.torpedo > 1.2) return 0.6
+    return this.beaming ? 0.18 : this.rounds ? 0.32 : 0
+  }
+  guard = 100
+  hit = 0
+  heat = 0
+  hot = false
+  torpedo = 0
+  private burst = 0
+  private rounds = 0
+  private pulse = 0
+  private engaged = false
+  private readonly held = new Set<Trigger>()
+  private tap = false
+  private readonly right = new Vector3()
+  private readonly up = new Vector3()
+  private readonly coast = new Vector3()
+  time = 0
+  launches = 0
+  lasers = 0
+  explosions = 0
+  hits = 0
+
+  constructor(private readonly ship: Ship) {}
+
+  get block() {
+    const s = this.ship
+    if (s.impact || s.systems.offline || s.systems.lost) return 'Recover the ship first.'
+    if (s.walker || s.interior || s.planning || s.planner) return 'Return to the helm.'
+    if (s.jumpTime || s.drive.active) return 'Finish the jump or exit warp.'
+    if (s.secured || s.docking) return 'Clear the landing site or station first.'
+    return ''
+  }
+
+  get drillBlock() {
+    return this.block || ((this.ship.ground?.height ?? this.ship.clearance) < 8 ? 'Climb to 8 km to deploy drones.' : '')
+  }
+
+  get status() {
+    if (!this.selected) return 'Safe'
+    if (this.result) return 'Standby'
+    if (this.blockedBy) return 'Hold fire'
+    if (this.hot) return 'Cooling'
+    if (this.beaming) return 'Firing'
+    if (this.selected === 'Photon torpedoes' && this.torpedo > 0) return 'Reload ' + this.torpedo.toFixed(1) + ' s'
+    if (this.selected === 'Burst lasers' && this.burst > 0) return this.rounds ? 'Firing' : 'Cycling'
+    return this.lock ? 'Locked' : 'Ready'
+  }
+
+  select(weapon: Weapon) {
+    if (this.block || this.ship.paused || this.selected === weapon) return
+    this.beaming = this.tap = false
+    this.pulse = this.rounds = 0
+    this.selected = weapon
+    this.lock = undefined
+  }
+
+  cycle() {
+    this.select(WEAPONS[this.selected ? (WEAPONS.indexOf(this.selected) + 1) % WEAPONS.length : 0]!)
+  }
+
+  fire(down: boolean, source: Trigger = 'key') {
+    if (!down) this.held.delete(source)
+    else if (this.selected && !this.ship.paused && !this.held.has(source)) {
+      this.held.add(source)
+      this.tap = true
+    }
+  }
+
+  release() {
+    this.held.clear()
+    this.beaming = this.tap = false
+    this.pulse = this.rounds = 0
+  }
+
+  safe() {
+    this.release()
+    if (this.drill) this.ship.arcade.facing = false
+    this.selected = null
+    this.blockedBy = ''
+    this.lock = this.focus = undefined
+    this.drones.length = this.bolts.length = this.flashes.length = this.targets.length = 0
+    this.hit = 0
+  }
+
+  toggleDrill() {
+    if (this.drill && !this.result) return this.safe()
+    if (this.drillBlock || this.ship.paused) return
+    const weapon = this.selected ?? WEAPONS[0]
+    this.safe()
+    this.select(weapon)
+    const { attitude, velocity } = this.ship
+    this.coast.copy(velocity)
+    this.right.set(1, 0, 0).applyQuaternion(attitude)
+    this.up.set(0, 1, 0).applyQuaternion(attitude)
+    this.guard = 100
+    this.time = 0
+    this.engaged = false
+    // Kestrel leaves the aft hatch looking directly at Asteria. Deploy around the silhouette.
+    const occupied = this.trafficAhead(nose.set(0, 0, -1).applyQuaternion(attitude), 5)
+    for (const lane of [0, -1, 1]) {
+      const at = occupied ? new Vector3(lane ? -1.86 : 1.36, lane * 0.74 - 0.18, lane ? -4.7 : -3.4)
+        : new Vector3(lane * 1.28, lane * 0.3, lane ? -4.7 : -3.4)
+      at.applyQuaternion(attitude)
+      this.drones.push({ at, radius: 0.18, shield: 60, hull: 100, flash: 0, reload: 1.8 + this.drones.length * 1.1, lane })
+    }
+    this.focus = this.drones[0]
+  }
+
+  private readonly targets: Target[] = []
+  private trafficAhead(direction: Vector3, limit: number) {
+    const s = this.ship
+    for (let i = -1; i < s.traffic.length; i++) {
+      const craft = i < 0 ? s.mothership : s.traffic[i]
+      if (!craft || craft.lost || craft.range(s) > limit + craft.clearance) continue
+      const at = centre.subVectors(craft.position, s.position)
+      if (at.dot(direction) > 0 && entry(origin, direction, at, craft.clearance * 0.5) <= limit) return craft.name
+    }
+    return ''
+  }
+
+  private location(t: Target) {
+    return 'shield' in t ? t.at : centre.addVectors(t.at, offset)
+  }
+
+  private acquire() {
+    this.focus = this.lock = undefined
+    const cone = this.selected === 'Photon torpedoes' ? 0.21 : this.selected === 'Phasers' ? 0.062 : 0.025
+    let best = Infinity, closest = -Infinity
+    for (const t of this.targets) {
+      if (!t.radius || t.hull <= 0) continue
+      const at = this.location(t)
+      const range = at.length()
+      const alignment = nose.dot(at) / (range || 1)
+      if ('shield' in t && alignment > closest) {
+        this.focus = t
+        closest = alignment
+      }
+      if (range > RANGE || alignment <= 0) continue
+      const miss = Math.sqrt(Math.max(0, 1 - alignment * alignment)) - t.radius / range
+      // Prefer a direct hit on the nearest surface to any assisted shot.
+      const score = Math.max(0, miss) + range * 0.00001
+      if (miss <= cone && score < best) {
+        best = score
+        this.lock = t
+      }
+    }
+    aim.copy(this.lock ? this.location(this.lock) : nose)
+    const limit = this.lock ? aim.length() : RANGE
+    aim.normalize()
+    this.blockedBy = this.trafficAhead(this.selected === 'Photon torpedoes' ? nose : aim, limit)
+    if (this.blockedBy) this.lock = undefined
+  }
+
+  private distance = 0
+  private trace(from: Vector3, direction: Vector3, length: number) {
+    this.distance = length
+    let hit: Target | undefined
+    for (const t of this.targets) {
+      if (t.hull <= 0 || !t.radius) continue
+      const d = entry(from, direction, this.location(t), t.radius)
+      if (d <= this.distance) {
+        this.distance = d
+        hit = t
+      }
+    }
+    // A planet can occlude the range, but firing doesn't modify the orbital simulation.
+    const { ground, position } = this.ship
+    if (ground && ground.height < RANGE * 2) {
+      const d = entry(from, direction, centre.subVectors(ground.host.position, position), ground.host.body.radius)
+      if (d < this.distance) {
+        this.distance = d
+        return
+      }
+    }
+    return hit
+  }
+
+  private flash(at: Vector3, kind: Flash['kind'], size: number) {
+    if (this.flashes.length >= 24) this.flashes.shift()
+    this.flashes.push({ at: at.clone(), kind, size, age: 0 })
+  }
+
+  private damage(target: Target, point: Vector3, shields: number, hull: number) {
+    const shielded = 'shield' in target && target.shield > 0
+    if ('shield' in target) {
+      target.flash = 0.16
+      const stopped = Math.min(shields, target.shield)
+      target.shield -= stopped
+      hull *= 1 - stopped / shields
+    }
+    target.hull = Math.max(0, target.hull - hull)
+    if (!target.hull) {
+      this.explosions++
+      this.flash(this.location(target), 'Explosion', target.radius)
+      if (!('shield' in target)) target.radius = 0
+    } else if (!this.beaming || !this.flashes.some(f => f.age < 0.075)) {
+      this.flash(point, shielded ? 'Shield' : 'Impact', 0.085)
+    }
+  }
+
+  private dronesStep(dt: number) {
+    for (const d of this.drones) {
+      if (!d.hull) continue
+      d.flash = Math.max(0, d.flash - dt)
+      // Launch at the beginning of the step, before sweeping both the ship and the bolt.
+      if (this.engaged && !this.result && (d.reload -= dt) <= 0) {
+        this.bolts.push({ kind: 'Return fire', at: d.at.clone(), velocity: d.at.clone().setLength(-3.1), life: 4 })
+        d.reload += 3.8
+      }
+      d.at.sub(drift)
+      if (!this.engaged || this.result) continue
+      // Strafe across the original approach, pursuing the pilot if they leave the formation.
+      const phase = this.time + d.lane * 2.4
+      d.at.addScaledVector(this.right, Math.cos(phase) * dt * (d.lane ? 0.34 : 0.11))
+        .addScaledVector(this.up, Math.sin(phase * 1.4) * dt * 0.12)
+      const r = d.at.length()
+      if (r > 5 || r < 2) d.at.setLength(r + ((r > 5 ? 5 : 2) - r) * (1 - Math.exp(-dt * 2)))
+    }
+  }
+
+  private advanceBolts(dt: number) {
+    for (let i = this.bolts.length - 1; i >= 0; i--) {
+      const b = this.bolts[i]!
+      const { at, velocity, guide } = b
+      const elapsed = Math.min(dt, b.life)
+      const incoming = b.kind === 'Return fire'
+      b.life -= elapsed
+      // Translate outgoing shots to the same frame as the moving targets before guidance.
+      if (!incoming) at.sub(drift)
+      if (guide?.hull && guide.radius) {
+        path.subVectors(this.location(guide), at).setLength(velocity.length())
+        velocity.lerp(path, 1 - Math.exp(-elapsed * 10)).setLength(8)
+      }
+      path.copy(velocity).multiplyScalar(elapsed)
+      if (incoming) path.addScaledVector(drift, -elapsed / dt)
+      const length = path.length()
+      path.normalize()
+      if (incoming) {
+        if (entry(at, path, origin, 0.25) <= length) {
+          this.guard = Math.max(0, this.guard - 12)
+          this.hit = 0.38
+          this.hits++
+          b.life = 0
+        }
+        at.addScaledVector(path, length)
+      } else {
+        const target = this.trace(at, path, length)
+        at.addScaledVector(path, this.distance)
+        if (target || this.distance < length) {
+          b.life = 0
+          if (b.kind === 'Photon torpedoes') {
+            this.flash(at, 'Impact', 0.32)
+            if (target) this.damage(target, at, 48, 150)
+            for (const other of this.targets) {
+              if (other === target || !other.hull || !other.radius) continue
+              const scale = 1 - Math.max(0, this.location(other).distanceTo(at) - other.radius) / 0.85
+              if (scale > 0) this.damage(other, at, 38 * scale, 80 * scale)
+            }
+          } else if (target) this.damage(target, at, 18, 30)
+        }
+      }
+      if (b.life <= 0) this.bolts.splice(i, 1)
+    }
+  }
+
+  private shoot(dt: number) {
+    const pressed = this.tap || this.held.size > 0
+    if (this.tap && this.selected === 'Phasers') this.pulse = 0.13
+    this.tap = false
+    this.beaming = false
+    if (this.hot || this.result || this.blockedBy) {
+      this.pulse = this.rounds = 0
+      return
+    }
+    if (this.selected === 'Phasers' && (pressed || this.pulse > 0)) {
+      this.beaming = true
+      this.pulse -= dt
+      this.heat += dt * 0.51
+      const target = this.trace(origin, aim, RANGE)
+      this.beam.copy(aim).multiplyScalar(this.distance)
+      if (target) this.damage(target, this.beam, 135 * dt, 61 * dt)
+    } else if (this.selected === 'Photon torpedoes' && pressed && !this.torpedo) {
+      this.bolts.push({ kind: this.selected, at: new Vector3(), velocity: nose.clone().multiplyScalar(8), guide: this.lock, life: RANGE / 8 })
+      this.launches++
+      this.torpedo = 1.35
+      this.heat += 0.25
+    } else if (this.selected === 'Burst lasers' && (pressed || this.rounds) && !this.burst) {
+      if (!this.rounds) this.rounds = 3
+      this.bolts.push({ kind: this.selected, at: new Vector3(), velocity: aim.clone().multiplyScalar(LASER_SPEED), life: RANGE / LASER_SPEED })
+      this.lasers++
+      this.burst = --this.rounds ? 0.085 : 0.43
+      this.heat += 0.063
+    } else return
+    this.engaged = true
+    if (this.heat >= 1) {
+      this.heat = 1
+      this.hot = true
+      this.pulse = this.rounds = 0
+    }
+  }
+
+  step(dt: number, before?: Vector3 | null) {
+    if (this.selected && (this.block || this.drill && this.drillBlock)) this.safe()
+    if (!this.selected && !this.heat && !this.torpedo && !this.burst) return
+    this.heat = Math.max(0, this.heat - dt * (this.hot ? 0.39 : 0.21))
+    if (this.heat < 0.26) this.hot = false
+    this.torpedo = Math.max(0, this.torpedo - dt)
+    this.burst = Math.max(0, this.burst - dt)
+    if (!this.selected) return
+    this.time += dt
+    this.hit = Math.max(0, this.hit - dt)
+    const s = this.ship
+    nose.set(0, 0, -1).applyQuaternion(s.attitude)
+    this.targets.length = 0
+    this.targets.push(...this.drones)
+    // Share orbital drift, retaining actual pilot displacement for dodges. The field
+    // has a moving origin of its own, so use Vesta-relative positions for that frame.
+    drift.copy(s.arcade.velocity).multiplyScalar(dt)
+    if (this.drill && !s.arcadeMode) drift.subVectors(s.velocity, this.coast).multiplyScalar(dt)
+    if (s.field?.visible) {
+      offset.subVectors(s.field.host.position, s.position)
+      if (before) drift.addVectors(offset, before).negate()
+      this.targets.push(...s.field.rocks)
+    }
+    for (let i = this.flashes.length - 1; i >= 0; i--) {
+      const f = this.flashes[i]!
+      f.at.sub(drift)
+      f.age += dt
+      if (f.age > (f.kind === 'Explosion' ? 0.72 : 0.24)) this.flashes.splice(i, 1)
+    }
+    this.dronesStep(dt)
+    this.advanceBolts(dt)
+    this.acquire()
+    this.shoot(dt)
+    if (this.lock && !this.lock.hull) this.acquire()
+    if (this.result) {
+      this.bolts.length = 0
+      this.ship.arcade.facing = false
+      this.release()
+    }
+  }
+}

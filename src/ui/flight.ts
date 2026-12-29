@@ -189,7 +189,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
   const auto = action('Autopilot', 'Choose a flight plan', () => show(orders))
   const experiments = action('Lab', 'Experiment in flight', () => show(lab))
   const saved = action('Saves', 'Save or restore a flight on this device', () => show(files.element))
-  const operations = action('Ops', 'Traffic, science, missions and flight physics', () => show(ops.element))
+  const operations = action('Ops', 'Traffic, science, missions, physics and combat', () => show(ops.element))
   const engineering = action('Systems', 'Ship systems and environmental sensors', () => show(systems))
   const handbook = flightManual(app, () => show())
   const status = h('div', { class: 'flight-status', attr: { role: 'status' } })
@@ -213,6 +213,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
   const element = h('section', { class: 'flight', hidden: true, tabIndex: -1, attr: { 'aria-label': 'Flight deck' } },
     bar, helm, orders, systems, lab, files.element, ops.element, handbook.help, handbook.intro, handbook.strip, status, surface, cabin, suit.bar, suit.drive, suit.map, guidance, picker.element, editor.element)
   let touch: HTMLButtonElement[] | undefined
+  let fire: HTMLButtonElement | undefined
   if (FINGERS) {
     const press = (label: string, drive: (on: boolean) => void) => {
       const button = h('button', {}, label)
@@ -247,7 +248,9 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
       const ship = app.ship
       if (ship?.driving && (on || ship.thrust[axis] === sign)) ship.thrust[axis] = on ? sign : 0
     })
-    element.append(h('div', { class: 'flight-touch' }, ...touch),
+    fire = press('Fire', on => app.ship?.weapons.fire(on, 'touch'))
+    fire.className = 'fire'
+    element.append(h('div', { class: 'flight-touch' }, ...touch, fire),
       h('div', { class: 'flight-touch pedals' },
         h('div', {}, pedal('Left', 'x', -1), pedal('Right', 'x', 1)),
         h('div', {}, press('Brake', on => { if (app.ship?.driving) app.ship.brake = on }),
@@ -269,6 +272,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
     editor.tick()
     files.tick()
     ops.tick()
+    if (fire) fire.hidden = !ship.weapons.selected
     if (ship.planner || ship.planning) return handbook.tick(true)
     element.classList.toggle('docking', !!ship.docking?.manual)
     const walking = !!ship.walker || !!ship.interior

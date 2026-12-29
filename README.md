@@ -27,6 +27,7 @@ On desktop, drag with the left button to spin the view. Drag with the right butt
 
 - **Visit a world.** Choose from 53 places including the Sun, 8 planets, 28 moons, 5 dwarf planets, comets, asteroids and spacecraft. Click one, pick it from the list, or press `/` and type.
 - **Pilot a ship.** Choose **View → Pilot ship** or press `J` to take the helm of Asteria. Start in Earth orbit from the overview, or visit a planet or moon first. Switch to **Chase** to see the ship from outside.
+- **Try a drone drill.** Press `J` from the overview, then `4` to deploy three practice drones. Hold `Y` to fire. Press `Z` to turn toward the next drone in Arcade.
 - **Walk on the Moon.** Select **Moon**, set flight time to **100×** and choose **Autopilot → Land**. After touchdown, choose **Walk outside**. Look past the ship for Earth.
 - **Free roam.** Press `F` or choose **View → Free roam** to take over where you are, even halfway through a flight. Drag to look around. Use `W A S D` to fly and strafe, `Q` to descend, `E` to rise and `Shift` to boost. On a touchscreen use the pad and the up and down arrows. Scrolling or pinching moves you along your line of sight.
 - **Run time** forwards or backwards with the lever, from real time to six months per second, or click the date to jump between 1600 and 2400.
@@ -66,6 +67,9 @@ Try a lunar orbit. Select **Moon** under Navigation and press **Jump**. Set flig
 | Desktop | Flight control |
 |---|---|
 | Drag or arrows | Pitch and yaw |
+| `1` / `2` / `3` | Select phasers / photon torpedoes / burst lasers |
+| `Y` or left mouse while captured | Hold to fire |
+| `4` / `0` | Start, end or retry the drone drill / safe all weapons |
 | `Z` / `X` | Arcade turns to face the target once / brakes. Orbital rolls left / right. |
 | `Tab` / right mouse while captured | Face target / brake |
 | `W` / `S`, `A` / `D`, `Q` / `E` | Forward / reverse, strafe, descend / rise |
@@ -94,6 +98,22 @@ Try a lunar orbit. Select **Moon** under Navigation and press **Jump**. Set flig
 | `V` / `C` / `R` in Lynx | Switch driver and chase views / centre view / recover upright |
 | `T` / `P` | Cycle flight time through 1×, 10× and 100× / pause |
 | `V` / `Esc` | Switch camera / exit ship |
+
+#### Weapons and practice drones
+
+Asteria and Kestrel start with their weapons safe. Open **Ops → Combat** to arm a weapon or choose **Start drone drill** in space, at least 8 km above the surface. Three drones appear ahead. Green brackets indicate a lock. In Arcade, press `Z` to face the marked drone without changing your navigation target. The ship slows to manoeuvring speed during the drill.
+
+- **Phasers** fire twin continuous beams. Strip the blue shield, then switch to a torpedo or keep the beams on the hull. Release to cool the emitters.
+- **Photon torpedoes** follow a locked target. Without a lock they fly straight. They take time to reach the target, deal splash damage and reload between launches.
+- **Burst lasers** fire three quick shots per tap. Track the target through the burst or hold to repeat.
+
+In Arcade, click the sky to capture steering, then hold the left mouse button to fire. On a standard gamepad, X cycles weapons, RB fires and Y toggles the drill. On a touchscreen, drag to aim and hold **Fire**. Custom steering keys take priority over weapon shortcuts. If you have assigned `Y`, use `End` to fire. **Bridge sound** in **Helm** enables weapon sounds.
+
+Drones return fire after your first shot. Strafe to dodge the pink bolts. **Guard** is your practice shield. Losing it ends the drill and leaves your actual ship intact. Press `4` to retry or `0` to clear the drill and safe the weapons. The drill runs in real time at every flight time setting. End it before saving a flight.
+
+For target practice, jump to **Systems → Vesta fly-through**, wait for arrival, then arm a weapon. You can break up the practice rocks within 80 km. Worlds, stations and civilian craft are unaffected. If **Hold fire** appears, turn clear of traffic. This can happen when Kestrel launches facing Asteria.
+
+#### Orbital flight and ship systems
 
 Orbital flight uses real distances and Newtonian gravity. Turning changes where thrust points. Speed and altitude refer to the body with the strongest local gravity gradient (GM divided by distance cubed) unless you pin a world in **Helm**. Pin Earth, then select the Moon to see how fast you're approaching it while keeping Earth as your braking reference. Flight starts at 1× and runs independently of the timeline. Leaving restores the original date, speed, scale and experiment.
 
@@ -447,6 +467,8 @@ Under **Seat**, choose a flight lesson. Look above the windshield for the curren
 | Boost / brake | Right grip / left grip |
 | Descend / rise | Left / right trigger with the menu hidden |
 | Toggle menu / exit ship | A or X / B or Y |
+
+**While armed**, use X for the menu and Y to exit. Open **Ops → Combat** to select a weapon or start a drone drill. With the menu hidden, aim with the ship’s nose, use the right trigger to fire, B to cycle weapons and A to rise. The left trigger still lowers the ship. Click the steering stick in Arcade to face a drone. Keep the controller clear of cockpit controls when firing. With hand tracking, pinch empty space with your right hand to fire and your left to toggle the menu. **Safe weapons** restores the usual controls.
 
 In **Autopilot**, select **Land** for a round, solid world. After touchdown, choose **Walk outside**. The left stick moves relative to where you look, the right stick turns and the right grip lets you run. Click the left stick for the flashlight or the right stick to jump. The menu offers **Steady footing**, **Snap turns** and a **Motion vignette** during movement. Press B or Y to return to the bridge. **Lift off** climbs to a hover. With the menu hidden, use the left trigger to settle gently or the right to climb. Keep the controller clear of the armrest controls while using the triggers for flight.
 
