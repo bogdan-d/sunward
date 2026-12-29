@@ -17,6 +17,8 @@ bun dev        # then open http://localhost:5173
 
 `bun run build` writes a static site to `dist/` that works from any folder on any host. `bun run check` type-checks and tests. Every push to `main` is checked, built and published by [this workflow](.github/workflows/pages.yml).
 
+See the [project checklist](FOLLOWUP.md) for planned features, open verification tasks and completed follow-ups.
+
 ## What you can do
 
 Sunward opens with the whole solar system in view, running in real time. Choosing a world keeps your speed. The clock holds while you edit on the page or aim a throw. Launching, applying changes or cancelling preserves your speed, direction and pause setting.
