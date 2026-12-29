@@ -323,13 +323,13 @@ function warningArc() {
 }
 
 function alertText(g: Weapons) {
-  if (g.countdown) return 'RADAR    /    TWO SHRIKES    /    CONTACT IN ' + Math.ceil(g.countdown) + ' S'
+  if (g.countdown && !g.hit) return 'RADAR    /    TWO SHRIKES    /    CONTACT IN ' + Math.ceil(g.countdown) + ' S'
   if (!g.hit && !g.threat) return ''
   const { x, y, z } = g.warning
   const side = Math.abs(x) < 0.27 ? '' : x < 0 ? ' LEFT' : ' RIGHT'
   const vertical = Math.abs(y) < 0.32 ? '' : y < 0 ? ' BELOW' : ' ABOVE'
   const direction = (z > 0.34 ? 'AFT' : z < -0.34 ? 'AHEAD' : '') + side + vertical
-  if (g.hit) return 'GUARD HIT    /    ' + direction.trim()
+  if (g.hit) return (g.rockHit ? 'ASTEROID STRIKE' : 'GUARD HIT') + '    /    ' + direction.trim()
   const name = g.threat?.kind === 'Enemy torpedo' ? 'TORPEDO' : 'INCOMING FIRE'
   return name + '    /    ' + direction.trim() + '    /    ' + (Math.ceil(g.timeToImpact * 10) / 10).toFixed(1) + ' S'
 }
@@ -430,12 +430,13 @@ function readout(board: Board, ship: Ship, device: Device, keys: FlightControls)
     if (countdown && run?.next) {
       text(run.progress + ' clear', 44, 35, 36, cyan, 405)
       text(run.score + ' pts · ' + run.kills + ' kills', 44, 82, 27, muted, 360)
-      text('Guard ' + g.guard + '%', 460, 35, 30, white, 260)
-      bar(460, 77, 255, g.guard / 100, cyan)
+      text('Guard ' + g.guard + '%', 460, 35, 30, alert ? red : white, 260)
+      bar(460, 77, 255, g.guard / 100, alert ? red : cyan)
       text('Next wave', 807, 35, 30, muted, 256)
       text('In ' + countdown + ' s', 807, 82, 34, amber, 256)
       ink.textAlign = 'center'
-      text(run.next.count + ' ' + run.next.difficulty + ' fighters inbound', 560, 132, 30, white, 1010)
+      const clean = g.ambush ? '    /    Clean waves ' + run.cleanWaves + ' (+' + run.cleanPoints + ')' : ''
+      text(warning || run.next.count + ' ' + run.next.difficulty + ' fighters inbound' + clean, 560, 132, 30, alert ? red : white, 1010)
       ink.textAlign = 'left'
       return
     }

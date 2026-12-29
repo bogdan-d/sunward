@@ -236,16 +236,19 @@ function combat(ship: Ship): Page {
     if (ship.manualArcade && !ship.autopilot && !ship.burn)
       entries.push({ text: 'Tracking assist', on: guns.tracking, press: () => guns.toggleTracking() })
   }
-  if (ship.canAmbush && (!guns.drill || guns.ambush && guns.result)) actions.push({
-    text: guns.ambush ? 'Retry ambush' : 'Asteroid ambush', press: () => ship.flyAmbush(), dismiss: true,
-  })
+  if (ship.canAmbush && (!guns.drill || guns.ambush && guns.result)) {
+    if (!run) actions.push({
+      text: guns.ambush ? 'Retry ambush' : 'Asteroid ambush', press: () => ship.flyAmbush(), dismiss: true,
+    })
+    actions.push({ text: run ? 'Retry Vesta' : 'Vesta · 3 waves', press: () => ship.flyAmbush(3), dismiss: true })
+  }
   if (!block && !guns.drillBlock && !run && !guns.ambush) {
     const active = guns.fighters.length, drones = guns.drones.length > 0
     actions.push({
       text: drones ? guns.result ? 'Retry drill' : 'End drill' : 'Start drone drill',
       press: () => guns.toggleDrill(), dismiss: !drones || !!guns.result,
     })
-    if (!active || guns.result) actions.push(
+    if (!active || guns.result) (guns.drill ? actions : entries).push(
       { text: 'Difficulty · ' + guns.difficulty, press: () => guns.cycleDifficulty() },
       { text: 'Fighters · ' + guns.fighterCount, press: () => guns.cycleFighters() },
     )
@@ -260,24 +263,26 @@ function combat(ship: Ship): Page {
     text: 'Survival · ' + guns.survivalMode,
     press: () => { guns.survivalMode = guns.survivalMode === '5 waves' ? 'Endless' : '5 waves' },
   })
-  if (!block && !guns.drillBlock && (!guns.drill || run && guns.result)) actions.push({
+  if (!block && !guns.drillBlock && !guns.ambush && (!guns.drill || run && guns.result)) actions.push({
     text: run ? 'Retry survival' : 'Start survival',
     press: () => guns.toggleDrill('survival'), dismiss: true,
   })
   if (guns.selected) (guns.drill ? actions : entries).push({ text: 'Safe weapons', press: () => guns.safe() })
-  const best = records[run?.mode ?? guns.survivalMode]
+  const best = records[run?.mode ?? guns.survivalMode], vesta = records.Vesta
   const record = (run && guns.result && best.newScore ? 'New best ' : 'Best ') + best.score + ' pts · Wave ' +
     best.wave + ' · Streak ' + best.streak + (best.saved ? '' : ' · Session only')
   if (guns.result) {
     const report = debrief(guns)
     if (run) return {
-      entries, actions, title: report.title + ' · ' + run.score + ' pts', readout: report.readout,
+      entries, actions, title: (guns.ambush ? 'Vesta · ' : '') + report.title + ' · ' + run.score + ' pts', readout: report.readout,
       stats: [
         ['Kills', run.kills + ' · +' + run.killPoints], ['Top streak', run.bestStreak + ' · +' + run.streakPoints],
-        ['Accuracy', percent(run.accuracy) + ' · +' + run.accuracyPoints], ['Time', '+' + run.timePoints],
+        ['Accuracy', percent(run.accuracy) + ' · +' + run.accuracyPoints],
+        guns.ambush ? ['Clean waves', run.cleanWaves + ' · +' + run.cleanPoints] : ['Time', '+' + run.timePoints],
         ['Guard', '+' + run.guardPoints], ...report.stats,
       ],
-      tip: record + '. ' + (block || guns.drillBlock || 'Guard points add up across waves. Weapons show use and accuracy.'),
+      tip: record + '. ' + (block || guns.drillBlock || (guns.ambush ? 'Each wave cleared without hitting a rock earns 50 points.'
+        : 'Guard points add up across waves. Weapons show use and accuracy.')),
     }
     return {
       ...report, entries, actions,
@@ -289,23 +294,27 @@ function combat(ship: Ship): Page {
     title: run.progress + ' clear', entries, actions,
     readout: run.next.count + ' ' + run.next.difficulty + ' fighters in ' + Math.ceil(run.recovery) + ' s',
     stats: [['Guard', guns.guard + '%'], ['Kills', String(run.kills)], ['Score', run.score + ' pts'], ['Streak', String(run.streak)]],
-    tip: block || 'Guard recovers ' + run.repairRate + ' points per second. The next wave attacks automatically.',
+    tip: block || (guns.ambush ? 'Close the menu to resume. Avoid rocks during repairs. A collision counts against the next wave.'
+      : 'Guard recovers ' + run.repairRate + ' points per second. The next wave attacks automatically.'),
   }
   const info = guns.selected === 'Phasers' ? 'Hold to strip shields. Release to cool the emitters.'
     : guns.selected === 'Photon torpedoes' ? 'Wait for green brackets to launch a guided shot. Aim for bare hull.'
     : guns.selected === 'Burst lasers' ? 'Aim at the cyan diamond to lead a moving target. Hold to repeat.'
     : guns.survivalMode === 'Endless' ? 'After wave 5, Veterans fire faster and you recover less guard between waves.'
-    : ship.canAmbush ? 'Asteroid ambush jumps to Vesta. Two Shrikes attack after a three-second warning. Other drills wait for your first shot.'
+    : ship.canAmbush ? 'Both asteroid fights jump to Vesta. Choose a single ambush at your difficulty or three waves from Cadet to Veteran.'
     : 'Fire first to begin. In survival, chain kills without taking a hit to earn bonus points.'
   const left = guns.fighters.length > 1 ? guns.remaining + ' left · ' : ''
   return {
-    title: guns.ambush ? 'Asteroid ambush · ' + guns.difficulty : run ? run.progress + ' · ' + run.current.difficulty
+    title: run ? (guns.ambush ? 'Vesta · ' : '') + run.progress + ' · ' + run.current.difficulty
+      : guns.ambush ? 'Asteroid ambush · ' + guns.difficulty
       : (guns.selected || 'Weapons safe') + (guns.fighters.length ? ' · ' + guns.difficulty : ''), entries, actions,
     readout: guns.enemy ? guns.enemyName + ' · ' + guns.enemy.at.length().toFixed(2) + ' km · ' + left + 'Guard ' + guns.guard + '%'
       : !guns.drill && best.wave ? record : 'Training targets and Vesta field rocks only',
     stats: run ? [['Score', run.score + ' pts'], ['Streak', String(run.streak)]]
-      : guns.selected ? [['Status', guns.status], ['Heat', percent(guns.heat)]] : undefined,
-    tip: block || (guns.ambush ? 'Close the menu to resume. Dodge incoming fire and avoid the rocks. A collision costs 15 guard.' : '')
+      : guns.selected ? [['Status', guns.status], ['Heat', percent(guns.heat)]]
+      : ship.canAmbush && vesta.wave ? [['Vesta best', vesta.score + ' pts'], ['Wave / streak', vesta.wave + ' / ' + vesta.streak]] : undefined,
+    tip: block || (guns.ambush ? 'Close the menu to resume. A collision costs 15 guard.' +
+      (run ? ' Clear the wave without hitting a rock for 50 extra points.' : '') : '')
       || guns.drillBlock || guns.coverHint || (guns.screenedBy ? 'A wingmate is covering your target. Strafe for a clear shot or switch to the escort.'
       : guns.tracking ? 'Assist follows near the bow. Steer to take over. Green brackets mean on target.' : info),
   }
@@ -495,7 +504,7 @@ export function operationsMenu(app: App, close: () => void) {
       Science: ['Instrument', 'Science log'],
       Missions: app.ship.missions.active ? ['Objective', 'Assignment'] : ['Expeditions', 'Rescues'],
       Physics: ['Current flight', 'New encounter'],
-      Combat: ['Weapons & targeting', 'Training'],
+      Combat: [app.ship.weapons.drill ? 'Weapons & targeting' : 'Weapons & settings', 'Training'],
     } as const
     const [left, right] = labels[menu.page]
     controls(entries, left, menu.entries)

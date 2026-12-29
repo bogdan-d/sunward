@@ -39,4 +39,5 @@ class PersonalBest {
 export const records = {
   '5 waves': new PersonalBest('sunward-survival-v1-five'),
   Endless: new PersonalBest('sunward-survival-v1-endless'),
+  Vesta: new PersonalBest('sunward-survival-v1-vesta'),
 }

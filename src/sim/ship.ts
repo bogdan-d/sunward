@@ -312,7 +312,7 @@ export class Ship {
   }
   readonly lab: FlightLab
   field: Field | null = null
-  private fieldJump?: 'practice' | { weapon: Weapon }
+  private fieldJump?: 'practice' | { weapon: Weapon; waves: 1 | 3 }
   autopilot: Autopilot | null = null
 
   available(order: Command) {
@@ -721,10 +721,10 @@ export class Ship {
     return !this.paused && !this.rockets && !this.weapons.block && canOrbit(this.world.get('vesta'))
   }
 
-  flyAmbush() {
+  flyAmbush(waves: 1 | 3 = 1) {
     if (!this.canAmbush) return
     const retry = this.weapons.ambush
-    this.fieldJump = { weapon: this.weapons.selected ?? 'Phasers' }
+    this.fieldJump = { weapon: this.weapons.selected ?? 'Phasers', waves }
     this.target = this.world.get('vesta')
     this.jump()
     if (retry) {
@@ -739,7 +739,7 @@ export class Ship {
     this.fieldJump = undefined
     if (field && field !== 'practice' && this.field?.ambush) {
       if (this.weapons.drillBlock) this.field = null
-      else this.weapons.beginAmbush(field.weapon)
+      else this.weapons.beginAmbush(field.weapon, field.waves)
     }
   }
 

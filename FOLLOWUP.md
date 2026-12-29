@@ -17,8 +17,8 @@ Use this checklist for planned features and outstanding checks. Add new work und
 - [x] **2D.4A** — Let both sides use destructible asteroid cover, block shots at planetary surfaces and mark obstructed targets without dropping the pilot’s pin.
 - [x] **2D.4B** — Have Shrikes avoid moving rocks and planetary surfaces, seek cover to recharge and flank a protected pilot before firing.
 - [x] **2D.4C.1** — Jump into an asteroid ambush at Vesta with a radar countdown, two concealed Shrikes, practice guard damage on impact and instant retries.
-- [ ] **2D.4C.2** — Survive three waves in the same field, keeping destroyed cover gone between waves. Add partial guard recovery, scoring and separate personal records.
-- [ ] Check the 72 fps baseline, radar readability and tracking comfort on a physical Quest 3. Cycle drones and a trio of fighters, switch to a covering wingmate and dodge a rear torpedo. Check that the warning clears and that sound and controller pulses match the approach.
+- [x] **2D.4C.2** — Survive three waves at Vesta with persistent damage to cover, partial guard recovery, clean flying bonuses and separate personal records.
+- [ ] Check the 72 fps baseline, radar readability and tracking comfort on a physical Quest 3. Cycle drones and a trio of fighters, switch to a covering wingmate and dodge a rear torpedo. Check that the warning clears and that sound and controller pulses match the approach. At Vesta, check the opening radar warning, the wrist menu pause and the final wave among the rocks.
 
 ## Flight and exploration
 

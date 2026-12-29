@@ -118,7 +118,7 @@ export class Weapons {
   }
   get drill() { return this.enemies.length > 0 }
   get ambush() { return !!this.selected && !!this.ship.field?.ambush }
-  get countdown() { return this.ambush && this.time < 3 - 1e-8 ? 3 - this.time : 0 }
+  get countdown() { return this.ambush && this.guard && this.time < 3 - 1e-8 ? 3 - this.time : 0 }
   get holdingFire() { return !!(this.result || this.countdown || this.survival?.recovery) }
   get training() {
     if (this.survival) return 'survival'
@@ -147,6 +147,7 @@ export class Weapons {
   }
   guard = 100
   hit = 0
+  rockHit = false
   threat?: Bolt
   timeToImpact = Infinity
   private readonly impact = new Vector3()
@@ -287,17 +288,17 @@ export class Weapons {
 
   toggleDrill(opponent: 'drones' | 'fighter' | 'survival' = 'drones') {
     if (this.training === opponent && !this.result) return this.safe()
-    if (opponent === 'fighter' && this.ambush) return this.ship.flyAmbush()
+    if (this.ambush && this.training === opponent) return this.ship.flyAmbush(this.survival ? 3 : 1)
     if (this.drillBlock || this.ship.paused) return
     this.prepare(this.selected ?? WEAPONS[0], opponent === 'survival')
     if (opponent === 'survival') this.survival = new Survival(this.survivalMode, this.stats)
     this.deploy(opponent === 'drones')
   }
 
-  beginAmbush(weapon: Weapon) {
+  beginAmbush(weapon: Weapon, waves: 1 | 3) {
     this.prepare(weapon, true)
+    if (waves === 3) this.survival = new Survival('Vesta', this.stats)
     this.deploy(false)
-    this.pin(this.focus)
   }
 
   private prepare(weapon: Weapon, resetHeat: boolean) {
@@ -314,7 +315,8 @@ export class Weapons {
 
   private deploy(drones: boolean) {
     const { attitude } = this.ship
-    this.orbitalDrift.setScalar(0)
+    const reinforcements = this.ambush && (this.survival?.wave ?? 1) > 1
+    if (!reinforcements) this.orbitalDrift.setScalar(0)
     this.motion.setScalar(0)
     this.right.set(1, 0, 0).applyQuaternion(attitude)
     this.up.set(0, 1, 0).applyQuaternion(attitude)
@@ -323,10 +325,11 @@ export class Weapons {
     if (!drones) {
       const wave = this.survival?.current
       this.fighters.length = 0
-      const count = this.ambush ? 2 : wave?.count ?? this.fighterCount
+      const count = wave?.count ?? (this.ambush ? 2 : this.fighterCount)
       for (let i = 0; i < count; i++) {
         const f = new Fighter(attitude, !!occupied, wave?.difficulty ?? this.difficulty, i, this.survival?.reloadScale)
-        if (this.ambush) {
+        if (reinforcements) f.conceal(this.cover, this.fighters)
+        else if (this.ambush) {
           const field = this.ship.field!, rock = field.rocks[i]!
           f.at.subVectors(field.host.position, this.ship.position).add(rock.at)
           // Bias both ships toward the inside edge so they emerge across the windshield.
@@ -336,6 +339,7 @@ export class Weapons {
         this.fighters.push(f)
       }
       this.focus = this.fighters[0]
+      if (this.ambush) this.pin(this.focus)
       return
     }
     for (const lane of [0, -1, 1]) {
@@ -549,11 +553,12 @@ export class Weapons {
     }
   }
 
-  private takeHit(points: number) {
+  private takeHit(points: number, rock = false) {
     const damage = Math.min(this.guard, points)
     this.guard -= damage
     this.stats.received += damage
-    if (this.survival) this.survival.streak = 0
+    this.survival?.hit(rock, this.guard)
+    this.rockHit = rock
     this.hit = 0.38
     this.hits++
   }
@@ -608,6 +613,7 @@ export class Weapons {
     this.time += dt
     this.hit = Math.max(0, this.hit - dt)
     const run = this.survival
+    const recovering = !!run?.recovery
     if (run?.recovery) {
       this.guard = Math.min(100, this.guard + run.recover(dt))
       if (!run.recovery) {
@@ -630,12 +636,12 @@ export class Weapons {
     if (s.field?.ambush) {
       const host = s.field.host
       const strike = s.field.sweep(previous.get(host)!, offset.subVectors(s.position, host.position), s.world.ut, drift, dt)
-      if (!this.countdown && !this.result) {
-        this.engaged = true
+      if (!this.result) {
         if (strike) {
           this.impact.copy(s.field.impact)
-          this.takeHit(15)
+          this.takeHit(15, true)
         }
+        this.engaged = !this.countdown && !run?.recovery
       }
     }
     if (s.field?.visible) {
@@ -650,7 +656,7 @@ export class Weapons {
       f.age += dt
       if (f.age > f.duration) this.flashes.splice(i, 1)
     }
-    if (run?.recovery) return
+    if (run?.recovery) return this.updateWarning()
     if (this.fighters.length) {
       // Separation and covering use the same positions throughout the wing, even on a fast pass.
       const active = this.engaged && !this.result
@@ -665,7 +671,7 @@ export class Weapons {
     this.advanceBolts(dt)
     this.acquire()
     if (!this.countdown && (!this.drill || this.remaining)) this.shoot(dt)
-    if (this.drill && this.engaged) this.stats.seconds += dt
+    if (this.drill && this.engaged && !recovering) this.stats.seconds += dt
     if (this.target && !this.target.hull || this.obstruction?.radius === 0) this.acquire()
     if (this.drill && (!this.guard || !this.remaining)) {
       if (run && this.engaged) {
@@ -675,8 +681,12 @@ export class Weapons {
       }
       this.ceaseFire()
     }
+    this.updateWarning()
+  }
+
+  private updateWarning() {
     const source = this.hit ? this.impact : this.threat?.at
-    if (source) this.warning.copy(source).normalize().applyQuaternion(inverse.copy(s.attitude).invert())
+    if (source) this.warning.copy(source).normalize().applyQuaternion(inverse.copy(this.ship.attitude).invert())
     else this.warning.setScalar(0)
   }
 }

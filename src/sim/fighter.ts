@@ -82,6 +82,24 @@ export class Fighter {
     this.charging = false
   }
 
+  /** Reinforcements arrive behind surviving cover near their formation slot.
+   * Called between steps, while obstacles still hold the previous frame's positions. */
+  conceal(cover: Cover, wing: readonly Fighter[]) {
+    let best = Infinity
+    const slot = offset.copy(this.at)
+    for (const o of cover.nearby) {
+      if (!o.rock || o.radius < this.radius || o.at.lengthSq() > 7 ** 2) continue
+      const range = Math.max(3, o.at.length() + o.radius + this.radius + 0.6)
+      if (range > 8) continue
+      waypoint.copy(o.at).setLength(range)
+      const cost = waypoint.distanceToSquared(slot)
+      if (cost >= best || wing.some(f => f.at.distanceToSquared(waypoint) < 2 ** 2)) continue
+      if (cover.nearby.some(other => other.at.distanceToSquared(waypoint) < (other.radius + this.radius + 0.25) ** 2)) continue
+      this.at.copy(waypoint)
+      best = cost
+    }
+  }
+
   private place(cover: Cover, wing: readonly Fighter[]) {
     this.placed = true
     // Keep the normal formation unless a rock occupies this slot.

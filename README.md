@@ -72,7 +72,7 @@ Try a lunar orbit. Select **Moon** under Navigation and press **Jump**. Set flig
 | `Y` or left mouse while captured | Hold to fire |
 | `4` / `5` | Start, end or retry the drone drill / fighter encounter |
 | `6` / `7` / `8` | Lock or release the marked enemy / select the next enemy / toggle Arcade tracking assist |
-| `9` | Start, end or retry the survival mode selected in Ops → Combat |
+| `9` | Start, end or retry survival. During a three-wave Vesta run, end or retry that run. |
 | `0` | End combat training and safe all weapons |
 | `Z` / `X` | Arcade turns to face the target once / brakes. Orbital rolls left / right. |
 | `Tab` / right mouse while captured | Face target / brake |
@@ -148,6 +148,10 @@ Choose **Ops → Combat → Asteroid ambush** to jump into the rocks above Vesta
 Watch the pulsing red contacts on the radar. Shrike 01 starts pinned. After three seconds the fighters break cover and attack, even if you haven't fired. Strafe through the gap or shoot through cover. Hitting a rock costs 15 guard points and destroys the rock. The practice field leaves your ship's actual shields and hull intact, including in Simulation.
 
 Opening a flight panel or the VR wrist menu holds the ambush. Close it to resume. After a win or loss, **Retry ambush** or `5` immediately restores the original formation and your guard. Choose **Safe weapons** or press `0` to clear the field and stay at Vesta. Your flight time setting stays the same.
+
+For a scored run, choose **Ops → Combat → Vesta · 3 waves**. Face two Cadets, then two Standard fighters, then three Veterans. Destroyed rocks stay gone. Reinforcements use surviving cover near you or move in from open space. You have five seconds between waves to recover up to 30 guard points. Keep steering during repairs. A collision costs guard, breaks your streak and counts against the next wave’s clean flying bonus.
+
+Vesta uses the survival scoring below, with 50 points for each wave cleared without hitting a rock in place of the time bonus. Enemy fire can break your streak while leaving that bonus intact. Vesta keeps its own best score, wave and streak. **Retry Vesta**, `9` or gamepad View restores all cover and restarts the challenge after a win or loss.
 
 #### Survival
 

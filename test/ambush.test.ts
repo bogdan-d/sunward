@@ -93,3 +93,87 @@ test('an ambush collision consumes cover and practice guard, sparing the simulat
   expect(g.drill).toBe(false)
   expect(ship.field).toBeNull()
 })
+
+// Keep real firing and cover tests, shortening only the time to destroy a fighter.
+function clearWave(ship: Ship) {
+  const g = ship.weapons
+  for (const f of g.fighters) { f.shield = 0; f.hull = 2 }
+  g.select('Phasers')
+  for (let i = 0; i < 300 && g.remaining; i++) {
+    if (!g.pinned) g.togglePin()
+    ship.faceTarget()
+    g.fire(!!g.lock)
+    ship.step(1 / 60)
+  }
+  g.fire(false)
+  expect(g.remaining).toBe(0)
+}
+
+test('Vesta carries broken cover and guard through three waves and scores a single run', () => {
+  const ship = flight(), g = ship.weapons, scores: number[] = []
+  g.onSurvivalEnd = run => scores.push(run.score)
+  g.survivalMode = 'Endless'
+  g.difficulty = 'Veteran'
+  ship.flyAmbush(3)
+  fly(ship, 2)
+  const run = g.survival!, screen = cover(ship)[0]!
+  expect(run.mode).toBe('Vesta')
+  expect(run.current.difficulty).toBe('Cadet')
+  g.select('Photon torpedoes')
+  ship.faceTarget()
+  fly(ship, 3)
+  g.fire(true)
+  g.fire(false)
+  fly(ship, 0.6)
+  expect(screen.radius).toBe(0)
+  g.guard = 60
+  clearWave(ship)
+  expect(run.cleanPoints).toBe(50)
+  const elapsed = g.stats.seconds
+  fly(ship, 5)
+  expect(g.stats.seconds).toBe(elapsed)
+  expect(g.guard).toBe(90)
+  expect(g.remaining).toBe(2)
+  expect(run.current.difficulty).toBe('Standard')
+  expect(cover(ship).every(Boolean)).toBe(true)
+  expect(ship.field!.rocks).toContain(screen)
+  expect(screen.radius).toBe(0)
+  clearWave(ship)
+  fly(ship, 5)
+  expect(g.guard).toBe(100)
+  expect(run.current.difficulty).toBe('Veteran')
+  expect(g.remaining).toBe(3)
+  expect(scores).toHaveLength(0)
+  clearWave(ship)
+  fly(ship, 6)
+  expect(g.result).toBe('Survived')
+  expect(run.kills).toBe(7)
+  expect(scores).toEqual([1100 + 450 + 250 + 150 + run.accuracyPoints])
+  g.toggleDrill('survival')
+  expect(g.survival?.mode).toBe('Vesta')
+  expect(g.survival?.score).toBe(0)
+  expect(cover(ship)[0]?.radius).toBeGreaterThan(0)
+  g.safe()
+  expect(g.survivalMode).toBe('Endless')
+  expect(g.difficulty).toBe('Veteran')
+  expect(scores).toHaveLength(1)
+})
+
+test('a fatal rock strike during repairs ends the run without reviving the pilot', () => {
+  const ship = flight(), g = ship.weapons, scores: number[] = []
+  g.onSurvivalEnd = run => scores.push(run.score)
+  ship.flyAmbush(3)
+  fly(ship, 5)
+  clearWave(ship)
+  ship.systems.mode(true)
+  const rock = ship.field!.rocks[0]!
+  ship.thrust.copy(rock.at).add(ship.host.position).sub(ship.position).normalize().applyQuaternion(ship.attitude.clone().invert())
+  ship.boost = true
+  g.guard = 1
+  fly(ship, 7)
+  expect(rock.radius).toBe(0)
+  expect(g.result).toBe('Shields down')
+  expect(g.survival?.wave).toBe(1)
+  expect(g.survival?.recovery).toBe(0)
+  expect(scores).toEqual([g.survival!.score])
+})
