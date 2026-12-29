@@ -185,6 +185,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
       page.hidden = page !== panel || !open
       mark(button, !page.hidden)
     }
+    if (open && panel === ops.element) ops.refresh()
   }
   const toggle = action('Helm', 'Flight mode, speed and assists', () => show(helm))
   const auto = action('Autopilot', 'Choose a flight plan', () => show(orders))

@@ -11,6 +11,7 @@ function valid(value: unknown): value is Preset {
   const { name, battle } = value as Partial<Preset>
   return typeof name === 'string' && name.trim().length > 0 && name.length <= limit && !!battle &&
     LOCATIONS.includes(battle.site) && (battle.start === 'Countdown' || battle.start === 'First shot') &&
+    (battle.defenses === undefined || battle.defenses === 'Guard' || battle.defenses === 'Tactical') &&
     Array.isArray(battle.waves) && battle.waves.length >= 1 && battle.waves.length <= MAX_WAVES &&
     battle.waves.every(w => w && OPPONENTS.includes(w.opponents) && DIFFICULTIES.includes(w.difficulty) &&
       (w.repair === undefined || REPAIRS.includes(w.repair)))
@@ -55,8 +56,8 @@ class Slot {
 // Keep session-only saves accessible when switching between the wrist and desktop menus.
 const slots = Array.from({ length: 6 }, (_, i) => new Slot(i + 1))
 
-function summary({ site, start, waves }: Battle) {
-  return site + ' · ' + waves.length + (waves.length === 1 ? ' wave' : ' waves') + ' · ' + start
+function summary({ site, start, waves, defenses }: Battle) {
+  return site + ' · ' + waves.length + (waves.length === 1 ? ' wave' : ' waves') + ' · ' + (defenses ?? 'Guard') + ' · ' + start
 }
 
 export class BattlePresets {

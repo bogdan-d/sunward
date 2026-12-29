@@ -5,6 +5,7 @@ import { isHole, massLabel, SOLAR_GM } from '../sim/experiment.ts'
 import { blastForecast } from '../sim/hazards.ts'
 import { EXPEDITIONS, FIELD_RADIUS, RESCUES } from '../sim/missions.ts'
 import { LIGHT_SPEED } from '../sim/relativity.ts'
+import { CAPACITY, SECTORS } from '../sim/shields.ts'
 import type { Ship } from '../sim/ship.ts'
 import type { Scan } from '../sim/survey.ts'
 import { percent } from '../sim/systems.ts'
@@ -230,7 +231,7 @@ function blackHoleStudy(ship: Ship): Page {
 }
 
 function combat(ship: Ship, setup: BattleSetup): Page {
-  const guns = ship.weapons, run = guns.survival, custom = guns.custom
+  const guns = ship.weapons, run = guns.survival, custom = guns.custom, shields = guns.shields
   // A keyboard shortcut can launch a regular drill while the editor is open.
   if (guns.drill && !custom) setup.open = false
   if (setup.open) return setup.read(ship)
@@ -292,10 +293,10 @@ function combat(ship: Ship, setup: BattleSetup): Page {
         ['Kills', run.kills + ' · +' + run.killPoints], ['Top streak', run.bestStreak + ' · +' + run.streakPoints],
         ['Accuracy', percent(run.accuracy) + ' · +' + run.accuracyPoints],
         guns.ambush ? ['Clean waves', run.cleanWaves + ' · +' + run.cleanPoints] : ['Time', '+' + run.timePoints],
-        ['Guard', '+' + run.guardPoints], ...report.stats,
+        [guns.healthLabel, '+' + run.guardPoints], ...report.stats,
       ],
       tip: record + '. ' + (block || guns.drillBlock || (guns.ambush ? 'Each wave cleared without hitting a rock earns 50 points.'
-        : 'Guard points add up across waves. Weapons show use and accuracy.')),
+        : guns.healthLabel + ' points add up across waves. Weapons show use and accuracy.')),
     }
     return {
       ...report, entries, actions,
@@ -304,11 +305,13 @@ function combat(ship: Ship, setup: BattleSetup): Page {
         : 'Weapon use and accuracy. Phasers count time on target. Each torpedo or laser bolt counts once.'),
     }
   }
+  const levels = shields ? SECTORS.map(side => side + ' ' + percent(shields.charge[side] / CAPACITY)).join(' · ') : ''
   if (run?.recovery && run.next) return {
     title: run.progress + ' clear', entries, actions,
     readout: waveLabel(run.next) + ' in ' + run.recoverySeconds + ' s',
-    stats: [['Guard', guns.guard + '%'], ['Kills', String(run.kills)], ['Score', run.score + ' pts'], ['Streak', String(run.streak)]],
-    tip: block || (custom ? 'Close the menu to resume. ' + (run.repairRate ? 'Guard recovers ' + run.repairRate + ' points per second.' : 'No guard recovery before this wave.')
+    stats: [[guns.healthLabel, guns.guard + '%'], ['Kills', String(run.kills)], ['Score', run.score + ' pts'], ['Streak', String(run.streak)]],
+    tip: block || (shields ? levels + '. ' + (run.repairRate ? 'Hull repairs at ' + run.repairRate + ' points per second.' : 'No hull repairs this break.')
+      : custom ? 'Close the menu to resume. ' + (run.repairRate ? 'Guard recovers ' + run.repairRate + ' points per second.' : 'No guard recovery before this wave.')
       : guns.ambush ? 'Close the menu to resume. Avoid rocks during repairs. A collision counts against the next wave.'
       : 'Guard recovers ' + run.repairRate + ' points per second. The next wave attacks automatically.'),
   }
@@ -324,12 +327,13 @@ function combat(ship: Ship, setup: BattleSetup): Page {
       : custom ? 'Custom battle · ' + custom.waves[0].difficulty
       : guns.ambush ? 'Asteroid ambush · ' + guns.difficulty
       : (guns.selected || 'Weapons safe') + (guns.fighters.length ? ' · ' + guns.difficulty : ''), entries, actions,
-    readout: guns.enemy ? guns.enemyName + ' · ' + guns.enemy.at.length().toFixed(2) + ' km · ' + left + 'Guard ' + guns.guard + '%'
+    readout: guns.enemy ? guns.enemyName + ' · ' + guns.enemy.at.length().toFixed(2) + ' km · ' + left + guns.healthLabel + ' ' + guns.guard + '%'
       : !guns.drill && best?.wave ? record : 'Training targets and Vesta field rocks only',
     stats: run ? [['Score', run.score + ' pts'], ['Streak', String(run.streak)]]
       : guns.selected ? [['Status', guns.status], ['Heat', percent(guns.heat)]]
       : ship.canAmbush && vesta.wave ? [['Vesta best', vesta.score + ' pts'], ['Wave / streak', vesta.wave + ' / ' + vesta.streak]] : undefined,
-    tip: block || (custom ? 'Close the menu to resume. ' + (guns.waitingForShot ? 'Fire first to start the battle.' : info)
+    tip: block || (shields ? levels + '. ' + (guns.waitingForShot ? 'Fire first to start the battle.' : 'Turn to let a damaged shield recharge.')
+      : custom ? 'Close the menu to resume. ' + (guns.waitingForShot ? 'Fire first to start the battle.' : info)
       : guns.ambush ? 'Close the menu to resume. A collision costs 15 guard.' +
       (run ? ' Clear the wave without hitting a rock for 50 extra points.' : '') : '')
       || guns.drillBlock || guns.coverHint || (guns.screenedBy ? 'A wingmate is covering your target. Strafe for a clear shot or switch to the escort.'
@@ -515,11 +519,14 @@ export function operationsMenu(app: App, close: () => void) {
         b.press()
         if (b.dismiss || app.ship?.docking?.manual || app.ship?.planner) close()
         // A second click may come before the next telemetry refresh. Retarget the controls now.
-        next = 0
-        tick()
+        refresh()
       }
       mark(row, !!b.on)
     })
+  }
+  function refresh() {
+    next = 0
+    tick()
   }
   function tick() {
     if (element.hidden || !app.ship || performance.now() < next) return
@@ -556,5 +563,5 @@ export function operationsMenu(app: App, close: () => void) {
       if (focus) { name.focus(); name.select() }
     } else name.hidden = true
   }
-  return { element, tick }
+  return { element, tick, refresh }
 }

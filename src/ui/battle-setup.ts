@@ -41,7 +41,10 @@ export class BattleSetup {
       } },
     ]
     const repair = wave.repair ?? 30
-    if (index) controls.push({ text: 'Guard before', value: repair ? '+' + repair : 'None', press: () => change({ repair: next(REPAIRS, repair) }) })
+    if (index) controls.push({
+      text: battle.defenses === 'Tactical' ? 'Hull before' : 'Guard before',
+      value: repair ? '+' + repair : 'None', press: () => change({ repair: next(REPAIRS, repair) }),
+    })
     return controls
   }
 
@@ -53,6 +56,7 @@ export class BattleSetup {
 
   private waveEditor(battle: Battle, index: number): Page {
     const entries: Page['entries'] = this.lineup(battle), actions = this.formation(battle, index)
+    const tactical = battle.defenses === 'Tactical'
     const waves: [Wave, ...Wave[]] = [...battle.waves]
     if (waves.length < MAX_WAVES) entries.push({ text: 'Add wave', press: () => {
       this.editing = waves.length
@@ -72,14 +76,16 @@ export class BattleSetup {
     return {
       title: 'Wave ' + (index + 1) + ' of ' + waves.length, entries, actions, labels: ['Lineup', 'Edit wave ' + (index + 1)],
       readout: waveLabel(waves[index]!),
-      tip: !index ? 'You start with 100 guard. Add a wave to copy the selected opponents and difficulty. Up to five waves.'
+      tip: !index ? (tactical ? 'You start with four full shields and 100 hull.' : 'You start with 100 guard.') +
+        ' Add a wave to copy this one. Up to five waves.'
+        : tactical ? 'Set how much hull to repair during the five-second break. Shields recharge independently.'
         : waves[index]!.repair === 0 ? 'You have five seconds to reposition. Guard stays at its current level unless you hit a rock.'
         : 'Guard recovers over the five seconds before this wave attacks. It cannot exceed 100.',
     }
   }
 
   read(ship: Ship): Page {
-    const battle = this.draft!, { site, start, waves } = battle
+    const battle = this.draft!, { site, start, waves, defenses = 'Guard' } = battle
     if (this.presets) return this.presets.read(ship)
     if (this.editing !== undefined) return this.waveEditor(battle, this.editing)
     const block = ship.battleBlock(site)
@@ -87,12 +93,16 @@ export class BattleSetup {
       { text: 'Location', value: site, press: () => {
         this.draft = { ...battle, site: next(LOCATIONS, site) }
       } },
-      { text: 'Start', value: start, press: () => {
-        this.draft = { ...battle, start: start === 'First shot' ? 'Countdown' : 'First shot' }
+      { text: 'Defenses', value: defenses, press: () => {
+        this.draft = { ...battle, defenses: defenses === 'Guard' ? 'Tactical' : 'Guard' }
       } },
       ...(waves.length === 1 ? this.formation(battle, 0) : this.lineup(battle)),
     ]
-    const actions: Page['actions'] = []
+    const actions: Page['actions'] = [
+      { text: 'Start', value: start, press: () => {
+        this.draft = { ...battle, start: start === 'First shot' ? 'Countdown' : 'First shot' }
+      } },
+    ]
     if (!block) actions.push({ text: 'Start battle', dismiss: true, press: () => {
       this.open = false
       ship.flyBattle(battle)
@@ -112,7 +122,8 @@ export class BattleSetup {
       title: 'Custom battle', entries, actions, labels: ['Battle setup', 'Launch'],
       readout: site === 'Here' ? 'Fight at your current position' : site === 'Vesta' ? 'Jump to the Vesta asteroid field' : 'Jump into lunar orbit',
       tip: block || (start === 'First shot' ? 'Enemies wait until you fire.' : 'Enemies attack after a three-second radar countdown.') +
-        (site === 'Vesta' ? ' Hitting a rock costs 15 guard.' : ' Open the menu to pause the battle.'),
+        (defenses === 'Tactical' ? ' Turn to protect a weak shield. Lose your hull and the battle ends.'
+          : site === 'Vesta' ? ' Hitting a rock costs 15 guard.' : ' Open the menu to pause the battle.'),
     }
   }
 }

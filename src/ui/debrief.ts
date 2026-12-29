@@ -20,7 +20,8 @@ export function debrief(guns: Weapons) {
     title: guns.result + (run ? ' · ' + run.progress : difficulty ? ' · ' + difficulty : ''),
     readout: seconds.toFixed(1) + ' s · ' + Math.round(dealt) + ' dealt · ' + received + ' taken',
     summary: run ? run.score + ' pts · ' + (!best ? 'Custom' : best.newScore ? 'New best' : 'Best ' + best.score) +
-      ' · ' + run.kills + (run.kills === 1 ? ' kill' : ' kills') + ' · Guard ' + guns.guard + '%' : '',
+      ' · ' + run.kills + (run.kills === 1 ? ' kill' : ' kills') + ' · ' + guns.healthLabel + ' ' + guns.guard + '%'
+      : guns.shields ? 'Hull ' + guns.guard + '%' : '',
     stats,
   }
 }

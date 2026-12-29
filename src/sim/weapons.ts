@@ -2,6 +2,7 @@ import { Quaternion, Vector3 } from 'three'
 import type { Battle, Wave } from './battle.ts'
 import { contact, Cover, type Obstacle, type Rock } from './cover.ts'
 import { DIFFICULTIES, Fighter, intercept, type Difficulty } from './fighter.ts'
+import { Shields } from './shields.ts'
 import type { Ship } from './ship.ts'
 import { Survival, type SurvivalMode } from './survival.ts'
 import type { State } from './world.ts'
@@ -131,7 +132,7 @@ export class Weapons {
   }
   get result() {
     if (!this.drill) return ''
-    if (!this.guard) return 'Shields down'
+    if (!this.guard) return this.shields ? 'Hull destroyed' : 'Shields down'
     if (this.remaining) return ''
     if (this.survival) return this.survival.next ? '' : 'Survived'
     if (this.custom) return 'Battle won'
@@ -150,7 +151,10 @@ export class Weapons {
     if (this.torpedo > 1.2) return 0.6
     return this.beaming ? 0.18 : this.rounds ? 0.32 : 0
   }
+  /** Practice hit points. In Tactical mode these are the hull behind the four shields. */
   guard = 100
+  shields?: Shields
+  get healthLabel() { return this.shields ? 'Hull' : 'Guard' }
   hit = 0
   rockHit = false
   threat?: Bolt
@@ -287,6 +291,7 @@ export class Weapons {
     if (this.ambush) this.ship.field = null
     this.selected = null
     this.custom = undefined
+    this.shields = undefined
     this.survival = undefined
     this.fighters.length = this.drones.length = this.flashes.length = this.targets.length = 0
     this.hit = 0
@@ -316,6 +321,7 @@ export class Weapons {
   beginBattle(weapon: Weapon, battle: Battle) {
     this.prepare(weapon, true)
     this.custom = battle
+    if (battle.defenses === 'Tactical') this.shields = new Shields()
     if (battle.waves.length > 1) this.survival = new Survival(battle, this.stats)
     this.deploy(battle.waves[0])
   }
@@ -575,9 +581,16 @@ export class Weapons {
   }
 
   private takeHit(points: number, rock = false) {
-    const damage = Math.min(this.guard, points)
+    if (!this.guard) return
+    let stopped = 0
+    if (this.shields) {
+      // Remember the struck face even if the ship turns during the hit flash.
+      this.warning.copy(this.impact).normalize().applyQuaternion(inverse.copy(this.ship.attitude).invert())
+      stopped = this.shields.absorb(this.warning, points, this.time)
+    }
+    const damage = Math.min(this.guard, points - stopped)
     this.guard -= damage
-    this.stats.received += damage
+    this.stats.received += stopped + damage
     this.survival?.hit(rock, this.guard)
     this.rockHit = rock
     this.hit = 0.38
@@ -633,6 +646,7 @@ export class Weapons {
     if (!this.selected) return
     this.time += dt
     this.hit = Math.max(0, this.hit - dt)
+    if (this.shields && !this.result) this.shields.recharge(this.time)
     const run = this.survival
     const recovering = !!run?.recovery
     if (run?.recovery) {
@@ -704,6 +718,7 @@ export class Weapons {
   }
 
   private updateWarning() {
+    if (this.hit && this.shields) return
     const source = this.hit ? this.impact : this.threat?.at
     if (source) this.warning.copy(source).normalize().applyQuaternion(inverse.copy(this.ship.attitude).invert())
     else this.warning.setScalar(0)

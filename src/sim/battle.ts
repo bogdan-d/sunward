@@ -9,13 +9,15 @@ export interface Wave {
   /** One to three Shrikes, or the three practice drones. */
   readonly opponents: typeof OPPONENTS[number]
   readonly difficulty: Difficulty
-  /** Total guard restored over the five seconds before this wave, capped at 100. */
+  /** Guard or practice hull restored over the five seconds before this wave. */
   readonly repair?: typeof REPAIRS[number]
 }
 
 export interface Battle {
   readonly site: typeof LOCATIONS[number]
   readonly start: 'First shot' | 'Countdown'
+  /** Presets saved before Tactical mode use Guard. */
+  readonly defenses?: 'Guard' | 'Tactical'
   readonly waves: readonly [Wave, ...Wave[]]
 }
 

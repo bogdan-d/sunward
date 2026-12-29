@@ -5,6 +5,7 @@ import {
 import type { Ship } from '../sim/ship.ts'
 import { opponentLabel, waveLabel } from '../sim/battle.ts'
 import { SHRIKE, type Fighter } from '../sim/fighter.ts'
+import { CAPACITY } from '../sim/shields.ts'
 import { LASER_SPEED, RANGE, type Drone, type Weapons } from '../sim/weapons.ts'
 import { Board } from '../ui/board.ts'
 import { debrief } from '../ui/debrief.ts'
@@ -329,6 +330,12 @@ function alertText(g: Weapons) {
     return 'RADAR    /    ' + contacts + '    /    CONTACT IN ' + Math.ceil(g.countdown) + ' S'
   }
   if (!g.hit && !g.threat) return ''
+  if (g.hit && g.shields?.struck) {
+    const side = g.shields.struck
+    const cause = g.rockHit ? 'ASTEROID    /    ' : ''
+    return cause + side + ' SHIELD ' + Math.round(100 * g.shields.charge[side] / CAPACITY) + '%' +
+      (g.shields.breached ? '    /    HULL HIT' : '')
+  }
   const { x, y, z } = g.warning
   const side = Math.abs(x) < 0.27 ? '' : x < 0 ? ' LEFT' : ' RIGHT'
   const vertical = Math.abs(y) < 0.32 ? '' : y < 0 ? ' BELOW' : ' ABOVE'
@@ -395,7 +402,7 @@ function readout(board: Board, ship: Ship, device: Device, keys: FlightControls)
   const hot = g.hot || heat > 80, alert = g.hit > 0
   const countdown = run?.recoverySeconds
   const key = report ? [report.title, report.readout, report.summary, report.stats, controls]
-    : [name, heat, status, target, mode, motion, shields, hull, g.guard, remaining, opponent, controls, alert, run?.progress, run?.current.difficulty, countdown]
+    : [name, heat, status, target, mode, motion, shields, hull, g.healthLabel, g.guard, remaining, opponent, controls, alert, run?.progress, run?.current.difficulty, countdown]
   board.write(key.join('|'), ink => {
     const cyan = '#81e5ff', amber = '#ffb56a', red = '#ff796d', white = '#ebf7ff', muted = '#a0b9cf'
     function text(label: string, x: number, y: number, size: number, tint: string, width: number) {
@@ -434,7 +441,7 @@ function readout(board: Board, ship: Ship, device: Device, keys: FlightControls)
     if (countdown && run?.next) {
       text(run.progress + ' clear', 44, 35, 36, cyan, 405)
       text(run.score + ' pts · ' + run.kills + ' kills', 44, 82, 27, muted, 360)
-      text('Guard ' + g.guard + '%', 460, 35, 30, alert ? red : white, 260)
+      text(g.healthLabel + ' ' + g.guard + '%', 460, 35, 30, alert ? red : white, 260)
       bar(460, 77, 255, g.guard / 100, alert ? red : cyan)
       text('Next wave', 807, 35, 30, muted, 256)
       text('In ' + countdown + ' s', 807, 82, 34, amber, 256)
@@ -459,7 +466,7 @@ function readout(board: Board, ship: Ship, device: Device, keys: FlightControls)
     } else text('Bow aligned', 440, 83, 26, muted, 310)
     if (run) text(run.progress + ' · ' + run.current.difficulty, 802, 22, 24, cyan, 282)
     text(opponent, 802, run ? 55 : 37, run ? 28 : 32, opponent === 'On your six' ? red : white, 282)
-    const guard = 'Guard ' + g.guard + '%' + (g.fighters.length > 1 ? ' · ' + remaining + ' left' : '')
+    const guard = g.healthLabel + ' ' + g.guard + '%' + (g.fighters.length > 1 ? ' · ' + remaining + ' left' : '')
     text(g.drill ? guard : 'Range ' + RANGE + ' km', 802, run ? 90 : 83, 29, alert || g.guard < 30 && g.drill ? red : muted, 274)
     ink.textAlign = 'center'
     if (warning) {

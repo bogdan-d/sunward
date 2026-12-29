@@ -139,13 +139,14 @@ Shrike dodges incoming fire and retreats when its shield is low. If it gets clea
 
 **Guard** is your practice shield. Losing it ends the encounter and leaves your actual ship intact. Press `4` or `5` to retry, or `0` to clear the encounter and safe the weapons. Training runs in real time at every flight time setting. End it before saving a flight.
 
-After a win or loss, the cockpit and **Ops → Combat** show elapsed combat time, damage dealt to enemy shields and hull, damage taken by your guard, and usage and accuracy for each weapon you fired. The timer starts when combat begins and stops during flight pauses. Phaser accuracy measures the share of beam time on target. Each laser bolt and torpedo counts once, even if a blast hits several enemies.
+After a win or loss, the cockpit and **Ops → Combat** show elapsed combat time, damage dealt to enemy shields and hull, damage taken by your practice defenses, and usage and accuracy for each weapon you fired. The timer starts when combat begins and stops during flight pauses. Phaser accuracy measures the share of beam time on target. Each laser bolt and torpedo counts once, even if a blast hits several enemies.
 
 #### Custom battle
 
 Open **Ops → Combat → Custom battle** on the flight panel or VR wrist menu. Press a setting to cycle its value, then choose **Start battle**.
 
 - **Location** lets you fight **Here** at your current position, jump into **Lunar orbit** or fight among the rocks at **Vesta**. Local battles require 8 km of clearance. The other locations need a working jump drive.
+- **Defenses** starts on **Guard**. Choose **Tactical** for four directional shields protecting a 100-point practice hull. Older presets use Guard.
 - **Opponents** cycles through one, two or three Shrikes and a group of three drones. **Difficulty** sets fighter tactics or how often drones fire. The regular drills keep their own settings.
 - **Start** sets when enemies attack. **First shot** waits until you fire. **Countdown** gives you a three-second radar warning. Opening the flight panel or wrist menu pauses the battle.
 
@@ -153,11 +154,19 @@ Choose **Retry battle** for a fresh attempt with the same settings or **Edit bat
 
 **Edit waves** opens the lineup. Select a wave and change its opponents or difficulty. **Add wave** appends a copy of the selection, up to five waves. **Move earlier** swaps a wave with the one before it. **Remove wave** takes it out of the lineup. Choose **Done** to return to the setup.
 
-You start with 100 guard. For each wave after the first, set **Guard before** to restore 0, 15, 30, 50 or 100 points during the five-second break. The default is 30. Guard cannot exceed 100. Only the opening wave waits for your chosen start signal. Later waves attack automatically. At Vesta, destroyed rocks stay gone until you retry.
+For each wave after the first, set **Guard before** or **Hull before** to restore 0, 15, 30, 50 or 100 points during the five-second break. The default is 30. Both start at 100 and cannot exceed it. Only the opening wave waits for your chosen start signal. Later waves attack automatically. At Vesta, destroyed rocks stay gone until you retry.
 
 For example, try two Cadet Shrikes at Vesta, then three Standard drones with no repairs, then one Veteran Shrike with 15 points of recovery. The final report scores the whole run. Custom scores leave the five-wave, Endless and Vesta records unchanged.
 
 **Presets** has six slots on this device. Choose an empty slot, press **Save preset** and type a name or keep the suggested one. In VR, point at the wrist keyboard and press the trigger to type. Select a saved battle and choose **Play preset** or **Load into editor**. Overwriting or deleting a preset requires confirmation. If the browser blocks storage, changes last only for the current session.
+
+#### Tactical defenses
+
+Each shield covers a quarter of the ship. Fore protects the bow, aft the rear, port the left and starboard the right. Your heading at impact determines which shield takes the hit. Open **Ops → Combat** to check all four. Turn a fresh shield toward the next shot while the damaged one recharges.
+
+Each sector holds 40 points. Drone shots cost 12, collisions at Vesta cost 15 and Shrike torpedoes cost 20. Any damage the shield cannot absorb reaches the practice hull. At zero hull the battle ends. Your ship’s flight systems are unaffected.
+
+After four seconds without a hit on that sector, it recovers four points per second, including during wave breaks. Hull repairs only happen between waves. Each cleared wave earns one point per remaining hull point before repairs. Hits on shields still break your streak.
 
 #### Asteroid ambush
 

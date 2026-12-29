@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { Vector3 } from 'three'
 import { Ship } from '../src/sim/ship.ts'
 import { World } from '../src/sim/world.ts'
 
@@ -13,6 +14,68 @@ function flight() {
 function fly(ship: Ship, seconds: number, headset = false) {
   for (let i = 0; i < Math.round(seconds * 20); i++) ship.step(0.05, headset)
 }
+
+function incoming(ship: Ship, direction = new Vector3(0, 0, -1), kind: 'Enemy torpedo' | 'Return fire' = 'Enemy torpedo') {
+  const at = direction.normalize().applyQuaternion(ship.attitude)
+  ship.weapons.bolts.push({ kind, at, velocity: at.clone().negate(), life: 2 })
+}
+
+test('turning before contact exposes a different shield, which recharges on its own combat clock', () => {
+  const ship = flight(), g = ship.weapons
+  ship.rate = 100
+  ship.flyBattle({ site: 'Here', start: 'First shot', defenses: 'Tactical', waves: [{ opponents: 1, difficulty: 'Cadet' }] })
+  const shields = g.shields!
+  incoming(ship)
+  fly(ship, 0.3)
+  expect(g.warning.z).toBeCloseTo(-1)
+  ship.steer(0, Math.PI / 2)
+  fly(ship, 0.5)
+  expect(shields.struck).toBe('Starboard')
+  ship.steer(0, -Math.PI / 2)
+  fly(ship, 0.1)
+  expect(g.warning.x).toBeCloseTo(1)
+  fly(ship, 2)
+  incoming(ship, new Vector3(-1, 4, 0))
+  incoming(ship, new Vector3(0, -1, 1))
+  fly(ship, 1)
+  ship.wristMenu = true
+  fly(ship, 10, true)
+  expect(shields.charge).toEqual({ Fore: 40, Starboard: 20, Aft: 20, Port: 20 })
+  ship.wristMenu = false
+  fly(ship, 1.95)
+  expect(shields.charge).toEqual({ Fore: 40, Starboard: 24, Aft: 20, Port: 20 })
+  expect(g.guard).toBe(100)
+  expect(g.stats.received).toBe(60)
+  fly(ship, 16)
+  expect(shields.charge).toEqual({ Fore: 40, Starboard: 40, Aft: 40, Port: 40 })
+})
+
+test('only overflow hits the practice hull, defeat caps damage and retry restores all defenses', () => {
+  const ship = flight(), g = ship.weapons
+  ship.systems.mode(true)
+  ship.flyBattle({ site: 'Here', start: 'First shot', defenses: 'Tactical', waves: [{ opponents: 'Drones', difficulty: 'Cadet' }] })
+  incoming(ship, undefined, 'Return fire')
+  incoming(ship, undefined, 'Return fire')
+  incoming(ship)
+  fly(ship, 0.8)
+  expect(g.shields?.breached).toBe(true)
+  expect(g.shields?.charge.Fore).toBe(0)
+  expect(g.guard).toBe(96)
+  for (let i = 0; i < 5; i++) incoming(ship)
+  fly(ship, 8)
+  expect(g.result).toBe('Hull destroyed')
+  expect(g.stats.received).toBe(140)
+  expect(g.shields?.charge.Fore).toBe(0)
+  expect(ship.systems.shield).toBe(1)
+  expect(ship.systems.hull).toBe(1)
+  g.toggleDrill()
+  expect(g.guard).toBe(100)
+  expect(g.shields?.charge.Fore).toBe(40)
+  expect(g.stats.received).toBe(0)
+  g.safe()
+  g.toggleDrill()
+  expect(g.shields).toBeUndefined()
+})
 
 test('a local countdown holds for the wrist menu and retries without changing the regular drill', () => {
   const ship = flight(), g = ship.weapons, start = ship.position.clone()
@@ -184,5 +247,37 @@ test('a mixed custom run changes opponents and repairs between waves without awa
   expect(g.survival?.score).toBe(0)
   expect(g.waitingForShot).toBe(true)
   expect(g.remaining).toBe(1)
+  expect(g.guard).toBe(100)
+})
+
+test('Tactical waves score the surviving hull before repairs and carry depleted shields across waves', () => {
+  const ship = flight(), g = ship.weapons
+  ship.flyBattle({ site: 'Here', start: 'First shot', defenses: 'Tactical', waves: [
+    { opponents: 1, difficulty: 'Cadet' },
+    { opponents: 'Drones', difficulty: 'Standard', repair: 15 },
+  ] })
+  for (let i = 0; i < 3; i++) incoming(ship)
+  fly(ship, 0.8)
+  clearWave(ship)
+  expect(g.survival?.guardPoints).toBe(80)
+  fly(ship, 5)
+  expect(g.survival?.wave).toBe(2)
+  expect(g.guard).toBe(95)
+  expect(g.shields!.charge.Fore).toBeGreaterThan(0)
+  expect(g.shields!.charge.Fore).toBeLessThan(40)
+  expect(g.shields!.charge.Aft).toBe(40)
+})
+
+test('a collision with Vesta cover drains the shield facing the rock', () => {
+  const ship = flight(), g = ship.weapons
+  ship.flyBattle({ site: 'Vesta', start: 'First shot', defenses: 'Tactical', waves: [{ opponents: 1, difficulty: 'Cadet' }] })
+  fly(ship, 2)
+  const rock = ship.field!.rocks[2]!
+  ship.thrust.copy(rock.at).add(ship.host.position).sub(ship.position).normalize().applyQuaternion(ship.attitude.clone().invert())
+  ship.boost = true
+  for (let i = 0; i < 60 && rock.radius; i++) ship.step(0.05)
+  expect(rock.radius).toBe(0)
+  expect(g.rockHit).toBe(true)
+  expect(g.shields?.charge.Starboard).toBe(25)
   expect(g.guard).toBe(100)
 })
