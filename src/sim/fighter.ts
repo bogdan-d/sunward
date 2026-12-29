@@ -52,9 +52,9 @@ export class Fighter {
   get flash() { return Math.max(0, 0.16 - this.sinceHit) }
   get thrust() { return Math.min(1, this.velocity.length() / 2.4) }
 
-  constructor(pilot: Quaternion, occupied: boolean, readonly difficulty: Difficulty, readonly slot: number) {
+  constructor(pilot: Quaternion, occupied: boolean, readonly difficulty: Difficulty, readonly slot: number, private readonly reloadScale = 1) {
     const skill = tactics[difficulty]
-    this.reload = 1.25 * skill.reaction + slot * skill.reload * 0.55
+    this.reload = (1.25 * skill.reaction + slot * skill.reload * 0.55) * reloadScale
     this.nextFlank = (slot === 1 ? 1.2 : 2.4) * skill.flank
     this.nextBreak = 1.6 * skill.reaction
     this.nextDodge = 1.3 * skill.reaction
@@ -229,11 +229,12 @@ export class Fighter {
         const velocity = relative.clone().multiplyScalar(arrival).sub(at).setLength(torpedoSpeed).add(this.velocity)
         shot = { kind: 'Enemy torpedo' as const, at, velocity, life: 4 }
         this.side *= -1
-        this.reload = skill.reload
+        const reload = skill.reload * this.reloadScale
+        this.reload = reload
         // Stagger the salvo and leave room for wingmates before taking another shot.
         for (const other of wing) if (other !== this && other.hull) {
-          other.reload = Math.max(other.reload, skill.reload * 0.42)
-          this.reload += skill.reload * 0.52
+          other.reload = Math.max(other.reload, reload * 0.42)
+          this.reload += reload * 0.52
         }
       }
     }

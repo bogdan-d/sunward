@@ -9,6 +9,7 @@ import type { Scan } from '../sim/survey.ts'
 import { percent } from '../sim/systems.ts'
 import { WEAPONS } from '../sim/weapons.ts'
 import { debrief } from './debrief.ts'
+import { records } from './survival-records.ts'
 import { day, distance, h, mark, number } from './dom.ts'
 import { arrival } from './systems.ts'
 import { recoilReport } from './stellar.ts'
@@ -252,34 +253,52 @@ function combat(ship: Ship): Page {
       press: () => guns.toggleDrill('fighter'), dismiss: !active || !!guns.result,
     })
   }
+  if (!block && !guns.drillBlock && !guns.drill) actions.push({
+    text: 'Survival · ' + guns.survivalMode,
+    press: () => { guns.survivalMode = guns.survivalMode === '5 waves' ? 'Endless' : '5 waves' },
+  })
   if (!block && !guns.drillBlock && (!guns.drill || run && guns.result)) actions.push({
     text: run ? 'Retry survival' : 'Start survival',
     press: () => guns.toggleDrill('survival'), dismiss: true,
   })
-  if (guns.selected) actions.push({ text: 'Safe weapons', press: () => guns.safe() })
+  if (guns.selected) (guns.drill ? actions : entries).push({ text: 'Safe weapons', press: () => guns.safe() })
+  const best = records[run?.mode ?? guns.survivalMode]
+  const record = (run && guns.result && best.newScore ? 'New best ' : 'Best ') + best.score + ' pts · Wave ' +
+    best.wave + ' · Streak ' + best.streak + (best.saved ? '' : ' · Session only')
   if (guns.result) {
     const report = debrief(guns)
+    if (run) return {
+      entries, actions, title: report.title + ' · ' + run.score + ' pts', readout: report.readout,
+      stats: [
+        ['Kills', run.kills + ' · +' + run.killPoints], ['Top streak', run.bestStreak + ' · +' + run.streakPoints],
+        ['Accuracy', percent(run.accuracy) + ' · +' + run.accuracyPoints], ['Time', '+' + run.timePoints],
+        ['Guard', '+' + run.guardPoints], ...report.stats,
+      ],
+      tip: record + '. ' + (block || guns.drillBlock || 'Guard points add up across waves. Weapons show use and accuracy.'),
+    }
     return {
       ...report, entries, actions,
-      tip: block || guns.drillBlock || (report.summary ? report.summary + ' · ' : '') +
-        'Weapon use and accuracy. Phasers count time on target. Each torpedo or laser bolt counts once.',
+      tip: block || guns.drillBlock || 'Weapon use and accuracy. Phasers count time on target. Each torpedo or laser bolt counts once.',
     }
   }
   if (run?.recovery && run.next) return {
     title: run.progress + ' clear', entries, actions,
     readout: run.next.count + ' ' + run.next.difficulty + ' fighters in ' + Math.ceil(run.recovery) + ' s',
-    stats: [['Guard', guns.guard + '%'], ['Kills', String(run.kills)]],
-    tip: block || 'Guard is recovering. The next wave attacks automatically.',
+    stats: [['Guard', guns.guard + '%'], ['Kills', String(run.kills)], ['Score', run.score + ' pts'], ['Streak', String(run.streak)]],
+    tip: block || 'Guard recovers ' + run.repairRate + ' points per second. The next wave attacks automatically.',
   }
   const info = guns.selected === 'Phasers' ? 'Hold to strip shields. Release to cool the emitters.'
     : guns.selected === 'Photon torpedoes' ? 'Wait for green brackets to launch a guided shot. Aim for bare hull.'
     : guns.selected === 'Burst lasers' ? 'Aim at the cyan diamond to lead a moving target. Hold to repeat.'
-    : 'Practise on drones, choose 1–3 fighters or survive five waves. Fire first to begin.'
+    : guns.survivalMode === 'Endless' ? 'Fire first to begin. After wave 5, Veterans fire faster and you recover less guard between waves.'
+    : 'Fire first to begin. In survival, chain kills without taking a hit to earn bonus points.'
   const left = guns.fighters.length > 1 ? guns.remaining + ' left · ' : ''
   return {
     title: run ? run.progress + ' · ' + run.current.difficulty : (guns.selected || 'Weapons safe') + (guns.fighters.length ? ' · ' + guns.difficulty : ''), entries, actions,
-    readout: guns.enemy ? guns.enemyName + ' · ' + guns.enemy.at.length().toFixed(2) + ' km · ' + left + 'Guard ' + guns.guard + '%' : 'Training targets and Vesta field rocks only',
-    stats: guns.selected ? [['Status', guns.status], ['Heat', percent(guns.heat)]] : undefined,
+    readout: guns.enemy ? guns.enemyName + ' · ' + guns.enemy.at.length().toFixed(2) + ' km · ' + left + 'Guard ' + guns.guard + '%'
+      : !guns.drill && best.wave ? record : 'Training targets and Vesta field rocks only',
+    stats: run ? [['Score', run.score + ' pts'], ['Streak', String(run.streak)]]
+      : guns.selected ? [['Status', guns.status], ['Heat', percent(guns.heat)]] : undefined,
     tip: block || guns.drillBlock || (guns.screenedBy ? 'A wingmate is covering your target. Strafe for a clear shot or switch to the escort.'
       : guns.tracking ? 'Assist follows near the bow. Steer to take over. Green brackets mean on target.' : info),
   }

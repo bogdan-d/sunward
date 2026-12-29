@@ -2,7 +2,7 @@ import { Quaternion, Vector3 } from 'three'
 import type { Field } from './field.ts'
 import { DIFFICULTIES, Fighter, intercept, type Difficulty } from './fighter.ts'
 import type { Ship } from './ship.ts'
-import { RECOVERY, Survival } from './survival.ts'
+import { Survival, type SurvivalMode } from './survival.ts'
 
 export const WEAPONS = ['Phasers', 'Photon torpedoes', 'Burst lasers'] as const
 export const RANGE = 80, LASER_SPEED = 36
@@ -76,7 +76,9 @@ export class Weapons {
   readonly fighters: Fighter[] = []
   fighterCount: 1 | 2 | 3 = 1
   difficulty: Difficulty = 'Standard'
+  survivalMode: SurvivalMode = '5 waves'
   survival?: Survival
+  onSurvivalEnd?: (run: Survival) => void
   stats = battleStats()
   readonly bolts: Bolt[] = []
   readonly flashes: Flash[] = []
@@ -286,7 +288,11 @@ export class Weapons {
     this.guard = 100
     this.stats = battleStats()
     this.time = 0
-    if (opponent === 'survival') this.survival = new Survival()
+    if (opponent === 'survival') {
+      this.heat = this.torpedo = this.burst = 0
+      this.hot = false
+      this.survival = new Survival(this.survivalMode, this.stats)
+    }
     this.deploy(opponent === 'drones')
   }
 
@@ -302,7 +308,7 @@ export class Weapons {
       const wave = this.survival?.current
       this.fighters.length = 0
       for (let i = 0; i < (wave?.count ?? this.fighterCount); i++)
-        this.fighters.push(new Fighter(attitude, !!occupied, wave?.difficulty ?? this.difficulty, i))
+        this.fighters.push(new Fighter(attitude, !!occupied, wave?.difficulty ?? this.difficulty, i, this.survival?.reloadScale))
       this.focus = this.fighters[0]
       return
     }
@@ -421,7 +427,7 @@ export class Weapons {
       this.explosions++
       if (target instanceof Fighter) {
         this.flash(target.at, 'Breakup', target.radius, target.attitude)
-        if (this.survival) this.survival.kills++
+        this.survival?.kill()
       } else this.flash(this.location(target), 'Explosion', target.radius)
       if (!('shield' in target)) target.radius = 0
     } else if (!this.beaming || !this.flashes.some(f => f.age < 0.075)) {
@@ -478,6 +484,7 @@ export class Weapons {
           const damage = Math.min(this.guard, kind === 'Enemy torpedo' ? 20 : 12)
           this.guard -= damage
           this.stats.received += damage
+          if (this.survival) this.survival.streak = 0
           this.hit = 0.38
           this.hits++
           b.life = 0
@@ -612,11 +619,12 @@ export class Weapons {
     if (this.drill && this.engaged) this.stats.seconds += dt
     if (this.target && !this.target.hull) this.acquire()
     if (this.drill && (!this.guard || !this.remaining)) {
-      this.ceaseFire()
-      if (run?.next && this.guard) {
-        run.recovery = RECOVERY
-        this.hit = 0
+      if (run && this.engaged) {
+        if (this.guard) run.clear(this.guard)
+        if (run.recovery) this.hit = 0
+        else this.onSurvivalEnd?.(run)
       }
+      this.ceaseFire()
     }
     const source = this.hit ? this.impact : this.threat?.at
     if (source) this.warning.copy(source).normalize().applyQuaternion(inverse.copy(s.attitude).invert())

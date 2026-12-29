@@ -585,6 +585,8 @@ body[data-pilot] > :not(canvas, .flight, .curtain, .loading, .diagnostics), body
 .wide-cockpit .flight-touch, .flight-touch.docking-pad { bottom: max(8%, 20px); }
 .flight-touch:has(.fire:not([hidden])) { bottom: 18.5%; gap: 5px; }
 .flight-touch .fire { border-color: #ffb56a; background: #522817; color: #ffdbb4; }
+/* Keep the other controls clear of the countdown and score when firing is unavailable. */
+.flight-touch .fire:disabled { visibility: hidden; }
 .flight-touch .fire:active { background: #b53a15; }
 @media (orientation: landscape) {
   .flight-touch:where(:has(.fire:not([hidden]))) { display: grid; grid-template-columns: auto auto; }

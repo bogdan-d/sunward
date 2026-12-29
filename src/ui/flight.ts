@@ -272,7 +272,10 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
     editor.tick()
     files.tick()
     ops.tick()
-    if (fire) fire.hidden = !ship.weapons.selected || !!ship.weapons.result || !!ship.weapons.survival?.recovery
+    if (fire) {
+      fire.hidden = !ship.weapons.selected
+      fire.disabled = !!ship.weapons.result || !!ship.weapons.survival?.recovery
+    }
     if (ship.planner || ship.planning) return handbook.tick(true)
     element.classList.toggle('docking', !!ship.docking?.manual)
     const walking = !!ship.walker || !!ship.interior

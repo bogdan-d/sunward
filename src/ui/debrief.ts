@@ -1,5 +1,6 @@
 import { percent } from '../sim/systems.ts'
 import { WEAPONS, type Weapons } from '../sim/weapons.ts'
+import { records } from './survival-records.ts'
 
 /** The cockpit and Operations show the same results, even after choosing the next difficulty. */
 export function debrief(guns: Weapons) {
@@ -13,10 +14,12 @@ export function debrief(guns: Weapons) {
     const used = name === 'Phasers' ? fired.toFixed(1) + ' s' : fired
     stats.push([label, used + ' · ' + percent(hits / fired)])
   }
+  const best = run && records[run.mode]
   return {
     title: guns.result + (run ? ' · ' + run.progress : guns.fighters.length ? ' · ' + guns.fighters[0]!.difficulty : ''),
     readout: seconds.toFixed(1) + ' s · ' + Math.round(dealt) + ' dealt · ' + received + ' taken',
-    summary: run ? run.kills + ' kills · Guard ' + guns.guard + '%' : '',
+    summary: run && best ? run.score + ' pts · ' + (best.newScore ? 'New best' : 'Best ' + best.score) +
+      ' · ' + run.kills + (run.kills === 1 ? ' kill' : ' kills') + ' · Guard ' + guns.guard + '%' : '',
     stats,
   }
 }

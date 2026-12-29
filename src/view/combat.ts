@@ -338,13 +338,18 @@ function hint(ship: Ship, device: Device, keys: FlightControls) {
     const face = device === 'controller' ? 'CLICK STEERING STICK' : keys.label('z')
     return 'Aim clear of ' + guns.blockedBy + (guns.drill && ship.manualArcade && (device === 'keyboard' || device === 'controller') ? '    ' + face + ' TO FACE TARGET' : '')
   }
+  const run = guns.survival
+  if (run?.kills && !guns.result) {
+    return run.score + ' pts     ' + run.kills + (run.kills === 1 ? ' kill' : ' kills') +
+      '     Streak ' + run.streak + (run.bonus ? '  (+' + run.bonus + ')' : '')
+  }
   if (device === 'controller') {
-    if (guns.result) return 'X  MENU    /    OPS → COMBAT TO RETRY'
+    if (guns.result) return 'X → OPS → COMBAT TO RETRY'
     if (guns.remaining > 1) return 'MOVE STICK  NEXT TARGET     RT  FIRE     B  CYCLE     X  MENU'
     if (guns.fighter && !guns.lock && ship.manualArcade) return 'CLICK STEERING STICK TO FACE SHRIKE     RT  FIRE     B  CYCLE'
     return 'RT  FIRE     B  CYCLE     A  RISE     X  MENU'
   }
-  if (device === 'hand') return guns.result ? 'LEFT PINCH  MENU    /    OPS → COMBAT TO RETRY' : 'RIGHT PINCH  FIRE     LEFT PINCH  MENU'
+  if (device === 'hand') return guns.result ? 'LEFT PINCH → OPS → COMBAT TO RETRY' : 'RIGHT PINCH  FIRE     LEFT PINCH  MENU'
   if (device === 'touch') return guns.result ? 'OPS → COMBAT TO RETRY' : 'HOLD FIRE     OPS → COMBAT TO SWITCH'
   const hints = []
   if (!guns.result) {
@@ -383,7 +388,7 @@ function readout(board: Board, ship: Ship, device: Device, keys: FlightControls)
   const hot = g.hot || heat > 80, alert = g.hit > 0
   const countdown = run && Math.ceil(run.recovery)
   const key = report ? [report.title, report.readout, report.summary, report.stats, controls]
-    : [name, heat, status, target, mode, motion, shields, hull, g.guard, remaining, opponent, controls, alert, run?.wave, countdown]
+    : [name, heat, status, target, mode, motion, shields, hull, g.guard, remaining, opponent, controls, alert, run?.progress, countdown]
   board.write(key.join('|'), ink => {
     const cyan = '#81e5ff', amber = '#ffb56a', red = '#ff796d', white = '#ebf7ff', muted = '#a0b9cf'
     function text(label: string, x: number, y: number, size: number, tint: string, width: number) {
@@ -421,7 +426,7 @@ function readout(board: Board, ship: Ship, device: Device, keys: FlightControls)
     }
     if (countdown && run?.next) {
       text(run.progress + ' clear', 44, 35, 36, cyan, 405)
-      text(run.kills + ' kills', 44, 82, 27, muted, 320)
+      text(run.score + ' pts · ' + run.kills + ' kills', 44, 82, 27, muted, 360)
       text('Guard ' + g.guard + '%', 460, 35, 30, white, 260)
       bar(460, 77, 255, g.guard / 100, cyan)
       text('Next wave', 807, 35, 30, muted, 256)

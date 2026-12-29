@@ -5,6 +5,7 @@ import { warpSpeed } from '../sim/warp.ts'
 import { Board } from '../ui/board.ts'
 import { FlightControls } from '../ui/flight-controls.ts'
 import { FlightGuide } from '../ui/flight-guide.ts'
+import { records } from '../ui/survival-records.ts'
 import { distance, FINGERS } from '../ui/dom.ts'
 import { countdown, directions, drawNavigation, speed } from './instruments.ts'
 import { AU } from '../sim/world.ts'
@@ -257,6 +258,7 @@ export class Starship {
   }
 
   board(pilot: Ship) {
+    pilot.weapons.onSurvivalEnd = run => records[run.mode].finish(run)
     this.guide.stop()
     this.gear = pilot.gear ? 1 : 0
     this.shutters = this.rumble = 0

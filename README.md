@@ -72,7 +72,7 @@ Try a lunar orbit. Select **Moon** under Navigation and press **Jump**. Set flig
 | `Y` or left mouse while captured | Hold to fire |
 | `4` / `5` | Start, end or retry the drone drill / fighter encounter |
 | `6` / `7` / `8` | Lock or release the marked enemy / select the next enemy / toggle Arcade tracking assist |
-| `9` | Start, end or retry survival |
+| `9` | Start, end or retry the survival mode selected in Ops → Combat |
 | `0` | End combat training and safe all weapons |
 | `Z` / `X` | Arcade turns to face the target once / brakes. Orbital rolls left / right. |
 | `Tab` / right mouse while captured | Face target / brake |
@@ -137,7 +137,7 @@ After a win or loss, the cockpit and **Ops → Combat** show elapsed combat time
 
 #### Survival
 
-Open **Ops → Combat → Start survival**, press `9` or use View on a standard gamepad. If training is already running, choose **Safe weapons** to return to the start menu. Survival keeps your regular fighter count and difficulty settings for later.
+In **Ops → Combat**, select **Survival · 5 waves** to switch between the five-wave challenge and **Endless**. Choose **Start survival**, press `9` or use View on a standard gamepad. If training is already running, choose **Safe weapons** to return to the start menu. Survival keeps your regular fighter count and difficulty settings for later.
 
 | Wave | Opposition |
 |---|---|
@@ -147,9 +147,21 @@ Open **Ops → Combat → Start survival**, press `9` or use View on a standard 
 | 4 | Three Standard fighters |
 | 5 | Three Veterans |
 
-Fire to start the first wave. Clear a wave to earn five seconds of recovery, restoring six guard points per second up to 100. Watch the cockpit countdown. The next wave attacks automatically. Use the incoming-fire warning to time a change of direction and turn toward the next fighter when the brackets move off screen.
+Fire to start the first wave. Between waves you have five seconds to recover six guard points per second, up to 100. Watch the cockpit countdown. The next wave attacks automatically. Use the incoming-fire warning to time a change of direction and turn toward the next fighter when the brackets move off screen.
 
-The report covers the whole run. Combat time excludes recovery, and damage taken counts every hit even after your guard recovers. Losing your guard ends the run without damaging the ship. Choose **Retry survival** to start over or **Safe weapons** to return to exploration.
+In **Endless**, each wave after the fifth brings three more Veterans. Their reload times shorten by 2.5% of the original interval per wave, up to 25% at wave 15. After wave 6 you recover 25 guard points, then 20, then 15, then 10 after each subsequent wave.
+
+The cockpit shows your score and current streak. Open **Ops → Combat** after the battle for a breakdown.
+
+| Category | Points |
+|---|---|
+| Kills | 100 per Cadet, 150 per Standard fighter and 200 per Veteran |
+| Streak | A second kill without taking a hit earns 25 extra points. The next earns 50, then 75, then 100 per kill. Streaks carry across waves until a hit. |
+| Accuracy | Up to 50 per kill, scaled by the average accuracy of the weapons you used. Each weapon counts equally. |
+| Time | One per second of combat, rounded to the nearest second and capped at 10 per kill. Pauses and recovery time don't count. |
+| Guard | One per guard point left when you clear each wave, before repairs |
+
+Losing your guard ends the run without damaging the ship. Choose **Retry survival** to start over immediately or **Safe weapons** to return to exploration. Wins and defeats update your best score, furthest wave and longest streak independently for each mode in this browser. Ending a run early leaves records unchanged. If storage is unavailable, records last until you reload or close the page.
 
 For target practice, jump to **Systems → Vesta fly-through**, wait for arrival, then arm a weapon. You can break up the practice rocks within 80 km. Worlds, stations and civilian craft are unaffected. If **Hold fire** appears, turn clear of traffic. This can happen when Kestrel launches facing Asteria.
 
