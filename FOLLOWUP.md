@@ -2,6 +2,10 @@
 
 Use this checklist for planned features and outstanding checks. Add new work under the relevant phase and tick items as they ship. Keep challenges optional, preserve free exploration and check new effects against the Quest 3 performance baseline.
 
+## Moments, scenarios and encounters
+
+Track the five exploration phases in the [Sunward exploration plan](docs/exploration.md), starting with the 2161 planetary gathering, perfect alignment and eclipse viewpoints.
+
 ## Space combat
 
 - [x] Equip the ship with sustained phasers, guided photon torpedoes and burst lasers. Give each weapon a distinct firing pattern, sound and cockpit readout.
