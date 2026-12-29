@@ -394,6 +394,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
       else if (ship.walker && key !== 'j') return
       else if (/^[123]$/.test(key)) ship.weapons.select(WEAPONS[Number(key) - 1]!)
       else if (key === '4') ship.weapons.toggleDrill()
+      else if (key === '5') ship.weapons.toggleDrill('fighter')
       else if (key === '0') ship.weapons.safe()
       else if (key === app.stage.vessel!.inputs.fireKey) ship.weapons.fire(true, 'key')
       else if (key === 'l') ship.toggleGear()
@@ -457,7 +458,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
     } else if (e.repeat || !hooks.menuKey(key)) return
     e.preventDefault()
   })
-  let usingPad = false, facing = false, firing = false, cycling = false, drill = false
+  let usingPad = false, facing = false, firing = false, cycling = false, drill = false, duel = false
   let padReady = false
   function poll() {
     const { ship } = app
@@ -472,14 +473,16 @@ export function keyboard(app: App, hooks: KeyHooks) {
     if (face && !facing) ship!.faceTarget()
     facing = face
     const cycle = !!pad?.buttons[2]?.pressed, start = !!pad?.buttons[3]?.pressed
-    const fire = !!pad?.buttons[5]?.pressed
+    const fire = !!pad?.buttons[5]?.pressed, challenge = !!pad?.buttons[12]?.pressed
     // Reconnecting a pad or refocusing a tab is not a new press.
-    if (!pad || !cycle && !start && !fire) padReady = !!pad
+    if (!pad || !cycle && !start && !fire && !challenge) padReady = !!pad
     if (padReady && cycle && !cycling) ship!.weapons.cycle()
     if (padReady && start && !drill) ship!.weapons.toggleDrill()
+    if (padReady && challenge && !duel) ship!.weapons.toggleDrill('fighter')
     if (fire !== firing) ship?.weapons.fire(padReady && fire, 'gamepad')
     cycling = cycle
     drill = start
+    duel = challenge
     firing = fire
     const moving = !!pad && (pad.axes.some(a => Math.abs(a) > 0.14) || [0, 1, 6, 7].some(i => pad!.buttons[i]?.pressed))
     if (usingPad || moving || flying && ship?.manualArcade && turning()) {

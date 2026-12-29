@@ -3,11 +3,13 @@ import {
   SphereGeometry, SRGBColorSpace, TorusGeometry, Vector3, type WebGLRenderer,
 } from 'three'
 import type { Ship } from '../sim/ship.ts'
-import { LASER_SPEED, RANGE, type Weapons } from '../sim/weapons.ts'
+import { SHRIKE, type Fighter } from '../sim/fighter.ts'
+import { LASER_SPEED, RANGE, type Drone, type Weapons } from '../sim/weapons.ts'
 import { Board } from '../ui/board.ts'
 import type { Device } from '../ui/flight-guide.ts'
 import type { FlightControls } from '../ui/flight-controls.ts'
 import type { Rig } from './camera.ts'
+import { shrike } from './fighter.ts'
 import { banks, parts } from './hull.ts'
 import { additive, develops, paint } from './paint.ts'
 
@@ -35,7 +37,9 @@ function sentries() {
     add(new CylinderGeometry(radius * 0.85, radius, 0.26, 12).rotateX(Math.PI / 2).translate(0, 0, z), tint)
   }
   add(new TorusGeometry(0.32, 0.027, 6, 24).translate(0, 0, 0.253), trim)
-  const hull = new InstancedMesh(geometry(), paint({
+  const drone = geometry()
+  let fighter: ReturnType<typeof shrike> | undefined
+  const hull = new InstancedMesh(drone, paint({
     vertexShader: `
       attribute vec4 tint;
       varying vec3 coat;
@@ -43,7 +47,8 @@ function sentries() {
         vec3 n = normalize(normalMatrix * mat3(instanceMatrix) * normal);
         float diffuse = max(dot(n, normalize(vec3(0.52,0.84,0.46))), 0.);
         float rim = pow(1.-abs(n.z), 3.);
-        coat = tint.w > 0. ? vec3(3.6,.18,.045)*(1.+instanceColor.b*2.)
+        vec3 lamp = tint.b > tint.r ? vec3(.12,1.9,4.2) : vec3(3.6,.18,.045);
+        coat = tint.w > 0. ? lamp*(1.+instanceColor.b*2.)
           : tint.rgb * (.22 + diffuse) + vec3(.12,.25,.37) * rim;
         coat += vec3(.69,.31,.16)*instanceColor.r;
         gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position,1.);
@@ -70,19 +75,25 @@ function sentries() {
       }`,
   }), 3)
   hull.frustumCulled = shields.frustumCulled = false
+  let count = 0
+  function instance(d: Drone | Fighter, attitude: Quaternion) {
+    matrix.compose(d.at, attitude, a.setScalar(d.radius))
+    color.setRGB(d.flash / 0.16, d.shield > 0 ? 1 : 0, Math.max(0, 1 - d.reload * 1.6))
+    for (const mesh of [hull, shields]) {
+      mesh.setMatrixAt(count, matrix)
+      mesh.setColorAt(count, color)
+    }
+    count++
+  }
   function update(guns: Weapons) {
-    let count = 0
+    count = 0
+    hull.geometry = guns.fighter ? (fighter ??= shrike()) : drone
+    if (guns.fighter?.hull) instance(guns.fighter, guns.fighter.attitude)
     for (const d of guns.drones) {
       if (!d.hull) continue
       rotation.setFromUnitVectors(forward, a.copy(d.at).normalize().negate())
       rotation.multiply(spin.setFromAxisAngle(forward, d.lane + guns.time * 0.36))
-      matrix.compose(d.at, rotation, a.setScalar(d.radius))
-      color.setRGB(d.flash / 0.16, d.shield > 0 ? 1 : 0, Math.max(0, 1 - d.reload * 1.6))
-      for (const mesh of [hull, shields]) {
-        mesh.setMatrixAt(count, matrix)
-        mesh.setColorAt(count, color)
-      }
-      count++
+      instance(d, rotation)
     }
     for (const mesh of [hull, shields]) {
       mesh.visible = count > 0
@@ -150,6 +161,21 @@ function tracers() {
       a.copy(d.at).setLength(d.at.length() - 0.075)
       draw(a, a, 0.085 + windup * 0.22, pink, 0.58 + windup * 2)
     }
+    const fighter = g.fighter
+    if (fighter?.hull) {
+      const { at, attitude, radius, reload } = fighter
+      const charge = Math.max(0, 1 - reload / 0.75)
+      fighter.muzzle(a)
+      draw(a, a, radius * (0.12 + charge * 0.44), pink, 0.67 + charge * 3)
+      for (const side of [-1, 1]) {
+        a.copy(SHRIKE.engine)
+        a.x *= side
+        a.multiplyScalar(radius).applyQuaternion(attitude).add(at)
+        b.set(0, 0, -radius * (0.48 + 0.047 * Math.sin(g.time * 38))).applyQuaternion(attitude).add(a)
+        draw(a, b, 0.12 * radius, blue, 1.85, 0)
+        draw(a, a, 0.24 * radius, blue, 2.1)
+      }
+    }
     const bank = banks[ship.name]
     for (const sign of [-1, 1]) {
       if (ship.external) port.set(sign * bank.x, bank.y, bank.z).multiplyScalar(rig.hullScale * km)
@@ -178,7 +204,7 @@ function tracers() {
     for (const { at, kind, velocity } of g.bolts) {
       const range = at.length()
       if (range >= 0.001 && kind !== 'Burst lasers') {
-        const torpedo = kind === 'Photon torpedoes', tint = torpedo ? red : pink
+        const torpedo = kind !== 'Return fire', tint = kind === 'Photon torpedoes' ? red : pink
         const radius = Math.min(torpedo ? 0.19 : 0.106, range * 0.092)
         a.copy(at).addScaledVector(velocity, torpedo ? -Math.min(0.098, range / 9) : -0.16)
         draw(a, at, radius * 0.05, tint, 0.68, radius * 0.41)
@@ -191,11 +217,25 @@ function tracers() {
       }
     }
     for (const f of g.flashes) {
-      const blast = f.kind === 'Explosion'
-      const t = f.age / (blast ? 0.72 : 0.24)
+      const breakup = f.kind === 'Breakup', blast = breakup || f.kind === 'Explosion'
+      const t = f.age / f.duration
       const tint = f.kind === 'Shield' ? blue : ember
       draw(f.at, f.at, f.size * (1 + t * 1.6), tint, (1 - t) ** 2 * (blast ? 6 : 1.8))
       if (!blast) continue
+      if (breakup && fighter) {
+        // The two drive cores break away inside a widening ring of ionized gas.
+        const r = f.size * (0.8 + t ** 0.65 * 4.5)
+        for (let i = 0; i <= 56; i++) {
+          const phi = i * Math.PI / 28
+          a.set(r * Math.cos(phi), r * Math.sin(phi), 0).applyQuaternion(fighter.attitude).add(f.at)
+          if (i) draw(b, a, f.size * 0.066, blue, (1 - t) ** 4)
+          b.copy(a)
+        }
+        for (const s of [-1, 1]) {
+          a.set(s * 0.34, 0.12 * s, -0.22).applyQuaternion(fighter.attitude).multiplyScalar(r).add(f.at)
+          draw(a, a, f.size * (0.72 - t * 0.6), ember, 4 * (1 - t))
+        }
+      }
       for (let i = 1; i <= 28; i++) {
         const z = i * 0.07 - 1
         end.set(Math.cos(i * 2.4), Math.sin(i * 2.4), z).setLength(f.size * (1.2 + i % 5 * 0.61))
@@ -244,7 +284,7 @@ function hint(ship: Ship, device: Device, keys: FlightControls) {
   const guns = ship.weapons
   if (guns.blockedBy && !guns.result) {
     const face = device === 'controller' ? 'CLICK STEERING STICK' : keys.label('z')
-    return 'Aim clear of ' + guns.blockedBy + (guns.drill && ship.manualArcade && (device === 'keyboard' || device === 'controller') ? '    ' + face + ' TO FACE DRONE' : '')
+    return 'Aim clear of ' + guns.blockedBy + (guns.drill && ship.manualArcade && (device === 'keyboard' || device === 'controller') ? '    ' + face + ' TO FACE TARGET' : '')
   }
   if (device === 'controller') return guns.result ? 'X  MENU    /    OPS → COMBAT TO RETRY' : 'RT  FIRE     B  CYCLE     A  RISE     X  MENU'
   if (device === 'hand') return 'RIGHT PINCH  FIRE     LEFT PINCH  MENU'
@@ -256,7 +296,10 @@ function hint(ship: Ship, device: Device, keys: FlightControls) {
     if (['1', '2', '3'].every(k => keys.resolve(k) === k)) hints.push('1–3  SELECT')
   }
   if (guns.drill && ship.manualArcade && !guns.result) hints.push(keys.label('z') + '  FACE')
-  else if (keys.resolve('4') === '4') hints.push(guns.result ? '4  RETRY' : guns.drill ? '4  END' : '4  DRILL')
+  else {
+    const key = guns.fighter ? '5' : '4'
+    if (keys.resolve(key) === key) hints.push(key + (guns.result ? '  RETRY' : guns.drill ? '  END' : '  DRILL'))
+  }
   if (keys.resolve('0') === '0') hints.push('0  SAFE')
   return hints.join('     ')
 }
@@ -265,9 +308,9 @@ function readout(board: Board, ship: Ship, device: Device, keys: FlightControls)
   const g = ship.weapons, t = g.target
   const name = g.selected!, heat = Math.round(g.heat * 100), status = g.status
   const remaining = g.remaining, controls = hint(ship, device, keys)
-  const target = g.result || (t ? 'shield' in t ? 'Drone 0' + (g.drones.indexOf(t) + 1) : 'Asteroid' : 'Free aim')
-  const shields = t && 'shield' in t ? t.shield / 60 : 0
-  const hull = t ? t.hull / ('shield' in t ? 100 : 30 + 40 * t.radius) : 0
+  const target = g.result || (!t ? 'Free aim' : 'lane' in t ? 'Drone 0' + (g.drones.indexOf(t) + 1) : 'shield' in t ? 'Shrike' : 'Asteroid')
+  const shields = t && 'shield' in t ? t.shield / ('lane' in t ? 60 : SHRIKE.shield) : 0
+  const hull = t ? t.hull / ('lane' in t ? 100 : 'shield' in t ? SHRIKE.hull : 30 + 40 * t.radius) : 0
   const hot = g.hot || heat > 80, alert = g.hit > 0
   board.write([name, heat, status, target, shields, hull, g.guard, remaining, controls, alert].join('|'), ink => {
     const cyan = '#81e5ff', amber = '#ffb56a', red = '#ff796d', white = '#ebf7ff', muted = '#a0b9cf'
@@ -303,7 +346,7 @@ function readout(board: Board, ship: Ship, device: Device, keys: FlightControls)
       text('HP', 600, 83, 24, amber, 36)
       bar(645, 78, 94, hull, amber)
     } else text(g.result ? 'Practice ended' : 'Bow aligned', 440, 83, 26, muted, 310)
-    text(g.drill ? remaining + ' / 3 LEFT' : 'Armed', 802, 37, 32, white, 282)
+    text(g.fighter ? 'Fighter duel' : g.drill ? remaining + ' / 3 LEFT' : 'Armed', 802, 37, 32, white, 282)
     text(g.drill ? 'Guard ' + g.guard + '%' : 'Range ' + RANGE + ' km', 802, 83, 29, alert || g.guard < 30 && g.drill ? red : muted, 260)
     ink.textAlign = 'center'
     text(controls, 560, 133, device === 'touch' ? 32 : 27, muted, 1010)

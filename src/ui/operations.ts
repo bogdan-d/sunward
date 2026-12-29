@@ -228,20 +228,26 @@ function combat(ship: Ship): Page {
   const block = ship.paused ? 'Resume flight to arm weapons.' : guns.block
   const entries = block ? [] : WEAPONS.map(text => ({ text, on: guns.selected === text, press: () => guns.select(text) }))
   const actions: Control[] = []
-  if (!block && !guns.drillBlock) actions.push({
-    text: guns.result ? 'Retry drill' : guns.drill ? 'End drill' : 'Start drone drill',
-    press: () => guns.toggleDrill(), dismiss: !guns.drill || !!guns.result,
-  })
+  if (!block && !guns.drillBlock) {
+    const duel = !!guns.fighter, drones = guns.drones.length > 0
+    actions.push({
+      text: drones ? guns.result ? 'Retry drill' : 'End drill' : 'Start drone drill',
+      press: () => guns.toggleDrill(), dismiss: !drones || !!guns.result,
+    }, {
+      text: duel ? guns.result ? 'Retry duel' : 'End duel' : 'Duel Shrike',
+      press: () => guns.toggleDrill('fighter'), dismiss: !duel || !!guns.result,
+    })
+  }
   if (guns.selected) actions.push({ text: 'Safe weapons', press: () => guns.safe() })
   const info = guns.selected === 'Phasers' ? 'Hold to strip shields. Release to cool the emitters.'
-    : guns.selected === 'Photon torpedoes' ? 'Lock on before launch. A direct hit breaks an unshielded hull.'
+    : guns.selected === 'Photon torpedoes' ? 'Lock on before launch. Direct hits do the most damage to bare hulls.'
     : guns.selected === 'Burst lasers' ? 'Fire three quick shots per burst. Keep the nose on target.'
-    : 'Choose a weapon or start a drill. Drones return fire after your first shot.'
+    : 'Challenge a fighter or practise on drones. Both wait for your first shot.'
   return {
     title: guns.result || guns.selected || 'Weapons safe', entries, actions,
-    readout: guns.drill ? guns.remaining + ' drones left · Guard ' + guns.guard + '%' : 'Practice drones and Vesta field rocks only',
+    readout: guns.drill ? (guns.fighter ? 'Shrike duel' : guns.remaining + ' drones left') + ' · Guard ' + guns.guard + '%' : 'Training targets and Vesta field rocks only',
     stats: guns.selected ? [['Status', guns.status], ['Heat', percent(guns.heat)]] : undefined,
-    tip: block || guns.drillBlock || info,
+    tip: block || guns.drillBlock || (guns.fighter ? 'Strafe when a wing launcher flashes. Guard protects your ship during the duel.' : info),
   }
 }
 

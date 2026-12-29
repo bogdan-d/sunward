@@ -1,5 +1,6 @@
 import { Vector3 } from 'three'
 import type { Field } from './field.ts'
+import { Fighter } from './fighter.ts'
 import type { Ship } from './ship.ts'
 
 export const WEAPONS = ['Phasers', 'Photon torpedoes', 'Burst lasers'] as const
@@ -16,9 +17,9 @@ export interface Drone {
   reload: number
   lane: number
 }
-type Target = Drone | Rock
+type Target = Drone | Fighter | Rock
 interface Bolt {
-  kind: 'Photon torpedoes' | 'Burst lasers' | 'Return fire'
+  kind: 'Photon torpedoes' | 'Burst lasers' | 'Return fire' | 'Enemy torpedo'
   at: Vector3
   velocity: Vector3
   guide?: Target
@@ -26,8 +27,9 @@ interface Bolt {
 }
 interface Flash {
   at: Vector3
-  kind: 'Shield' | 'Impact' | 'Explosion'
+  kind: 'Shield' | 'Impact' | 'Explosion' | 'Breakup'
   age: number
+  duration: number
   size: number
 }
 const origin = new Vector3(), nose = new Vector3(), aim = new Vector3(), offset = new Vector3()
@@ -47,18 +49,24 @@ function entry(from: Vector3, direction: Vector3, at: Vector3, radius: number) {
 export class Weapons {
   selected: Weapon | null = null
   readonly drones: Drone[] = []
+  fighter?: Fighter
   readonly bolts: Bolt[] = []
   readonly flashes: Flash[] = []
   readonly beam = new Vector3()
   beaming = false
   blockedBy = ''
   lock?: Target
-  private focus?: Drone
+  private focus?: Drone | Fighter
   get bearing() { return this.focus?.at }
   get target() { return this.lock ?? this.focus }
-  get drill() { return this.drones.length > 0 }
-  get result() { return !this.drill ? '' : !this.guard ? 'Shields down' : this.remaining ? '' : 'Drill complete' }
-  get remaining() { return this.drones.reduce((n, d) => n + Number(d.hull > 0), 0) }
+  get drill() { return !!this.fighter || this.drones.length > 0 }
+  get result() {
+    if (!this.drill) return ''
+    if (!this.guard) return 'Shields down'
+    if (this.remaining) return ''
+    return this.fighter ? 'Duel won' : 'Drill complete'
+  }
+  get remaining() { return this.fighter ? Number(this.fighter.hull > 0) : this.drones.reduce((n, d) => n + Number(d.hull > 0), 0) }
   get pace() { return this.drill ? 2 : Infinity }
   get vibration() {
     if (!this.selected) return 0
@@ -98,7 +106,7 @@ export class Weapons {
   }
 
   get drillBlock() {
-    return this.block || ((this.ship.ground?.height ?? this.ship.clearance) < 8 ? 'Climb to 8 km to deploy drones.' : '')
+    return this.block || ((this.ship.ground?.height ?? this.ship.clearance) < 8 ? 'Climb to 8 km to start combat training.' : '')
   }
 
   get status() {
@@ -144,12 +152,14 @@ export class Weapons {
     this.selected = null
     this.blockedBy = ''
     this.lock = this.focus = undefined
+    this.fighter = undefined
     this.drones.length = this.bolts.length = this.flashes.length = this.targets.length = 0
     this.hit = 0
   }
 
-  toggleDrill() {
-    if (this.drill && !this.result) return this.safe()
+  toggleDrill(opponent: 'drones' | 'fighter' = 'drones') {
+    const active = opponent === 'fighter' ? !!this.fighter : this.drones.length > 0
+    if (active && !this.result) return this.safe()
     if (this.drillBlock || this.ship.paused) return
     const weapon = this.selected ?? WEAPONS[0]
     this.safe()
@@ -163,6 +173,10 @@ export class Weapons {
     this.engaged = false
     // Kestrel leaves the aft hatch looking directly at Asteria. Deploy around the silhouette.
     const occupied = this.trafficAhead(nose.set(0, 0, -1).applyQuaternion(attitude), 5)
+    if (opponent === 'fighter') {
+      this.focus = this.fighter = new Fighter(attitude, !!occupied)
+      return
+    }
     for (const lane of [0, -1, 1]) {
       const at = occupied ? new Vector3(lane ? -1.86 : 1.36, lane * 0.74 - 0.18, lane ? -4.7 : -3.4)
         : new Vector3(lane * 1.28, lane * 0.3, lane ? -4.7 : -3.4)
@@ -243,7 +257,8 @@ export class Weapons {
 
   private flash(at: Vector3, kind: Flash['kind'], size: number) {
     if (this.flashes.length >= 24) this.flashes.shift()
-    this.flashes.push({ at: at.clone(), kind, size, age: 0 })
+    const duration = kind === 'Breakup' ? 1.5 : kind === 'Explosion' ? 0.72 : 0.24
+    this.flashes.push({ at: at.clone(), kind, size, age: 0, duration })
   }
 
   private damage(target: Target, point: Vector3, shields: number, hull: number) {
@@ -257,7 +272,7 @@ export class Weapons {
     target.hull = Math.max(0, target.hull - hull)
     if (!target.hull) {
       this.explosions++
-      this.flash(this.location(target), 'Explosion', target.radius)
+      this.flash(this.location(target), target === this.fighter ? 'Breakup' : 'Explosion', target.radius)
       if (!('shield' in target)) target.radius = 0
     } else if (!this.beaming || !this.flashes.some(f => f.age < 0.075)) {
       this.flash(point, shielded ? 'Shield' : 'Impact', 0.085)
@@ -289,7 +304,7 @@ export class Weapons {
       const b = this.bolts[i]!
       const { at, velocity, guide } = b
       const elapsed = Math.min(dt, b.life)
-      const incoming = b.kind === 'Return fire'
+      const incoming = b.kind === 'Return fire' || b.kind === 'Enemy torpedo'
       b.life -= elapsed
       // Translate outgoing shots to the same frame as the moving targets before guidance.
       if (!incoming) at.sub(drift)
@@ -303,7 +318,7 @@ export class Weapons {
       path.normalize()
       if (incoming) {
         if (entry(at, path, origin, 0.25) <= length) {
-          this.guard = Math.max(0, this.guard - 12)
+          this.guard = Math.max(0, this.guard - (b.kind === 'Enemy torpedo' ? 20 : 12))
           this.hit = 0.38
           this.hits++
           b.life = 0
@@ -379,6 +394,7 @@ export class Weapons {
     nose.set(0, 0, -1).applyQuaternion(s.attitude)
     this.targets.length = 0
     this.targets.push(...this.drones)
+    if (this.fighter) this.targets.push(this.fighter)
     // Share orbital drift, retaining actual pilot displacement for dodges. The field
     // has a moving origin of its own, so use Vesta-relative positions for that frame.
     drift.copy(s.arcade.velocity).multiplyScalar(dt)
@@ -392,9 +408,12 @@ export class Weapons {
       const f = this.flashes[i]!
       f.at.sub(drift)
       f.age += dt
-      if (f.age > (f.kind === 'Explosion' ? 0.72 : 0.24)) this.flashes.splice(i, 1)
+      if (f.age > f.duration) this.flashes.splice(i, 1)
     }
-    this.dronesStep(dt)
+    if (this.fighter?.hull) {
+      const shot = this.fighter.step(dt, drift, this.engaged && !this.result)
+      if (shot) this.bolts.push(shot)
+    } else this.dronesStep(dt)
     this.advanceBolts(dt)
     this.acquire()
     this.shoot(dt)

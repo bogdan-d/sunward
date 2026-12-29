@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { saveBlock } from '../src/sim/flight-save.ts'
 import { Ship } from '../src/sim/ship.ts'
 import { World } from '../src/sim/world.ts'
 
@@ -152,4 +153,50 @@ test('the Vesta field loses only the intercepted rock and the real Vesta is unch
   expect(rock.radius).toBe(0)
   expect(field.rocks.filter(r => r.radius)).toHaveLength(active - 1)
   expect(field.host.body.radius).toBe(radius)
+})
+
+test('a duel replaces the drones and preserves navigation, time rate and ship health on defeat', () => {
+  const ship = flight(), guns = ship.weapons, destination = ship.target
+  ship.rate = 100
+  guns.toggleDrill()
+  guns.select('Photon torpedoes')
+  guns.fire(true)
+  fly(ship, 0.1)
+  guns.toggleDrill('fighter')
+  fly(ship, 4)
+  expect(guns.drones).toHaveLength(0)
+  expect(guns.bolts).toHaveLength(0)
+  expect(guns.lock).toBe(guns.fighter!)
+  expect(guns.guard).toBe(100)
+  expect(saveBlock(ship)).toBeTruthy()
+  guns.fire(true)
+  guns.fire(false)
+  fly(ship, 30, 20)
+  expect(guns.result).toBe('Shields down')
+  expect(ship.target).toBe(destination)
+  expect(ship.rate).toBe(100)
+  expect(ship.systems.hull).toBe(1)
+  expect(ship.systems.shield).toBe(1)
+  guns.toggleDrill('fighter')
+  expect(guns.guard).toBe(100)
+  expect(guns.result).toBe('')
+  guns.safe()
+  expect(saveBlock(ship)).toBe('')
+  expect(guns.bearing).toBeUndefined()
+})
+
+test('a pilot tracking Shrike can destroy it and clear incoming fire', () => {
+  const ship = flight(), guns = ship.weapons
+  guns.toggleDrill('fighter')
+  guns.fire(true)
+  for (let frame = 0; frame < 60 * 15 && !guns.result; frame++) {
+    if (frame % 20 === 0) ship.faceTarget()
+    if (!guns.fighter!.shield) guns.select('Photon torpedoes')
+    ship.step(1 / 60)
+  }
+  expect(guns.result).toBe('Duel won')
+  expect(guns.explosions).toBe(1)
+  expect(guns.bolts).toHaveLength(0)
+  expect(guns.target).toBeUndefined()
+  expect(guns.beaming).toBe(false)
 })
