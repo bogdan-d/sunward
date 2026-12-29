@@ -16,7 +16,7 @@ import { COMMANDS } from '../sim/autopilot.ts'
 import { AXES } from '../sim/burn.ts'
 import { burnStatus } from './burn.ts'
 import type { FlightSaves } from './flight-saves.ts'
-import { Operations } from './operations.ts'
+import { Operations, type Page } from './operations.ts'
 import { G } from '../sim/propulsion.ts'
 import { warpSpeed } from '../sim/warp.ts'
 import { collapsedSun, guest, horizon, isHole, massLabel, openLongitude, orbitAround, PRESETS, relativeVelocity } from '../sim/experiment.ts'
@@ -49,6 +49,21 @@ const WIDTH = 1000, ROW = 74, PAD = 34, FOOT = 2 * ROW + 24, HEIGHT = 15 * ROW +
 /** Metres. */
 const WIDE = 0.52
 const PAGES = ['Worlds', 'Moments', 'Experiment', 'Replay', 'View'] as const
+
+// Keep text entry inside the headset. Each letter gets at least a full row's hit area.
+function nameKeys(input: NonNullable<Page['input']>, top: number, list: Button[]) {
+  const width = WIDTH - 2 * PAD
+  const row = (n: number, labels: string[], press: (key: string) => void) => {
+    const w = width / labels.length
+    labels.forEach((text, i) => list.push({ x: PAD + i * w, w, y: top + n * ROW, text, press: () => press(text) }))
+  }
+  const { value, change } = input
+  const rows = ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM-']
+  rows.forEach((letters, i) => row(i + 2, [...letters], key => change(value + key)))
+  row(6, ['Clear', 'Space', 'Backspace'], key => {
+    change(key === 'Clear' ? '' : key === 'Space' ? value + ' ' : [...value].slice(0, -1).join(''))
+  })
+}
 
 /** The menu of a headset: the page's list of worlds, its moments, its switches and its clock, on a panel to the left. */
 export function panel(app: App, saves: FlightSaves) {
@@ -248,11 +263,19 @@ export function panel(app: App, saves: FlightSaves) {
         ops = operations.read(ship)
         const w = 2 * half / ops.tabs.length
         ops.tabs.forEach((b, i) => list.push({ ...b, x: left + i * w, w, y: top }))
-        column(left, half, [null, ...ops.entries.map(b => b.value ? { ...b, text: b.text + ' · ' + b.value } : b)])
-        column(right, half, [null, ...ops.actions.map(action => ({ ...action, press: () => {
-          action.press()
-          if (action.dismiss || ship.docking?.manual) board.mesh.visible = false
-        } }))])
+        const controls = (items: Page['entries']) => items.map(b => ({
+          ...b, text: b.value ? b.text + ' · ' + b.value : b.text, press: () => {
+            b.press()
+            if (b.dismiss || ship.docking?.manual) board.mesh.visible = false
+          },
+        }))
+        if (ops.input) {
+          nameKeys(ops.input, top, list)
+          controls(ops.actions).forEach((b, i) => list.push({ ...b, x: left + half * i, w: half, y: top + 7 * ROW }))
+        } else {
+          column(left, half, [null, ...controls(ops.entries)])
+          column(right, half, [null, ...controls(ops.actions)])
+        }
         return list
       }
       if (shipPage === 'Saves') {
@@ -634,7 +657,7 @@ export function panel(app: App, saves: FlightSaves) {
       + '     ' + Math.abs(site.longitude).toFixed(4) + (site.longitude < 0 ? '° W' : '° E') : ''
     const systems = app.ship && !app.ship.walker && !app.ship.interior && !site && shipPage === 'Systems' ? telemetry(app.ship) : null
     const launch = shipPage === 'Helm' && app.ship?.arcade.active && !app.ship.mothership ? app.ship.launchBlock : ''
-    const room = ops ? ops.title + ops.readout + ops.tip + ops.stats?.join() : app.ship?.interior?.location ?? (shipPage === 'Saves' && app.ship ? saves.current.time + saves.note : launch)
+    const room = ops ? ops.title + ops.readout + ops.tip + ops.stats?.join() + ops.input?.value : app.ship?.interior?.location ?? (shipPage === 'Saves' && app.ship ? saves.current.time + saves.note : launch)
     board.write(room + location + (site?.status ?? '') + (app.ship?.lab.message ?? '') + (systems ? systems.join() + app.ship!.systems.status : '') + (app.ship?.reference.body.id ?? '') + (app.ship?.target.body.id ?? '') + (app.ship?.autopilot?.phase ?? '') + mass + '\n' + climate.join('\n') + '\n' + buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on} ${b.hint ?? ''}`).join('\n'), (ink) => {
       if (app.ship?.planning) {
         ink.fillStyle = '#071523'
@@ -644,6 +667,14 @@ export function panel(app: App, saves: FlightSaves) {
       for (const y of [14 + ROW + 5, HEIGHT - FOOT]) ink.fillRect(PAD, y, WIDTH - 2 * PAD, 2)
       for (const { x, y, w, text, lead, on, hint } of buttons) {
         const middle = y + ROW / 2, indent = lead ? 92 : 0
+        if (ops?.input && y >= 100 + 2 * ROW) {
+          ink.fillStyle = '#193348'
+          ink.fillRect(x + 4, y + 4, w - 8, ROW - 8)
+          ink.textAlign = 'center'
+          board.line(text, x + w / 2, middle, 38, INK, w - 20)
+          ink.textAlign = 'left'
+          continue
+        }
         if (on) {
           ink.fillStyle = EMBER
           ink.fillRect(x, y + 16, 6, ROW - 32)
@@ -689,6 +720,11 @@ export function panel(app: App, saves: FlightSaves) {
           board.paragraph(app.ship.driving ? 'Click the left stick for headlights and the right for the chase camera.' : 'Click the left stick for light and the right to jump. Right trigger toggles binoculars with the menu hidden.', WIDTH / 2 + 20, 100 + 8.3 * ROW, 34, SOFT, 422)
         }
         if (ops) {
+          if (ops.input) {
+            const { value, placeholder, limit } = ops.input
+            board.line(value ? value + '│' : placeholder, PAD + 22, 100 + 1.5 * ROW, 41, value ? EMBER : SOFT, 710)
+            board.line(value.length + ' / ' + limit, WIDTH - 186, 100 + 1.5 * ROW, 33, SOFT)
+          }
           const statsRow = Math.min(8.25, Math.max(3, ops.entries.length, ops.actions.length) + 1.8)
           ops.stats?.forEach(([key, value], i) => {
             const x = PAD + 22 + (i % 2) * (WIDTH / 2 - PAD), y = 100 + (statsRow + Math.floor(i / 2)) * ROW

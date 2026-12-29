@@ -72,7 +72,7 @@ Try a lunar orbit. Select **Moon** under Navigation and press **Jump**. Set flig
 | `Y` or left mouse while captured | Hold to fire |
 | `4` / `5` | Start, end or retry the drone drill / fighter encounter |
 | `6` / `7` / `8` | Lock or release the marked enemy / select the next enemy / toggle Arcade tracking assist |
-| `9` | Start, end or retry survival. During a three-wave Vesta run, end or retry that run. |
+| `9` | Start, end or retry survival. During Vesta · 3 waves or a multi-wave custom battle, end or retry that run. |
 | `0` | End combat training and safe all weapons |
 | `Z` / `X` | Arcade turns to face the target once / brakes. Orbital rolls left / right. |
 | `Tab` / right mouse while captured | Face target / brake |
@@ -149,7 +149,15 @@ Open **Ops → Combat → Custom battle** on the flight panel or VR wrist menu. 
 - **Opponents** cycles through one, two or three Shrikes and a group of three drones. **Difficulty** sets fighter tactics or how often drones fire. The regular drills keep their own settings.
 - **Start** sets when enemies attack. **First shot** waits until you fire. **Countdown** gives you a three-second radar warning. Opening the flight panel or wrist menu pauses the battle.
 
-Choose **Retry battle** for a fresh attempt with the same settings or **Edit battle** to change them. After the fight, `4` retries drones and `5` retries Shrikes. **Safe weapons** ends training and leaves you at the chosen location.
+Choose **Retry battle** for a fresh attempt with the same settings or **Edit battle** to change them. After the fight, `4` retries a drone battle, `5` retries a fighter battle and `9` retries a multi-wave battle. **Safe weapons** ends training and leaves you at the chosen location.
+
+**Edit waves** opens the lineup. Select a wave and change its opponents or difficulty. **Add wave** appends a copy of the selection, up to five waves. **Move earlier** swaps a wave with the one before it. **Remove wave** takes it out of the lineup. Choose **Done** to return to the setup.
+
+You start with 100 guard. For each wave after the first, set **Guard before** to restore 0, 15, 30, 50 or 100 points during the five-second break. The default is 30. Guard cannot exceed 100. Only the opening wave waits for your chosen start signal. Later waves attack automatically. At Vesta, destroyed rocks stay gone until you retry.
+
+For example, try two Cadet Shrikes at Vesta, then three Standard drones with no repairs, then one Veteran Shrike with 15 points of recovery. The final report scores the whole run. Custom scores leave the five-wave, Endless and Vesta records unchanged.
+
+**Presets** has six slots on this device. Choose an empty slot, press **Save preset** and type a name or keep the suggested one. In VR, point at the wrist keyboard and press the trigger to type. Select a saved battle and choose **Play preset** or **Load into editor**. Overwriting or deleting a preset requires confirmation. If the browser blocks storage, changes last only for the current session.
 
 #### Asteroid ambush
 

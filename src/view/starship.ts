@@ -258,7 +258,7 @@ export class Starship {
   }
 
   board(pilot: Ship) {
-    pilot.weapons.onSurvivalEnd = run => records[run.mode].finish(run)
+    pilot.weapons.onSurvivalEnd = run => records[run.mode]?.finish(run)
     this.guide.stop()
     this.gear = pilot.gear ? 1 : 0
     this.shutters = this.rumble = 0

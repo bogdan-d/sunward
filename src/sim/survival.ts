@@ -1,3 +1,4 @@
+import type { Battle, Wave } from './battle.ts'
 import type { Weapons } from './weapons.ts'
 
 const waves = [
@@ -11,7 +12,7 @@ const waves = [
 const vesta = [waves[0], waves[2], waves[4]] as const
 export type SurvivalMode = '5 waves' | 'Endless'
 
-/** One training run. Vesta starts on the radar countdown, open space on the first shot. */
+/** A scored run keeps one schedule and one damage report across all waves. */
 export class Survival {
   wave = 1
   recovery = 0
@@ -24,16 +25,28 @@ export class Survival {
   cleanWaves = 0
   private collided = false
 
-  constructor(readonly mode: SurvivalMode | 'Vesta', private readonly stats: Weapons['stats']) {}
+  readonly mode: SurvivalMode | 'Vesta' | 'Custom'
+  private readonly schedule: readonly Wave[]
+  private readonly atVesta: boolean
 
-  private get schedule() { return this.mode === 'Vesta' ? vesta : waves }
+  constructor(plan: SurvivalMode | 'Vesta' | Battle, private readonly stats: Weapons['stats']) {
+    this.mode = typeof plan === 'string' ? plan : 'Custom'
+    this.atVesta = typeof plan === 'string' ? plan === 'Vesta' : plan.site === 'Vesta'
+    this.schedule = typeof plan !== 'string' ? plan.waves : plan === 'Vesta' ? vesta : waves
+  }
+
   get current() { return this.schedule[this.wave - 1] ?? this.schedule.at(-1)! }
   get next() { return this.schedule[this.wave] ?? (this.mode === 'Endless' ? this.current : undefined) }
   get progress() { return 'Wave ' + this.wave + '/' + (this.mode === 'Endless' ? '∞' : this.schedule.length) }
 
   // Keep the wing at three. Veterans gradually close the gaps between salvos.
   get reloadScale() { return 1 - Math.min(10, Math.max(0, this.wave - waves.length)) * 0.025 }
-  get repairRate() { return Math.max(2, 6 - Math.max(0, this.wave - waves.length)) }
+  get repairRate() {
+    if (this.mode === 'Custom') return (this.next?.repair ?? 30) / 5
+    return Math.max(2, 6 - Math.max(0, this.wave - waves.length))
+  }
+  // Rounding can leave a few extra billionths of a second on the clock.
+  get recoverySeconds() { return Math.ceil(this.recovery - 1e-8) }
 
   kill() {
     this.kills++
@@ -51,7 +64,7 @@ export class Survival {
 
   get bonus() { return Math.max(0, Math.min(4, this.streak - 1)) * 25 }
   // Cap the reward for staying alive so coasting out of range can't farm points.
-  get timePoints() { return this.mode === 'Vesta' ? 0 : Math.min(this.kills * 10, Math.round(this.stats.seconds)) }
+  get timePoints() { return this.atVesta ? 0 : Math.min(this.kills * 10, Math.round(this.stats.seconds)) }
   get cleanPoints() { return 50 * this.cleanWaves }
   get accuracy() {
     // Beam seconds and individual rounds aren't interchangeable. Average the weapons used.
@@ -68,19 +81,19 @@ export class Survival {
 
   clear(guard: number) {
     this.guardPoints += guard
-    if (this.mode === 'Vesta' && !this.collided) this.cleanWaves++
+    if (this.atVesta && !this.collided) this.cleanWaves++
     this.collided = false
     if (this.next) this.recovery = 5
   }
 
-  /** Credit completed seconds at the rate of the wave just cleared. */
+  /** Credit completed seconds before advancing the wave and changing the repair rate. */
   recover(dt: number) {
-    const before = Math.ceil(this.recovery), rate = this.repairRate
+    const before = this.recoverySeconds, rate = this.repairRate
     this.recovery -= dt
     if (this.recovery < 1e-8) {
       this.recovery = 0
       this.wave++
     }
-    return (before - Math.ceil(this.recovery)) * rate
+    return (before - this.recoverySeconds) * rate
   }
 }

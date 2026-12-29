@@ -15,11 +15,11 @@ export function debrief(guns: Weapons) {
     stats.push([label, used + ' · ' + percent(hits / fired)])
   }
   const best = run && records[run.mode]
-  const difficulty = guns.custom?.wave.difficulty ?? guns.fighters[0]?.difficulty
+  const difficulty = guns.custom?.waves[0].difficulty ?? guns.fighters[0]?.difficulty
   return {
     title: guns.result + (run ? ' · ' + run.progress : difficulty ? ' · ' + difficulty : ''),
     readout: seconds.toFixed(1) + ' s · ' + Math.round(dealt) + ' dealt · ' + received + ' taken',
-    summary: run && best ? run.score + ' pts · ' + (best.newScore ? 'New best' : 'Best ' + best.score) +
+    summary: run ? run.score + ' pts · ' + (!best ? 'Custom' : best.newScore ? 'New best' : 'Best ' + best.score) +
       ' · ' + run.kills + (run.kills === 1 ? ' kill' : ' kills') + ' · Guard ' + guns.guard + '%' : '',
     stats,
   }

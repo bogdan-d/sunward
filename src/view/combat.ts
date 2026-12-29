@@ -3,7 +3,7 @@ import {
   SphereGeometry, SRGBColorSpace, TorusGeometry, Vector3, type WebGLRenderer,
 } from 'three'
 import type { Ship } from '../sim/ship.ts'
-import { opponentLabel } from '../sim/battle.ts'
+import { opponentLabel, waveLabel } from '../sim/battle.ts'
 import { SHRIKE, type Fighter } from '../sim/fighter.ts'
 import { LASER_SPEED, RANGE, type Drone, type Weapons } from '../sim/weapons.ts'
 import { Board } from '../ui/board.ts'
@@ -393,9 +393,9 @@ function readout(board: Board, ship: Ship, device: Device, keys: FlightControls)
   const shields = t && 'shield' in t ? t.shield / ('lane' in t ? 60 : SHRIKE.shield) : 0
   const hull = t ? t.hull / ('lane' in t ? 100 : 'shield' in t ? SHRIKE.hull : 30 + 40 * t.radius) : 0
   const hot = g.hot || heat > 80, alert = g.hit > 0
-  const countdown = run && Math.ceil(run.recovery)
+  const countdown = run?.recoverySeconds
   const key = report ? [report.title, report.readout, report.summary, report.stats, controls]
-    : [name, heat, status, target, mode, motion, shields, hull, g.guard, remaining, opponent, controls, alert, run?.progress, countdown]
+    : [name, heat, status, target, mode, motion, shields, hull, g.guard, remaining, opponent, controls, alert, run?.progress, run?.current.difficulty, countdown]
   board.write(key.join('|'), ink => {
     const cyan = '#81e5ff', amber = '#ffb56a', red = '#ff796d', white = '#ebf7ff', muted = '#a0b9cf'
     function text(label: string, x: number, y: number, size: number, tint: string, width: number) {
@@ -440,7 +440,7 @@ function readout(board: Board, ship: Ship, device: Device, keys: FlightControls)
       text('In ' + countdown + ' s', 807, 82, 34, amber, 256)
       ink.textAlign = 'center'
       const clean = g.ambush ? '    /    Clean waves ' + run.cleanWaves + ' (+' + run.cleanPoints + ')' : ''
-      text(warning || run.next.opponents + ' ' + run.next.difficulty + ' fighters inbound' + clean, 560, 132, 30, alert ? red : white, 1010)
+      text(warning || waveLabel(run.next) + ' inbound' + clean, 560, 132, 30, alert ? red : white, 1010)
       ink.textAlign = 'left'
       return
     }

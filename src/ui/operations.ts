@@ -1,4 +1,5 @@
 import type { App } from '../app.ts'
+import { waveLabel } from '../sim/battle.ts'
 import { utToDate } from '../sim/clock.ts'
 import { isHole, massLabel, SOLAR_GM } from '../sim/experiment.ts'
 import { blastForecast } from '../sim/hazards.ts'
@@ -23,6 +24,7 @@ export interface Page {
   entries: Control[]
   actions: Control[]
   labels?: [string, string]
+  input?: { value: string; placeholder: string; limit: number; change: (value: string) => void }
   stats?: [string, string][]
 }
 
@@ -228,8 +230,10 @@ function blackHoleStudy(ship: Ship): Page {
 }
 
 function combat(ship: Ship, setup: BattleSetup): Page {
-  if (setup.open) return setup.read(ship)
   const guns = ship.weapons, run = guns.survival, custom = guns.custom
+  // A keyboard shortcut can launch a regular drill while the editor is open.
+  if (guns.drill && !custom) setup.open = false
+  if (setup.open) return setup.read(ship)
   const block = ship.paused ? 'Resume flight to arm weapons.' : guns.block
   const entries: Control[] = block ? [] : WEAPONS.map(text => ({ text, on: guns.selected === text, press: () => guns.select(text) }))
   const actions: Control[] = []
@@ -278,12 +282,12 @@ function combat(ship: Ship, setup: BattleSetup): Page {
   })
   if (guns.selected) (guns.drill ? actions : entries).push({ text: 'Safe weapons', press: () => guns.safe() })
   const best = records[run?.mode ?? guns.survivalMode], vesta = records.Vesta
-  const record = (run && guns.result && best.newScore ? 'New best ' : 'Best ') + best.score + ' pts · Wave ' +
+  const record = !best ? 'Custom scores stay out of survival records' : (run && guns.result && best.newScore ? 'New best ' : 'Best ') + best.score + ' pts · Wave ' +
     best.wave + ' · Streak ' + best.streak + (best.saved ? '' : ' · Session only')
   if (guns.result) {
     const report = debrief(guns)
     if (run) return {
-      entries, actions, title: (guns.ambush ? 'Vesta · ' : '') + report.title + ' · ' + run.score + ' pts', readout: report.readout,
+      entries, actions, title: (run.mode === 'Vesta' ? 'Vesta · ' : '') + report.title + ' · ' + run.score + '\u00a0pts', readout: report.readout,
       stats: [
         ['Kills', run.kills + ' · +' + run.killPoints], ['Top streak', run.bestStreak + ' · +' + run.streakPoints],
         ['Accuracy', percent(run.accuracy) + ' · +' + run.accuracyPoints],
@@ -302,9 +306,10 @@ function combat(ship: Ship, setup: BattleSetup): Page {
   }
   if (run?.recovery && run.next) return {
     title: run.progress + ' clear', entries, actions,
-    readout: run.next.opponents + ' ' + run.next.difficulty + ' fighters in ' + Math.ceil(run.recovery) + ' s',
+    readout: waveLabel(run.next) + ' in ' + run.recoverySeconds + ' s',
     stats: [['Guard', guns.guard + '%'], ['Kills', String(run.kills)], ['Score', run.score + ' pts'], ['Streak', String(run.streak)]],
-    tip: block || (guns.ambush ? 'Close the menu to resume. Avoid rocks during repairs. A collision counts against the next wave.'
+    tip: block || (custom ? 'Close the menu to resume. ' + (run.repairRate ? 'Guard recovers ' + run.repairRate + ' points per second.' : 'No guard recovery before this wave.')
+      : guns.ambush ? 'Close the menu to resume. Avoid rocks during repairs. A collision counts against the next wave.'
       : 'Guard recovers ' + run.repairRate + ' points per second. The next wave attacks automatically.'),
   }
   const info = guns.selected === 'Phasers' ? 'Hold to strip shields. Release to cool the emitters.'
@@ -315,12 +320,12 @@ function combat(ship: Ship, setup: BattleSetup): Page {
     : 'Fire first to begin. In survival, chain kills without taking a hit to earn bonus points.'
   const left = guns.fighters.length > 1 ? guns.remaining + ' left · ' : ''
   return {
-    title: run ? (guns.ambush ? 'Vesta · ' : '') + run.progress + ' · ' + run.current.difficulty
-      : custom ? 'Custom battle · ' + custom.wave.difficulty
+    title: run ? (custom ? 'Custom · ' : guns.ambush ? 'Vesta · ' : '') + run.progress + ' · ' + run.current.difficulty
+      : custom ? 'Custom battle · ' + custom.waves[0].difficulty
       : guns.ambush ? 'Asteroid ambush · ' + guns.difficulty
       : (guns.selected || 'Weapons safe') + (guns.fighters.length ? ' · ' + guns.difficulty : ''), entries, actions,
     readout: guns.enemy ? guns.enemyName + ' · ' + guns.enemy.at.length().toFixed(2) + ' km · ' + left + 'Guard ' + guns.guard + '%'
-      : !guns.drill && best.wave ? record : 'Training targets and Vesta field rocks only',
+      : !guns.drill && best?.wave ? record : 'Training targets and Vesta field rocks only',
     stats: run ? [['Score', run.score + ' pts'], ['Streak', String(run.streak)]]
       : guns.selected ? [['Status', guns.status], ['Heat', percent(guns.heat)]]
       : ship.canAmbush && vesta.wave ? [['Vesta best', vesta.score + ' pts'], ['Wave / streak', vesta.wave + ' / ' + vesta.streak]] : undefined,
@@ -480,15 +485,24 @@ export function operationsMenu(app: App, close: () => void) {
   const ops = new Operations(), tabs = h('nav', { class: 'ops-tabs' }), stats = h('dl', { class: 'ops-stats' })
   const heading = h('output'), readout = h('p'), tip = h('p')
   const entries = h('fieldset'), actions = h('fieldset')
-  const element = h('aside', { class: 'helm orders', hidden: true, attr: { 'aria-label': 'Operations' } }, tabs, heading, readout, stats, entries, actions, tip)
+  const name = h('input', { class: 'preset-name', type: 'text', hidden: true, autocomplete: 'off', attr: { 'aria-label': 'Preset name' } })
+  const element = h('aside', { class: 'helm orders', hidden: true, attr: { 'aria-label': 'Operations' } }, tabs, heading, readout, stats, name, entries, actions, tip)
+  name.onkeydown = e => {
+    e.stopPropagation()
+    if (e.isComposing || e.repeat) return
+    if (e.key === 'Enter' || e.key === 'Escape') {
+      e.preventDefault()
+      actions.querySelector<HTMLButtonElement>(e.key === 'Enter' ? 'button:first-of-type' : 'button:last-of-type')?.click()
+    }
+  }
   let next = 0
   function controls(section: HTMLElement, legend: string, buttons: Control[]) {
-    const labels = legend + '|' + buttons.map(b => b.text).join('|')
+    const labels = JSON.stringify([legend, ...buttons.map(b => b.text)])
     if (section.dataset.items !== labels) {
       section.dataset.items = labels
       section.hidden = !buttons.length
       section.replaceChildren(...(legend ? [h('legend', {}, legend)] : []), ...buttons.map(b =>
-        b.value ? h('button', { class: 'ops-choice' }, b.text, h('span')) : h('button', {}, b.text)))
+        b.value ? h('button', { class: 'ops-choice' }, b.text, h('span')) : h('button', { attr: { 'aria-label': b.text } }, b.text)))
     }
     buttons.forEach((b, i) => {
       const row = section.children[i + (legend ? 1 : 0)] as HTMLButtonElement
@@ -531,6 +545,16 @@ export function operationsMenu(app: App, close: () => void) {
     const [left, right] = menu.labels ?? labels[menu.page]
     controls(entries, left, menu.entries)
     controls(actions, right, menu.actions)
+    const input = menu.input
+    if (input) {
+      const focus = name.hidden
+      name.hidden = false
+      name.maxLength = input.limit
+      name.placeholder = input.placeholder
+      if (name.value !== input.value) name.value = input.value
+      name.oninput = () => input.change(name.value)
+      if (focus) { name.focus(); name.select() }
+    } else name.hidden = true
   }
   return { element, tick }
 }

@@ -17,7 +17,7 @@ function fly(ship: Ship, seconds: number, headset = false) {
 test('a local countdown holds for the wrist menu and retries without changing the regular drill', () => {
   const ship = flight(), g = ship.weapons, start = ship.position.clone()
   ship.rate = 100
-  ship.flyBattle({ site: 'Here', start: 'Countdown', wave: { opponents: 3, difficulty: 'Veteran' } })
+  ship.flyBattle({ site: 'Here', start: 'Countdown', waves: [{ opponents: 3, difficulty: 'Veteran' }] })
   expect(ship.position.equals(start)).toBe(true)
   expect(g.countdown).toBe(3)
   ship.wristMenu = true
@@ -45,7 +45,7 @@ test('a local countdown holds for the wrist menu and retries without changing th
 
 test('a lunar drone battle arms on arrival, retries in orbit and respects jump restrictions', () => {
   const ship = flight(), g = ship.weapons, home = ship.target
-  const battle = { site: 'Lunar orbit', start: 'Countdown', wave: { opponents: 'Drones', difficulty: 'Cadet' } } as const
+  const battle = { site: 'Lunar orbit', start: 'Countdown', waves: [{ opponents: 'Drones', difficulty: 'Cadet' }] } as const
   g.select('Photon torpedoes')
   ship.rockets = true
   ship.flyBattle(battle)
@@ -72,7 +72,7 @@ test('a lunar drone battle arms on arrival, retries in orbit and respects jump r
 
 test('Vesta can hold fire for a single pilot shot, then retry with fresh cover', () => {
   const ship = flight(), g = ship.weapons
-  ship.flyBattle({ site: 'Vesta', start: 'First shot', wave: { opponents: 1, difficulty: 'Cadet' } })
+  ship.flyBattle({ site: 'Vesta', start: 'First shot', waves: [{ opponents: 1, difficulty: 'Cadet' }] })
   fly(ship, 10)
   expect(g.countdown).toBe(0)
   expect(g.stats.seconds).toBe(0)
@@ -100,7 +100,7 @@ test('Vesta can hold fire for a single pilot shot, then retry with fresh cover',
 test('custom drone difficulty changes return fire without changing the normal drill', () => {
   const ship = flight(), g = ship.weapons
   for (const difficulty of ['Cadet', 'Veteran'] as const) {
-    ship.flyBattle({ site: 'Here', start: 'Countdown', wave: { opponents: 'Drones', difficulty } })
+    ship.flyBattle({ site: 'Here', start: 'Countdown', waves: [{ opponents: 'Drones', difficulty }] })
     fly(ship, 5)
     expect(g.bolts.some(b => b.kind === 'Return fire')).toBe(difficulty === 'Veteran')
   }
@@ -116,7 +116,7 @@ test('custom drone difficulty changes return fire without changing the normal dr
 
 test('drones strafe around the Vesta rocks without passing through them', () => {
   const ship = flight()
-  ship.flyBattle({ site: 'Vesta', start: 'Countdown', wave: { opponents: 'Drones', difficulty: 'Standard' } })
+  ship.flyBattle({ site: 'Vesta', start: 'Countdown', waves: [{ opponents: 'Drones', difficulty: 'Standard' }] })
   fly(ship, 2)
   let gap = Infinity
   for (let i = 0; i < 400; i++) {
@@ -128,4 +128,61 @@ test('drones strafe around the Vesta rocks without passing through them', () => 
   }
   expect(gap).toBeGreaterThanOrEqual(0)
   expect(ship.weapons.guard).toBeLessThan(100)
+})
+
+// Keep aiming and hit detection real, but let a single phaser hit finish each opponent.
+function clearWave(ship: Ship) {
+  const g = ship.weapons
+  for (const enemy of g.enemies) { enemy.shield = 0; enemy.hull = 1 }
+  for (let i = 0; i < 180 && g.remaining; i++) {
+    if (!g.pinned) g.togglePin()
+    ship.faceTarget()
+    g.fire(!!g.lock)
+    ship.step(1 / 60)
+  }
+  g.fire(false)
+  expect(g.remaining).toBe(0)
+}
+
+test('a mixed custom run changes opponents and repairs between waves without awarding survival records', () => {
+  const ship = flight(), g = ship.weapons
+  const scores: number[] = []
+  g.onSurvivalEnd = run => scores.push(run.score)
+  ship.flyBattle({ site: 'Here', start: 'First shot', waves: [
+    { opponents: 1, difficulty: 'Cadet' },
+    { opponents: 'Drones', difficulty: 'Standard', repair: 15 },
+    { opponents: 2, difficulty: 'Veteran', repair: 0 },
+  ] })
+  expect(g.waitingForShot).toBe(true)
+  g.guard = 50
+  clearWave(ship)
+  expect(g.survival?.kills).toBe(1)
+  fly(ship, 2)
+  expect(g.guard).toBe(56)
+  ship.flightMenu = true
+  fly(ship, 6)
+  expect(g.guard).toBe(56)
+  ship.flightMenu = false
+  fly(ship, 3)
+  expect(g.guard).toBe(65)
+  expect(g.drones).toHaveLength(3)
+  expect(g.fighters).toHaveLength(0)
+  expect(g.waitingForShot).toBe(false)
+  clearWave(ship)
+  expect(g.survival?.kills).toBe(4)
+  fly(ship, 5)
+  expect(g.guard).toBe(65)
+  expect(g.drones).toHaveLength(0)
+  expect(g.fighters.map(f => f.difficulty)).toEqual(['Veteran', 'Veteran'])
+  clearWave(ship)
+  expect(g.result).toBe('Survived')
+  expect(g.survival?.kills).toBe(6)
+  expect(g.survival?.score).toBeGreaterThan(0)
+  expect(scores).toEqual([])
+  g.toggleDrill('survival')
+  expect(g.survival?.progress).toBe('Wave 1/3')
+  expect(g.survival?.score).toBe(0)
+  expect(g.waitingForShot).toBe(true)
+  expect(g.remaining).toBe(1)
+  expect(g.guard).toBe(100)
 })

@@ -316,7 +316,8 @@ export class Weapons {
   beginBattle(weapon: Weapon, battle: Battle) {
     this.prepare(weapon, true)
     this.custom = battle
-    this.deploy(battle.wave)
+    if (battle.waves.length > 1) this.survival = new Survival(battle, this.stats)
+    this.deploy(battle.waves[0])
   }
 
   private prepare(weapon: Weapon, resetHeat: boolean) {
@@ -470,9 +471,9 @@ export class Weapons {
     target.hull = Math.max(0, target.hull - hull)
     if (!target.hull) {
       this.explosions++
+      if ('shield' in target) this.survival?.kill()
       if (target instanceof Fighter) {
         this.flash(target.at, 'Breakup', target.radius, target.attitude)
-        this.survival?.kill()
       } else this.flash(this.location(target), 'Explosion', target.radius)
       if (!('shield' in target)) target.radius = 0
     } else if (!this.beaming || !this.flashes.some(f => f.age < 0.075)) {
@@ -695,7 +696,7 @@ export class Weapons {
       if (run && (this.engaged || recovering && !this.guard)) {
         if (this.guard) run.clear(this.guard)
         if (run.recovery) this.hit = 0
-        else this.onSurvivalEnd?.(run)
+        else if (run.mode !== 'Custom') this.onSurvivalEnd?.(run)
       }
       this.ceaseFire()
     }
