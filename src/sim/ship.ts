@@ -14,6 +14,7 @@ import { orbitSpeed } from './relativity.ts'
 import { SECONDS_PER_DAY, type State, type World } from './world.ts'
 import { Autopilot, type Command } from './autopilot.ts'
 import { Field } from './field.ts'
+import type { Battle } from './battle.ts'
 import { type Weapon, Weapons } from './weapons.ts'
 import { Systems } from './systems.ts'
 import { Docking, Vessel } from './vessel.ts'
@@ -68,7 +69,9 @@ export class Ship {
   inspecting = false
   wristMenu = false
   flightMenu = false
-  holdingAmbush(headset: boolean) { return this.weapons.ambush && (headset ? this.wristMenu : this.flightMenu) }
+  holdingBattle(headset: boolean) {
+    return (this.weapons.ambush || !!this.weapons.custom) && (headset ? this.wristMenu : this.flightMenu)
+  }
 
   // The survey uses the bridge temporarily. Keep the pilot's chase distance and viewing angles.
   get external() { return this.outside && !this.planner }
@@ -312,7 +315,7 @@ export class Ship {
   }
   readonly lab: FlightLab
   field: Field | null = null
-  private fieldJump?: 'practice' | { weapon: Weapon; waves: 1 | 3 }
+  private trainingJump?: 'practice' | { weapon: Weapon; battle: Battle | 1 | 3 }
   autopilot: Autopilot | null = null
 
   available(order: Command) {
@@ -713,19 +716,35 @@ export class Ship {
     const host = this.world.get('vesta')
     if (!canOrbit(host)) return
     this.target = host
-    this.fieldJump = 'practice'
+    this.trainingJump = 'practice'
     this.jump()
   }
 
-  get canAmbush() {
-    return !this.paused && !this.rockets && !this.weapons.block && canOrbit(this.world.get('vesta'))
+  battleBlock(site: Battle['site']) {
+    if (this.paused) return 'Resume flight to start a battle.'
+    if (site === 'Here') return this.weapons.drillBlock
+    if (this.weapons.block) return this.weapons.block
+    if (this.rockets) return 'Rocket only disables jumps. Choose Here to fight at your position.'
+    const host = this.world.get(site === 'Vesta' ? 'vesta' : 'moon')
+    return canOrbit(host) ? '' : host.body.name + ' is unavailable. Choose another location.'
+  }
+
+  get canAmbush() { return !this.battleBlock('Vesta') }
+
+  flyBattle(battle: Battle) {
+    if (this.battleBlock(battle.site)) return
+    if (battle.site === 'Here') return this.weapons.beginBattle(this.weapons.selected ?? 'Phasers', battle)
+    this.jumpToBattle(battle.site === 'Vesta' ? 'vesta' : 'moon', battle)
   }
 
   flyAmbush(waves: 1 | 3 = 1) {
-    if (!this.canAmbush) return
-    const retry = this.weapons.ambush
-    this.fieldJump = { weapon: this.weapons.selected ?? 'Phasers', waves }
-    this.target = this.world.get('vesta')
+    if (this.canAmbush) this.jumpToBattle('vesta', waves)
+  }
+
+  private jumpToBattle(id: 'vesta' | 'moon', battle: Battle | 1 | 3) {
+    const retry = id === 'vesta' ? this.weapons.ambush : this.weapons.custom?.site === 'Lunar orbit'
+    this.trainingJump = { weapon: this.weapons.selected ?? 'Phasers', battle }
+    this.target = this.world.get(id)
     this.jump()
     if (retry) {
       this.orbit()
@@ -735,12 +754,16 @@ export class Ship {
 
   private finishJump() {
     this.jumpTime = 0
-    const field = this.fieldJump
-    this.fieldJump = undefined
-    if (field && field !== 'practice' && this.field?.ambush) {
-      if (this.weapons.drillBlock) this.field = null
-      else this.weapons.beginAmbush(field.weapon, field.waves)
+    const jump = this.trainingJump
+    this.trainingJump = undefined
+    if (!jump || jump === 'practice') return
+    const lunar = typeof jump.battle !== 'number' && jump.battle.site === 'Lunar orbit'
+    if (this.weapons.drillBlock || (lunar ? this.primary !== this.world.get('moon') : !this.field?.ambush)) {
+      this.field = null
+      return
     }
+    if (typeof jump.battle === 'number') this.weapons.beginAmbush(jump.weapon, jump.battle)
+    else this.weapons.beginBattle(jump.weapon, jump.battle)
   }
 
   get canJump() { return !this.rockets && !this.moored && !this.walker && !this.interior && !this.jumpTime && destination(this.target) }
@@ -780,7 +803,7 @@ export class Ship {
     this.target = target
     this.systems.restore()
     this.assist = 'coast'
-    this.fieldJump = undefined
+    this.trainingJump = undefined
     this.jumpTime = 0
     this.external = false
     this.orbit()
@@ -820,9 +843,9 @@ export class Ship {
     this.bodyClearance = this.altitude
     // Leave room under the planet for the helm.
     this.attitude.multiply(rotation.setFromEuler(turn.set(-0.09, 0.13, 0)))
-    if (this.fieldJump && s.body.id === 'vesta' && canOrbit(s)) {
-      const ambush = this.fieldJump !== 'practice'
-      if (ambush) this.centerView()
+    if (this.trainingJump && this.trainingJump !== 'practice') this.centerView()
+    if (this.trainingJump && s.body.id === 'vesta' && canOrbit(s)) {
+      const ambush = this.trainingJump !== 'practice'
       this.field = new Field(s, this.position, tangent, this.world.ut, ambush ? this.attitude : undefined)
     }
     this.ground?.sample(this)
@@ -978,7 +1001,7 @@ export class Ship {
   private tick(dt: number, headset: boolean) {
     this.interior?.step(dt)
     if (this.weapons.selected && this.weapons.block) this.weapons.safe()
-    if (this.holdingAmbush(headset)) return this.weapons.release()
+    if (this.holdingBattle(headset)) return this.weapons.release()
     if (this.paused) this.weapons.release()
     if (!dt || this.paused || this.planner || this.planning || this.walker?.map) return
     this.refresh -= dt

@@ -1,4 +1,5 @@
 import { Quaternion, Vector3 } from 'three'
+import type { Battle, Wave } from './battle.ts'
 import { contact, Cover, type Obstacle, type Rock } from './cover.ts'
 import { DIFFICULTIES, Fighter, intercept, type Difficulty } from './fighter.ts'
 import type { Ship } from './ship.ts'
@@ -69,6 +70,7 @@ export class Weapons {
   difficulty: Difficulty = 'Standard'
   survivalMode: SurvivalMode = '5 waves'
   survival?: Survival
+  custom?: Battle
   onSurvivalEnd?: (run: Survival) => void
   stats = battleStats()
   readonly bolts: Bolt[] = []
@@ -118,7 +120,9 @@ export class Weapons {
   }
   get drill() { return this.enemies.length > 0 }
   get ambush() { return !!this.selected && !!this.ship.field?.ambush }
-  get countdown() { return this.ambush && this.guard && this.time < 3 - 1e-8 ? 3 - this.time : 0 }
+  private get timedStart() { return this.custom ? this.custom.start === 'Countdown' : this.ambush }
+  get countdown() { return this.timedStart && this.guard && this.time < 3 - 1e-8 ? 3 - this.time : 0 }
+  get waitingForShot() { return this.drill && !this.engaged && !this.timedStart && !this.holdingFire }
   get holdingFire() { return !!(this.result || this.countdown || this.survival?.recovery) }
   get training() {
     if (this.survival) return 'survival'
@@ -130,6 +134,7 @@ export class Weapons {
     if (!this.guard) return 'Shields down'
     if (this.remaining) return ''
     if (this.survival) return this.survival.next ? '' : 'Survived'
+    if (this.custom) return 'Battle won'
     if (this.ambush) return 'Ambush cleared'
     return this.fighters.length > 1 ? 'Squadron down' : this.fighters.length ? 'Duel won' : 'Drill complete'
   }
@@ -162,6 +167,7 @@ export class Weapons {
   private rounds = 0
   private pulse = 0
   private engaged = false
+  private droneReload = 1
   private readonly held = new Set<Trigger>()
   private tap = false
   private readonly right = new Vector3()
@@ -280,6 +286,7 @@ export class Weapons {
     this.ceaseFire()
     if (this.ambush) this.ship.field = null
     this.selected = null
+    this.custom = undefined
     this.survival = undefined
     this.fighters.length = this.drones.length = this.flashes.length = this.targets.length = 0
     this.hit = 0
@@ -287,18 +294,29 @@ export class Weapons {
   }
 
   toggleDrill(opponent: 'drones' | 'fighter' | 'survival' = 'drones') {
-    if (this.training === opponent && !this.result) return this.safe()
-    if (this.ambush && this.training === opponent) return this.ship.flyAmbush(this.survival ? 3 : 1)
+    if (this.training === opponent) {
+      if (!this.result) return this.safe()
+      if (this.custom) return this.ship.flyBattle(this.custom)
+      if (this.ambush) return this.ship.flyAmbush(this.survival ? 3 : 1)
+    }
     if (this.drillBlock || this.ship.paused) return
     this.prepare(this.selected ?? WEAPONS[0], opponent === 'survival')
     if (opponent === 'survival') this.survival = new Survival(this.survivalMode, this.stats)
-    this.deploy(opponent === 'drones')
+    this.deploy(this.survival?.current ?? (opponent === 'drones'
+      ? { opponents: 'Drones', difficulty: 'Standard' }
+      : { opponents: this.fighterCount, difficulty: this.difficulty }))
   }
 
   beginAmbush(weapon: Weapon, waves: 1 | 3) {
     this.prepare(weapon, true)
     if (waves === 3) this.survival = new Survival('Vesta', this.stats)
-    this.deploy(false)
+    this.deploy(this.survival?.current ?? { opponents: 2, difficulty: this.difficulty })
+  }
+
+  beginBattle(weapon: Weapon, battle: Battle) {
+    this.prepare(weapon, true)
+    this.custom = battle
+    this.deploy(battle.wave)
   }
 
   private prepare(weapon: Weapon, resetHeat: boolean) {
@@ -313,7 +331,7 @@ export class Weapons {
     }
   }
 
-  private deploy(drones: boolean) {
+  private deploy({ opponents, difficulty }: Wave) {
     const { attitude } = this.ship
     const reinforcements = this.ambush && (this.survival?.wave ?? 1) > 1
     if (!reinforcements) this.orbitalDrift.setScalar(0)
@@ -322,19 +340,17 @@ export class Weapons {
     this.up.set(0, 1, 0).applyQuaternion(attitude)
     // Kestrel leaves the aft hatch looking directly at Asteria. Deploy around the silhouette.
     const occupied = this.trafficAhead(nose.set(0, 0, -1).applyQuaternion(attitude), 5)
-    if (!drones) {
-      const wave = this.survival?.current
-      this.fighters.length = 0
-      const count = wave?.count ?? (this.ambush ? 2 : this.fighterCount)
-      for (let i = 0; i < count; i++) {
-        const f = new Fighter(attitude, !!occupied, wave?.difficulty ?? this.difficulty, i, this.survival?.reloadScale)
+    this.fighters.length = this.drones.length = 0
+    if (opponents !== 'Drones') {
+      for (let i = 0; i < opponents; i++) {
+        const f = new Fighter(attitude, !!occupied, difficulty, i, this.survival?.reloadScale)
         if (reinforcements) f.conceal(this.cover, this.fighters)
         else if (this.ambush) {
           const field = this.ship.field!, rock = field.rocks[i]!
           f.at.subVectors(field.host.position, this.ship.position).add(rock.at)
-          // Bias both ships toward the inside edge so they emerge across the windshield.
+          // Bias the forward pair toward the lane so they emerge across the windshield.
           f.at.setLength(f.at.length() + rock.radius + f.radius + 0.6)
-            .addScaledVector(this.right, i ? 0.32 : -0.32)
+          if (i < 2) f.at.addScaledVector(this.right, i ? 0.32 : -0.32)
         }
         this.fighters.push(f)
       }
@@ -342,11 +358,13 @@ export class Weapons {
       if (this.ambush) this.pin(this.focus)
       return
     }
+    this.droneReload = difficulty === 'Cadet' ? 1.4 : difficulty === 'Veteran' ? 0.75 : 1
     for (const lane of [0, -1, 1]) {
       const at = occupied ? new Vector3(lane ? -1.86 : 1.36, lane * 0.74 - 0.18, lane ? -4.7 : -3.4)
         : new Vector3(lane * 1.28, lane * 0.3, lane ? -4.7 : -3.4)
       at.applyQuaternion(attitude)
-      this.drones.push({ at, velocity: new Vector3(), radius: 0.18, shield: 60, hull: 100, flash: 0, reload: 1.8 + this.drones.length * 1.1, lane })
+      const reload = (1.8 + this.drones.length * 1.1) * this.droneReload
+      this.drones.push({ at, velocity: new Vector3(), radius: 0.18, shield: 60, hull: 100, flash: 0, reload, lane })
     }
     this.focus = this.drones[0]
   }
@@ -469,18 +487,20 @@ export class Weapons {
       // Launch at the beginning of the step, before sweeping both the ship and the bolt.
       if (this.engaged && !this.result && (d.reload -= dt) <= 0) {
         this.bolts.push({ kind: 'Return fire', at: d.at.clone(), velocity: d.at.clone().setLength(-3.1), life: 4 })
-        d.reload += 3.8
+        d.reload += 3.8 * this.droneReload
       }
-      d.at.sub(drift)
-      if (!this.engaged || this.result) continue
-      d.velocity.copy(d.at)
-      // Strafe across the original approach, pursuing the pilot if they leave the formation.
-      const phase = this.time + d.lane * 2.4
-      d.at.addScaledVector(this.right, Math.cos(phase) * dt * (d.lane ? 0.34 : 0.11))
-        .addScaledVector(this.up, Math.sin(phase * 1.4) * dt * 0.12)
-      const r = d.at.length()
-      if (r > 5 || r < 2) d.at.setLength(r + ((r > 5 ? 5 : 2) - r) * (1 - Math.exp(-dt * 2)))
-      d.velocity.subVectors(d.at, d.velocity).divideScalar(dt)
+      d.velocity.setScalar(0)
+      if (this.engaged && !this.result) {
+        // Strafe across the original approach, pursuing the pilot if they leave the formation.
+        const phase = this.time + d.lane * 2.4
+        d.velocity.addScaledVector(this.right, Math.cos(phase) * (d.lane ? 0.34 : 0.11))
+          .addScaledVector(this.up, Math.sin(phase * 1.4) * 0.12)
+        path.subVectors(d.at, drift).addScaledVector(d.velocity, dt)
+        const r = path.length()
+        if (r > 5 || r < 2) d.velocity.addScaledVector(path.normalize(), ((r > 5 ? 5 : 2) - r) * (1 - Math.exp(-dt * 2)) / dt)
+      }
+      this.cover.slide(d.at, d.radius, d.velocity, dt)
+      d.at.addScaledVector(d.velocity, dt).sub(drift)
     }
   }
 
@@ -617,7 +637,7 @@ export class Weapons {
     if (run?.recovery) {
       this.guard = Math.min(100, this.guard + run.recover(dt))
       if (!run.recovery) {
-        this.deploy(false)
+        this.deploy(run.current)
         this.engaged = true
       }
     }
@@ -636,12 +656,9 @@ export class Weapons {
     if (s.field?.ambush) {
       const host = s.field.host
       const strike = s.field.sweep(previous.get(host)!, offset.subVectors(s.position, host.position), s.world.ut, drift, dt)
-      if (!this.result) {
-        if (strike) {
-          this.impact.copy(s.field.impact)
-          this.takeHit(15, true)
-        }
-        this.engaged = !this.countdown && !run?.recovery
+      if (strike && !this.result) {
+        this.impact.copy(s.field.impact)
+        this.takeHit(15, true)
       }
     }
     if (s.field?.visible) {
@@ -657,6 +674,7 @@ export class Weapons {
       if (f.age > f.duration) this.flashes.splice(i, 1)
     }
     if (run?.recovery) return this.updateWarning()
+    if (!this.engaged && this.timedStart && !this.countdown && !this.result) this.engaged = true
     if (this.fighters.length) {
       // Separation and covering use the same positions throughout the wing, even on a fast pass.
       const active = this.engaged && !this.result
@@ -674,7 +692,7 @@ export class Weapons {
     if (this.drill && this.engaged && !recovering) this.stats.seconds += dt
     if (this.target && !this.target.hull || this.obstruction?.radius === 0) this.acquire()
     if (this.drill && (!this.guard || !this.remaining)) {
-      if (run && this.engaged) {
+      if (run && (this.engaged || recovering && !this.guard)) {
         if (this.guard) run.clear(this.guard)
         if (run.recovery) this.hit = 0
         else this.onSurvivalEnd?.(run)

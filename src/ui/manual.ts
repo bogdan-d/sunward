@@ -144,7 +144,7 @@ export function flightManual(app: App, closePanels: () => void) {
         [keys('z', 'x'), 'Roll'], [key('shift'), 'Boost while thrusting'], [key(' '), 'Cut warp and brake'], ['− +', 'Engine power'],
         ['Drag', 'Steer or orbit the chase camera'], ['Shift + drag', 'Look around the bridge'], ['R', 'Rotation assist'],
       ]),
-      ['Ops', 'Combat arms the ship or starts training. Custom steering keys take priority over weapon shortcuts.'],
+      ['Ops', 'Combat arms the ship or starts training. Custom battle lets you choose the location, opponents, difficulty and start. Custom steering keys take priority over weapon shortcuts.'],
       ['1 2 3', 'Phasers, photon torpedoes, burst lasers'],
       [inputs.fireKey.toUpperCase(), arcade ? 'Hold to fire, or use left mouse while steering is captured.' : 'Hold to fire along the bow.'],
       ['4', 'Start, end or retry the drone drill. Strafe to dodge return fire.'],

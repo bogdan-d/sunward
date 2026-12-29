@@ -349,7 +349,7 @@ export class BridgeAudio {
   update(ship: Ship, headset: Headset) {
     if (!this.context) return
     this.silence(!!ship.walker && (!ship.driving || !!ship.walker.map) || !!ship.planner || ship.paused ||
-      ship.holdingAmbush(headset.on) || (headset.on ? !headset.visible : document.hidden))
+      ship.holdingBattle(headset.on) || (headset.on ? !headset.visible : document.hidden))
     if (!this.quiet) this.mix?.update(ship, headset, this.volume, this.computer)
   }
 

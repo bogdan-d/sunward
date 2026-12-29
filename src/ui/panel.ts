@@ -248,7 +248,7 @@ export function panel(app: App, saves: FlightSaves) {
         ops = operations.read(ship)
         const w = 2 * half / ops.tabs.length
         ops.tabs.forEach((b, i) => list.push({ ...b, x: left + i * w, w, y: top }))
-        column(left, half, [null, ...ops.entries])
+        column(left, half, [null, ...ops.entries.map(b => b.value ? { ...b, text: b.text + ' · ' + b.value } : b)])
         column(right, half, [null, ...ops.actions.map(action => ({ ...action, press: () => {
           action.press()
           if (action.dismiss || ship.docking?.manual) board.mesh.visible = false

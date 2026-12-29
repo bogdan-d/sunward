@@ -141,6 +141,16 @@ Shrike dodges incoming fire and retreats when its shield is low. If it gets clea
 
 After a win or loss, the cockpit and **Ops → Combat** show elapsed combat time, damage dealt to enemy shields and hull, damage taken by your guard, and usage and accuracy for each weapon you fired. The timer starts when combat begins and stops during flight pauses. Phaser accuracy measures the share of beam time on target. Each laser bolt and torpedo counts once, even if a blast hits several enemies.
 
+#### Custom battle
+
+Open **Ops → Combat → Custom battle** on the flight panel or VR wrist menu. Press a setting to cycle its value, then choose **Start battle**.
+
+- **Location** lets you fight **Here** at your current position, jump into **Lunar orbit** or fight among the rocks at **Vesta**. Local battles require 8 km of clearance. The other locations need a working jump drive.
+- **Opponents** cycles through one, two or three Shrikes and a group of three drones. **Difficulty** sets fighter tactics or how often drones fire. The regular drills keep their own settings.
+- **Start** sets when enemies attack. **First shot** waits until you fire. **Countdown** gives you a three-second radar warning. Opening the flight panel or wrist menu pauses the battle.
+
+Choose **Retry battle** for a fresh attempt with the same settings or **Edit battle** to change them. After the fight, `4` retries drones and `5` retries Shrikes. **Safe weapons** ends training and leaves you at the chosen location.
+
 #### Asteroid ambush
 
 Choose **Ops → Combat → Asteroid ambush** to jump into the rocks above Vesta. The jump requires Vesta and a working jump drive. Set **Difficulty** before you go. Two Shrikes take up positions behind separate rocks, regardless of the fighter count you use for ordinary drills.

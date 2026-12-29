@@ -530,6 +530,12 @@ body[data-pilot] > :not(canvas, .flight, .curtain, .loading, .diagnostics), body
 .ops-stats:not([hidden]) { display: grid; grid-template-columns: auto 1fr; gap: 6px; margin-top: 15px; font-size: 15px; }
 .ops-stats dt { color: #adc8dc; }
 .ops-stats dd { text-align: right; font-variant-numeric: tabular-nums; }
+.ops-choice { display: flex; align-items: center; gap: 12px; min-height: 36px; color: #adc8dc; }
+.ops-choice span { margin-left: auto; color: #b7eeff; }
+.ops-choice::after { content: ''; width: 7px; height: 7px; transform: rotate(45deg); border: solid currentColor; border-width: 1px 1px 0 0; margin-right: 5px; }
+.ops-choice:hover span { color: inherit; }
+.ops-launch { padding: 9px 14px; background: #193d52; color: #b7eeff; border: 1px solid #49819d; border-radius: 6px; text-align: center; }
+.ops-launch + button { text-align: center; min-height: 32px; }
 .engineering dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 10px; font-size: 15px; color: #adc8dc; margin-top: 15px; }
 .engineering dd { text-align: right; color: #e2f5fc; font-variant-numeric: tabular-nums; }
 .flight button:disabled { opacity: 0.53; }

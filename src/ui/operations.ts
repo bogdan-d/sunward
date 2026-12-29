@@ -8,19 +8,21 @@ import type { Ship } from '../sim/ship.ts'
 import type { Scan } from '../sim/survey.ts'
 import { percent } from '../sim/systems.ts'
 import { WEAPONS } from '../sim/weapons.ts'
+import { BattleSetup } from './battle-setup.ts'
 import { debrief } from './debrief.ts'
 import { records } from './survival-records.ts'
 import { day, distance, h, mark, number } from './dom.ts'
 import { arrival } from './systems.ts'
 import { recoilReport } from './stellar.ts'
 
-interface Control { text: string; press: () => void; on?: boolean; dismiss?: boolean }
-interface Page {
+interface Control { text: string; value?: string; press: () => void; on?: boolean; dismiss?: boolean }
+export interface Page {
   title: string
   readout: string
   tip: string
   entries: Control[]
   actions: Control[]
+  labels?: [string, string]
   stats?: [string, string][]
 }
 
@@ -225,8 +227,9 @@ function blackHoleStudy(ship: Ship): Page {
   }
 }
 
-function combat(ship: Ship): Page {
-  const guns = ship.weapons, run = guns.survival
+function combat(ship: Ship, setup: BattleSetup): Page {
+  if (setup.open) return setup.read(ship)
+  const guns = ship.weapons, run = guns.survival, custom = guns.custom
   const block = ship.paused ? 'Resume flight to arm weapons.' : guns.block
   const entries: Control[] = block ? [] : WEAPONS.map(text => ({ text, on: guns.selected === text, press: () => guns.select(text) }))
   const actions: Control[] = []
@@ -236,13 +239,19 @@ function combat(ship: Ship): Page {
     if (ship.manualArcade && !ship.autopilot && !ship.burn)
       entries.push({ text: 'Tracking assist', on: guns.tracking, press: () => guns.toggleTracking() })
   }
-  if (ship.canAmbush && (!guns.drill || guns.ambush && guns.result)) {
+  if (!block && (!guns.drill || custom)) {
+    if (custom && !ship.battleBlock(custom.site)) actions.push({
+      text: 'Retry battle', press: () => ship.flyBattle(custom), dismiss: true,
+    })
+    actions.push({ text: custom ? 'Edit battle' : 'Custom battle', press: () => setup.edit(ship) })
+  }
+  if (!custom && ship.canAmbush && (!guns.drill || guns.ambush && guns.result)) {
     if (!run) actions.push({
       text: guns.ambush ? 'Retry ambush' : 'Asteroid ambush', press: () => ship.flyAmbush(), dismiss: true,
     })
     actions.push({ text: run ? 'Retry Vesta' : 'Vesta · 3 waves', press: () => ship.flyAmbush(3), dismiss: true })
   }
-  if (!block && !guns.drillBlock && !run && !guns.ambush) {
+  if (!custom && !block && !guns.drillBlock && !run && !guns.ambush) {
     const active = guns.fighters.length, drones = guns.drones.length > 0
     actions.push({
       text: drones ? guns.result ? 'Retry drill' : 'End drill' : 'Start drone drill',
@@ -263,7 +272,7 @@ function combat(ship: Ship): Page {
     text: 'Survival · ' + guns.survivalMode,
     press: () => { guns.survivalMode = guns.survivalMode === '5 waves' ? 'Endless' : '5 waves' },
   })
-  if (!block && !guns.drillBlock && !guns.ambush && (!guns.drill || run && guns.result)) actions.push({
+  if (!custom && !block && !guns.drillBlock && !guns.ambush && (!guns.drill || run && guns.result)) actions.push({
     text: run ? 'Retry survival' : 'Start survival',
     press: () => guns.toggleDrill('survival'), dismiss: true,
   })
@@ -286,13 +295,14 @@ function combat(ship: Ship): Page {
     }
     return {
       ...report, entries, actions,
-      tip: block || guns.drillBlock || (guns.ambush ? 'Retry with fresh cover or safe weapons to clear the field and stay at Vesta.'
+      tip: block || guns.drillBlock || (custom ? ship.battleBlock(custom.site) || 'Retry the same battle or edit the setup. Safe weapons ends training.'
+        : guns.ambush ? 'Retry with fresh cover or safe weapons to clear the field and stay at Vesta.'
         : 'Weapon use and accuracy. Phasers count time on target. Each torpedo or laser bolt counts once.'),
     }
   }
   if (run?.recovery && run.next) return {
     title: run.progress + ' clear', entries, actions,
-    readout: run.next.count + ' ' + run.next.difficulty + ' fighters in ' + Math.ceil(run.recovery) + ' s',
+    readout: run.next.opponents + ' ' + run.next.difficulty + ' fighters in ' + Math.ceil(run.recovery) + ' s',
     stats: [['Guard', guns.guard + '%'], ['Kills', String(run.kills)], ['Score', run.score + ' pts'], ['Streak', String(run.streak)]],
     tip: block || (guns.ambush ? 'Close the menu to resume. Avoid rocks during repairs. A collision counts against the next wave.'
       : 'Guard recovers ' + run.repairRate + ' points per second. The next wave attacks automatically.'),
@@ -306,6 +316,7 @@ function combat(ship: Ship): Page {
   const left = guns.fighters.length > 1 ? guns.remaining + ' left · ' : ''
   return {
     title: run ? (guns.ambush ? 'Vesta · ' : '') + run.progress + ' · ' + run.current.difficulty
+      : custom ? 'Custom battle · ' + custom.wave.difficulty
       : guns.ambush ? 'Asteroid ambush · ' + guns.difficulty
       : (guns.selected || 'Weapons safe') + (guns.fighters.length ? ' · ' + guns.difficulty : ''), entries, actions,
     readout: guns.enemy ? guns.enemyName + ' · ' + guns.enemy.at.length().toFixed(2) + ' km · ' + left + 'Guard ' + guns.guard + '%'
@@ -313,7 +324,8 @@ function combat(ship: Ship): Page {
     stats: run ? [['Score', run.score + ' pts'], ['Streak', String(run.streak)]]
       : guns.selected ? [['Status', guns.status], ['Heat', percent(guns.heat)]]
       : ship.canAmbush && vesta.wave ? [['Vesta best', vesta.score + ' pts'], ['Wave / streak', vesta.wave + ' / ' + vesta.streak]] : undefined,
-    tip: block || (guns.ambush ? 'Close the menu to resume. A collision costs 15 guard.' +
+    tip: block || (custom ? 'Close the menu to resume. ' + (guns.waitingForShot ? 'Fire first to start the battle.' : info)
+      : guns.ambush ? 'Close the menu to resume. A collision costs 15 guard.' +
       (run ? ' Clear the wave without hitting a rock for 50 extra points.' : '') : '')
       || guns.drillBlock || guns.coverHint || (guns.screenedBy ? 'A wingmate is covering your target. Strafe for a clear shot or switch to the escort.'
       : guns.tracking ? 'Assist follows near the bow. Steer to take over. Green brackets mean on target.' : info),
@@ -327,11 +339,16 @@ export class Operations {
   private selected?: Scan
   private monitor = false
   private study?: Study
+  private readonly setup = new BattleSetup()
 
   read(ship: Ship) {
-    const tabs = pages.map(text => ({ text, on: this.page === text, press: () => { this.page = text; this.monitor = false } }))
+    const tabs = pages.map(text => ({ text, on: this.page === text, press: () => {
+      this.page = text
+      this.monitor = false
+      this.setup.open = false
+    } }))
     const content = this.page === 'Science' ? this.science(ship) : this.page === 'Missions' ? this.missions(ship)
-      : this.page === 'Physics' ? this.physics(ship) : this.page === 'Combat' ? combat(ship) : traffic(ship)
+      : this.page === 'Physics' ? this.physics(ship) : this.page === 'Combat' ? combat(ship, this.setup) : traffic(ship)
     return { ...content, tabs, page: this.page }
   }
 
@@ -470,11 +487,16 @@ export function operationsMenu(app: App, close: () => void) {
     if (section.dataset.items !== labels) {
       section.dataset.items = labels
       section.hidden = !buttons.length
-      section.replaceChildren(...(legend ? [h('legend', {}, legend)] : []), ...buttons.map(() => h('button')))
+      section.replaceChildren(...(legend ? [h('legend', {}, legend)] : []), ...buttons.map(b =>
+        b.value ? h('button', { class: 'ops-choice' }, b.text, h('span')) : h('button', {}, b.text)))
     }
     buttons.forEach((b, i) => {
       const row = section.children[i + (legend ? 1 : 0)] as HTMLButtonElement
-      if (row.textContent !== b.text) row.textContent = b.text
+      if (b.value && row.lastElementChild?.textContent !== b.value) {
+        row.lastElementChild!.textContent = b.value
+        row.setAttribute('aria-label', b.text + ' · ' + b.value)
+      }
+      row.classList.toggle('ops-launch', legend === 'Launch' && !!b.dismiss)
       row.onclick = () => {
         b.press()
         if (b.dismiss || app.ship?.docking?.manual || app.ship?.planner) close()
@@ -506,7 +528,7 @@ export function operationsMenu(app: App, close: () => void) {
       Physics: ['Current flight', 'New encounter'],
       Combat: [app.ship.weapons.drill ? 'Weapons & targeting' : 'Weapons & settings', 'Training'],
     } as const
-    const [left, right] = labels[menu.page]
+    const [left, right] = menu.labels ?? labels[menu.page]
     controls(entries, left, menu.entries)
     controls(actions, right, menu.actions)
   }

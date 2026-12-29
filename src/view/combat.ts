@@ -3,6 +3,7 @@ import {
   SphereGeometry, SRGBColorSpace, TorusGeometry, Vector3, type WebGLRenderer,
 } from 'three'
 import type { Ship } from '../sim/ship.ts'
+import { opponentLabel } from '../sim/battle.ts'
 import { SHRIKE, type Fighter } from '../sim/fighter.ts'
 import { LASER_SPEED, RANGE, type Drone, type Weapons } from '../sim/weapons.ts'
 import { Board } from '../ui/board.ts'
@@ -323,7 +324,10 @@ function warningArc() {
 }
 
 function alertText(g: Weapons) {
-  if (g.countdown && !g.hit) return 'RADAR    /    TWO SHRIKES    /    CONTACT IN ' + Math.ceil(g.countdown) + ' S'
+  if (g.countdown && !g.hit) {
+    const contacts = opponentLabel(g.drones.length ? 'Drones' : g.fighters.length)
+    return 'RADAR    /    ' + contacts + '    /    CONTACT IN ' + Math.ceil(g.countdown) + ' S'
+  }
   if (!g.hit && !g.threat) return ''
   const { x, y, z } = g.warning
   const side = Math.abs(x) < 0.27 ? '' : x < 0 ? ' LEFT' : ' RIGHT'
@@ -384,7 +388,7 @@ function readout(board: Board, ship: Ship, device: Device, keys: FlightControls)
   const mode = g.tracking ? 'Assist' : g.pinned ? 'Locked' : ''
   const rate = Math.round(g.rangeRate * 1000)
   const motion = enemy ? enemy.at.length().toFixed(2) + ' km  ' + (rate > 0 ? '+' : '') + rate + ' m/s' : ''
-  const opponent = g.countdown ? 'Ambush' : g.fighter ? g.fighter.tactic === 'Standby' ? 'Fire first' : g.fighter.tactic
+  const opponent = g.countdown ? 'Standby' : g.waitingForShot ? 'Fire first' : g.fighter ? g.fighter.tactic
     : g.drill ? remaining + ' / 3 LEFT' : 'Armed'
   const shields = t && 'shield' in t ? t.shield / ('lane' in t ? 60 : SHRIKE.shield) : 0
   const hull = t ? t.hull / ('lane' in t ? 100 : 'shield' in t ? SHRIKE.hull : 30 + 40 * t.radius) : 0
@@ -436,7 +440,7 @@ function readout(board: Board, ship: Ship, device: Device, keys: FlightControls)
       text('In ' + countdown + ' s', 807, 82, 34, amber, 256)
       ink.textAlign = 'center'
       const clean = g.ambush ? '    /    Clean waves ' + run.cleanWaves + ' (+' + run.cleanPoints + ')' : ''
-      text(warning || run.next.count + ' ' + run.next.difficulty + ' fighters inbound' + clean, 560, 132, 30, alert ? red : white, 1010)
+      text(warning || run.next.opponents + ' ' + run.next.difficulty + ' fighters inbound' + clean, 560, 132, 30, alert ? red : white, 1010)
       ink.textAlign = 'left'
       return
     }

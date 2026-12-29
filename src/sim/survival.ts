@@ -1,11 +1,11 @@
 import type { Weapons } from './weapons.ts'
 
 const waves = [
-  { count: 2, difficulty: 'Cadet' },
-  { count: 3, difficulty: 'Cadet' },
-  { count: 2, difficulty: 'Standard' },
-  { count: 3, difficulty: 'Standard' },
-  { count: 3, difficulty: 'Veteran' },
+  { opponents: 2, difficulty: 'Cadet' },
+  { opponents: 3, difficulty: 'Cadet' },
+  { opponents: 2, difficulty: 'Standard' },
+  { opponents: 3, difficulty: 'Standard' },
+  { opponents: 3, difficulty: 'Veteran' },
 ] as const
 
 const vesta = [waves[0], waves[2], waves[4]] as const
