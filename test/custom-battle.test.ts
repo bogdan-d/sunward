@@ -77,6 +77,51 @@ test('only overflow hits the practice hull, defeat caps damage and retry restore
   expect(g.shields).toBeUndefined()
 })
 
+test('a simultaneous shield hit cannot mask the direction of a hull breach', () => {
+  const ship = flight(), g = ship.weapons
+  ship.flyBattle({ site: 'Here', start: 'First shot', defenses: 'Tactical', waves: [{ opponents: 1, difficulty: 'Cadet' }] })
+  incoming(ship, new Vector3(-1, 0, 0))
+  for (let i = 0; i < 3; i++) incoming(ship, new Vector3(1, 0, 0))
+  fly(ship, 0.8)
+  expect(g.shields?.charge.Port).toBe(20)
+  expect(g.guard).toBe(80)
+  expect(g.shields?.struck).toBe('Starboard')
+  expect(g.shieldHit).toBe(false)
+  expect(g.warning.x).toBeCloseTo(1)
+})
+
+test('balancing conserves charge, respects the hit delay and cooldown, and leaves hull damage intact', () => {
+  const ship = flight(), g = ship.weapons
+  ship.flyBattle({ site: 'Here', start: 'First shot', defenses: 'Tactical', waves: [{ opponents: 1, difficulty: 'Cadet' }] })
+  const shields = g.shields!
+  fly(ship, 8)
+  for (let i = 0; i < 3; i++) incoming(ship)
+  fly(ship, 0.8)
+  g.balanceShields()
+  expect(shields.charge).toEqual({ Fore: 30, Starboard: 30, Aft: 30, Port: 30 })
+  // Idle time at full strength cannot turn into instant charge after donating.
+  fly(ship, 0.3)
+  expect(shields.charge).toEqual({ Fore: 30, Starboard: 31, Aft: 31, Port: 31 })
+  incoming(ship, new Vector3(-1, 0, 0))
+  fly(ship, 0.8)
+  const before = { ...shields.charge }
+  ship.flightMenu = true
+  fly(ship, 8)
+  g.balanceShields()
+  expect(shields.charge).toEqual(before)
+  ship.flightMenu = false
+  fly(ship, 5.2)
+  const total = () => Object.values(shields.charge).reduce((a, b) => a + b, 0)
+  const stored = total()
+  expect(stored % 4).not.toBe(0)
+  expect(shields.even).toBe(false)
+  g.balanceShields()
+  expect(shields.even).toBe(true)
+  expect(total()).toBe(stored)
+  expect(g.guard).toBe(80)
+  expect(g.waitingForShot).toBe(true)
+})
+
 test('a local countdown holds for the wrist menu and retries without changing the regular drill', () => {
   const ship = flight(), g = ship.weapons, start = ship.position.clone()
   ship.rate = 100

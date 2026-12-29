@@ -73,6 +73,7 @@ Try a lunar orbit. Select **Moon** under Navigation and press **Jump**. Set flig
 | `4` / `5` | Start, end or retry the drone drill / fighter encounter |
 | `6` / `7` / `8` | Lock or release the marked enemy / select the next enemy / toggle Arcade tracking assist |
 | `9` | Start, end or retry survival. During Vesta · 3 waves or a multi-wave custom battle, end or retry that run. |
+| `B` in Tactical battles | Balance the four shields |
 | `0` | End combat training and safe all weapons |
 | `Z` / `X` | Arcade turns to face the target once / brakes. Orbital rolls left / right. |
 | `Tab` / right mouse while captured | Face target / brake |
@@ -167,6 +168,10 @@ Each shield covers a quarter of the ship. Fore protects the bow, aft the rear, p
 Each sector holds 40 points. Drone shots cost 12, collisions at Vesta cost 15 and Shrike torpedoes cost 20. Any damage the shield cannot absorb reaches the practice hull. At zero hull the battle ends. Your ship’s flight systems are unaffected.
 
 After four seconds without a hit on that sector, it recovers four points per second, including during wave breaks. Hull repairs only happen between waves. Each cleared wave earns one point per remaining hull point before repairs. Hits on shields still break your streak.
+
+The four arcs around the radar shrink as shields drain. They turn amber at half charge, red at a quarter and dashed when empty. Press `M` or choose **Helm → Tactical radar** to show the radar. A cyan flash at the sight means the shield took the entire hit. A red flash and a drop in the **Hull** bar mean damage got through. With **Bridge sound** on, listen for a buzz on the shield or a deeper thud on the hull.
+
+Press `B` on the keyboard or select **Balance shields** below the radar or in **Ops → Combat**. This spreads the remaining charge evenly across all four sides. For example, with the fore shield down and three full shields, balancing gives each side 75%. Hull damage and recharge delays stay the same. You can balance again after six seconds of combat time. Close the menu to resume the clock.
 
 #### Asteroid ambush
 
@@ -567,7 +572,7 @@ Under **Seat**, choose a flight lesson. Look above the windshield for the curren
 
 **While armed**, use X for the menu and Y to exit. Open **Ops → Combat** to select a weapon, start a drone drill or fight one to three Shrikes. With the menu hidden, aim with the ship’s nose, use the right trigger to fire, B to cycle weapons and A to rise. The left trigger still lowers the ship. During training, click the movement stick to select the next enemy. Click the steering stick in Arcade to face your opponent. The wrist menu offers target lock and tracking assist, and pauses assisted turns while open. Keep the controller clear of cockpit controls when firing. With hand tracking, pinch empty space with your right hand to fire and your left to toggle the menu. **Safe weapons** restores the usual controls.
 
-The controller on the threatened side pulses more strongly, with a longer pulse on impact. Turn off **Vibration** to silence those cues. **Chart in reach** still brings up the planets. Put the chart back to see the radar again.
+The controller on the threatened side pulses more strongly. In a Tactical battle, a short pulse means a shield absorbed the hit. A longer, stronger pulse means the hull took damage. Turn off **Vibration** to silence those cues. To redistribute charge, point at **Balance shields** below the radar and squeeze the trigger, or press X and choose **Ops → Combat → Balance shields**. The controller’s B button still cycles weapons. **Chart in reach** brings up the planets. Put the chart back to see the radar again.
 
 In **Autopilot**, select **Land** for a round, solid world. After touchdown, choose **Walk outside**. The left stick moves relative to where you look, the right stick turns and the right grip lets you run. Click the left stick for the flashlight or the right stick to jump. The menu offers **Steady footing**, **Snap turns** and a **Motion vignette** during movement. Press B or Y to return to the bridge. **Lift off** climbs to a hover. With the menu hidden, use the left trigger to settle gently or the right to climb. Keep the controller clear of the armrest controls while using the triggers for flight.
 

@@ -21,6 +21,8 @@ Use this checklist for planned features and outstanding checks. Add new work und
 - [x] **2D.5A** — Set up a custom battle here, in lunar orbit or at Vesta. Choose opponents, difficulty and when combat starts. Retry from the cockpit or VR wrist menu.
 - [x] **2D.5B** — Edit up to five waves, set guard recovery between them and save named battle presets locally. Keep custom scores separate from standard challenges.
 - [x] **3A.1** — Choose Tactical defenses for custom battles. Let four shields recharge independently, pass excess damage to a practice hull and repair it between waves.
+- [x] **3A.2** — Show shield strength around the radar and a hull bar in the cockpit. Distinguish shield hits from hull damage with directional flashes, sound and controller pulses. Balance the remaining charge from the keyboard, cockpit or wrist menu.
+- [ ] On Quest 3, check that Tactical battles hold 72 fps, that the radar shows a depleted sector clearly and that you can tell a shield hit from a hull breach by feel. Balance from the cockpit and wrist menu without firing.
 - [ ] On Quest 3, type a preset name on the wrist keyboard, replay a mixed lineup at Vesta and check that the launch trigger stays clear of the first shot. Check frame rate across wave changes and the readability of guard and score in the cockpit.
 - [ ] Check the 72 fps baseline, radar readability and tracking comfort on a physical Quest 3. Cycle drones and a trio of fighters, switch to a covering wingmate and dodge a rear torpedo. Check that the warning clears and that sound and controller pulses match the approach. At Vesta, check the opening radar warning, the wrist menu pause and the final wave among the rocks.
 

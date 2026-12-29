@@ -34,6 +34,7 @@ export function enabled(ship: Ship, key: Control) {
     case 'Jump': return ship.canJump
     case 'Previous target': case 'Next target': return !ship.jumpTime
     case 'Warp': return ship.canWarp
+    case 'Balance shields': return !ship.paused && ship.weapons.balanceStatus === 'Ready'
     case 'Landing gear': return ship.canToggleGear
     case 'Rotation assist': return !ship.manualArcade || !ship.paused
     case 'Dampeners': case 'Boost': case 'Brake': return !ship.jumpTime && !ship.secured && !ship.impact && !ship.systems.offline
@@ -85,7 +86,8 @@ export function deckInput(app: App, menu: Panel) {
       if (ship.drive.active) ship.drive.adjust(by)
       else if (ship.manualArcade) stage.vessel!.inputs.pace(ship, Math.sign(by))
       else ship.adjustPower(by)
-    } else if (control === 'Warp') ship.toggleWarp()
+    } else if (control === 'Balance shields') ship.weapons.balanceShields()
+    else if (control === 'Warp') ship.toggleWarp()
     else if (control === 'Orbit') ship.command('Enter orbit')
     else if (control === 'Next target' || control === 'Previous target') ship.select(control === 'Next target' ? 1 : -1)
     else if (control === 'Face target' || control === 'Approach') ship.command(control)

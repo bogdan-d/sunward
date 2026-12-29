@@ -4,6 +4,7 @@ import type { Control } from './armrests.ts'
 import { BODIES } from '../data/bodies.ts'
 import { colorOf } from '../data/looks.ts'
 import { templateOf } from '../sim/experiment.ts'
+import { CAPACITY } from '../sim/shields.ts'
 import type { Ship } from '../sim/ship.ts'
 import { AU, type State } from '../sim/world.ts'
 import type { Board } from '../ui/board.ts'
@@ -19,11 +20,13 @@ const matrix = new Matrix4(), color = new Color()
 const inverse = new Quaternion(), plane = new Vector3(), way = new Vector3(), point = new Vector3(), offset = new Vector3()
 const controls = [...LAB, 'Back to chart'] as const
 const top = 84, row = Math.floor((860 - top) / controls.length)
+const balance = { x: 312, y: 493, w: 260, h: 109 }
 
 /** The bridge orrery. Angles are true, distances compressed so the inner worlds remain legible. */
 export class Chart {
   readonly root = new Group()
   lab = false
+  tactical = false
   hover: Control | null = null
   readonly dots = new Map<State, Vector3>()
   private readonly paths = new BufferAttribute(new Float32Array(ringCount * segments * 6), 3)
@@ -67,7 +70,9 @@ export class Chart {
         plane.addScaledVector(way, range)
         const x = plane.x * px + 300, y = 430 - plane.y * px
         if (x < 0 || x >= 600 || y < 0 || y >= 860) return null
-        const control = this.lab ? controls[Math.floor((y - top) / row)] : (x >= 431 && y >= 780 ? 'Lab' : null)
+        const control = this.lab ? controls[Math.floor((y - top) / row)]
+          : this.tactical && x >= balance.x && x < balance.x + balance.w && y >= balance.y && y < balance.y + balance.h ? 'Balance shields'
+          : x >= 431 && y >= 780 ? 'Lab' : null
         if (!control) return null
         return { control, direct, range, point: origin.clone().addScaledVector(ahead, range) } as const
       }
@@ -157,7 +162,11 @@ export function engineering(board: Board, ship: Ship, power: number, alert: 0 | 
   ] as const : null
   const status = ship.impact ? 'CONTACT' : ship.alert === 'collision' ? 'PROXIMITY ALERT' : ship.paused ? 'STANDBY' : sys.status.toUpperCase()
   const radar = elevation !== undefined
-  board.write([ship.name, name, thrust, mode, percent, alert, status, hover === 'Lab', metrics, ship.rotationAssist, radar, elevation].join('|'), (c) => {
+  const guns = ship.weapons, shields = radar ? guns.shields : undefined
+  const balanceState = shields && guns.balanceStatus
+  const sectors = shields && !metrics ? (['Fore', 'Aft', 'Port', 'Starboard'] as const).map(side => [side, shields.charge[side]] as const) : null
+  board.write([ship.name, name, thrust, mode, percent, alert, status, hover === 'Lab', metrics, ship.rotationAssist, radar, elevation,
+    balanceState, hover === 'Balance shields', shields && guns.guard, sectors].join('|'), (c) => {
     const aqua = '#77e6ff', amber = '#ffae5d', chalk = '#e2f5fc'
     c.fillStyle = '#071424'
     c.fillRect(0, 0, 600, 860)
@@ -188,17 +197,43 @@ export function engineering(board: Board, ship: Ship, power: number, alert: 0 | 
     }
     c.fillStyle = '#214358'
     c.fillRect(28, 472, 544, 2)
-    label('ENGINEERING', 28, 534, 32, aqua)
-    label(thrust, 379, 534, 35, chalk, 188)
-    for (let i = 0; i < 27; i++) {
-      c.fillStyle = i * 100 < percent * 27 ? i > 19 ? amber : aqua : '#1e4057'
-      c.fillRect(30 + i * 20, 560, 15, 42)
+    if (shields) {
+      const tint = guns.guard <= 25 ? '#ff7968' : guns.guard <= 50 ? amber : aqua
+      label((metrics ? 'PRACTICE HULL  ' : 'HULL  ') + guns.guard + '%', 28, 534, 35, tint, 252)
+      c.fillStyle = '#1e4057'
+      c.fillRect(28, 560, 254, 42)
+      c.fillStyle = tint
+      c.fillRect(28, 560, 254 * guns.guard / 100, 42)
+      if (balanceState) {
+        const ready = balanceState === 'Ready', even = balanceState === 'Even'
+        const center = balance.x + balance.w / 2
+        c.fillStyle = !ready ? '#122636' : hover === 'Balance shields' ? '#3177a6' : '#184a64'
+        c.fillRect(balance.x, balance.y, balance.w, balance.h)
+        c.textAlign = 'center'
+        label(even ? 'SHIELDS' : 'BALANCE', center, 541, 34, ready ? chalk : '#92b4cb')
+        label(ready ? 'SHIELDS' : balanceState.toUpperCase(), center, 582, 32, ready || even ? aqua : amber)
+        c.textAlign = 'left'
+      }
+    } else {
+      label('ENGINEERING', 28, 534, 32, aqua)
+      label(thrust, 379, 534, 35, chalk, 188)
+      for (let i = 0; i < 27; i++) {
+        c.fillStyle = i * 100 < percent * 27 ? i > 19 ? amber : aqua : '#1e4057'
+        c.fillRect(30 + i * 20, 560, 15, 42)
+      }
     }
     if (metrics) {
       metrics.forEach(([key, value], i) => {
         const x = 28 + (i % 2) * 277, y = 665 + Math.floor(i / 2) * 72
         label(key, x, y, 26, '#92b4cb', 108)
         label(value, x + 120, y, 35, i === 3 && sys.kelvin > 870 ? amber : chalk, 142)
+      })
+    } else if (sectors) {
+      sectors.forEach(([side, charge], i) => {
+        const x = 28 + (i % 2) * 277, y = 665 + Math.floor(i / 2) * 72
+        label(side === 'Starboard' ? 'STBD' : side.toUpperCase(), x, y, 28, '#92b4cb', 108)
+        label(charge ? pct(charge / CAPACITY) : 'DOWN', x + 120, y, 35,
+          charge <= CAPACITY / 4 ? '#ff7968' : charge <= CAPACITY / 2 ? amber : aqua, 142)
       })
     } else {
       label('DRIVE', 28, 665, 27, '#92b4cb')

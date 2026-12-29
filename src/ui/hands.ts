@@ -586,22 +586,28 @@ export function hands(app: App, menu: Panel) {
   function feedback(dt: number) {
     const { ship } = app, { vessel } = stage
     if (!ship || !vessel?.vibration || ship.paused || menu.open || !headset.visible) {
-      lastWarning = undefined
+      // The wrist menu freezes the hit flash. Don't replay that impact on resume.
+      lastWarning = ship?.weapons.hit ? ship.weapons.hits : undefined
       return
     }
     const guns = ship.weapons, warning = guns.warningSource
+    if (guns.hit && warning === lastWarning) return
     if (warning !== lastWarning) nextRumble = 0
     lastWarning = warning
     if (!warning && vessel.rumble <= 0.06) return
     if ((nextRumble -= dt) > 0) return
-    nextRumble = guns.hit ? 0.4 : warning ? guns.warningInterval : 0.14
+    nextRumble = warning ? guns.warningInterval : 0.14
     const pair = headset.hands.length === 2 && !headset.hands.some(h => h.source.hand)
     for (const { source } of headset.hands) {
       if (source.hand) continue
       if (warning) {
         const side = source.handedness === 'left' ? -1 : 1
         const weight = pair ? Math.max(0, Math.min(1, 0.62 + side * guns.warning.x)) : 1
-        if (weight) pulse(source, weight * (guns.hit ? 0.74 : 0.35), guns.hit ? 110 : 45)
+        if (!weight) continue
+        if (!guns.hit) pulse(source, weight * 0.35, 45)
+        else if (guns.shieldHit) pulse(source, weight * 0.54, 75)
+        else if (guns.shields) pulse(source, weight * 0.95, 160)
+        else pulse(source, weight * 0.74, 110)
       } else pulse(source, 0.04 + 0.19 * vessel.rumble, 36 + 34 * vessel.rumble)
     }
   }

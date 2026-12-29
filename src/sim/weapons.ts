@@ -2,13 +2,14 @@ import { Quaternion, Vector3 } from 'three'
 import type { Battle, Wave } from './battle.ts'
 import { contact, Cover, type Obstacle, type Rock } from './cover.ts'
 import { DIFFICULTIES, Fighter, intercept, type Difficulty } from './fighter.ts'
-import { Shields } from './shields.ts'
+import { Shields, shieldSector } from './shields.ts'
 import type { Ship } from './ship.ts'
 import { Survival, type SurvivalMode } from './survival.ts'
 import type { State } from './world.ts'
 
 export const WEAPONS = ['Phasers', 'Photon torpedoes', 'Burst lasers'] as const
 export const RANGE = 80, LASER_SPEED = 36
+const hitDuration = 0.38
 export type Weapon = typeof WEAPONS[number]
 type Trigger = 'key' | 'mouse' | 'gamepad' | 'touch' | 'controller' | 'pinch'
 export interface Drone {
@@ -155,7 +156,19 @@ export class Weapons {
   guard = 100
   shields?: Shields
   get healthLabel() { return this.shields ? 'Hull' : 'Guard' }
+  get balanceStatus() {
+    if (!this.shields || this.result) return ''
+    const wait = this.shields.cooldown(this.time)
+    return wait ? wait + ' s' : this.shields.even ? 'Even' : 'Ready'
+  }
+
+  balanceShields() {
+    if (!this.ship.paused && !this.result) this.shields?.balance(this.time)
+  }
+
   hit = 0
+  get hitFlash() { return this.hit / hitDuration }
+  get shieldHit() { return this.hit > 0 && !!this.shields && !this.shields.breached }
   rockHit = false
   threat?: Bolt
   timeToImpact = Infinity
@@ -582,19 +595,25 @@ export class Weapons {
 
   private takeHit(points: number, rock = false) {
     if (!this.guard) return
-    let stopped = 0
-    if (this.shields) {
-      // Remember the struck face even if the ship turns during the hit flash.
-      this.warning.copy(this.impact).normalize().applyQuaternion(inverse.copy(this.ship.attitude).invert())
-      stopped = this.shields.absorb(this.warning, points, this.time)
-    }
+    const shields = this.shields
+    // Keep a Tactical hit in ship coordinates even if the pilot turns during the flash.
+    if (shields) this.impact.normalize().applyQuaternion(inverse.copy(this.ship.attitude).invert())
+    const side = shields && shieldSector(this.impact)
+    const stopped = shields && side ? shields.absorb(side, points, this.time) : 0
     const damage = Math.min(this.guard, points - stopped)
     this.guard -= damage
     this.stats.received += stopped + damage
     this.survival?.hit(rock, this.guard)
-    this.rockHit = rock
-    this.hit = 0.38
     this.hits++
+    if (shields) {
+      // Resolve every impact, but let a hull breach win simultaneous cockpit warnings.
+      if (!damage && this.hit === hitDuration && shields.breached) return
+      shields.struck = side
+      shields.breached = damage > 0
+      this.warning.copy(this.impact)
+    }
+    this.rockHit = rock
+    this.hit = hitDuration
   }
 
   private shoot(dt: number) {

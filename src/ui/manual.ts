@@ -152,6 +152,7 @@ export function flightManual(app: App, closePanels: () => void) {
       ['6 / 7', 'Lock or release an enemy / select the next one. Aim burst lasers at the cyan diamond.'],
       ...(arcade ? [['8', 'Tracking assist follows near the bow. Steer to take over.']] : []),
       ['9', 'Start, end or retry survival. During a multi-wave custom battle or Vesta · 3 waves, use 9 or gamepad View to end or retry that run.'],
+      ['B', 'In Tactical battles, balance the four shields. The command recharges in six seconds.'],
       ['0', 'Safe weapons and end training'],
       ['Scroll', 'Zoom in chase view'], ['C', 'Center view'], ['M', 'Star chart or tactical radar while armed'], ['N', 'Navigation instruments'], ['I', 'Inertial dampeners'],
       ['K', 'Hold position'], ['O', 'Stabilize orbit'], ['[ ]', 'Change target'], ['F', 'Warp · ' + keys('w', 's') + ' for speed'],

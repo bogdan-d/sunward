@@ -8,7 +8,7 @@ import { enabled } from '../ui/deck.ts'
 import { Pedestal, type PanelKey } from './pedestal.ts'
 
 const keys = ['−', 'Warp', '+', 'Chart', 'Orbit', 'Menu'] as const
-export type Control = 'Globe' | 'Throttle' | 'Joystick' | typeof keys[number] | PanelKey | ConsoleControl
+export type Control = 'Globe' | 'Throttle' | 'Joystick' | 'Balance shields' | typeof keys[number] | PanelKey | ConsoleControl
 export interface Contact {
   control: Control
   range: number

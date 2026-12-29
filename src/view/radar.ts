@@ -1,8 +1,9 @@
 import {
   BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Group, InstancedMesh, LineSegments,
-  Matrix4, Mesh, PlaneGeometry, Quaternion, Vector3,
+  Matrix4, Mesh, PlaneGeometry, Quaternion, Vector3, Vector4,
 } from 'three'
 import { ROCKS } from '../sim/field.ts'
+import { CAPACITY, SECTORS } from '../sim/shields.ts'
 import type { Ship } from '../sim/ship.ts'
 import { RANGE } from '../sim/weapons.ts'
 import { paint } from './paint.ts'
@@ -17,9 +18,12 @@ const radius = (km: number) => Math.log1p(10 * km) / extent
 /** Ship coordinates with a compressed range. Forward is up the table, heights rise out of it. */
 export class Radar {
   readonly root = new Group()
-  private readonly table = new Mesh(new PlaneGeometry(2.2, 2.2), paint({
+  private readonly table = new Mesh(new PlaneGeometry(2.26, 2.26), paint({
     transparent: true, depthWrite: false,
-    uniforms: { inner: { value: radius(1) }, middle: { value: radius(10) }, time: { value: 0 } },
+    uniforms: {
+      inner: { value: radius(1) }, middle: { value: radius(10) }, time: { value: 0 },
+      shields: { value: new Vector4() }, struck: { value: -1 }, flash: { value: 0 },
+    },
     vertexShader: `
       varying vec2 p;
       void main(){
@@ -28,10 +32,29 @@ export class Radar {
       }`,
     fragmentShader: `
       varying vec2 p;
-      uniform float inner, middle, time;
+      uniform float inner, middle, time, flash;
+      uniform vec4 shields;
+      uniform int struck;
       void main(){
         float r = length(p), px = max(.001, fwidth(r));
         float a = atan(p.x,p.y);
+        if (shields.x >= 0. && r > 1.) {
+          // Clockwise from the bow. Shorten both ends so the remaining charge
+          // stays centred on the bearing it protects, even in a steep view.
+          float arc = mod(a * .63661977 + 4.5, 4.);
+          int side = int(arc);
+          float power = shields[side], u = abs(fract(arc) * 2. - 1.);
+          float band = abs(r - 1.062);
+          float mask = (1. - smoothstep(.037 - px, .037 + px, band)) * (1. - smoothstep(.91, .95, u));
+          if (power == 0.) mask *= .16 + .84 * smoothstep(-.4,.15,cos(40.*a));
+          float fill = 1. - smoothstep(.93 * power - px, .93 * power + px, u);
+          vec3 lit = power > .5 ? vec3(.07,.96,1.45) : power > .25 ? vec3(1.6,.48,.06) : vec3(1.7,.06,.04);
+          vec3 rail = power > 0. ? vec3(.028,.115,.19) : vec3(.57,.025,.02);
+          vec3 color = mix(rail, lit, fill);
+          if (side == struck) color = mix(color, flash < 0. ? vec3(2.,.09,.025) : vec3(1.4,1.8,2.), abs(flash));
+          gl_FragColor = vec4(color, mask);
+          return;
+        }
         float rings = min(abs(r-inner),abs(r-middle));
         float axis = min(abs(p.x),abs(p.y));
         float edge = 1.-smoothstep(.2,1.3,abs(r-1.)/px);
@@ -138,7 +161,14 @@ export class Radar {
       root.quaternion.copy(chart.quaternion)
       root.scale.setScalar(0.133 * chart.scale.x)
     }
-    this.table.material.uniforms.time!.value = guns.time
+    const u = this.table.material.uniforms, shields = guns.shields
+    u.time!.value = guns.time
+    if (shields) {
+      const { Fore, Starboard, Aft, Port } = shields.charge
+      u.shields!.value.set(Fore, Starboard, Aft, Port).divideScalar(CAPACITY)
+      u.struck!.value = shields.struck ? SECTORS.indexOf(shields.struck) : -1
+      u.flash!.value = shields.breached ? -guns.hitFlash : guns.hitFlash
+    } else u.shields!.value.x = -1
     inverse.copy(ship.attitude).invert()
     this.count = this.vertices = 0
     this.elevation = ''

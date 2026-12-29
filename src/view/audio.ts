@@ -93,7 +93,7 @@ function hardware(ctx: AudioContext) {
   return buffer
 }
 
-/** Emitter loop, tube discharge, laser pulse, shield impact and approach chirp. */
+/** Emitter loop, tube discharge, laser pulse, hull impact, approach chirp and shield resonance. */
 function armament(ctx: AudioContext) {
   const hz = ctx.sampleRate, buffer = ctx.createBuffer(1, hz * 5, hz), wave = buffer.getChannelData(0)
   let low = 0, mid = 0
@@ -110,6 +110,12 @@ function armament(ctx: AudioContext) {
     wave[i + 3 * hz] = attack * (Math.exp(-6 * t) * (4.8 * low + 0.38 * Math.sin(a * (80 - 44 * t))) + mid * Math.exp(-21 * t))
     if (t < 0.14) wave[i + 4 * hz] = attack * Math.exp(-36 * t) *
       (0.65 * Math.sin(a * (890 + t * 1700)) + 0.21 * Math.sin(a * 1840) + mid)
+    // Fit the field discharge in the silence after the short approach chirp.
+    if (t >= 0.2) {
+      const u = t - 0.2, phase = 2 * Math.PI * 258 * u + 91 * (1 - Math.exp(-22 * u))
+      wave[i + 4 * hz] = Math.min(1, u * 480) * Math.exp(-9 * u) *
+        (0.42 * Math.sin(phase) + 0.18 * Math.sin(2.07 * phase) + mid * Math.exp(-16 * u))
+    }
   }
   return buffer
 }
@@ -204,7 +210,10 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
         tactical.at.copy(w.warning).multiplyScalar(1.3).add(listener)
         place(tactical)
         if (w.hit) {
-          if (ship === listening && w.hits > hits) play(guns, tactical.node, 3, 0.96, 0.78)
+          if (ship === listening && w.hits > hits) {
+            if (w.shieldHit) play(guns, tactical.node, 4.2, 0.75, 0.68)
+            else play(guns, tactical.node, 3, 0.96, 0.78)
+          }
         } else if (t >= nextChirp) {
           play(guns, tactical.node, 4, 0.14, 0.52)
           nextChirp = t + w.warningInterval

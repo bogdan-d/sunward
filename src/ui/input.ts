@@ -130,7 +130,10 @@ export function pointer(app: App, canvas: HTMLCanvasElement, field: HTMLElement,
       const hit = moved <= 5 && targetAt(e)
       if (hit && 'station' in hit) app.ship.interior?.use(hit.station)
       else if (hit && app.ship.planner) stage.vessel?.globe.pick(app.ship.planner, hit.point)
-      else if (hit && 'control' in hit) app.ship.lab.press(hit.control)
+      else if (hit && 'control' in hit) {
+        if (hit.control === 'Balance shields') app.ship.weapons.balanceShields()
+        else app.ship.lab.press(hit.control)
+      }
       else if (moved <= 5 && e.button === 0 && e.pointerType === 'mouse' && arcadeControls(app)) {
         // A denied capture leaves drag steering available.
         app.ship.centerView()
@@ -386,7 +389,8 @@ export function keyboard(app: App, hooks: KeyHooks) {
         held.add(key)
         steer()
         if (ship.manualArcade && ship.boost && (key === 'shift' || key === ' ')) ship.arcade.dodge(ship)
-      } else if (key === 'b' || (ship.walker && key === 'escape')) {
+      } else if (key === 'b' && ship.weapons.shields) ship.weapons.balanceShields()
+      else if (key === 'b' || (ship.walker && key === 'escape')) {
         if (!ship.driving || ship.driving.canExit) { held.clear(); ship.walk() }
       }
       else if (key === 'p') ship.paused = !ship.paused

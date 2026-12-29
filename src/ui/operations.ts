@@ -245,6 +245,9 @@ function combat(ship: Ship, setup: BattleSetup): Page {
       entries.push({ text: 'Tracking assist', on: guns.tracking, press: () => guns.toggleTracking() })
   }
   if (!block && (!guns.drill || custom)) {
+    if (shields && !guns.result) actions.push({
+      text: 'Balance shields', value: guns.balanceStatus, press: () => guns.balanceShields(),
+    })
     if (custom && !ship.battleBlock(custom.site)) actions.push({
       text: 'Retry battle', press: () => ship.flyBattle(custom), dismiss: true,
     })
@@ -310,7 +313,7 @@ function combat(ship: Ship, setup: BattleSetup): Page {
     title: run.progress + ' clear', entries, actions,
     readout: waveLabel(run.next) + ' in ' + run.recoverySeconds + ' s',
     stats: [[guns.healthLabel, guns.guard + '%'], ['Kills', String(run.kills)], ['Score', run.score + ' pts'], ['Streak', String(run.streak)]],
-    tip: block || (shields ? levels + '. ' + (run.repairRate ? 'Hull repairs at ' + run.repairRate + ' points per second.' : 'No hull repairs this break.')
+    tip: block || (shields ? levels + '. Close to resume. ' + (run.repairRate ? 'Hull repairs at ' + run.repairRate + ' points per second.' : 'No hull repairs this break.')
       : custom ? 'Close the menu to resume. ' + (run.repairRate ? 'Guard recovers ' + run.repairRate + ' points per second.' : 'No guard recovery before this wave.')
       : guns.ambush ? 'Close the menu to resume. Avoid rocks during repairs. A collision counts against the next wave.'
       : 'Guard recovers ' + run.repairRate + ' points per second. The next wave attacks automatically.'),
@@ -332,7 +335,7 @@ function combat(ship: Ship, setup: BattleSetup): Page {
     stats: run ? [['Score', run.score + ' pts'], ['Streak', String(run.streak)]]
       : guns.selected ? [['Status', guns.status], ['Heat', percent(guns.heat)]]
       : ship.canAmbush && vesta.wave ? [['Vesta best', vesta.score + ' pts'], ['Wave / streak', vesta.wave + ' / ' + vesta.streak]] : undefined,
-    tip: block || (shields ? levels + '. ' + (guns.waitingForShot ? 'Fire first to start the battle.' : 'Turn to let a damaged shield recharge.')
+    tip: block || (shields ? levels + '. Close to resume. ' + (guns.waitingForShot ? 'Fire first to start the battle.' : 'Turn to let a damaged shield recharge.')
       : custom ? 'Close the menu to resume. ' + (guns.waitingForShot ? 'Fire first to start the battle.' : info)
       : guns.ambush ? 'Close the menu to resume. A collision costs 15 guard.' +
       (run ? ' Clear the wave without hitting a rock for 50 extra points.' : '') : '')

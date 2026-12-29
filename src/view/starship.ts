@@ -223,6 +223,7 @@ export class Starship {
   private readonly systems: Board
   private time = 0
   private elapsed = 1
+  private lastHit = 0
   private travel = 0
   private gear = 0
   private shutters = 0
@@ -472,6 +473,7 @@ export class Starship {
     const close = vr && pilot.chartClose && pilot.controls
     const chartInUse = systems.mesh.visible && (chart.lab || close)
     const radar = pilot.weapons.selected && pilot.chart && !chartInUse ? this.combat?.radar : undefined
+    chart.tactical = !!radar && !!pilot.weapons.shields && !pilot.weapons.result
     chart.root.visible = systems.mesh.visible && !chart.lab && !radar
     systems.mesh.scale.setScalar(size)
     systems.mesh.rotation.y = -display.mesh.rotation.y
@@ -490,7 +492,8 @@ export class Starship {
     if (this.combat) this.combat.radar.root.visible = !!radar
     radar?.update(pilot, chart.root, !systems.mesh.visible, vr ? 1 : aspect)
     this.elapsed += dt
-    if (this.elapsed >= 0.12) {
+    if (this.elapsed >= 0.12 || chart.tactical && this.lastHit !== pilot.weapons.hits) {
+      this.lastHit = pilot.weapons.hits
       if (helm.visible) instruments(panel, pilot, power)
       if (chart.root.visible) chart.update(pilot)
       if (systems.mesh.visible) engineering(systems, pilot, power, level, chart.hover, radar?.elevation)

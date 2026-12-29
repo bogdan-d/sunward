@@ -5,7 +5,7 @@ import {
 import type { Ship } from '../sim/ship.ts'
 import { opponentLabel, waveLabel } from '../sim/battle.ts'
 import { SHRIKE, type Fighter } from '../sim/fighter.ts'
-import { CAPACITY } from '../sim/shields.ts'
+import { CAPACITY, SECTORS } from '../sim/shields.ts'
 import { LASER_SPEED, RANGE, type Drone, type Weapons } from '../sim/weapons.ts'
 import { Board } from '../ui/board.ts'
 import { debrief } from '../ui/debrief.ts'
@@ -315,8 +315,8 @@ function warningArc() {
         float d = min(abs(y)-.12*(1.-x), max(abs(y-.27)-.035,x-.61));
         d = min(d, max(abs(p.y-.72+x*2.)-.075,x-.18));
         float px = max(.01,fwidth(d));
-        vec3 ink = hit > 0. ? vec3(2.,.055,.03) : vec3(1.7,.34,.06);
-        float fade = hit > 0. ? smoothstep(.0,.13,hit) : .93;
+        vec3 ink = hit < 0. ? vec3(.08,1.3,1.8) : hit > 0. ? vec3(2.,.055,.03) : vec3(1.7,.34,.06);
+        float fade = hit != 0. ? smoothstep(.0,.13,abs(hit)) : .93;
         gl_FragColor = vec4(mix(ink,vec3(.02,.005,.01),smoothstep(.0,px,d)),fade*(1.-smoothstep(px,2.*px,d)));
       }`,
   }))
@@ -333,8 +333,9 @@ function alertText(g: Weapons) {
   if (g.hit && g.shields?.struck) {
     const side = g.shields.struck
     const cause = g.rockHit ? 'ASTEROID    /    ' : ''
-    return cause + side + ' SHIELD ' + Math.round(100 * g.shields.charge[side] / CAPACITY) + '%' +
-      (g.shields.breached ? '    /    HULL HIT' : '')
+    if (g.shields.breached) return cause + side + ' SHIELD BREACHED    /    HULL HIT'
+    const power = g.shields.charge[side]
+    return cause + side + ' SHIELD ' + (power ? Math.round(100 * power / CAPACITY) + '%' : 'DOWN')
   }
   const { x, y, z } = g.warning
   const side = Math.abs(x) < 0.27 ? '' : x < 0 ? ' LEFT' : ' RIGHT'
@@ -372,6 +373,7 @@ function hint(ship: Ship, device: Device, keys: FlightControls) {
     if (['1', '2', '3'].every(k => keys.resolve(k) === k)) hints.push('1–3  SELECT')
   }
   if (guns.drill && !guns.result) {
+    if (guns.shields) hints.push('B  BALANCE')
     if (ship.manualArcade) hints.push(keys.label('z') + '  FACE')
     if (keys.resolve('6') === '6') hints.push(guns.pinned ? '6  FREE' : '6  LOCK')
     if (guns.remaining > 1 && keys.resolve('7') === '7') hints.push('7  NEXT')
@@ -399,10 +401,16 @@ function readout(board: Board, ship: Ship, device: Device, keys: FlightControls)
     : g.drill ? remaining + ' / 3 LEFT' : 'Armed'
   const shields = t && 'shield' in t ? t.shield / ('lane' in t ? 60 : SHRIKE.shield) : 0
   const hull = t ? t.hull / ('lane' in t ? 100 : 'shield' in t ? SHRIKE.hull : 30 + 40 * t.radius) : 0
-  const hot = g.hot || heat > 80, alert = g.hit > 0
+  const hot = g.hot || heat > 80, alert = g.hit > 0 && !g.shieldHit
   const countdown = run?.recoverySeconds
+  const balance = g.balanceStatus
+  // With the radar stowed, keep the weakest facing in sight after the flash fades.
+  const charge = ship.chart ? undefined : g.shields?.charge
+  const weak = charge && SECTORS.reduce((a, b) => charge[a] <= charge[b] ? a : b)
+  const exposed = charge && weak && charge[weak] <= CAPACITY / 2
+    ? (weak === 'Starboard' ? 'Stbd' : weak) + ' ' + (charge[weak] ? Math.round(100 * charge[weak] / CAPACITY) + '%' : 'down') : ''
   const key = report ? [report.title, report.readout, report.summary, report.stats, controls]
-    : [name, heat, status, target, mode, motion, shields, hull, g.healthLabel, g.guard, remaining, opponent, controls, alert, run?.progress, run?.current.difficulty, countdown]
+    : [name, heat, status, target, mode, motion, shields, hull, balance, exposed, g.guard, remaining, opponent, controls, alert, run?.progress, run?.current.difficulty, countdown]
   board.write(key.join('|'), ink => {
     const cyan = '#81e5ff', amber = '#ffb56a', red = '#ff796d', white = '#ebf7ff', muted = '#a0b9cf'
     function text(label: string, x: number, y: number, size: number, tint: string, width: number) {
@@ -424,7 +432,7 @@ function readout(board: Board, ship: Ship, device: Device, keys: FlightControls)
     ink.lineTo(1084, 164)
     ink.lineTo(36, 164)
     ink.fill()
-    ink.fillStyle = report ? g.guard ? cyan : red : alert ? red : warning ? amber : '#31718e'
+    ink.fillStyle = report ? g.guard ? cyan : red : alert ? red : g.shieldHit ? cyan : warning ? amber : '#31718e'
     ink.fillRect(0, 0, 1120, 4)
     if (report) {
       text(report.title, 44, 34, 34, g.guard ? cyan : red, 464)
@@ -464,13 +472,23 @@ function readout(board: Board, ship: Ship, device: Device, keys: FlightControls)
       text('HP', 610, 92, 24, amber, 36)
       bar(655, 87, 107, hull, amber)
     } else text('Bow aligned', 440, 83, 26, muted, 310)
-    if (run) text(run.progress + ' · ' + run.current.difficulty, 802, 22, 24, cyan, 282)
-    text(opponent, 802, run ? 55 : 37, run ? 28 : 32, opponent === 'On your six' ? red : white, 282)
-    const guard = g.healthLabel + ' ' + g.guard + '%' + (g.fighters.length > 1 ? ' · ' + remaining + ' left' : '')
-    text(g.drill ? guard : 'Range ' + RANGE + ' km', 802, run ? 90 : 83, 29, alert || g.guard < 30 && g.drill ? red : muted, 274)
+    if (exposed) text(exposed + ' · ' + (run?.progress ?? (balance === 'Ready' ? 'Balance' : balance)), 802, 22, 26, amber, 282)
+    else if (run) text(run.progress + ' · ' + run.current.difficulty, 802, 22, 24, cyan, 282)
+    else if (balance) text(balance === 'Even' ? 'Shields even' : 'Balance · ' + balance, 802, 22, 24, cyan, 282)
+    const left = g.fighters.length > 1 ? ' · ' + remaining + ' left' : ''
+    const rows = run || g.shields
+    text(opponent + (g.shields ? left : ''), 802, rows ? 55 : 37, rows ? 28 : 32, opponent === 'On your six' ? red : white, 282)
+    if (g.shields) {
+      const tint = alert || g.guard <= 25 ? red : g.guard <= 50 ? amber : cyan
+      text('Hull ' + g.guard + '%', 802, 90, 26, tint, 146)
+      bar(960, 85, 114, g.guard / 100, tint)
+    } else {
+      const guard = 'Guard ' + g.guard + '%' + left
+      text(g.drill ? guard : 'Range ' + RANGE + ' km', 802, run ? 90 : 83, 29, alert || g.guard < 30 && g.drill ? red : muted, 274)
+    }
     ink.textAlign = 'center'
     if (warning) {
-      ink.fillStyle = alert ? '#8a2126' : '#643312'
+      ink.fillStyle = alert ? '#8a2126' : g.shieldHit ? '#105478' : '#643312'
       ink.fillRect(38, 110, 1044, 48)
       text(controls, 560, 134, 35, '#fff3d8', 1010)
     } else text(controls, 560, 133, device === 'touch' ? 32 : 27, muted, 1010)
@@ -545,11 +563,12 @@ export class CombatView {
     arc.visible = !!warning
     if (warning) {
       const { x, y, z } = g.warning
-      const angle = Math.atan2(x, Math.abs(z) < 0.34 && Math.abs(y) > 0.32 ? y : -z)
+      const angle = g.hit && g.shields?.struck ? SECTORS.indexOf(g.shields.struck) * Math.PI / 2
+        : Math.atan2(x, Math.abs(z) < 0.34 && Math.abs(y) > 0.32 ? y : -z)
       arc.position.set(0.39 * Math.sin(angle), 0.39 * Math.cos(angle), -3)
       arc.rotation.z = -angle
       arc.scale.set(0.21, 0.067, 1)
-      arc.material.uniforms.hit!.value = g.hit
+      arc.material.uniforms.hit!.value = g.shieldHit ? -g.hit : g.hit
     }
     const scale = vr ? 1.15 : Math.min(width * 1.55, Math.max(1, 820 / innerHeight))
     board.mesh.position.set(0, ship.external && device !== 'touch' ? -1.32 : -0.81, -3)
