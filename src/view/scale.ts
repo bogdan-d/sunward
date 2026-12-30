@@ -121,7 +121,7 @@ export class Scale {
   launchPosition(point: Vector3): Vector3 {
     const drawn = Math.max(point.length(), this.radius(this.world?.get('sun').body ?? SUN) * 1.3)
     if (!point.lengthSq()) point.set(1, 0, 0)
-    return point.setLength(Math.min(this.km(SUN, drawn), 45 * AU))
+    return point.setLength(this.km(SUN, drawn))
   }
 
   /** Stretch a true offset from `from` (km) into a drawn offset, in place. */

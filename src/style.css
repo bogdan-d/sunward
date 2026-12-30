@@ -261,6 +261,7 @@ body:has(:popover-open)::before { visibility: visible; transition: none; }
 .dot { fill: var(--tone); }
 .aim .note, .banner { position: absolute; left: 50%; top: 26px; translate: -50% 0; text-align: center; }
 .aim .note { font-size: 19px; pointer-events: none; }
+.aim .controls { color: var(--soft); font-size: 15px; margin-top: 4px; }
 .aim .note button { pointer-events: auto; }
 .aim .note button:not([hidden]) ~ button { margin-left: 22px; }
 .aim .note button, .banner button { color: var(--ember); text-decoration: underline 1px; text-underline-offset: 4px; margin-top: 6px; font-size: 16px; }

@@ -837,7 +837,10 @@ export class App {
     this.clock.set(this.clock.ut)
     this.before.paused = this.clock.paused
     this.clock.paused = true
-    if (this.roaming || !this.wide || this.stage.rig.pitch < (calm.headset ? 0.3 : 0.6)) {
+    if (!calm.headset && matchMedia('(any-pointer: fine)').matches) {
+      this.wide = true
+      this.stage.rig.frameThrow()
+    } else if (this.roaming || !this.wide || this.stage.rig.pitch < (calm.headset ? 0.3 : 0.6)) {
       this.wide = true
       this.stage.rig.fly('sun', { ...this.stage.wideShot('planets'), pitch: 0.72 }, 1.6)
     }
@@ -1291,7 +1294,7 @@ export class App {
     if (this.touring && !this.editing) this.stepTour(dt)
     // the overview and a visit to the Sun are the same place, from further away or closer by
     if (this.focus === 'sun' && !this.roaming && !this.aiming && !this.telescope && !stage.rig.flying && world.get('sun').exists) {
-      const wide = stage.rig.distance > stage.get('sun').size * (this.wide ? 6 : 14)
+      const wide = stage.rig.panned || stage.rig.distance > stage.get('sun').size * (this.wide ? 6 : 14)
       if (wide !== this.wide) {
         this.wide = wide
         if (wide) stage.lookInside(false)

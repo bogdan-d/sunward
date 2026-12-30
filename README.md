@@ -23,7 +23,7 @@ See the [project checklist](FOLLOWUP.md) for planned features, open verification
 
 Sunward opens with the whole solar system in view, running in real time. Choosing a world keeps your speed. The clock holds while you edit on the page or aim a throw. Launching, applying changes or cancelling preserves your speed, direction and pause setting.
 
-On desktop, drag with the left button to spin the view. Drag with the right button for a precise turn that stops when you release. A right-click stops the spin without selecting a world. While aiming a throw, drag sideways with the right button to rotate the view and use the left button to launch.
+On desktop, drag with the left button to spin the view. Drag with the right button for a precise turn that stops when you release. A right-click stops the spin without selecting a world. While aiming a throw, hold the middle mouse button and drag to pan, scroll to zoom, drag sideways with the right button to rotate and use the left button to launch.
 
 - **Visit a world.** Choose from 53 places including the Sun, 8 planets, 28 moons, 5 dwarf planets, comets, asteroids and spacecraft. Click one, pick it from the list, or press `/` and type.
 - **Pilot a ship.** Choose **View → Pilot ship** or press `J` to take the helm of Asteria. Start in Earth orbit from the overview, or visit a planet or moon first. Switch to **Chase** to see the ship from outside.
@@ -460,6 +460,8 @@ Open **Experiment**. You can pause first to set up several changes at the same i
 Up to 16 added objects can coexist. Find them under **Added objects** or by name. **Put everything back** restores the real system at the displayed date. Jumping to another date or choosing a Moment also ends the experiment.
 
 #### Aiming at another planet
+
+With a mouse, **Throw** looks down on the orbital plane near the place you were viewing. Hold the scroll wheel and drag to bring distant orbits into view. You can also keep the left button down to pin the launch point while you pan. Release the wheel, finish aiming, then release the left button to launch. The view stays where you left it until you select a world or press **Home** for the overview.
 
 Choose **Experiment → Add an object → Throw** beside **Rocky planet**. Press in empty space, drag onto Earth or its name and wait for the cyan ring. The dotted line traces the moving target. The marked meeting point and time are estimates. **Aim assist** chooses a launch velocity, including any needed motion above or below the orbital plane. After release the object moves under gravity. Another world, a close pass or tidal breakup can change the outcome.
 

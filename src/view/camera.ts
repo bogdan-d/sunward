@@ -69,6 +69,8 @@ export class Rig {
   local?: { pivot: Vector3; near: number; far: number; helm: boolean }
   /** what the camera looks at, in drawn coordinates; the origin everything is rendered relative to */
   readonly target = new Vector3()
+  /** A point on the orbital plane picked by panning, independent of any moving body. */
+  private pivot?: Vector3
   private readonly pair = new Vector3()
   /** Orbit the common centre of an equal-mass pair until the pilot zooms in on one member. */
   twin?: BodyId
@@ -111,6 +113,10 @@ export class Rig {
     return this.flight !== null
   }
 
+  get panned() {
+    return !!this.pivot
+  }
+
   /** Drawn distance between camera and target. */
   get distance() {
     return this.eye.length()
@@ -124,6 +130,34 @@ export class Rig {
   }
 
   // --- by hand ---
+
+  /** Look down on the launch plane in the region already in view. */
+  frameThrow() {
+    const { yaw, pitch } = this.now
+    // Repeated throws from an already clear view need no camera transition.
+    if (this.focus === 'sun' && !this.roam && !this.flight && pitch >= 0.6) return this.grabPlane()
+    const point = this.target.clone().setY(0)
+    const reach = Math.max(this.distance, 4 * Math.abs(this.target.y), 2 * this.scale.radius(SUN))
+    this.fly('sun', { yaw, pitch: Math.max(pitch, 0.72), reach }, 0.55)
+    if (point.lengthSq()) this.pivot = point
+  }
+
+  /** Stop any pending turn or zoom so the grabbed point stays under the cursor. */
+  grabPlane() {
+    if (this.flight) {
+      this.flight.t = 1
+      this.update(0)
+    }
+    this.release(0, 0)
+    Object.assign(this.goal, this.now)
+  }
+
+  pan(delta: Vector3) {
+    this.touch()
+    this.target.add(delta)
+    this.pivot ??= new Vector3()
+    this.pivot.copy(this.target)
+  }
 
   /** Keep this exact viewpoint, even halfway through a flight, and let go of the moving target. */
   detach(from: BodyId | null, drawn: readonly Landmark[]) {
@@ -190,7 +224,7 @@ export class Rig {
   bookmark() {
     const { focus, telescope, roam, twin } = this
     return {
-      focus, shot: { ...(this.flight?.end ?? this.now) }, twin,
+      focus, shot: { ...(this.flight?.end ?? this.now) }, twin, pivot: this.pivot?.toArray(),
       lens: telescope && { ...telescope },
       flight: roam && { at: roam.position.toArray(), speed: roam.speed, from: roam.from },
     }
@@ -200,6 +234,7 @@ export class Rig {
     this.recalled = true
     this.fitted = this.bearing = null
     this.place(view.focus, view.shot)
+    if (view.pivot) this.pivot = new Vector3().fromArray(view.pivot)
     this.twin = view.twin
     this.telescope = view.lens && { ...view.lens }
     if (view.flight) {
@@ -213,15 +248,16 @@ export class Rig {
 
   /** Leave even a partly completed flight intact while visiting a different scene. */
   suspend() {
-    const { focus, telescope, flight, twin, roam, bearing, fitted, panoramaFov, idle } = this
+    const { focus, telescope, flight, twin, roam, bearing, fitted, panoramaFov, idle, pivot } = this
     const now = { ...this.now }, goal = { ...this.goal }, target = this.target.clone(), eye = this.eye.clone()
     const fov = this.camera.fov
     roam?.stop()
     this.telescope = this.roam = this.flight = null
+    this.pivot = undefined
     this.release(0, 0)
     this.panoramaFov = 0
     return () => {
-      Object.assign(this, { focus, telescope, flight, twin, roam, bearing, fitted, panoramaFov, idle })
+      Object.assign(this, { focus, telescope, flight, twin, roam, bearing, fitted, panoramaFov, idle, pivot })
       Object.assign(this.now, now)
       Object.assign(this.goal, goal)
       this.camera.fov = fov
@@ -254,7 +290,9 @@ export class Rig {
       return
     }
     const same = shots.map((s) => this.inModel(s.reach))
+    const km = this.pivot && this.scale.km(SUN, this.pivot.length())
     change()
+    if (this.pivot && km) this.pivot.setLength(this.scale.distance(SUN, km))
     shots.forEach((s, i) => (s.reach = this.within(this.fromModel(same[i]!))))
   }
 
@@ -310,6 +348,7 @@ export class Rig {
 
   /** Stand at the centre of one body and look at another. Without a field of view, the target fills a third of the frame. */
   lookFrom(from: BodyId, id: BodyId, fov?: number) {
+    this.pivot = undefined
     this.roam = null
     this.flight = null
     this.focus = id
@@ -343,6 +382,7 @@ export class Rig {
 
   /** Fly to a body. */
   fly(id: BodyId, shot: Partial<Shot> = {}, seconds?: number, keepPitch = false) {
+    this.pivot = undefined
     this.twin = undefined
     this.bearing = null
     this.roam = null
@@ -360,6 +400,7 @@ export class Rig {
 
   /** Jump straight to a view, without flying. */
   place(id: BodyId, shot: Shot) {
+    this.pivot = undefined
     this.twin = undefined
     this.roam = null
     this.flight = null
@@ -494,6 +535,7 @@ export class Rig {
   /** Frame both bodies during a disruption, returning to the hole itself when someone zooms in. */
   private aimPoint(reach: number) {
     if (this.local) return this.local.pivot
+    if (this.pivot) return this.pivot
     const at = this.at(this.focus)
     if (this.twin && this.world.get(this.twin).exists) {
       const other = this.at(this.twin), gap = at.distanceTo(other)

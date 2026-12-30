@@ -83,10 +83,14 @@ export function thrower(app: App, nameAt: (x: number, y: number) => BodyId | nul
   }
   const field = h('div', { class: 'field' })
   field.append(svg)
-  const aim = h('div', { class: 'aim', hidden: true }, field, speed, h('div', { class: 'note' }, help, assist, preset, cancel))
+  const controls = !FINGERS && h('p', { class: 'controls' }, 'Hold the wheel and drag to pan · Scroll to zoom · Right-drag to rotate')
+  const aim = h('div', { class: 'aim', hidden: true }, field, speed, h('div', { class: 'note' }, help, controls, assist, preset, cancel))
 
+  const { stage } = app, point = new Vector3()
+  let finger: number | undefined
+  let anchor: Vector3 | null = null
   let cast: Aim | null = null
-  let start: { finger: number; x: number; y: number; at: Vector3 } | null = null
+  let start: { x: number; y: number; at: Vector3 } | null = null
   let velocity = new Vector3()
   let pointer: PointerEvent | null = null
 
@@ -134,33 +138,76 @@ export function thrower(app: App, nameAt: (x: number, y: number) => BodyId | nul
   }
   window.addEventListener('keydown', modifier)
   window.addEventListener('keyup', modifier)
+  const grab = (e: PointerEvent) => {
+    anchor = stage.planePoint(e.clientX, e.clientY, new Vector3())
+    field.style.cursor = 'grabbing'
+  }
+  const release = () => {
+    anchor = null
+    field.style.cursor = ''
+  }
+  const drop = () => {
+    release()
+    finger = undefined
+    start = cast = pointer = null
+    aim.removeAttribute('data-intercept')
+    aim.toggleAttribute('data-drawn', false)
+    path.setAttribute('points', '')
+  }
+  // Keep the browser's middle-button autoscroll and paste out of the aiming surface.
+  const suppressMiddle = (e: MouseEvent) => { if (e.button === 1) e.preventDefault() }
+  field.addEventListener('mousedown', suppressMiddle)
+  field.addEventListener('auxclick', suppressMiddle)
   field.addEventListener('pointerdown', (e) => {
-    if (!app.aiming || app.stage.rig.flying || start || e.button !== 0) return
-    field.setPointerCapture(e.pointerId)
+    if (!app.aiming || finger != null || (e.button !== 0 && e.button !== 1)) return
+    if (e.button === 0 && stage.rig.flying) return
+    finger = e.pointerId
+    field.setPointerCapture(finger)
+    stage.rig.grabPlane()
+    if (e.button === 1) return grab(e)
     cast = new Aim(app)
-    start = { finger: e.pointerId, x: e.clientX, y: e.clientY, at: app.stage.onPlane(e.clientX, e.clientY, new Vector3()) }
-    dot.setAttribute('cx', String(e.clientX))
-    dot.setAttribute('cy', String(e.clientY))
+    start = { x: e.clientX, y: e.clientY, at: stage.onPlane(e.clientX, e.clientY, new Vector3()) }
+    circle(dot, start.x, start.y, 5)
     aim.toggleAttribute('data-drawn', true)
     drag(e)
   })
-  field.addEventListener('pointermove', (e) => { if (e.pointerId === start?.finger) drag(e) })
-  field.addEventListener('pointerup', (e) => {
-    if (!start || e.pointerId !== start.finger || !app.aiming) return
+  // Follow the active pointer across the overlay even if the browser releases
+  // capture when the wheel comes up before the left button.
+  window.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== finger) return
+    if (!e.buttons) return drop()
+    // A second mouse button changes the buttons mask without another pointerdown.
+    if (e.buttons & 4) {
+      if (!anchor) return grab(e)
+      stage.planePoint(e.clientX, e.clientY, point)
+      stage.rig.pan(point.sub(anchor).negate())
+      if (!start) return
+      if (!(e.buttons & 1)) return drop()
+      // Keep the launch site fixed in space while dragging the map underneath it.
+      const xy = stage.toScreen(start.at)
+      if (xy) {
+        start.x = xy[0]
+        start.y = xy[1]
+        circle(dot, start.x, start.y, 5)
+      }
+    } else if (anchor) release()
+    if (start) drag(e)
+  })
+  window.addEventListener('pointerup', (e) => {
+    if (e.pointerId !== finger) return
+    if (!start || e.button !== 0 || !app.aiming) return drop()
     drag(e)
     if (cast?.target && !cast.plan) return drop()
     const at = app.tool === 'move' ? app.stage.onPlane(e.clientX, e.clientY, new Vector3()) : start.at
     start = null
     app.launch(app.aiming, at, velocity, cast?.plan?.seconds)
   })
-  const drop = () => {
-    start = cast = pointer = null
-    aim.removeAttribute('data-intercept')
-    aim.toggleAttribute('data-drawn', false)
-    path.setAttribute('points', '')
-  }
-  field.addEventListener('pointercancel', drop)
-  field.addEventListener('wheel', (e) => { if (!start) app.stage.rig.zoom(Math.exp(e.deltaY * 0.0016)) }, { passive: true })
+  window.addEventListener('pointercancel', e => { if (e.pointerId === finger) drop() })
+  field.addEventListener('lostpointercapture', e => {
+    if (e.pointerId === finger && (!start || !(e.buttons & 1))) drop()
+  })
+  window.addEventListener('blur', drop)
+  field.addEventListener('wheel', (e) => { if (finger == null) stage.rig.zoom(Math.exp(e.deltaY * 0.0016)) }, { passive: true })
 
   // --- afterwards ---
   const news = h('p', { class: 'news', attr: { role: 'status' } })

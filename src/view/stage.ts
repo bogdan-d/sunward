@@ -452,16 +452,20 @@ export class Stage {
     this.renderer.render(scene, this.camera)
   }
 
-  /** Where a point on screen (CSS pixels) meets the plane of Earth's orbit, as a true position in km. */
-  onPlane(x: number, y: number, out: Vector3): Vector3 {
+  /** Intersect the drawn orbital plane before applying the nonlinear distance scale. */
+  planePoint(x: number, y: number, out: Vector3): Vector3 {
     const { camera, target } = this.rig
     const dir = V.set((x / this.width) * 2 - 1, 1 - (y / this.height) * 2, 0.5).unproject(camera).sub(camera.position).normalize()
     const from = W.copy(camera.position).add(target)
     // a ray that never comes down is stopped far out
-    const farthest = this.scale.distance(body('sun'), 45 * AU)
-    const along = dir.y < -1e-3 ? Math.min(-from.y / dir.y, farthest * 3) : farthest * 3
-    out.copy(from).addScaledVector(dir, along).setY(0)
-    return this.scale.launchPosition(out)
+    const limit = this.rig.farthest * 3
+    const along = dir.y < -1e-3 ? Math.min(-from.y / dir.y, limit) : limit
+    return out.copy(from).addScaledVector(dir, along).setY(0)
+  }
+
+  /** Where a point on screen (CSS pixels) meets the plane of Earth's orbit, as a true position in km. */
+  onPlane(x: number, y: number, out: Vector3): Vector3 {
+    return this.scale.launchPosition(this.planePoint(x, y, out))
   }
 
   /** Screen position of a true position, CSS pixels, or null behind the camera. */
