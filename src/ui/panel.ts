@@ -32,6 +32,8 @@ import { trackFor } from '../sim/stellar.ts'
 import { stellarActions } from './stellar.ts'
 import { braking, systemHint, telemetry } from './systems.ts'
 import { climateReadings } from './environment.ts'
+import { planetOrRock } from '../sim/experiment.ts'
+import { impactPanel } from './impact-panel.ts'
 
 interface Button {
   x: number
@@ -102,7 +104,9 @@ export function panel(app: App, saves: FlightSaves) {
   const active = () => app.world.states.filter((s) => s.exists).map((s) => s.body)
   let editingMoon = false
   const subject = () => app.world.get(editingMoon && app.world.get('moon').exists ? 'moon' : app.wide && app.world.get('earth').exists ? 'earth' : app.focus).body
-  const clear = () => { changing = editingMoon = false; tuning = null; confirming = null; offset = 0; scenario = null }
+  let precision: ReturnType<typeof impactPanel> | undefined
+  const clear = () => { changing = editingMoon = false; tuning = null; confirming = null; offset = 0; scenario = null; precision = undefined }
+  const afterLaunch = () => { clear(); page = 'Replay' }
 
   const tabs = ['Flight', 'Helm', 'Autopilot', 'Systems', 'Ops', 'Lab', 'Seat', 'Saves'] as const
   let shipPage: typeof tabs[number] = 'Flight'
@@ -111,6 +115,7 @@ export function panel(app: App, saves: FlightSaves) {
   let markerPage = 0
 
   function lay(): Button[] {
+    if (precision && (page !== 'Experiment' || !precision.active())) precision = undefined
     gallery = undefined
     ops = undefined
     const pages = PAGES.filter((p) => p !== 'Replay' || app.history)
@@ -459,6 +464,9 @@ export function panel(app: App, saves: FlightSaves) {
         host = subject().parent ?? 'sun'
       }))
       list.push(...gallery.buttons)
+    } else if (page === 'Experiment' && precision) {
+      column(left, half, precision.left())
+      column(right, half, precision.right())
     } else if (page === 'Experiment' && scenario) {
       const preset = scenario
       column(left, half, [
@@ -515,6 +523,9 @@ export function panel(app: App, saves: FlightSaves) {
           press: () => { tuning = tuning === b.id ? null : b.id } } : null,
       ])
       if (!edit && !draft) {
+        const last = app.impactRetry
+        if (last) list.push({ x: right, y: top + 8 * ROW, w: half, text: 'Repeat impact',
+          press: () => { precision = impactPanel(app, last.object, clear, afterLaunch, last) } })
         list.push({ x: right, y: top + 5 * ROW, w: half, text: 'Scenarios', press: () => choose(app.scenario?.preset ?? SCENARIOS[0]!) })
         if (app.scenario || app.origin) list.push({ x: right, y: top + 7 * ROW, w: half, text: 'Show guide', press: () => {
           if (!app.guided) app.showStudy()
@@ -579,6 +590,9 @@ export function panel(app: App, saves: FlightSaves) {
             else app.launch(b.id, at, velocity)
           } } : null,
           app.canAssist ? { text: 'Aim assist', on: app.aimAssist, press: () => { app.aimAssist = !app.aimAssist } } : null,
+          ...(app.canAssist && active().some(planetOrRock) ? [{ text: 'Plan impact', press: () => {
+            precision = impactPanel(app, b, clear, afterLaunch)
+          } }] : []),
           edit ? { text: 'Move by hand', press: () => void app.aim(b, 'move') } : null,
           edit ? { text: 'Push by hand', press: () => void app.aim(b, 'push') } : null,
           ...(edit && b.id !== (app.world.sandbox?.centreId ?? 'sun') ? [{ text: 'Stop orbital motion', press: () => {
@@ -679,7 +693,7 @@ export function panel(app: App, saves: FlightSaves) {
     }
     const quarter = (WIDTH - 2 * PAD) / 4, y = HEIGHT - ROW - 14
     if (app.aiming) {
-      if (app.tool === 'add') list.push({ x: left, y, w: half, text: 'Throw for me', press: () => app.toss() })
+      if (app.tool === 'add' && !precision) list.push({ x: left, y, w: half, text: 'Throw for me', press: () => app.toss() })
       list.push({ x: right, y, w: half, text: app.tool === 'add' ? 'Cancel throw' : 'Cancel', press: () => void app.aim(null) })
       return list
     }
@@ -700,7 +714,7 @@ export function panel(app: App, saves: FlightSaves) {
     const systems = app.ship && !app.ship.walker && !app.ship.interior && !site && shipPage === 'Systems' ? telemetry(app.ship) : null
     const launch = shipPage === 'Helm' && app.ship?.arcade.active && !app.ship.mothership ? app.ship.launchBlock : ''
     const room = ops ? ops.title + ops.readout + ops.tip + ops.stats?.join() + ops.input?.value : app.ship?.interior?.location ?? (shipPage === 'Saves' && app.ship ? saves.current.time + saves.note : launch)
-    board.write((gallery?.key ?? '') + room + location + (site?.status ?? '') + (app.ship?.lab.message ?? '') + (systems ? systems.join() + app.ship!.systems.status : '') + (app.ship?.reference.body.id ?? '') + (app.ship?.target.body.id ?? '') + (app.ship?.autopilot?.phase ?? '') + mass + '\n' + climate.join('\n') + '\n' + buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on} ${b.hint ?? ''} ${b.card ? b.card.caption + b.card.image.complete : ''}`).join('\n'), (ink) => {
+    board.write((precision?.key() ?? '') + (gallery?.key ?? '') + room + location + (site?.status ?? '') + (app.ship?.lab.message ?? '') + (systems ? systems.join() + app.ship!.systems.status : '') + (app.ship?.reference.body.id ?? '') + (app.ship?.target.body.id ?? '') + (app.ship?.autopilot?.phase ?? '') + mass + '\n' + climate.join('\n') + '\n' + buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on} ${b.hint ?? ''} ${b.card ? b.card.caption + b.card.image.complete : ''}`).join('\n'), (ink) => {
       if (app.ship?.planning) {
         ink.fillStyle = '#071523'
         ink.fillRect(0, 0, WIDTH, HEIGHT)
@@ -809,7 +823,8 @@ export function panel(app: App, saves: FlightSaves) {
             ? 'Orbital · Turn off fuel limits and simulation for Arcade' : launch ? 'Kestrel · ' + launch : 'Frame · ' + app.ship.reference.body.name
           : app.ship.autopilot ? app.ship.autopilot.phase + ' · ' + app.ship.autopilot.goal.body.name : 'Target · ' + app.ship.target.body.name)
         board.line(note, PAD + 22, HEIGHT - ROW - 14, 36, SOFT, WIDTH - 2 * PAD - 38)
-      } else if (scenario) {
+      } else if (precision) precision.draw(board)
+      else if (scenario) {
         const x = WIDTH / 2 + 22, room = WIDTH / 2 - 2 * PAD
         board.paragraph(scenario.description, x, 114, 35, INK, room)
         board.line('Try ' + GEARS[scenario.gear]!.name.toLowerCase(), x, 100 + ROW * 5.4, 36, EMBER, room)

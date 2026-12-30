@@ -13,6 +13,7 @@ import { terrain } from '../view/terrain.ts'
 import { diskReadings } from './disk.ts'
 import { climateReadings } from './environment.ts'
 import { conditions } from '../sim/environment.ts'
+import { aftermath } from '../sim/aftermath.ts'
 import { blastReadings, stellarReadings } from './stellar.ts'
 import { acceleration, readings } from '../sim/observe.ts'
 import { day, distance, duration, FINGERS, h, integer, number } from './dom.ts'
@@ -85,6 +86,11 @@ export function label(app: App, configure: (preset: Scenario) => void, change: (
         }))
       }
       row(isHole(b) ? 'Horizon radius' : 'Radius', () => distance(state.body.radius))
+      const scar = aftermath(b, app.world.ut)
+      if (scar) row(scar.gas ? 'Impact site' : 'Impact basin', () => {
+        const now = aftermath(state.body, app.world.ut)
+        return now ? now.label + ' · ' + distance(now.width) + ' across' : '—'
+      })
       if (b.blast) {
         let data = blastReadings(b, app.world.ut)
         data.forEach(([title], i) => row(title, () => {

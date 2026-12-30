@@ -9,6 +9,8 @@ import { GRAVITY, type Gravity } from '../src/sim/relativity.ts'
 import { impact } from '../src/sim/impact.ts'
 import { impactRecord } from '../src/sim/impact-record.ts'
 import { Orbit } from '../src/sim/kepler.ts'
+import type { DebrisRing } from '../src/sim/rings.ts'
+import { prepareScenario, SCENARIOS } from '../src/sim/scenarios.ts'
 import { Sandbox } from '../src/sim/sandbox.ts'
 import { AU, World } from '../src/sim/world.ts'
 
@@ -43,28 +45,61 @@ test('radial ejecta start at the impact site and move at the launch speed on bot
   }
 })
 
-test('impacts conserve mass and momentum without adding kinetic energy in a moving frame', () => {
+function budgets(ms: Mass[], ring?: DebrisRing) {
+  const gm = ms.reduce((sum, m) => sum + m.gm, 0)
+  const centre = (field: 'p' | 'v') => ms.reduce((v, m) => v.addScaledVector(m[field], m.gm / gm), new Vector3())
+  const p = centre('p'), v = centre('v'), angular = new Vector3()
+  let kinetic = 0, volume = 0
+  for (const m of ms) {
+    const belt = ring?.host === m.id ? ring.gm : 0
+    const moment = 0.4 * (m.gm - belt) * m.radius ** 2
+    const rate = m.day ? 2 * Math.PI / (m.day * 86400) : 0
+    angular.addScaledVector(new Vector3().fromArray(m.spinAxis ?? [0, 1, 0]), moment * rate)
+    angular.addScaledVector(m.p.clone().sub(p).cross(m.v.clone().sub(v)), m.gm)
+    kinetic += 0.5 * (m.gm * m.v.distanceToSquared(v) + moment * rate ** 2)
+    volume += m.radius ** 3 * m.gm / (m.gm - belt)
+    if (ring && belt) {
+      angular.addScaledVector(new Vector3().fromArray(ring.pole), belt * Math.sqrt(m.gm * ring.radius))
+      kinetic += 0.5 * belt * m.gm / ring.radius
+    }
+  }
+  return { gm, p, v, angular, kinetic, volume }
+}
+
+test('impacts conserve mass, volume and momentum without adding kinetic energy in a moving frame', () => {
   const a: Mass = { ...body('earth'), gm: 398600, p: new Vector3(1e6, 3e6, 1e5), v: new Vector3(17, 15, 23) }
   const b: Mass = { ...body('mars'), gm: 42828, p: a.p.clone().add(new Vector3(a.radius + body('mars').radius, 0, 0)), v: new Vector3() }
-  const centre = (parts: Mass[], field: 'p' | 'v') =>
-    parts.reduce((v, m) => v.addScaledVector(m[field], m.gm / (a.gm + b.gm)), new Vector3())
-  for (const [normal, tangent] of [[4, 1], [8, 24], [30, 2], [100, 4]] as const) {
+  for (const [normal, tangent, free] of [[4, 1], [8, 24], [12, 7], [30, 2], [100, 4], [100, 4, 2], [100, 4, 0]] as const) {
     b.v.copy(a.v).add(new Vector3(-normal, 0, tangent))
-    const { parts } = impact(a, b, [a, b], 0, 1)!
-    expect(parts.reduce((sum, m) => sum + m.gm, 0)).toBeCloseTo(a.gm + b.gm, 7)
-    for (const field of ['p', 'v'] as const) expect(centre(parts, field).distanceTo(centre([a, b], field))).toBeLessThan(1e-8)
-    const kinetic = (ms: Mass[]) => ms.reduce((e, m) => e + m.gm * m.v.lengthSq(), 0)
-    expect(kinetic(parts)).toBeLessThan(kinetic([a, b]))
-    const angular = (ms: Mass[]) => {
-      const p = centre(ms, 'p'), v = centre(ms, 'v')
-      return ms.reduce((l, m) => {
-        const pole = new Vector3().fromArray(m.spinAxis ?? [0, 1, 0])
-        if (m.day) l.addScaledVector(pole, 0.4 * m.gm * m.radius ** 2 * 2 * Math.PI / (m.day * 86400))
-        return l.addScaledVector(m.p.clone().sub(p).cross(m.v.clone().sub(v)), m.gm)
-      }, new Vector3())
+    const occupied = FRAGMENTS.slice(free ?? FRAGMENTS.length).map(slot => ({ ...a, id: slot.id }))
+    const { parts, ring } = impact(a, b, [a, b, ...occupied], 0, 1)!
+    expect(!!ring).toBe(tangent === 7)
+    for (const m of parts) {
+      expect(occupied.some(o => o.id === m.id)).toBeFalse()
+      for (const n of parts) if (m !== n) expect(m.p.distanceTo(n.p)).toBeGreaterThan(m.radius + n.radius)
     }
-    const initial = angular([a, b])
-    expect(angular(parts).distanceTo(initial) / initial.length()).toBeLessThan(1e-8)
+    const before = budgets([a, b]), after = budgets(parts, ring)
+    expect(after.gm).toBeCloseTo(before.gm, 7)
+    expect(after.volume / before.volume).toBeCloseTo(1, 12)
+    expect(after.p.distanceTo(before.p)).toBeLessThan(1e-8)
+    expect(after.v.distanceTo(before.v)).toBeLessThan(1e-8)
+    expect(after.kinetic).toBeLessThan(before.kinetic)
+    expect(after.angular.distanceTo(before.angular) / before.angular.length()).toBeLessThan(1e-8)
+  }
+})
+
+test('a full debris pool preserves angular momentum without converting an oblique impact into excess spin', () => {
+  const a: Mass = { ...body('earth'), gm: 398600, p: new Vector3(), v: new Vector3(), day: 0 }
+  const b: Mass = { ...a, id: 'guest4', kind: 'guest', template: 'earth', p: new Vector3(2 * a.radius, 0, 0), v: new Vector3(-120, 0, 208) }
+  const before = budgets([a, b])
+  for (const free of [0, 1]) {
+    const occupied = FRAGMENTS.slice(free).map(slot => ({ ...a, id: slot.id }))
+    const { parts } = impact(a, b, [a, b, ...occupied], 0, 1)!
+    expect(parts.map(m => m.id)).toEqual([a.id, b.id])
+    expect(parts.every(m => m.remnant === 'fragment')).toBeTrue()
+    const after = budgets(parts)
+    expect(after.angular.distanceTo(before.angular) / before.angular.length()).toBeLessThan(1e-8)
+    expect(after.kinetic).toBeLessThan(before.kinetic)
   }
 })
 
@@ -98,6 +133,8 @@ test('a hand throw from the orbital plane intercepts a moving Earth in the full 
     const hit = impactRecord(history.frames, history.lastImpact)!
     expect(hit.a.id).toBe(object.id)
     expect(hit.b.id).toBe('earth')
+    expect(hit.projectile.id).toBe(object.id)
+    expect(hit.target.id).toBe('earth')
     expect(hit.direction).toBe(direction)
     expect(Math.abs(hit.ut - start) * 86400 / shot.seconds).toBeCloseTo(1, 2)
     expect(hit.b.v.clone().sub(hit.a.v).dot(hit.axis)).toBeLessThan(0)
@@ -145,7 +182,7 @@ test('only dissipated kinetic energy heats an impact, even in a moving frame', (
   expect(graze).toHaveLength(2)
   expect(graze[0]!.temperature).toBeCloseTo(280 + 120 * (2 ** 2 - 0.9 ** 2) / 8)
   const split = hit(14, 0)
-  expect(split).toHaveLength(2)
+  expect(split.length).toBeGreaterThan(2)
   for (const piece of split) expect(piece.temperature).toBeCloseTo(290 + 120 * 14 ** 2 / 16)
 })
 
@@ -171,7 +208,7 @@ test('speed distinguishes merging, ejection and breakup for the same head-on enc
   expect(fast.sim.has('earth')).toBeFalse()
   expect(fast.sim.has(fast.copy.id)).toBeFalse()
   const clumps = FRAGMENTS.flatMap(m => fast.sim.find(m.id) ?? [])
-  expect(clumps.length).toBeGreaterThan(2)
+  expect(clumps.length).toBeGreaterThan(4)
   expect(clumps.reduce((sum, m) => sum + m.gm, 0)).toBeCloseTo(2 * fast.copy.gm!, 6)
   expect(fast.sim.find(fast.event.focus)!.remnant).toBe('fragment')
   const { history } = unpack(JSON.parse(JSON.stringify(archive(fast.sim, 3, fast.event.focus))))
@@ -183,11 +220,86 @@ test('speed distinguishes merging, ejection and breakup for the same head-on enc
   expect(hit.parts.reduce((sum, p) => sum.addScaledVector(p.v, p.gm), new Vector3()).length()).toBeLessThan(1e-8)
   fast.sim.restore(history.select(i - 1))
   expect(fast.sim.has('earth') && fast.sim.has(fast.copy.id)).toBeTrue()
+  expect(hit.moon?.id).toBe('moon')
+  const distance = fast.sim.find('moon')!.p.distanceTo(fast.sim.find('earth')!.p)
+  expect(hit.moon!.p.distanceTo(hit.target.p) * hit.unit).toBeCloseTo(distance, 5)
   expect(fast.sim.streams).toHaveLength(0)
   fast.sim.restore(history.select(i))
   expect(fast.sim.streams[0]?.host).toBe(fast.event.focus)
   expect(fast.sim.streams[0]?.plume).toBe(1)
   expect(fast.sim.has('earth')).toBeFalse()
+})
+
+test('bound clumps reassemble on a later contact in either time direction', () => {
+  for (const direction of [1, -1]) {
+    const { sim, history } = collide(23, 0, direction)
+    const breakup = impactRecord(history.frames, history.lastImpact)!
+    sim.advance(start + direction * 0.5)
+    const joined = impactRecord(history.frames, history.lastImpact)!
+    expect((joined.ut - breakup.ut) * direction).toBeGreaterThan(0.01)
+    expect(joined.text).toContain('reassembled')
+    expect(joined.parts).toHaveLength(1)
+    expect(joined.parts[0]!.gm).toBeCloseTo(joined.a.gm + joined.b.gm, 7)
+    expect(breakup.parts.map(m => m.id)).toContain(joined.b.id)
+    expect(sim.has(joined.b.id)).toBeFalse()
+  }
+})
+
+test('oblique impact debris spreads into a moon and survives saving and rewinding', () => {
+  const scenario = SCENARIOS.find(s => s.name === 'The giant impact')!
+  const { sim, start } = prepareScenario(scenario, [2027, 12, 6])
+  sim.advance(start + 17)
+  const { history } = unpack(JSON.parse(JSON.stringify(archive(sim, 6))))
+  const hit = history.lastImpact
+  expect(impactRecord(history.frames, hit)!.parts.length).toBeGreaterThan(2)
+  sim.restore(history.select(hit - 1))
+  expect(sim.rings).toHaveLength(0)
+  sim.restore(history.select(hit))
+  const arc = sim.ringAt('earth')!
+  expect(arc.coverage).toBeLessThan(1)
+  const birth = history.frames.findIndex(f => f.events.some(e => e.text.includes('moonlet formed')))
+  expect(birth).toBeGreaterThan(hit)
+  sim.restore(history.select(birth - 1))
+  const belt = sim.ringAt('earth')!
+  expect(belt.outer).toBeGreaterThan(arc.outer)
+  const before = budgets([sim.find('earth')!], { ...belt.ring, gm: belt.gm })
+  sim.restore(history.select(birth))
+  const moon = sim.find(history.frames[birth]!.events[0]!.focus)!, host = sim.find('earth')!
+  expect(moon.parent).toBe('earth')
+  expect(moon.p.distanceTo(host.p)).toBeGreaterThan(belt.limit)
+  const after = budgets([host, moon], sim.ringAt('earth')!.ring)
+  expect(after.gm).toBeCloseTo(before.gm, 7)
+  expect(after.volume / before.volume).toBeCloseTo(1, 10)
+  expect(after.angular.distanceTo(before.angular) / before.angular.length()).toBeLessThan(1e-8)
+})
+
+test('a supported grazing pair settles into orbit without repeated contact', () => {
+  const { sim, history, copy } = collide(4, 10)
+  const a = sim.find('earth')!, b = sim.find(copy.id)!
+  const separation = a.p.distanceTo(b.p)
+  expect(separation).toBeGreaterThan(a.radius + b.radius)
+  sim.advance(start + 1)
+  expect(a.p.distanceTo(b.p) / separation).toBeCloseTo(1, 3)
+  expect(history.frames.flatMap(f => f.events.filter(e => e.contact))).toHaveLength(1)
+})
+
+test('a later collision carries the settled volume and orbital momentum of the existing ring', () => {
+  const scenario = SCENARIOS.find(s => s.name === 'The giant impact')!
+  const { sim, start } = prepareScenario(scenario, [2027, 12, 6])
+  const ut = start + 1
+  sim.advance(ut)
+  const host = sim.find('earth')!, belt = sim.ringAt('earth')!
+  for (const speed of [3, 40]) {
+    const b: Mass = { ...host, id: 'guest4', day: 0, gm: 398600, radius: 6378,
+      p: host.p.clone().add(new Vector3(host.radius + 6378, 0, 0)),
+      v: host.v.clone().add(new Vector3(-speed, 0, 0)) }
+    const before = budgets([host, b], { ...belt.ring, gm: belt.gm })
+    const { parts } = impact(host, b, [host, b], ut, 1, undefined, sim.rings)!
+    const stillBound = parts[0]!.id === host.id && parts[0]!.radius * 1.003 < belt.ring.radius
+    const after = budgets(parts, stillBound ? { ...belt.ring, gm: belt.gm } : undefined)
+    expect(after.volume / before.volume).toBeCloseTo(1, 10)
+    expect(after.angular.distanceTo(before.angular) / before.angular.length()).toBeLessThan(1e-8)
+  }
 })
 
 test('fast glancing shots separate once in either time direction and retain both identities', () => {

@@ -93,7 +93,8 @@ function readLayout(raw: Layout): Layout {
     }
     const { scar, spinAxis } = b
     if (spinAxis !== undefined) check(vector(spinAxis) && Math.abs(Math.hypot(...spinAxis) - 1) < 1e-6)
-    if (scar !== undefined) check(scar && vector(scar.site) && bounded(scar.radius, 1) && scar.radius > 0)
+    if (scar !== undefined) check(scar && vector(scar.site) && bounded(scar.radius, 1) && scar.radius > 0
+      && (scar.ut === undefined || date(scar.ut)))
     if (b.parent !== undefined) check(known(b.parent) && b.parent !== id)
     return { ...original, parent: b.parent, name, template, gm, radius, day, material, temperature, tilt, spinAxis, remnant, stellar, blast, scar }
   })
@@ -208,6 +209,9 @@ function decode(frames: Archive['frames'], cursor: number, scenes: Layout[]) {
       if (e.outcome !== undefined) check(e.outcome === 'capture' || e.outcome === 'escape')
       if (e.contact !== undefined) check(e.kind === 'impact' && Array.isArray(e.contact) && e.contact.length === 2
         && e.contact.every(known) && e.contact[0] !== e.contact[1])
+      if (e.graze !== undefined) check(e.contact && e.graze === true)
+      if (e.plan !== undefined) check(e.kind === 'change' && e.plan && known(e.plan.target) && e.plan.target !== e.focus
+        && bounded(e.plan.speed, 1000) && e.plan.speed > 0 && bounded(e.plan.offset, 1e12))
     }
     if (temperatures !== undefined) check(Array.isArray(temperatures) && temperatures.length === scene.bodies.length
       && temperatures.every((t) => t === null || (bounded(t, 1e9) && t >= 0)))

@@ -1,5 +1,7 @@
 import type { Body, BodyId } from '../data/bodies.ts'
 import type { Change } from './experiment.ts'
+import { stellarState } from './stellar.ts'
+import type { ImpactPlan } from './impact-plan.ts'
 import { massLabel } from './experiment.ts'
 import type { Stream } from './debris.ts'
 import type { Disk } from './accretion.ts'
@@ -31,6 +33,8 @@ export interface Event {
   outcome?: 'capture' | 'escape'
   /** Incoming bodies in the solver sample immediately before this impact. */
   contact?: [BodyId, BodyId]
+  graze?: true
+  plan?: ImpactPlan
 }
 export interface Frame {
   ut: number
@@ -52,11 +56,30 @@ export interface Frame {
   events: Event[]
 }
 
+/** A frame shares a layout until the next event. Read properties that can
+ * drift between events from the sample itself. */
+export function physicalBody({ layout, temperatures, environments, ages, winds, exchanges, ringRadii }: Frame, i: number): Body {
+  const b = layout.bodies[i]!
+  if (b.stellar && ages) {
+    let n = 0
+    for (let j = 0; j < i; j++) if (layout.bodies[j]!.stellar) n++
+    return { ...b, ...stellarState({ ...b.stellar, age: ages[n]!, wind: winds?.[n] ?? b.stellar.wind, exchange: exchanges?.[n] ?? b.stellar.exchange }) }
+  }
+  const radius = ringRadii?.[layout.rings?.findIndex(r => r.host === b.id) ?? -1] ?? b.radius
+  const environment = environments?.[b.id] ?? b.environment
+  const temperature = temperatures?.[i] ?? b.temperature
+  return radius === b.radius && environment === b.environment && temperature === b.temperature ? b : { ...b, radius, temperature, environment }
+}
+
 export function intervention(action: Exclude<Change, { kind: 'supernova' }>, name: string, centre: BodyId): Event {
   const kind = 'change'
   if (action.kind === 'gravity') return { kind, focus: centre, text: action.model + ' gravity' }
   if (action.kind === 'collapse') return { kind, focus: action.object.id, text: 'Replaced the Sun with a black hole' }
-  if (action.kind === 'add') return { kind, focus: action.object.id, text: 'Added ' + action.object.name }
+  if (action.kind === 'add') {
+    const plan = action.plan
+    const detail = plan ? ' · ' + +plan.speed.toPrecision(4) + ' km/s · offset ' + +plan.offset.toPrecision(5) + ' km' : ''
+    return { kind, focus: action.object.id, text: 'Added ' + action.object.name + detail, plan }
+  }
   if (action.kind === 'remove') return { kind, focus: centre, text: 'Removed ' + name }
   if (action.kind === 'evolve') return { kind, focus: action.id, text: action.age != null ? `Advanced ${name} to ${+(100 * action.age).toPrecision(5)}% of its main-sequence lifetime`
     : action.rate ? `Set ${name} to age at ${100 * action.rate}% per second` : `Held ${name}’s stellar age` }

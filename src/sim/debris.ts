@@ -54,15 +54,36 @@ export function stream(m: Mass, host: Mass, ut: number, direction: number): Stre
   }
 }
 
+/** Magnitude of gravitational binding energy, in GM-weighted units.
+ * Uniform spheres internally, point masses between non-overlapping clumps. */
+export function gravitationalBinding(parts: Mass[]) {
+  let total = 0
+  for (const [i, m] of parts.entries()) {
+    total += 0.6 * m.gm ** 2 / m.radius
+    for (let j = 0; j < i; j++) {
+      const n = parts[j]!
+      total += m.gm * n.gm / Math.max(m.radius + n.radius, m.p.distanceTo(n.p))
+    }
+  }
+  return total
+}
+
 /** Two clumps share the parent centre of mass and momentum. Separate them along the stretching
  * axis with equal and opposite impulses. Unresolved dust is included in their masses. */
-export function split(m: Mass, all: Mass[], axis: Vector3, relativeSpeed: number, fraction: number, full: boolean): Mass[] {
-  const free = FRAGMENTS.filter((slot) => !all.some((b) => b.id === slot.id))
-  const piece = (index: number, share: number): Mass => ({
-    ...free[index]!, template: 'vesta', name: m.name + ' fragment ' + (index + (m.remnant === 'core' ? 2 : 1)),
-    gm: m.gm * share, radius: m.radius * Math.cbrt(share), material: m.material, temperature: m.temperature, remnant: 'fragment',
-    p: m.p.clone(), v: m.v.clone(), day: m.day ?? 0.35,
-  })
+export function split(m: Mass, all: Mass[], axis: Vector3, relativeSpeed: number, fraction: number, full: boolean, partner?: Mass): Mass[] {
+  const slots = FRAGMENTS.filter((slot) => !all.some((b) => b.id === slot.id))
+  // Two destroyed worlds can reuse their slots. Forcing all their orbital
+  // angular momentum into one compact aggregate can create kinetic energy.
+  const free = full && partner && slots.length < 2 ? [m, partner] : slots
+  const piece = (index: number, share: number): Mass => {
+    const { id, kind } = free[index]!
+    return {
+      id, kind, template: kind === 'guest' ? 'vesta' : undefined,
+      name: m.name + ' fragment ' + (index + (m.remnant === 'core' ? 2 : 1)),
+      gm: m.gm * share, radius: m.radius * Math.cbrt(share), material: m.material, temperature: m.temperature, remnant: 'fragment',
+      p: m.p.clone(), v: m.v.clone(), day: m.day ?? 0.35,
+    }
+  }
   // When the pool fills, carry the remaining debris as one gravitational aggregate.
   if (!free.length) return [{ ...m, remnant: 'fragment', name: m.name + ' debris' }]
   if (full && free.length === 1) return [piece(0, 1)]

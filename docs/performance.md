@@ -39,3 +39,9 @@ Starting **First flight** in the forward stereo view brings the total to 75,716 
 | Earth orbit at 100× | 79 µs | 63 µs |
 
 For CPU timing, pause automatic frames with `manual(true)`. Measure `app.advance(1 / 72)` in the overview and `app.ship.step(1 / 72)` in flight. Discard two warm-up batches and use the median of eleven batches of 140 steps. Resume with `manual(false)`. Small differences vary between runs. The paused shortcut applies only after visual lag has settled and never skips experiment updates. Flight still integrates all traffic and checks each swept path for collisions.
+
+## Collision replay in stereo
+
+For a repeatable breakup, pause at 9856.5 days since J2000. In the Quest 3 simulator with the Oculus Browser rendering profile, open **Experiment → Custom object → Plan impact**. Select Earth, **Head-on**, then **Double speed** once and **Launch → Find impact**. Inspect `app.stage.renderer.info` with the menu open at replay time 5 seconds.
+
+The side view submitted 57,916 triangles in 48 draws for both eyes. **Near the Moon** submitted 66,876 triangles in 50 draws, including the foreground moon. Using the full globe geometry for all eight fragments had cost 110,396 triangles in that view. After each of three replays, returning to the experiment left 68 uploaded geometries and 59 textures in this run. Texture counts depend on the maps already loaded. These measurements cover scene complexity and resource reuse. Check frame pacing on a physical headset.

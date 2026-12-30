@@ -19,6 +19,8 @@ export type SceneSpec = Omit<Encounter, 'id'> & { id: EncounterId | 'impact-repl
 
 export interface Model {
   group: Group
+  /** Compose with the user's orbit and return the distance to the nearest surface. */
+  orbit?(view: number, seconds: number, pivot: Vector3, back: Vector3, width: number, headset: boolean): number
   update(seconds: number, eye: Vector3, headset: boolean): void
   reading(seconds: number, eye: Vector3): string
   landmarks?: Landmark[]
@@ -112,7 +114,8 @@ export class EncounterView {
   readonly scene = new Scene()
   readonly clock: Playback
   readonly eye = new Vector3()
-  readonly local = { pivot: new Vector3(), near: .08, far: 400, helm: false }
+  readonly local: NonNullable<Stage['rig']['local']> = { pivot: new Vector3(), near: .08, far: 400, helm: false }
+  radius: number
   private readonly restore: () => void
   private readonly landmarks: Landmark[]
   private readonly docks: { restore: () => void; seconds: number; paused: boolean; rate: number }[] = []
@@ -125,12 +128,21 @@ export class EncounterView {
     this.landmarks = model.landmarks ?? [{ at: new Vector3(), size: spec.radius, pace: spec.radius ? undefined : 2 }]
     this.scene.add(model.group)
     this.restore = stage.rig.suspend()
+    this.radius = spec.radius
+    const { orbit } = model
+    if (orbit) this.local.orbit = (pivot, back) => {
+      const { camera, room } = stage.rig
+      const gap = orbit(this.view, this.clock.seconds, pivot, back, camera.aspect - 2 * Math.abs(room.right), stage.headset.on)
+      this.local.pivot.copy(pivot)
+      this.radius = Math.max(0, back.length() - gap)
+    }
     stage.rig.local = this.local
     this.frame(0)
   }
 
   frame(view: number) {
     this.docks.length = 0
+    this.view = view
     const { rig, headset } = this.stage, { local } = this
     const [,eye,pivot,framing] = this.spec.views[view]!
     if (pivot === 'primary') galaxyCore(this.clock.seconds, false, local.pivot)
@@ -149,7 +161,6 @@ export class EncounterView {
     rig.release(0,0)
     rig.update(0)
     this.eye.addVectors(rig.eye,rig.target)
-    this.view = view
     this.cut = true
   }
 

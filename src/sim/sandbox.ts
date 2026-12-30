@@ -3,15 +3,16 @@ import { MathUtils, Quaternion, Vector3 } from 'three'
 import { ADDITIONS, BODIES, FRAGMENTS, body, type Body, type BodyId } from '../data/bodies.ts'
 import { SECONDS_PER_DAY, World } from './world.ts'
 import { EARLIEST, LATEST } from './clock.ts'
-import { DENSITY, horizon, isHole, type Change } from './experiment.ts'
+import { horizon, isHole, type Change } from './experiment.ts'
 import { integrate, tidalLoad, type Particle, type Progress } from './gravity.ts'
 import { equilibrium, initialTemperature, radiation, reservoir, starTemperature } from './thermal.ts'
 import { BLACKOUT_GIANT, transmission } from './shadow.ts'
 import { adjustEnvironment, climateTransition, environmentFor } from './environment.ts'
 import { impact } from './impact.ts'
+import { aftermath } from './aftermath.ts'
 import { binding, feed, particle, split, stream, STREAM_LIMIT, type Mass, type Stream } from './debris.ts'
 import { diskAt, type AccretionState, type Disk } from './accretion.ts'
-import { canHostRing, formRing, ringAt, ringShade, type DebrisRing, type RingEvent } from './rings.ts'
+import { canHostRing, formRing, releaseFromRing, ringAt, ringShade, type DebrisRing, type RingEvent } from './rings.ts'
 import { Recording, intervention, type Event, type Frame, type Layout } from './history.ts'
 import type { Request, Result } from './gravity.worker.ts'
 import { captureWind, END, massive, PEAK, phase, stellarState, trackFor } from './stellar.ts'
@@ -33,6 +34,7 @@ export interface Collision {
   lost: BodyId
   alsoLost?: BodyId
   into: BodyId
+  fragments?: BodyId[]
   message?: string
 }
 
@@ -587,6 +589,10 @@ export class Sandbox {
       })
       this.accept(job.ready, job.to, this.acceptProperties(bodies, job.ready.seconds), stopAt != null)
       if (!this.recording) this.refresh()
+      if (stopAt != null && job.ready.hit) {
+        this.pending = null
+        return this.ut
+      }
       offset += job.offset
     }
     // While finding an event the worker may have accumulated several frames of time.
@@ -621,6 +627,8 @@ export class Sandbox {
       const bodies = this.particles((to - this.ut) * SECONDS_PER_DAY)
       const result = integrate(bodies, (to - this.ut) * SECONDS_PER_DAY, end - performance.now(), this.model)
       this.accept(result, to, this.acceptProperties(bodies, result.seconds), spacing !== Infinity)
+      // Give a search the exact contact sample before any secondary impacts.
+      if (spacing !== Infinity && result.hit) break
       if (performance.now() >= end || (!result.hit && !result.tide && !result.seconds)) break
     }
     if (!this.recording) this.refresh()
@@ -723,7 +731,8 @@ export class Sandbox {
       World.orient({ body: m, position: m.p, spin }, MakeTime(this.ut), this.spin.get(m.id), m.parent && this.find(m.parent)?.p)
       return spin
     }
-    const result = impact(big, small, this.masses, this.ut, direction, m => new Vector3(0, 1, 0).applyQuaternion(orientation(m)))
+    const result = impact(big, small, this.masses, this.ut, direction, m => new Vector3(0, 1, 0).applyQuaternion(orientation(m)),
+      this.rings)
     if (result) {
       const { parts, text, plume, loss, graze } = result
       const first = parts[0]!, survived = parts[1]?.id === small.id
@@ -733,17 +742,23 @@ export class Sandbox {
       if (first.id !== big.id) this.bound.delete(big.id)
       for (const b of parts) if (!graze || parts.length > 2 && b !== first) this.spin.set(b.id, this.ut)
       if (plume) {
-        if (plume.hot && first.remnant !== 'fragment') {
+        if (plume.hot && result.site.ground > .5 && first.remnant !== 'fragment') {
           const spin = orientation(first)
           plume.site = new Vector3().fromArray(plume.position).normalize().applyQuaternion(spin.invert()).toArray()
-          const radius = Math.cbrt(plume.plume!)
-          if (radius > (first.scar?.radius ?? 0)) first.scar = { site: plume.site, radius }
+          const radius = result.site.radius
+          const mark = aftermath(first, this.ut)
+          const previous = (first.scar?.radius ?? 0) * (mark?.gas ? mark.cover : 1)
+          if (radius > previous) first.scar = { site: plume.site, radius, ut: this.ut }
         }
         this.streams = [...this.streams, plume].slice(-STREAM_LIMIT)
       }
       this.collisions.push({ lost: small.id, alsoLost: first.id !== big.id ? big.id : undefined, into: graze ? parts[1]!.id : first.id, message: text })
+      if (result.ring) this.rings = [...this.rings, result.ring]
       this.prepare()
-      const changes: Event[] = [{ kind: 'impact', focus: first.id, text, contact: [big.id, small.id] }]
+      const changes: Event[] = [{ kind: 'impact', focus: first.id, text, contact: [big.id, small.id], graze: graze || undefined }]
+      if (result.site.airLoss > .01) changes.push({ kind: 'climate', focus: first.id,
+        text: `${big.name} · atmosphere absorbed about ${+(100 * result.site.airLoss).toPrecision(2)}% of the incoming energy` })
+      if (result.ring) changes.push({ kind: 'orbit', focus: first.id, text: `Bound ejecta formed a ring around ${first.name}` })
       climateEvent(changes, big, first, loss)
       if (survived) climateEvent(changes, small, parts[1]!, result.secondaryLoss)
       this.sample(changes, true)
@@ -782,7 +797,7 @@ export class Sandbox {
     this.bound.delete(m.id)
     for (const b of parts) if (b.id !== m.id) this.spin.set(b.id, this.ut)
     const text = first.remnant === 'core' ? `${host.name} stripped 18% of ${m.name}` : `${host.name} tore ${m.name} apart`
-    this.collisions.push({ lost: m.id, into: first.id, message: text })
+    this.collisions.push({ lost: m.id, into: first.id, fragments: parts.map(p => p.id), message: text })
     this.prepare()
     const events: Event[] = [{ kind: 'tide', focus: first.id, text }]
     if (ring) events.push({ kind: 'tide', focus: host.id, text: old ? `${m.name} added debris to the ring around ${host.name}` : `${m.name} debris began forming a ring around ${host.name}` })
@@ -810,27 +825,26 @@ export class Sandbox {
     if (slot && (!pass || pass.eject)) {
       const distance = pass ? pass.radius : outer
       const share = pass ? 0.04 : Math.min(0.16, (outer - state.limit) / (outer - inner))
-      const gm = state.gm * share, radius = Math.cbrt(gm * DENSITY / (ring.ice ? 1 : 3.3))
+      const clump = releaseFromRing(state, host, share, distance, !!pass)
       const pole = new Vector3().fromArray(ring.pole)
       const radial = new Vector3().fromArray(ring.radial).applyAxisAngle(pole, state.phase)
       const at = new Vector3()
       // Try a bounded number of longitudes. Never create a moon inside another clump.
-      for (let k = 0; k < 12; k++, radial.applyAxisAngle(pole, Math.PI / 6)) {
-        at.copy(host.p).addScaledVector(radial, distance)
-        if (this.masses.some((b) => b.p.distanceTo(at) <= b.radius + radius)) continue
-        const speed = Math.sqrt(host.gm / distance) * (pass ? 1.48 : 1)
+      for (let k = 0; clump && k < 12; k++, radial.applyAxisAngle(pole, Math.PI / 6)) {
+        const { gm, radius, speed, fraction, day, orbit } = clump
+        at.copy(host.p).addScaledVector(radial, distance * (1 - fraction))
+        if (distance <= host.radius + radius || this.masses.some(b => b !== host && b.p.distanceTo(at) <= b.radius + radius)) continue
         const relative = pole.cross(radial).multiplyScalar(speed)
-        const fraction = gm / host.gm
         host.p.addScaledVector(radial, -fraction * distance)
         host.v.addScaledVector(relative, -fraction)
         host.gm -= gm
         const name = host.name + (pass ? ' ring ejecta' : ' moonlet')
-        const moon: Mass = { ...slot, template: pass ? 'vesta' : 'moon', name, gm, radius, day: 0.5,
+        const moon: Mass = { ...slot, template: pass ? 'vesta' : 'moon', name, gm, radius, day, spinAxis: ring.pole,
           temperature: host.temperature, material: ring.ice ? 'Ice' : 'Rock', remnant: pass ? 'fragment' : undefined,
-          p: host.p.clone().addScaledVector(radial, distance), v: host.v.clone().add(relative) }
+          p: at, v: host.v.clone().add(relative) }
         this.masses.push(moon)
         this.spin.set(moon.id, this.ut)
-        Object.assign(next, { gm: state.gm - gm, ut: this.ut, spread: state.laps })
+        Object.assign(next, { gm: state.gm - gm, ut: this.ut, spread: state.laps, radius: orbit, width: Math.min(ring.width, 0.25 * orbit) })
         events.push({ kind: 'orbit', focus: moon.id, text: pass ? `Debris escaped the ring around ${host.name}` : `A moonlet formed from the ring around ${host.name}` })
         break
       }

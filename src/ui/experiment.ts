@@ -1,7 +1,9 @@
 import type { App } from '../app.ts'
 import type { Body, BodyId } from '../data/bodies.ts'
 import { LOOKS, colorOf } from '../data/looks.ts'
-import { DENSITY, EARTH_GM, SOLAR_GM, PRESETS, axialTilt, collapsedSun, direction, guest, horizon, isHole, massLabel, openLongitude, orbitAround, relativeVelocity, templateOf, type Change } from '../sim/experiment.ts'
+import { DENSITY, EARTH_GM, SOLAR_GM, PRESETS, axialTilt, collapsedSun, direction, guest, horizon, isHole, massLabel, openLongitude, orbitAround, planetOrRock, relativeVelocity, templateOf, type Change } from '../sim/experiment.ts'
+import { escapeSpeed, impactAngle, planImpact, type previousImpact, type PlannedImpact } from '../sim/impact-plan.ts'
+import { AIM_POINTS, impactChart, predictionText } from './impact-chart.ts'
 import { AU } from '../sim/world.ts'
 import { GEARS } from '../sim/clock.ts'
 import { GRAVITY } from '../sim/relativity.ts'
@@ -116,8 +118,81 @@ export function experiment(app: App) {
     }
     const model = choice(GRAVITY.map(g => [g, g] as const), world.sandbox?.gravity)
     model.onchange = () => run({ kind: 'gravity', model: GRAVITY[model.selectedIndex]! })
-    show(tabs(false), help(full ? 'Remove an added object to make room for more.' : 'Pick a name to set its properties and orbit, or throw it by hand.'), list,
+    const last = app.impactRetry
+    const options = h('div', { class: 'launch-options' },
+      !full && world.states.some(s => s.exists && planetOrRock(s.body)) && button('Plan impact', () => planner(), 'hand'),
+      !!last && button('Repeat impact', () => planner(last.object, last), 'hand'))
+    show(tabs(false), options, help(full ? 'Remove an added object to make room for more.' : 'Pick a name to set its properties and orbit, or throw it by hand.'), list,
       row('Gravity', model), help('Relativistic adds orbital precession. Fine Newtonian uses the same smaller steps for comparison. Both take more processing time.'))
+  }
+
+  function planner(custom?: Body, retry?: ReturnType<typeof previousImpact>, back = catalogue) {
+    const bodies = retry ? [retry.target] : world.states.filter(s => s.exists && planetOrRock(s.body)).map(s => s.body)
+    const options = custom ? [custom] : PRESETS.map(p => guest(world, p)).filter((b): b is Body => !!b && planetOrRock(b))
+    if (!options.length || !bodies.length) return catalogue()
+    const selected = bodies.find(b => b.id === target) ?? bodies.find(b => b.id === 'earth') ?? bodies[0]!
+    const host = choice(bodies.map(b => [b.id, b.name] as const), selected.id)
+    const source = choice(options.map((b, i) => [String(i), b.name] as const), String(options.findIndex(b => templateOf(b) === 'moon')))
+    const projectile = () => options[source.selectedIndex]!, goal = () => bodies[host.selectedIndex]!
+    const contact = () => projectile().radius + goal().radius
+    const speed = field(0, .001, 1000), angle = field(0, -89.9, 89.9), offset = field(0, -1, 1)
+    const slider = h('input', { type: 'range', min: '-150', max: '150', step: '.1', attr: { 'aria-label': 'Adjust offset' } })
+    const chart = h('canvas', { width: 656, height: 276, attr: { 'aria-hidden': 'true' } })
+    const report = h('output', { attr: { 'aria-live': 'polite' } }), details = help('')
+    let shot: PlannedImpact | undefined
+    const submit = h('button', { type: 'submit', class: 'commit' }, retry ? 'Launch as a new run' : 'Launch')
+    const refresh = () => {
+      const a = goal(), b = projectile(), r = contact(), d = offset.valueAsNumber
+      if (Number.isFinite(d)) slider.value = String(100 * d / r)
+      const miss = Math.abs(d) > r
+      angle.disabled = miss
+      angle.required = !miss
+      angle.placeholder = miss ? 'Flyby' : ''
+      if (miss) angle.value = ''
+      slider.setAttribute('aria-valuetext', Number.isFinite(d) ? number(d) + ' km' : 'Set an offset')
+      shot = speed.validity.valid && offset.validity.valid && angle.validity.valid
+        ? planImpact(a, b, speed.valueAsNumber, d, app.throwDirection) : undefined
+      submit.disabled = !shot
+      const ink = chart.getContext('2d')!
+      ink.clearRect(0, 0, chart.width, chart.height)
+      if (shot) impactChart(ink, chart.width, chart.height, a, b, shot)
+      report.textContent = shot ? predictionText(shot) : !speed.validity.valid ? 'Choose a speed from 0.001 to 1,000 km/s.'
+        : !offset.validity.valid ? 'Set the offset within three contact distances.'
+        : !angle.validity.valid || Math.abs(Math.abs(d) - r) < 1e-8 * r ? 'Aim below 90° or leave a small gap.'
+        : 'Increase the speed for an inbound approach at this angle.'
+      details.textContent = 'Mutual escape speed ' + number(escapeSpeed(a, b)) + ' km/s. Offset past ±' + number(r) + ' km for a miss. Other bodies can change this estimate.'
+    }
+    const setOffset = (km: number) => {
+      offset.value = decimal(km)
+      angle.value = decimal(impactAngle(km, contact()), 6)
+      refresh()
+    }
+    const reset = () => {
+      offset.min = String(-3 * contact())
+      offset.max = String(3 * contact())
+      speed.value = decimal(retry?.plan.speed ?? Math.max(.1, +(1.35 * escapeSpeed(goal(), projectile())).toPrecision(4)))
+      setOffset(retry?.plan.offset ?? 0)
+    }
+    host.onchange = source.onchange = reset
+    speed.oninput = refresh
+    angle.oninput = () => {
+      offset.value = decimal(contact() * Math.sin(angle.valueAsNumber * Math.PI / 180))
+      refresh()
+    }
+    offset.oninput = () => { angle.value = decimal(impactAngle(offset.valueAsNumber, contact()), 6); refresh() }
+    slider.oninput = () => setOffset(slider.valueAsNumber * contact() / 100)
+    const quick = h('div', { class: 'impact-presets' }, ...AIM_POINTS.map(([label, f]) => button(label, () => setOffset(f * contact()))))
+    const controls = h('form', { class: 'impact-plan' },
+      custom ? null : row('Projectile', source), retry ? null : row('Target', host),
+      chart, report, quick, slider, row('Relative speed', speed, 'km/s'), row('Impact angle', angle, '°'), row('Offset', offset, 'km'),
+      details, !!retry && help('Start again from the same instant. Compare both runs in Timeline.'), submit)
+    controls.onsubmit = e => {
+      e.preventDefault()
+      if (shot && app.launchImpact(projectile(), shot, retry)) close()
+    }
+    reset()
+    const title = retry ? custom!.name + ' → ' + retry.target.name : custom ? 'Aim ' + custom.name : 'Plan impact'
+    show(h('div', { class: 'subject' }, button('‹ Back', back), h('strong', {}, title), button('×', close, 'close')), controls)
   }
 
   function edit(id: BodyId) {
@@ -323,7 +398,8 @@ export function experiment(app: App) {
     panel.oninput = preview
     host.onchange = chooseHost
     chooseHost()
-    show(headingRow, hand, panel)
+    const plan = adding && planetOrRock(b) && world.states.some(s => s.exists && planetOrRock(s.body))
+    show(headingRow, h('div', { class: 'launch-options' }, hand, plan && button('Plan impact', () => planner(b, undefined, () => position(b, true)), 'hand')), panel)
   }
 
   function push(b: Body) {
@@ -363,6 +439,11 @@ export function experiment(app: App) {
   })
   return {
     sheet, configure: (preset: Scenario) => { sheet.showPopover(); setup(preset) },
+    precision: (object: Body) => { sheet.showPopover(); planner(object, undefined, () => aim(object)) },
+    repeat: () => {
+      const last = app.impactRetry
+      if (last) { sheet.showPopover(); planner(last.object, last) }
+    },
     change: () => { sheet.showPopover(); edit(app.trial?.eclipse && world.get('moon').exists ? 'moon' : target) },
   }
 }

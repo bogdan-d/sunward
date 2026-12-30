@@ -2,6 +2,7 @@ import { BufferAttribute, BufferGeometry, Color, CustomBlending, DataTexture, Fr
 import { body, type Body, type BodyId } from '../data/bodies.ts'
 import { LOOKS, type Air, type Look, type RingBand, type Rings } from '../data/looks.ts'
 import type { State } from '../sim/world.ts'
+import { aftermath } from '../sim/aftermath.ts'
 import type { RingState } from '../sim/rings.ts'
 import airGlsl from './glsl/air.glsl?raw'
 import bodyVert from './glsl/body.vert?raw'
@@ -99,6 +100,8 @@ export class PlanetView {
       uEmbers: { value: 0 },
       uImpact: { value: this.impact },
       uScar: { value: this.scar },
+      uBlanket: { value: 1 },
+      uCloudMark: { value: false },
       uMoisture: { value: 1 },
       uSteam: { value: 0 },
       uIceCover: { value: 0 },
@@ -283,13 +286,20 @@ export class PlanetView {
   }
 
   /** `size` is its drawn radius, `pixels` its radius on screen. */
-  update(state: State, size: number, pixels: number, embers = 0, ring?: RingState, experiment = false) {
+  update(state: State, size: number, pixels: number, embers = 0, ring?: RingState, experiment = false, ut = 0) {
     if (!this.first) void this.load().catch(() => {})
     // At a few pixels keep the mapped colour and phase. Eclipses and experiments still need the full lighting model.
     const simple = !experiment && pixels < 6 && !this.cut.value && !this.lighting.uniforms.uOccluderCount.value[0]
     const { ice, dry, melt, steam, clouds, air } = terrain(state.body)
     const scar = state.body.scar
-    if (scar) this.scar.set(scar.site[0]!, scar.site[1]!, scar.site[2]!, scar.radius)
+    if (scar) {
+      const { heat, cover, gas } = aftermath(state.body, ut)!
+      this.uniforms.uBlanket!.value = cover
+      this.uniforms.uCloudMark!.value = gas
+      this.scar.set(scar.site[0]!, scar.site[1]!, scar.site[2]!, gas && cover < .005 ? 0 : scar.radius)
+      const active = scar.radius * Math.sqrt(heat)
+      if (active > .00001 && active > this.impact.w) this.impact.copy(this.scar).setW(active)
+    }
     else this.scar.w = 0
     this.uniforms.uSteam!.value = steam
     this.uniforms.uMoisture!.value = clouds

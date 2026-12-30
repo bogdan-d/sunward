@@ -397,7 +397,7 @@ export class Stage {
     }
     if (headset.on) {
       const pose = encounter?.local.helm ? rig.camera.quaternion : ship?.external || ship?.walker || ship?.interior ? ship.view : ship?.attitude
-      const size = rig.roam ? 0 : encounter ? encounter.spec.radius : this.get(rig.focus).size
+      const size = rig.roam ? 0 : encounter ? encounter.radius : this.get(rig.focus).size
       headset.follow(rig.eye, size, cut, dt, pose, ship?.walker?.magnification, encounter ? .01 * rig.distance : undefined)
       this.fit(headset.full.x, headset.full.y, headset.share)
     }
@@ -723,7 +723,7 @@ export class Stage {
         const radius = scale * (1 - smoothstep(Math.abs(world.ut - s.ut), 0, 0.04 + 2 * scale))
         if (radius > view.impact.w) view.impact.set(s.site[0]!, s.site[1]!, s.site[2]!, radius)
       }
-      view.update(world.get(id), d.size, d.pixels, embers, ring, !!world.sandbox)
+      view.update(world.get(id), d.size, d.pixels, embers, ring, !!world.sandbox, world.ut)
     }
     this.collision.update(this, world, this.scene)
     if (rig.ship) this.vessel?.landscape.update(rig, rig.ship.ground ? this.planets.get(rig.ship.ground.host.body.id) : undefined, dt)

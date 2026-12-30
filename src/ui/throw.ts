@@ -44,7 +44,7 @@ function approach(miss?: Approach) {
 
 /** Choose something, press to place it, drag to throw it, and see where gravity will take it before letting go. */
 export function thrower(app: App, nameAt: (x: number, y: number) => BodyId | null) {
-  const { sheet, configure, change } = experiment(app)
+  const { sheet, configure, change, precision, repeat } = experiment(app)
 
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   svg.setAttribute('aria-hidden', 'true')
@@ -71,9 +71,16 @@ export function thrower(app: App, nameAt: (x: number, y: number) => BodyId | nul
     else app.disruptSun()
   } } })
   const cancel = h('button', { on: { click: () => void app.aim(null) } }, 'Never mind')
+  const plan = h('button', { on: { click: () => {
+    const object = app.draft
+    if (!object) return
+    void app.aim(null)
+    precision(object)
+  } } }, 'Plan impact')
   const assist = h('button', { on: { click: () => { app.aimAssist = !app.aimAssist; guideAim() } } })
   function guideAim() {
     assist.hidden = !app.canAssist
+    plan.hidden = !app.canAssist || !app.world.states.some(s => s.exists && planetOrRock(s.body))
     if (assist.hidden) return
     assist.setAttribute('aria-pressed', String(app.aimAssist))
     assist.textContent = app.aimAssist ? 'Aim assist on' : 'Aim assist off'
@@ -84,7 +91,7 @@ export function thrower(app: App, nameAt: (x: number, y: number) => BodyId | nul
   const field = h('div', { class: 'field' })
   field.append(svg)
   const controls = !FINGERS && h('p', { class: 'controls' }, 'Hold the wheel and drag to pan · Scroll to zoom · Right-drag to rotate')
-  const aim = h('div', { class: 'aim', hidden: true }, field, speed, h('div', { class: 'note' }, help, controls, assist, preset, cancel))
+  const aim = h('div', { class: 'aim', hidden: true }, field, speed, h('div', { class: 'note' }, help, controls, assist, plan, preset, cancel))
 
   const { stage } = app, point = new Vector3()
   let finger: number | undefined
@@ -217,7 +224,8 @@ export function thrower(app: App, nameAt: (x: number, y: number) => BodyId | nul
   const drift = h('p', { class: 'orbit-report', hidden: true })
   const guide = h('button', { on: { click: () => app.showStudy() } }, 'Show guide')
   const watch = h('button', { hidden: true, on: { click: () => app.impactAction()?.press() } })
-  const banner = h('div', { class: 'banner', hidden: true }, h('p', {}, since), drift, watch, replay.toggle, guide, h('button', { on: { click: () => app.restore() } }, 'Put everything back'), news)
+  const again = h('button', { hidden: true, on: { click: repeat } }, 'Repeat impact')
+  const banner = h('div', { class: 'banner', hidden: true }, h('p', {}, since), drift, watch, again, replay.toggle, guide, h('button', { on: { click: () => app.restore() } }, 'Put everything back'), news)
   let quiet = 0, torn = false
   let run = app.history
   let runId = run?.run
@@ -272,6 +280,7 @@ export function thrower(app: App, nameAt: (x: number, y: number) => BodyId | nul
       const action = app.impactAction()
       watch.hidden = !action
       watch.textContent = action?.text ?? ''
+      again.hidden = app.findingEvent || !app.impactRetry
       banner.hidden = app.unrealSince === null || !!app.aiming
       guide.hidden = !(app.scenario || app.origin) || app.guided
       if (app.unrealSince !== null) {

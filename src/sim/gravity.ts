@@ -167,6 +167,11 @@ export function integrate(input: Particle[], seconds: number, budget = Infinity,
       // A very fast projectile can cross the whole target in a single free-fall step.
       // Within range, solve first contact along the relative drift and refine on approach.
       if (r < 1.5 * radius) {
+        // Far from the origin a last, sub-millimetre drift can round back
+        // to the same coordinates on every step. Accept a closing pair
+        // within roundoff, well inside the clearance given to a rebound.
+        const tolerance = 8 * Number.EPSILON * (Math.abs(a.p.x) + Math.abs(a.p.y) + Math.abs(a.p.z))
+        if (inward > 0 && r - radius <= tolerance) return { seconds: elapsed, hit: [all.indexOf(a), all.indexOf(b)] }
         span = Math.min(span, Math.max(0.002 * r, 0.6 * (r - radius)) / Math.sqrt(speed2 + circular2))
         const contact = contactTime(r2 - radius * radius, r * inward, speed2)
         span = Math.min(span, contact * 1.000001 + 1e-8)

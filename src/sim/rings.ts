@@ -1,3 +1,4 @@
+import type { Vector3 } from 'three'
 import { body, type Body, type BodyId } from '../data/bodies.ts'
 import type { Mass } from './debris.ts'
 import { DENSITY, templateOf } from './experiment.ts'
@@ -23,7 +24,34 @@ export interface DebrisRing {
 export function canHostRing(host: Body) {
   const id = templateOf(host)
   const kind = body(id).kind
-  return !host.remnant && (kind === 'planet' || kind === 'dwarf' || id === 'strayplanet')
+  return host.remnant !== 'fragment' && (kind === 'planet' || kind === 'dwarf' || id === 'strayplanet')
+}
+
+/** Dissipation at fixed specific angular momentum. Reject unbound debris,
+ * surface-crossing orbits and wide eccentric loops. */
+function circularRadius(host: Mass, mu: number, radial: Vector3, velocity: Vector3, pole: Vector3) {
+  const energy = velocity.lengthSq() / 2 - mu / radial.length()
+  if (energy >= 0) return
+  const radius = pole.lengthSq() / mu
+  const e = Math.sqrt(Math.max(0, 1 + 2 * energy * radius / mu))
+  if (radius / (1 + e) > 1.03 * host.radius && radius <= 4 * host.radius) return radius
+}
+
+/** Model the shocked sheet at contact with a quarter of its radial speed.
+ * Keep the tangential motion, then circularise only bound, non-plunging debris.
+ * The sheet is drawn from the remnant and shares its gravity source. */
+export function impactRing(host: Mass, ejecta: number, axis: Vector3, relative: Vector3, contact: number, ut: number, direction: number): DebrisRing | undefined {
+  if (!canHostRing(host)) return
+  const radial = axis.clone().multiplyScalar(contact)
+  const velocity = relative.clone().addScaledVector(axis, -0.75 * relative.dot(axis))
+  const pole = radial.clone().cross(velocity)
+  const radius = circularRadius(host, host.gm, radial, velocity, pole)
+  if (!radius) return
+  const gm = Math.min(0.15 * ejecta, 0.015 * host.gm)
+  host.radius *= Math.cbrt(1 - gm / host.gm)
+  const width = Math.min(0.2 * radius, 0.9 * (radius - host.radius))
+  return { host: host.id, ut, direction, pole: pole.normalize().toArray(), radial: axis.toArray(),
+    radius, width, gm, ice: /ice/i.test(host.material ?? '') }
 }
 
 /** Estimate the orbit of fine debris before applying the large fragments' separation impulses. */
@@ -31,12 +59,8 @@ export function formRing(m: Mass, host: Mass, fragment: Mass, ut: number, direct
   if (!canHostRing(host) || !m.gm || m.gm >= host.gm || ['sun', 'reddwarf', 'blackhole'].includes(templateOf(m))) return
   const radial = m.p.clone().sub(host.p), velocity = m.v.clone().sub(host.v)
   const pole = radial.clone().cross(velocity)
-  const mu = host.gm + m.gm, energy = velocity.lengthSq() / 2 - mu / radial.length()
-  if (energy >= 0) return
-  // Dissipation at fixed specific angular momentum. Exclude plunges and wide eccentric loops.
-  const radius = pole.lengthSq() / mu
-  const e = Math.sqrt(Math.max(0, 1 + 2 * energy * radius / mu))
-  if (radius / (1 + e) <= 1.03 * host.radius || radius > 4 * host.radius) return
+  const radius = circularRadius(host, host.gm + m.gm, radial, velocity, pole)
+  if (!radius) return
   const width = Math.min(0.25 * radius, 0.9 * (radius - host.radius), Math.max(0.095 * radius, 1.25 * m.radius))
 
   // Transfer a small share of the ejecta to the combined planet and ring, conserving linear momentum.
@@ -91,6 +115,22 @@ export function ringAt(ring: DebrisRing, host: Pick<Body, 'gm' | 'radius'>, ut: 
 }
 
 export type RingState = ReturnType<typeof ringAt>
+
+/** Remove an orbiting clump and its angular momentum from the sheet.
+ * The remainder contracts when the outer edge carries off more than its share. */
+export function releaseFromRing(s: RingState, host: Mass, share: number, distance: number, eject: boolean) {
+  const gm = s.gm * share, fraction = gm / host.gm
+  // Use the same bulk volume per unit mass as fallback in the heat solver.
+  const radius = host.radius * Math.cbrt(gm / (host.gm - s.gm))
+  const speed = Math.sqrt(host.gm / distance) * (eject ? 1.48 : 1)
+  const rate = speed / distance
+  const orbital = gm * (1 - fraction) * distance * speed
+  const spin = 0.4 * gm * radius ** 2 * rate
+  const left = s.gm * Math.sqrt(host.gm * s.ring.radius) - orbital - spin
+  const orbit = (left / (s.gm - gm)) ** 2 / (host.gm - gm)
+  if (left <= 0 || orbit <= 1.003 * host.radius) return
+  return { gm, radius, speed, fraction, day: 2 * Math.PI / (86400 * rate), orbit }
+}
 
 /** Estimate the shadow on the illuminated disc. Only the near half of the projected annulus can block light. */
 export function ringShade(s: RingState, radius: number, x: number, y: number, z: number) {

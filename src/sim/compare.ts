@@ -3,9 +3,8 @@ import type { Body, BodyId } from '../data/bodies.ts'
 import { diskAt, horizon } from './accretion.ts'
 import { EARTH_GM } from './experiment.ts'
 import { conditions } from './environment.ts'
-import type { Frame } from './history.ts'
+import { physicalBody, type Frame } from './history.ts'
 import { ringAt } from './rings.ts'
-import { stellarState } from './stellar.ts'
 import { incoming, radiation, reservoir, starTemperature, type LightSource } from './thermal.ts'
 import type { World } from './world.ts'
 
@@ -52,16 +51,6 @@ export function sameObject(a: Body, b: Body) {
   return a.id === b.id && (a.kind !== 'guest' || (a.template === b.template && a.name === b.name))
 }
 
-function physicalBody({ layout, temperatures, environments, ages, winds, exchanges }: Frame, i: number): Body {
-  const b = layout.bodies[i]!
-  if (b.stellar && ages) {
-    let n = 0
-    for (let j = 0; j < i; j++) if (layout.bodies[j]!.stellar) n++
-    return { ...b, ...stellarState({ ...b.stellar, age: ages[n]!, wind: winds?.[n] ?? b.stellar.wind, exchange: exchanges?.[n] ?? b.stellar.exchange }) }
-  }
-  return temperatures?.[i] != null ? { ...b, temperature: temperatures[i]!, environment: environments?.[b.id] } : b
-}
-
 /** Reconstruct only the light sources for the plotted world, using the same heating law as the solver. */
 function irradiance(frame: Frame, target: Body, k: number) {
   if (!reservoir(target)) return
@@ -80,7 +69,7 @@ function irradiance(frame: Frame, target: Body, k: number) {
     })
   })
   const n = layout.rings?.findIndex((r) => r.host === target.id) ?? -1
-  const radius = frame.ringRadii?.[n] ?? target.radius
+  const radius = target.radius
   const ring = n < 0 ? undefined : ringAt(layout.rings![n]!, { gm: target.gm, radius }, ut)
   const blockers = target.id === 'earth' ? layout.bodies.map((b, i) => ({ p: new Vector3().fromArray(state, 6 * (i + 1)), radius: b.radius })) : undefined
   return incoming({ p: new Vector3().fromArray(state, k), radius }, sources, ring, 0, blockers)

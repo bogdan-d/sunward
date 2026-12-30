@@ -1,5 +1,7 @@
-import { BufferAttribute, BufferGeometry, Group, IcosahedronGeometry, InstancedMesh, LineSegments, MathUtils, Matrix4, Mesh, Points, type Scene, SphereGeometry, Vector3 } from 'three'
+import { BufferAttribute, BufferGeometry, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, LineSegments, MathUtils, Matrix4, Mesh, PlaneGeometry, Points, type Scene, SphereGeometry, Vector3 } from 'three'
 import { impactRecord, type ImpactBody, type ImpactRecord } from '../sim/impact-record.ts'
+import { impactSite } from '../sim/aftermath.ts'
+import { ImpactEntry } from './impact-entry.ts'
 import { ImpactSurface } from './impact-surface.ts'
 import type { Textures } from './textures.ts'
 import { QUEST } from './headset.ts'
@@ -34,10 +36,11 @@ class ImpactPlume {
   private readonly energy = { value: 0 }
   private readonly glance = { value: 0 }
   private readonly shell: Mesh
+  private readonly curtain: Mesh
   private readonly basis = new Matrix4()
   private readonly z = new Vector3()
 
-  constructor() {
+  constructor(light: Vector3) {
     const uniforms = { age: this.age, glance: this.glance, energy: this.energy }
     let seed = 3559
     const random = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296
@@ -76,6 +79,53 @@ class ImpactPlume {
     this.shell.renderOrder = 5
     this.group.add(this.shell)
 
+    // A continuous skirt of ejecta beneath the individual ballistic chips.
+    // The thin leading edge outruns the foot and rolls back under gravity.
+    this.curtain = new Mesh(new PlaneGeometry(1, 1, QUEST ? 72 : 136, QUEST ? 9 : 16), paint({
+      uniforms: { ...uniforms, lightDir: { value: light } },
+      transparent: true, depthWrite: false, side: DoubleSide, forceSinglePass: true,
+      vertexShader: `
+        uniform float age, glance, energy;
+        uniform vec3 lightDir;
+        varying vec3 vFan;
+        varying float vSun;
+        void main() {
+          float a = uv.x * 6.2831853;
+          vec2 dir = vec2(cos(a), sin(a));
+          float t = uv.y;
+          float ridge = .16 * sin(11. * a + t) + .11 * cos(23. * a - 2. * t);
+          float lobes = 1. + ridge + .22 * dir.x * glance;
+          float growth = (.52 + energy * .41) * (1. - exp(-2. * age));
+          float spread = .45 + t * (.45 + age * .44) * lobes;
+          float lift = age * (.94 + .38 * energy - .34 * age);
+          float height = lift * lobes * t * (1.45 - .62 * t) - .11;
+          vec3 q = vec3(height, dir * spread) * growth;
+          q.y += .48 * age * glance * t;
+          vec3 n = normalize(normalMatrix * vec3(-.72, dir));
+          vSun = .44 + .56 * dot(n, (viewMatrix * vec4(lightDir, 0.)).xyz);
+          vFan = vec3(dir, t);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(q, 1.);
+        }`,
+      fragmentShader: noiseGlsl + `
+        varying vec3 vFan;
+        varying float vSun;
+        uniform float age, energy;
+        void main() {
+          float t = vFan.z;
+          vec3 flow = vFan * vec3(8., 8., 3.) - vec3(0., 0., age);
+          float fold = fbm(flow, 3) + .42 * noise(flow * vec3(4.,4.,2.));
+          float billow = smoothstep(-.28, .23, fold + .15 - .27 * t);
+          float veil = smoothstep(0.,.16,t) * (1. - smoothstep(.66,1.,t));
+          float density = veil * billow * smoothstep(.02,.38,age) * (1. - smoothstep(1.25,3.55,age));
+          vec3 ash = vec3(.34,.21,.13) * (.13 + max(0., vSun));
+          float glow = (1. + energy) * exp(-age * 1.4) * max(0., 1.4 - t + fold);
+          gl_FragColor = vec4(ash + vec3(1.,.28,.046) * glow, .68 * density);
+        }`,
+    }))
+    this.curtain.frustumCulled = false
+    this.curtain.renderOrder = 4
+    this.group.add(this.curtain)
+
     const dust = new Float32Array((QUEST ? 1350 : 4250) * 3)
     const streaks = new Float32Array((QUEST ? 105 : 280) * 6)
     for (let i = 0; i < dust.length; i++) dust[i] = random()
@@ -100,7 +150,8 @@ class ImpactPlume {
           float screen = length(modelViewMatrix[1].xyz) * projectionMatrix[1].y / max(.05, -p.z);
           gl_PointSize = clamp((1.6 + 9. * size) * screen, 1., 13.);
           float temp = exp(-max(0.,t) * (.15 + position.z * .3));
-          fire = ember(temp) * step(0., t) * (.36 + 2.6 * size) * min(1., screen * 5.);
+          fire = ember(temp) * (.36 + 2.6 * size) * min(1., screen * 5.)
+            * smoothstep(.0,.16,t) * (1. - smoothstep(8.,12.,age));
         }`,
       fragmentShader: `varying vec3 fire;
         void main(){ vec2 p = gl_PointCoord * 2. - 1.; gl_FragColor = vec4(fire * exp(-3.6 * dot(p,p)), 1.); }`,
@@ -113,7 +164,7 @@ class ImpactPlume {
           float head = step(0., position.z);
           float t = age - .16 * position.y;
           vec3 q = plume(abs(position), max(0., t - (1. - head) * min(.24, t * .38)));
-          fire = ember(exp(-max(0.,t) * .55)) * head * step(0.,t) * 1.2;
+          fire = ember(exp(-max(0.,t) * .55)) * head * smoothstep(.0,.12,t) * 1.2;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(q, 1.);
         }`,
       fragmentShader: 'varying vec3 fire; void main(){ gl_FragColor = vec4(fire, 1.); }',
@@ -128,7 +179,7 @@ class ImpactPlume {
           float i = float(gl_InstanceID);
           vec3 seed = vec3(random(i), random(i+64.), random(i+309.));
           float t = max(0., age - .6 * random(i+83.));
-          float size = (.004 + .027 * pow(random(i+32.), 4.)) * smoothstep(0.,.45,t);
+          float size = (.004 + .027 * pow(random(i+32.), 4.)) * smoothstep(0.,.45,t) * (1. - smoothstep(9.,12.,age));
           float turn = i + (2. * seed.y - 1.) * 4. * t;
           mat2 rot = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
           vec3 rock = position * vec3(1.45,.78,.62 + seed.x);
@@ -156,6 +207,7 @@ class ImpactPlume {
     this.group.quaternion.setFromRotationMatrix(this.basis.makeBasis(axis, tangent, this.z.crossVectors(axis, tangent)))
     this.group.scale.setScalar(size)
     const extent = .05 + (.48 + energy * .5) * Math.pow(age, .67)
+    this.curtain.visible = age > .02 && age < 3.55
     this.shell.visible = age < 4.7
     this.shell.scale.set(extent * .66, extent, extent)
     this.shell.position.y = age * glance * .52
@@ -171,7 +223,9 @@ export class ImpactScene {
   readonly radii: number[]
   readonly targets: { p: Vector3; radius: number }[]
   private readonly surfaces: ImpactSurface[]
-  private readonly plume = new ImpactPlume()
+  private readonly plume: ImpactPlume
+  private readonly entry: ImpactEntry
+  private readonly toward = new Vector3()
   private readonly reverse: Vector3
   private readonly power: number
   private readonly site = new Vector3()
@@ -183,11 +237,19 @@ export class ImpactScene {
     this.incoming = [a.p.clone(), b.p.clone()]
     this.radii = [a.radius / unit, b.radius / unit]
     this.targets = parts.map(m => ({ p: m.p.clone(), radius: m.radius / unit }))
-    const surface = (m: ImpactBody) => new ImpactSurface(textures, m, this.power, light)
+    this.entry = new ImpactEntry(hit)
+    this.plume = new ImpactPlume(light)
+    // A small fast stone can melt its landing site without disrupting a
+    // measurable fraction of the planet. Limit that heat to a local basin.
+    const site = impactSite(a, b, hit.speed, hit.glance, hit.severity)
+    const basin = Math.max(.001, site.radius * a.radius / unit)
+    const heating = MathUtils.smoothstep(site.ground, .5, 6) * (.72 + .42 * this.power)
+    const surface = (m: ImpactBody) => new ImpactSurface(textures, m, this.power, light,
+      Math.min(1, basin * unit / m.radius), heating, parts.find(p => p.id === m.id))
     this.surfaces = [surface(a), surface(b)]
     for (const part of parts) if (part.id !== a.id && part.id !== b.id) this.surfaces.push(surface(part))
     for (const s of this.surfaces) this.group.add(s.mesh)
-    this.group.add(this.plume.group)
+    this.group.add(this.plume.group, this.entry.group)
   }
 
   update(age: number, elapsed: number, headset: boolean, settled = 0) {
@@ -195,6 +257,7 @@ export class ImpactScene {
     const compressed = MathUtils.smoothstep(age, 0, 1.85)
     const broken = MathUtils.smoothstep(age, .26, 2.15)
     const spin = elapsed * direction
+    const entry = this.entry.update(age, this.incoming, this.radii, headset)
     this.site.copy(this.incoming[0]!).addScaledVector(axis, this.radii[0]!)
     for (const [i, surface] of this.surfaces.entries()) {
       if (settled >= 1) { surface.mesh.visible = false; continue }
@@ -204,18 +267,21 @@ export class ImpactScene {
         const normal = i ? this.reverse : axis
         const radius = this.radii[i]!
         centre.copy(this.incoming[i]!)
+        if (entry) this.toward.subVectors(this.incoming[1 - i]!, centre).normalize()
         if (target) {
           centre.lerp(target.p, compressed)
-          surface.update(age, MathUtils.lerp(radius, target.radius, compressed), spin, normal)
+          const fractured = this.hit.outcome === 'Shattering' && surface.body.remnant !== 'fragment'
+          surface.update(age, MathUtils.lerp(radius, target.radius, compressed), spin, normal, fractured ? .82 * broken : 0, entry, this.toward)
         } else {
           // Carry a disrupted body into the other surface before it breaks up.
           centre.addScaledVector(normal, .86 * radius * compressed)
-          centre.addScaledVector(tangent, .55 * glance * compressed * (i ? 1 : -1))
-          surface.update(age, radius * (1 - .63 * broken), spin, normal, broken)
+          centre.addScaledVector(tangent, .55 * radius * glance * compressed * (i ? 1 : -1))
+          surface.update(age, radius * (1 - broken), spin, normal, broken, entry, this.toward)
         }
       } else {
         centre.lerpVectors(this.site, target!.p, broken)
-        surface.update(age, target!.radius * Math.cbrt(broken), spin, this.reverse)
+        const inward = this.toward.copy(surface.body.p).negate().normalize()
+        surface.update(age, target!.radius * Math.cbrt(broken), spin, inward.lengthSq() ? inward : this.reverse)
       }
       if (settled) surface.mesh.scale.multiplyScalar(1 - .25 * settled)
     }

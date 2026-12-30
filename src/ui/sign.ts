@@ -6,6 +6,7 @@ import { distance, number } from './dom.ts'
 import { readings, acceleration } from '../sim/observe.ts'
 import { starTemperature } from '../sim/thermal.ts'
 import { terrain } from '../view/terrain.ts'
+import { aftermath } from '../sim/aftermath.ts'
 import { diskReadings } from './disk.ts'
 import { blastReadings, stellarReadings } from './stellar.ts'
 import { noteFor } from '../data/notes.ts'
@@ -178,10 +179,12 @@ export function sign(app: App) {
           const heat = app.world.sandbox.climate(current.id)
           const star = starTemperature(current)
           const surface = terrain(current).label
+          const scar = aftermath(current, app.world.ut)
           metrics = [
             ...(heat ? [`${number(heat.kelvin - 273.15)} °C · ${heat.trend}`, `Equilibrium · ${number(heat.target - 273.15)} °C`]
               : star != null ? [`Surface · ${number(star)} K`] : []),
             ...(surface ? [surface] : []),
+            ...(scar ? [scar.label + ' · ' + distance(scar.width) + ' across'] : []),
             `Speed · ${number(relativeVelocity(app.world, current).length())} km/s`,
             `Acceleration · ${number(acceleration(app.world, current).length() * 1000)} m/s²`,
           ]

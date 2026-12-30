@@ -66,7 +66,7 @@ export class Rig {
   readonly camera = new PerspectiveCamera(FOV, 1, 1e-6, 1e7)
   panoramaFov = 0
   /** Orbit a point outside the solar model, in the encounter's own units. */
-  local?: { pivot: Vector3; near: number; far: number; helm: boolean }
+  local?: { pivot: Vector3; near: number; far: number; helm: boolean; orbit?(target: Vector3, eye: Vector3): void }
   /** what the camera looks at, in drawn coordinates; the origin everything is rendered relative to */
   readonly target = new Vector3()
   /** A point on the orbital plane picked by panning, independent of any moving body. */
@@ -162,7 +162,14 @@ export class Rig {
   /** Keep this exact viewpoint, even halfway through a flight, and let go of the moving target. */
   detach(from: BodyId | null, drawn: readonly Landmark[]) {
     if (!this.distance) this.update(0)
-    this.place(this.focus, { ...this.now, reach: this.distance })
+    const shot = { ...this.now, reach: this.distance }
+    if (this.local?.orbit) {
+      // The shot includes the replay's heading as well as the user's turn.
+      const { x, y, z } = this.eye
+      shot.yaw = Math.atan2(x, z)
+      shot.pitch = Math.atan2(y, Math.hypot(x, z))
+    }
+    this.place(this.focus, shot)
     this.release(0, 0)
     this.bearing = this.fitted = null
     this.roam = new Roam(this.target.clone().add(this.eye), from, this.world, drawn)
@@ -645,6 +652,7 @@ export class Rig {
     direction(now.yaw, now.pitch, this.eye).multiplyScalar(width)
     // Keep the floating origin ahead of us for rendering precision. Turning leaves our position fixed.
     if (this.roam) this.target.subVectors(this.roam.position, this.eye)
+    else this.local?.orbit?.(this.target, this.eye)
     this.aim(camera)
   }
 

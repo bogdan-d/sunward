@@ -2,15 +2,16 @@ import { MakeTime } from 'astronomy-engine'
 import { Quaternion, Vector3 } from 'three'
 import type { BodyId } from '../data/bodies.ts'
 import type { Mass } from './debris.ts'
-import type { Frame } from './history.ts'
+import { physicalBody, type Frame } from './history.ts'
 import { World } from './world.ts'
 
 export type ImpactBody = Mass & { orientation: Quaternion }
 
 function massAt(frame: Frame, id: BodyId): ImpactBody | undefined {
   const i = frame.layout.bodies.findIndex(b => b.id === id)
-  const b = frame.layout.bodies[i]
-  if (!b?.gm) return
+  if (i < 0) return
+  const b = physicalBody(frame, i)
+  if (!b.gm) return
   const p = new Vector3().fromArray(frame.state, 6 * (i + 1))
   const v = new Vector3().fromArray(frame.state, 6 * (i + 1) + 3)
   const orientation = new Quaternion()
@@ -39,9 +40,22 @@ export function impactRecord(frames: Frame[], index: number) {
   const direction = stream?.direction ?? (frames.at(-1)!.ut < frames[0]!.ut ? -1 : 1)
   const share = b.gm / (a.gm + b.gm), unit = Math.max(a.radius, b.radius)
   const centre = a.p.clone().lerp(b.p, share), drift = a.v.clone().lerp(b.v, share)
+  // The solver lists the heavier mass first, even when it was thrown at a planet.
+  const planned = frames.slice(0, index).findLast(f => f.events.some(e =>
+    e.plan && (e.focus === a.id && e.plan.target === b.id || e.focus === b.id && e.plan.target === a.id)))
+  const thrown = planned?.events.find(e => e.plan)?.focus
+  const projectile = thrown ? thrown === a.id ? a : b : a.kind === 'guest' && b.kind !== 'guest' ? a : b
+  const target = projectile === a ? b : a
+  let moon: ImpactBody | undefined
+  for (const body of before.layout.bodies) {
+    if (body.parent !== target.id || body.id === projectile.id || body.kind !== 'moon' && body.template !== 'moon') continue
+    const candidate = massAt(before, body.id)
+    if (candidate && (!moon || candidate.p.distanceToSquared(target.p) < moon.p.distanceToSquared(target.p))) moon = candidate
+  }
   const sun = before.layout.bodies.findIndex(m => m.id === 'sun')
   const light = new Vector3().fromArray(before.state, 6 * (sun + 1)).sub(centre).normalize()
-  for (const m of [a, b, ...parts]) {
+  for (const m of [a, b, ...parts, moon]) {
+    if (!m) continue
     m.p.sub(centre).divideScalar(unit)
     m.v.sub(drift).multiplyScalar(direction / unit)
   }
@@ -56,9 +70,11 @@ export function impactRecord(frames: Frame[], index: number) {
   tangent.normalize()
   const crossing = unit / Math.max(speed, Math.sqrt((a.gm + b.gm) / (a.radius + b.radius)))
   const severity = stream?.plume ?? 0
-  const outcome = parts[0]!.id !== a.id ? 'Shattering' : parts.length === 1 ? 'Merger'
-    : parts.some(m => m.id === b.id) ? 'Grazing impact' : 'Ejection'
-  return { ut: after.ut, direction, a, b, parts, axis, site, light, tangent, glance, speed, share, crossing, unit, severity, outcome, text: event.text }
+  const shattered = parts[0]!.id !== a.id || severity >= 1 && parts.length > 1 && !event.graze
+  const outcome = shattered ? 'Shattering' : parts.length === 1 ? 'Merger'
+    : event.graze || parts.some(m => m.id === b.id) ? 'Grazing impact' : 'Ejection'
+  const ring = after.layout.rings?.some(r => r.host === event.focus && r.ut === after.ut)
+  return { ut: after.ut, direction, a, b, target, projectile, moon, parts, axis, site, light, tangent, glance, speed, share, crossing, unit, severity, outcome, ring, text: event.text }
 }
 
 export type ImpactRecord = NonNullable<ReturnType<typeof impactRecord>>

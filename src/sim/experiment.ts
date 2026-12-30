@@ -3,6 +3,7 @@ import { horizon } from './accretion.ts'
 import { ADDITIONS, body, type Body, type BodyId, type Template } from '../data/bodies.ts'
 import type { World } from './world.ts'
 import type { Gravity } from './relativity.ts'
+import type { ImpactPlan } from './impact-plan.ts'
 
 export const EARTH_GM = body('earth').gm!, SOLAR_GM = body('sun').gm!
 /** Convert GM / radius³ to mean density in g/cm³. */
@@ -76,7 +77,7 @@ export type Change =
   | { kind: 'gravity'; model: Gravity }
   | { kind: 'supernova'; id: BodyId; kick?: number }
   | { kind: 'evolve'; id: BodyId; age?: number; rate?: number }
-  | { kind: 'add'; object: Body; at: Vector3; velocity: Vector3 }
+  | { kind: 'add'; object: Body; at: Vector3; velocity: Vector3; plan?: ImpactPlan }
   | { kind: 'edit'; id: BodyId; values: Pick<Body, 'gm' | 'radius' | 'day' | 'tilt' | 'temperature' | 'material' | 'environment'> }
   | { kind: 'move'; id: BodyId; at: Vector3; velocity?: Vector3; withMoons?: boolean }
   | { kind: 'push'; id: BodyId; delta: Vector3 }

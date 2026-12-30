@@ -7,6 +7,7 @@ import { ease } from './ease.ts'
 import { Clock, dateToUt, EARLIEST, LATEST, utToDate } from './sim/clock.ts'
 import { sampleAt } from './sim/history.ts'
 import { impactRecord, type ImpactRecord } from './sim/impact-record.ts'
+import { impactLaunch, type PlannedImpact, previousImpact } from './sim/impact-plan.ts'
 import { sector } from './sim/alignment.ts'
 import { EARTHRISE, SUNSETS, apolloObserver } from './sim/lunar-views.ts'
 import { PHOBOS_TRANSIT } from './sim/phobos-transit.ts'
@@ -71,6 +72,17 @@ export class App {
   editing = false
   slow = false
   get history() { return this.world.sandbox?.recording ?? null }
+  private lastPlan?: { history: Recording; version: number; retry: ReturnType<typeof previousImpact> }
+  get impactRetry() {
+    const history = this.history
+    if (!history) {
+      this.lastPlan = undefined
+      return
+    }
+    if (history !== this.lastPlan?.history || history.eventsVersion !== this.lastPlan.version)
+      this.lastPlan = { history, version: history.eventsVersion, retry: previousImpact(history.frames) }
+    return this.lastPlan.retry
+  }
   get scenario() {
     const recipe = this.history?.recipe
     const preset = recipe && SCENARIOS.find((s) => s.name === recipe.name)
@@ -78,8 +90,8 @@ export class App {
   }
   get study() { return this.viewpoint !== 'arrival' && !this.moment ? this.scenario?.preset.study : undefined }
   private studySpan?: number
-  private stopAt?: { ut: number; gear: number; view?: Viewpoint; thrown?: BodyId }
-  private interception?: { id: BodyId; until: number; direction: number }
+  private stopAt?: { ut: number; gear: number; view?: Viewpoint; thrown?: boolean }
+  private interception?: { bodies: Set<BodyId>; until: number; direction: number; flyby?: BodyId }
   get findingEvent() { return !!this.stopAt }
   private readonly swarms = new WeakMap<number[], Bombardment>()
   swarm(values: number[], start: number) {
@@ -154,10 +166,10 @@ export class App {
   impactAction() {
     if (this.stopAt?.thrown) return { text: 'Stop search', press: () => this.pause() }
     if (this.interception && this.history?.live && !this.stopAt) {
-      const { id, until } = this.interception
-      return { text: 'Find impact', press: () => {
+      const { until } = this.interception
+      return { text: this.interception.flyby ? 'Find flyby' : 'Find impact', press: () => {
         this.world.sandbox!.advance(this.world.ut)
-        this.stopAt = { ut: until, gear: this.clock.gear, thrown: id }
+        this.stopAt = { ut: until, gear: this.clock.gear, thrown: true }
         this.clock.paused = false
         this.onChange()
       } }
@@ -963,13 +975,74 @@ export class App {
     else if (this.tool === 'push') this.apply({ kind: 'push', id, delta: velocity })
     else {
       this.apply({ kind: 'add', object, at: position, velocity })
-      if (seconds && (!this.history?.direction || this.history.direction === this.throwDirection)) {
-        const direction = this.throwDirection
-        const until = MathUtils.clamp(this.world.ut + direction * (seconds * 1.05 + 60) / SECONDS_PER_DAY, EARLIEST, LATEST)
-        this.interception = { id, until, direction }
-        this.onChange()
-      }
+      if (seconds) this.trackPass(id, seconds)
     }
+  }
+
+  private trackPass(id: BodyId, seconds: number, flyby?: BodyId) {
+    const direction = this.throwDirection
+    if (this.history?.direction && this.history.direction !== direction) return
+    const span = flyby ? seconds : seconds * 1.05 + 60
+    const until = MathUtils.clamp(this.world.ut + direction * span / SECONDS_PER_DAY, EARLIEST, LATEST)
+    this.interception = { bodies: new Set([id]), until, direction, flyby }
+    this.onChange()
+  }
+
+  /** Launch a local approach. A repeat forks immediately before the previous
+   * insertion, even when both bodies have since been destroyed. */
+  launchImpact(object: Body, shot: PlannedImpact, retry?: ReturnType<typeof previousImpact>) {
+    const { world, clock, history, stage } = this
+    const { target, speed, offset } = shot
+    // The wrist menu can stay open while the recording thins quiet samples.
+    const cursor = retry ? history?.frames.indexOf(retry.before) ?? -1 : -1
+    if (retry && cursor < 0) {
+      this.notice('That launch is no longer in this recording.')
+      return false
+    }
+    const ut = retry?.before.ut ?? history?.frames[history.cursor]?.ut ?? world.ut
+    if (history && ut !== history.start && (ut - history.start) * this.throwDirection < 0) {
+      this.notice('Match the time direction of this run or restart at its first sample.')
+      return false
+    }
+    if (!retry) {
+      this.holdSample()
+      if (!world.sandbox) world.update(ut, true)
+    }
+    const launch = impactLaunch(world, shot, this.throwDirection, retry?.before)
+    if (!launch) {
+      this.notice('No clear launch point. Try a smaller projectile or another target.')
+      return false
+    }
+    if (retry && history) {
+      const previous = history.run
+      history.addRun({ frames: history.frames.slice(0, cursor + 1), cursor, recipe: history.recipe })
+      history.comparison = previous
+      world.sandbox!.restore(retry.before)
+      clock.set(ut)
+      world.update(ut, true)
+    }
+    if (this.telescope) {
+      this.setRealism(this.before.realism)
+      stage.rig.leaveTelescope()
+    }
+    this.viewpoint = 'arrival'
+    this.wide = true
+    this.apply({ kind: 'add', object, ...launch, plan: { target, speed, offset } })
+    const a = stage.get(target), b = stage.get(object.id)
+    // See both limbs, even when the approach is directly along the Sun line.
+    // Frame the pair vertically on a phone so the controls don't cover it.
+    const pair = b.at.clone().sub(a.at)
+    const radius = Math.max(a.size, b.size), span = pair.length() * .5 + radius
+    const portrait = this.display === 'portrait'
+    const aspect = stage.headset.on ? 1 : stage.rig.camera.aspect
+    const yaw = Math.atan2(pair.x, pair.z) + (portrait ? 2.45 : 1.36)
+    const reach = Math.max(3.6 * radius / Math.min(1, aspect), span * (portrait ? 5.95 : 4.45 / Math.min(1.38, aspect)))
+    this.wide = false
+    stage.rig.place(target, { yaw, pitch: portrait ? 1.46 : .83, reach })
+    stage.rig.twin = object.id
+    stage.rig.update(0)
+    this.trackPass(object.id, shot.seconds, shot.gap ? target : undefined)
+    return true
   }
 
   /** Follow an existing recording or advance the solver in bounded jobs. Keep the chosen time gear. */
@@ -1242,16 +1315,33 @@ export class App {
     }
     let successor = this.focus, replay = -1
     world.update(clock.ut, false, true, this.editing || clock.paused ? 0 : this.slow ? dt / 4 : dt, this.stopAt?.ut)
+    const collisions = world.sandbox?.takeCollisions()
     if (this.interception && this.history) {
-      const { id, until, direction } = this.interception
+      const { bodies, until, direction, flyby } = this.interception
+      // A tidally disrupted projectile can still strike the target in pieces.
+      for (const event of collisions ?? []) {
+        if (event.fragments && bodies.delete(event.lost))
+          for (const id of event.fragments) bodies.add(id)
+      }
       const contact = world.sandbox?.revision !== revision
-        ? this.history.frames.findLastIndex(f => (f.ut - previous) * direction >= 0 && f.events.some(e => e.contact?.includes(id))) : -1
-      if (contact >= 0 || !world.get(id).exists || (world.ut - until) * direction >= 0 || !this.history.live) {
+        ? this.history.frames.findLastIndex(f => (f.ut - previous) * direction >= 0 && f.events.some(e =>
+          e.contact && bodies.has(e.contact[0]) !== bodies.has(e.contact[1]))) : -1
+      for (const id of bodies) if (!world.get(id).exists) bodies.delete(id)
+      if (contact >= 0 || !bodies.size || (world.ut - until) * direction >= 0 || !this.history.live) {
         if (this.stopAt?.thrown) {
           replay = contact
           this.stopAt = undefined
           clock.paused = true
-          if (contact < 0) this.notice('No planetary contact on this pass. Check the Timeline for what happened.')
+          if (contact < 0) {
+            const b = flyby && world.get(flyby)
+            if (bodies.size && b?.exists) {
+              const gap = Math.min(...Array.from(bodies, id => {
+                const a = world.get(id)
+                return a.position.distanceTo(b.position) - a.body.radius - b.body.radius
+              }))
+              this.notice('Predicted flyby time · ' + +Math.max(0, gap).toPrecision(4) + ' km between surfaces')
+            } else this.notice('No planetary contact on this pass. Check the Timeline for what happened.')
+          }
         }
         this.interception = undefined
         this.onChange()
@@ -1272,7 +1362,7 @@ export class App {
       const history = this.history
       if (history && history.direction * (clock.ut - previous) < 0 && world.ut === history.start) clock.paused = true
       if (!clock.travelling) clock.ut = world.ut // gravity may need longer than one frame for a close encounter
-      for (const event of world.sandbox.takeCollisions()) {
+      for (const event of collisions!) {
         if ((successor === event.lost || successor === event.alsoLost) && event.message) successor = event.into
         this.onCollision(event)
       }
@@ -1281,6 +1371,14 @@ export class App {
     const present = world.states.reduce((sum, s, i) => s.exists ? (sum * 31 + i + 1 + (s.body.parent ? world.states.indexOf(world.get(s.body.parent)) * 100 : 0)) | 0 : sum, 0)
     if (present !== this.present || revision !== world.sandbox?.revision) {
       this.present = present
+      // Resolve the new focus before a replay suspends the camera. An
+      // asynchronous visit would be cancelled by opening the replay.
+      if ((replay >= 0 || this.stopAt?.thrown) && !this.wide && !world.get(this.focus).exists) {
+        stage.place()
+        this.wide = !world.get(successor).exists
+        if (this.wide) stage.rig.fly('sun', stage.wideShot())
+        else stage.rig.fly(successor)
+      }
       this.changed(successor)
     }
     if (replay >= 0) void this.watchImpact(replay)
