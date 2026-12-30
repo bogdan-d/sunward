@@ -1,7 +1,12 @@
 import { BackSide, BufferAttribute, BufferGeometry, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Mesh, PlaneGeometry, Points, SphereGeometry, Vector3, type IUniform } from 'three'
-import { DWARF_RADIUS, LOBE_SPEED, SHADOW_YEARS, YOUNG_STARS, lobeRadius, outflowAge, shadowPhase } from '../../sim/nebula.ts'
+import { DWARF_RADIUS, LOBE_SPEED, SHADOW_YEARS, YOUNG_STARS, coreAt, lobeRadius, outflowAge, shadowPhase } from '../../sim/nebula.ts'
 import cloudVert from '../glsl/nebula-cloud.vert?raw'
 import cloudFrag from '../glsl/nebula-cloud.frag?raw'
+import coreVert from '../glsl/nebula-core.vert?raw'
+import coreFrag from '../glsl/nebula-core.frag?raw'
+import cavityVert from '../glsl/nebula-cavity.vert?raw'
+import cavityFrag from '../glsl/nebula-cavity.frag?raw'
+import grainsVert from '../glsl/nebula-grains.vert?raw'
 import diskVert from '../glsl/nebula-disk.vert?raw'
 import diskFrag from '../glsl/nebula-disk.frag?raw'
 import knotVert from '../glsl/nebula-knot.vert?raw'
@@ -156,32 +161,29 @@ function clouds(group: Group, phase: IUniform<number>) {
   group.add(specks)
 }
 
-/** Resolved grains in the nearest disk, and two collimated streams normal to it. */
-function closeDisk(phase: IUniform<number>) {
+/** Everything here shares the disk axis and is measured in initial core radii. */
+function molecularCore() {
+  const group = new Group()
+  const { tilt, roll } = YOUNG_STARS[0]
+  group.rotation.set(tilt, 0, roll)
+  const uniforms = {
+    uFall: { value: 0 }, uTurn: { value: 0 }, uLight: { value: 0 }, uDisk: { value: 0 },
+    uWind: { value: 0 }, uOrbit: { value: 0 }, uPhase: { value: 0 },
+  }
+  const gas = new Mesh(new SphereGeometry(1, QUEST ? 20 : 32, QUEST ? 14 : 24), paint({
+    uniforms, side: BackSide, transparent: true, depthWrite: false,
+    vertexShader: coreVert, fragmentShader: noiseGlsl + coreFrag,
+  }))
+  const walls = new Mesh(new PlaneGeometry(2, 2, QUEST ? 36 : 72, QUEST ? 24 : 48), paint({
+    uniforms, side: DoubleSide, forceSinglePass: true, ...additive,
+    vertexShader: cavityVert, fragmentShader: noiseGlsl + cavityFrag,
+  }))
   const random = randoms(8191), count = 9000, samples = new Float32Array(count * 3)
   for (let i = 0; i < samples.length; i++) samples[i] = random()
   const g = new BufferGeometry()
   g.setAttribute('position', new BufferAttribute(samples, 3))
   const grains = new Points(g, paint({
-    uniforms: { uPhase: phase, uYears: { value: SHADOW_YEARS }, uRadius: { value: 100 * YOUNG_STARS[0].disk } }, ...additive,
-    vertexShader: `
-      varying vec3 vLight;
-      uniform float uPhase, uYears, uRadius;
-      void main() {
-        // Fade individual tracers across their own wrap, preserving a continuous Keplerian flow.
-        float r = 0.1 + 0.87 * position.x, au = uRadius * r;
-        float age = fract(position.z + 27.1 * position.x + uPhase);
-        float a = 6.2831853 * (position.y - uYears * age / (au * sqrt(au)));
-        float h = (0.25 * position.z - 0.125 + 0.026 * sin(2.0 * a + 5.0 * r)) * r;
-        vec4 p = modelViewMatrix * vec4(r * cos(a), h, r * sin(a), 1.0);
-        float gap = smoothstep(0.01, 0.05, abs(r - 0.4)) * smoothstep(0.02, 0.07, abs(r - 0.69));
-        float range = length(p.xyz) / length(modelViewMatrix[0].xyz);
-        float light = gap * sin(3.14159265 * age) * smoothstep(0.02, 0.3, range);
-        float size = projectionMatrix[1][1] * 2.8 / max(range, 0.01);
-        gl_PointSize = clamp(1.0 + size, 1.0, 9.0);
-        vLight = mix(vec3(1.0, 0.47, 0.12), vec3(0.49, 0.69, 1.0), r) * light * min(0.85, 0.14 * size);
-        gl_Position = projectionMatrix * p;
-      }`,
+    uniforms, ...additive, vertexShader: grainsVert,
     fragmentShader: `
       varying vec3 vLight;
       void main() {
@@ -190,15 +192,15 @@ function closeDisk(phase: IUniform<number>) {
       }`,
   }))
   const jets = new Mesh(new PlaneGeometry(2, 2, 1, 24), paint({
-    uniforms: { uPhase: phase }, side: DoubleSide, forceSinglePass: true, ...additive,
+    uniforms, side: DoubleSide, forceSinglePass: true, ...additive,
     vertexShader: `
       varying vec2 vAt;
       void main() {
         vec3 axis = modelViewMatrix[1].xyz, centre = modelViewMatrix[3].xyz;
         vec3 side = cross(axis, -centre);
         side /= max(length(side), 1e-8);
-        float width = 0.032 + 0.094 * abs(position.y);
-        vec3 p = centre + 2.45 * axis * position.y + length(axis) * side * width * position.x;
+        float width = 0.016 + 0.047 * abs(position.y);
+        vec3 p = centre + 1.28 * axis * position.y + length(axis) * side * width * position.x;
         vAt = position.xy;
         gl_Position = projectionMatrix * vec4(p, 1.0);
       }`,
@@ -214,23 +216,46 @@ function closeDisk(phase: IUniform<number>) {
         gl_FragColor = vec4(light * fade * (0.18 + 1.28 * knot) / (0.56 + 2.4 * s), 1.0);
       }`,
   }))
-  grains.frustumCulled = jets.frustumCulled = false
+  grains.frustumCulled = jets.frustumCulled = walls.frustumCulled = false
+  gas.renderOrder = 1
+  walls.renderOrder = jets.renderOrder = 2
   grains.renderOrder = 4
-  jets.renderOrder = 1
-  return { grains, jets }
+  group.add(gas, grains, walls, jets)
+  return {
+    group,
+    update(state: ReturnType<typeof coreAt>, headset: boolean) {
+      group.scale.setScalar(state.radius / 100)
+      uniforms.uTurn.value = state.turn
+      uniforms.uFall.value = state.fall
+      uniforms.uLight.value = state.light
+      uniforms.uWind.value = state.wind
+      uniforms.uOrbit.value = state.orbit
+      uniforms.uDisk.value = state.centrifugal / state.radius
+      uniforms.uPhase.value = (state.years - state.freeFall) / 1400
+      walls.visible = jets.visible = state.wind > 0
+      jets.scale.setScalar(Math.sqrt(state.wind))
+      grains.geometry.setDrawRange(0, headset ? count / 2 : count)
+    },
+  }
 }
 
 export function nursery() {
   const group = new Group(), phase = { value: 0 }
   clouds(group, phase)
-  const { grains, jets } = closeDisk(phase)
+  const core = molecularCore()
+  group.add(core.group)
+  const tint = new Vector3()
+  const turn = { value: 0 }, light = { value: 0 }
   const stars = YOUNG_STARS.map(({ at, disk, radius, tilt, roll }, i) => {
-    const sun = star(radius, disk ? new Vector3(1, 0.62, 0.29) : new Vector3(0.29, 0.61, 1.45))
+    const sun = star(radius, !i ? tint : disk ? new Vector3(1, 0.62, 0.29) : new Vector3(0.29, 0.61, 1.45))
     sun.position.fromArray(at)
     group.add(sun)
     if (!disk) return { sun, disk }
     const sheet = new Mesh(new PlaneGeometry(1, 1, QUEST ? 72 : 112, QUEST ? 24 : 36), paint({
-      uniforms: { uPhase: phase, uOffset: { value: i * 1.43 } },
+      uniforms: {
+        uPhase: phase, uOffset: { value: i * 1.43 },
+        uTurn: i ? { value: 0 } : turn, uLight: i ? { value: 1 } : light,
+      },
       vertexShader: diskVert, fragmentShader: noiseGlsl + diskFrag, transparent: true, side: DoubleSide,
     }))
     sheet.position.copy(sun.position)
@@ -238,22 +263,46 @@ export function nursery() {
     sheet.scale.setScalar(disk)
     sheet.renderOrder = 3
     sheet.frustumCulled = false
-    if (!i) sheet.add(grains, jets)
     group.add(sheet)
-    return { sun, disk }
+    return { sun, disk, sheet }
   })
-  const count = grains.geometry.getAttribute('position').count
+  const { sun, sheet } = stars[0]!
+  let choice = 0, time = 0, vr = false
+  function evolve() {
+    const state = coreAt(time, choice)
+    core.update(state, vr)
+    sun.visible = state.light > 0
+    sun.scale.setScalar(YOUNG_STARS[0].radius * Math.sqrt(state.light))
+    tint.set(1, 0.32 + 0.3 * state.light, 0.13 + 0.16 * state.light).multiplyScalar(state.light)
+    sheet!.visible = state.disk > 0
+    sheet!.scale.setScalar(state.disk / 100)
+    turn.value = state.turn + state.orbit
+    light.value = state.light
+  }
+  evolve()
   return {
     group,
     landmarks: stars.map(({ sun }, i) => ({ at: sun.position, size: YOUNG_STARS[i]!.radius })),
+    choose(index: number) {
+      choice = index
+      evolve()
+    },
     update(seconds: number, _eye: Vector3, headset: boolean) {
       phase.value = shadowPhase(seconds)
-      grains.geometry.setDrawRange(0, headset ? count / 2 : count)
+      time = seconds
+      vr = headset
+      evolve()
     },
     reading(seconds: number, eye: Vector3) {
       let nearest = stars[0]!
       for (const s of stars) if (eye.distanceToSquared(s.sun.position) < eye.distanceToSquared(nearest.sun.position)) nearest = s
       const au = Math.round(100 * eye.distanceTo(nearest.sun.position))
+      if (nearest === stars[0] || au > 320) {
+        const { years, freeFall, radius, disk, light, wind } = coreAt(seconds, choice)
+        const stage = wind > 0.25 ? 'Bipolar outflow' : light > 0 ? 'Protostar' : disk > 0 ? 'Disk forming' : 'Cold core'
+        const scale = disk >= 1 ? `Disk radius · ${Math.round(disk)} AU` : `Initial radius · ${radius} AU`
+        return `${stage} · ${Math.round(years)} yr\n${scale}\nFree fall · ${Math.round(freeFall)} yr`
+      }
       const year = (shadowPhase(seconds) * SHADOW_YEARS).toFixed(1)
       if (!nearest.disk) return `Hot star · ${au} AU away\nUV lights the cloud walls\n${year} years into the cycle`
       return `Young star · ${au} AU away\nDisk radius · ${Math.round(100 * nearest.disk)} AU\nShadow · ${year} of ${SHADOW_YEARS} years`

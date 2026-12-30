@@ -57,6 +57,7 @@ export class Path {
   readonly body: Body
   opacity = 0
   private parent: Body
+  private fraction = 1
   private readonly system = new Vector3()
   /** the line around the parent, four numbers for each point: where it is, and how far along */
   private readonly line: Float64Array
@@ -125,21 +126,26 @@ export class Path {
   }
 
   /** `at` is the body's drawn position relative to its parent, `rel` the same relative to the camera target. */
-  update(world: World, tt: number, scale: Scale, at: Vector3, rel: Vector3, size: number, width: number, wide: boolean) {
+  update(world: World, tt: number, scale: Scale, at: Vector3, rel: Vector3, size: number, width: number, wide: boolean, pair?: BodyId) {
     // something thrown in leaves no orbit behind when it goes
     const state = world.get(this.body.id)
     if (!state.exists || world.sandbox?.centreId === this.body.id || (this.span && world.sandbox)) this.opacity = 0
     this.mesh.visible = this.opacity > 0.004
     if (!this.mesh.visible) return
-    const host = state.body.parent ? world.get(state.body.parent).body : body('sun')
-    if (this.parent !== host) {
+    // Both paths share the relative orbit, split at the centre of mass.
+    const source = pair ? world.get(pair) : state
+    const host = source.body.parent ? world.get(source.body.parent).body : body('sun')
+    const fraction = pair ? (pair === this.body.id ? host.gm! : -source.body.gm!) / (host.gm! + source.body.gm!) : 1
+    if (pair) at.multiplyScalar(fraction)
+    if (this.parent !== host || this.fraction !== fraction) {
       this.madeFor = NaN
       this.parent = host
+      this.fraction = fraction
     }
-    const then = tt - state.lag
+    const then = tt - source.lag
     if (this.span) this.lead(scale, wide && scale.realism === 0)
-    const system = world.sandbox && !state.body.parent ? this.system : undefined
-    const orbit = this.span ? null : this.rebuild(world, then, scale, system)
+    const system = world.sandbox && !source.body.parent ? this.system : undefined
+    const orbit = this.span ? null : this.rebuild(world, then, scale, system, source.body.id)
     if (!this.span && !orbit) { this.mesh.visible = false; return }
     const phase = !orbit ? this.along(tt) : this.open ? orbit.anomaly(tt) / this.reach / 2 : MathUtils.euclideanModulo(orbit.anomaly(then) / (2 * Math.PI), 1)
     if (system) scale.apply(host, system)
@@ -147,7 +153,8 @@ export class Path {
     const u = this.mesh.material.uniforms
     u.uBody!.value.copy(rel)
     if (system) u.uBody!.value.add(system).sub(at)
-    u.uClear!.value = size
+    // Both loops of a tight binary can run within one radius of the surface.
+    u.uClear!.value = pair ? size * .32 : size
     u.uOpacity!.value = this.opacity
     u.uWidth!.value = width
     u.uPhase!.value = phase
@@ -194,7 +201,7 @@ export class Path {
   }
 
   /** The orbit of anything else. */
-  private rebuild(world: World, tt: number, scale: Scale, system?: Vector3) {
+  private rebuild(world: World, tt: number, scale: Scale, system: Vector3 | undefined, source: BodyId) {
     // planets drift slowly off yesterday's ellipse; refresh it every half percent of a turn
     const lifetime = this.open || !this.orbit ? 400 : Math.min(this.orbit.period / 200, 4000)
     const free = world.sandbox !== null
@@ -202,7 +209,7 @@ export class Path {
     const hub = free ? new Vector3() : hubOf(this.body.id, tt)
     const unchanged = this.madeFor === scale.realism && !hub.lengthSq()
     if (unchanged && !stale) return this.orbit!
-    const orbit = stale ? world.orbit(this.body.id, system) : this.orbit
+    const orbit = stale ? world.orbit(source, system) : this.orbit
     if (!orbit) return null
     // Gravity can change an orbit in one frame. Check against the last curve actually sent to the GPU.
     if (unchanged && free && this.free && this.orbit!.samePath(orbit)) {
@@ -213,6 +220,7 @@ export class Path {
     this.free = free
     this.orbit = orbit
     const p = new Vector3()
+    const unit = this.fraction !== 1 ? this.fraction * scale.radius(this.parent) / this.parent.radius : 0
     this.open = this.body.kind === 'comet' || !orbit.closed
     // a comet's line: from far out on one side of its orbit to far out on the other, and at least to where it is
     this.reach = this.open ? orbit.anomalyAt(Math.max(60 * AU, world.get(this.body.id).position.length() * 1.6)) : Math.PI
@@ -220,7 +228,10 @@ export class Path {
       const f = i / this.count, u = f * 2 - 1
       // points crowd together around the Sun, where an open orbit bends
       const E = this.open ? Math.sign(u) * Math.abs(u) ** 2.2 * this.reach : f * 2 * Math.PI
-      this.put(i, scale.apply(this.parent, orbit.pointAt(E, p).add(hub)), this.open ? E / this.reach / 2 : f)
+      orbit.pointAt(E, p).add(hub)
+      if (unit) p.multiplyScalar(unit)
+      else scale.apply(this.parent, p)
+      this.put(i, p, this.open ? E / this.reach / 2 : f)
     }
     this.buffer.needsUpdate = true
     this.mesh.material.uniforms.uOpen!.value = this.mesh.material.uniforms.uEnds!.value = this.open ? 1 : 0

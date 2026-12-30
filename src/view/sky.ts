@@ -34,7 +34,7 @@ export class Sky {
   readonly glow = { value: 1 }
   /** Position and Einstein radius in scene units. Each eye computes its own apparent direction. */
   readonly lens = { value: new Vector4(0, 0, 0, 0) }
-  private readonly map: IUniform<Texture | null> = { value: null }
+  readonly map: IUniform<Texture | null> = { value: null }
   private cube: WebGLCubeRenderTarget | null = null
   private readonly milkyWay: Mesh
   private stars: Points | null = null

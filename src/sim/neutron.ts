@@ -34,27 +34,54 @@ export function magnetarAt(seconds: number) {
 }
 
 export const CONTACT = 20, RADIUS = 12 // playback seconds, km
-const GM = 2.8 * SOLAR_GM
-// Leading quadrupole loss for equal masses in circular orbit. da/dt = -K/a³ in km and physical seconds.
-const K = 64 / 5 * 0.25 * GM ** 3 / LIGHT_SPEED ** 5
-const START = 4 * RADIUS, TOUCH = 2 * RADIUS
-const DECAY = (START ** 4 - TOUCH ** 4) / CONTACT
-const separation = (time: number) => (START ** 4 - DECAY * time) ** 0.25
-const angle = (km: number) => 0.4 * Math.sqrt(GM) / K * (START ** 2.5 - km ** 2.5)
+const TOUCH = 2 * RADIUS
 
-/** Integrate Kepler's angular rate along the shrinking orbit. Negative times give the outgoing crests already in flight. */
-export function orbitalPhase(time: number) {
-  return angle(separation(Math.min(time, CONTACT)))
+// Peters' circular orbit decay, da/dt = -K/a³ in km and physical seconds.
+const loss = (a: number, b: number) => 64 / 5 * a * b * (a + b) * SOLAR_GM ** 3 / LIGHT_SPEED ** 5
+// Compare the same physical interval before contact. The original 1.4 + 1.4 pair starts at 48 km.
+const RATE = ((4 * RADIUS) ** 4 - TOUCH ** 4) / (4 * loss(1.4, 1.4) * CONTACT)
+
+// Approximate diffusion time in days (Kasen et al. 2017), opacity in cm²/g and speed in units of c.
+const diffusion = (mass: number, opacity: number, speed: number) => 2.7 * Math.sqrt(mass / 0.01 * opacity * 0.1 / speed)
+
+function binary(a: number, b: number, outcome: 'delayed' | 'survivor' | 'prompt', blue: number, red: number) {
+  const gm = (a + b) * SOLAR_GM, k = loss(a, b)
+  const separation = (time: number) => (TOUCH ** 4 + 4 * k * RATE * Math.max(0, CONTACT - time)) ** 0.25
+  const start = separation(0) ** 2.5, factor = 0.4 * Math.sqrt(gm) / k
+  const angle = (km: number) => factor * (start - km ** 2.5)
+  const blueTime = diffusion(blue, 0.5, 0.25), redTime = diffusion(red, 5, 0.15)
+  return { a, b, gm, separation, angle, outcome, blue, red, blueTime, redTime, ejecta: blue + red }
 }
 
-export function danceAt(seconds: number) {
+// Illustrative outcomes and blue/red ejecta masses in solar units. The dense matter equation of state is uncertain.
+export const BINARIES = [
+  binary(1.4, 1.4, 'delayed', 0.015, 0.035),
+  binary(1.3, 1.1, 'survivor', 0.045, 0.015),
+  binary(1.9, 1.5, 'prompt', 0, 0.006),
+] as const
+
+/** Integrate Kepler's angular rate along the shrinking orbit. Negative times give the outgoing crests already in flight. */
+export function orbitalPhase(time: number, pair = BINARIES[0]) {
+  return pair.angle(pair.separation(time))
+}
+
+const escaped = (mass: number, days: number, duration: number) => mass ? mass * -Math.expm1(-((days / duration) ** 2)) : 0
+
+export function danceAt(seconds: number, pair = BINARIES[0]) {
   const time = clamp(seconds, 0, 40), age = Math.max(0, time - CONTACT)
-  const km = separation(Math.min(time, CONTACT)), omega = Math.sqrt(GM / km ** 3)
+  const distance = pair.separation(time), omega = Math.sqrt(pair.gm / distance ** 3)
   // Beyond contact the point-mass solution ends. Let the cores join and wind down, then fast-forward through eight days.
-  const joined = smoothstep(age, 0, 1.3)
-  const phase = angle(km) + omega * DECAY / (4 * K) * (1 - Math.exp(-2 * age)) / 2
+  const joined = smoothstep(age, 0, 1.3), km = distance * (1 - joined)
+  const first = km * pair.b / (pair.a + pair.b), second = first - km
+  const phase = pair.angle(distance) + omega * RATE * (1 - Math.exp(-2 * age)) / 2
+  const collapse = pair.outcome === 'prompt' ? smoothstep(age, 0.45, 1.3)
+    : pair.outcome === 'delayed' ? smoothstep(age, 2.4, 3.4) : 0
   const days = Math.max(0, age - 4) / 2
   const spread = Math.log1p(0.4 * age) / Math.log(9)
-  const red = smoothstep(days, 0.15, 5)
-  return { time, age, phase, km: km * (1 - joined), hz: age > 0 ? 0 : omega / Math.PI, joined, days, spread, red }
+  const blue = escaped(pair.blue, days, pair.blueTime), infrared = escaped(pair.red, days, pair.redTime)
+  // Radioactive heating ~10¹⁰ erg/s/g at one day. Luminosity in millions of Suns, with a schematic cooling tint.
+  const luminosity = days > 0 ? 5200 * (blue + infrared) * days ** -1.3 : 0
+  const blueFraction = days > 0 ? blue / (blue + infrared) : 1
+  const red = pair.blue ? 1 - blueFraction * (1 - smoothstep(days, 0, 3 * pair.blueTime)) : joined
+  return { time, age, phase, km, first, second, hz: age > 0 ? 0 : omega / Math.PI, joined, collapse, days, spread, red, luminosity }
 }

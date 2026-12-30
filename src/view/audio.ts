@@ -147,7 +147,7 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
   let alarm = 0, next = 0
   let gear: boolean | undefined, landed = false, lastClick = -1
   let actuator: AudioBufferSourceNode | undefined
-  let atmosphere = false, warp = false, jumping = false, guiding = '', inOrbit = false, phase = '', alert: Announcement | null = null
+  let atmosphere = false, warp = false, jumping = false, crossing = false, guiding = '', inOrbit = false, phase = '', alert: Announcement | null = null
 
   function play(buffer: AudioBuffer, out: AudioNode, offset: number, seconds: number, level: number) {
     const source = ctx.createBufferSource(), gain = ctx.createGain()
@@ -245,10 +245,13 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
     }
     if ((ship.landed && !landed) || (ship.impact && alert !== 'impact')) play(foley, gearBay.node, 0, 0.8, ship.impact ? 1 : 0.58)
     const driving = ship.drive.active, jump = !!ship.jumpTime, order = ship.autopilot?.command ?? ''
+    const progress = ship.wormhole?.progress ?? 0
     const stage = ship.autopilot?.phase ?? '', warning = ship.alert
     const entry = ship.systems.space.density > 0.000002
     const stable = ship.assist === 'orbit' && (inOrbit || (ship.navigation.course?.e ?? 1) < 0.01)
-    if ((driving && !warp) || (jump && !jumping)) play(effects, aft.node, 17.7, 2.7, 0.66)
+    if (progress && !crossing) play(effects, console.node, 17.7, 2.7, 0.38).playbackRate.value = .72
+    else if ((driving && !warp) || (jump && !jumping)) play(effects, aft.node, 17.7, 2.7, 0.66)
+    crossing = progress > 0
     if ((!driving && warp) || (!jump && jumping)) play(effects, aft.node, 20.6, 1.5, 0.62)
     if (warning && warning !== alert) {
       pending = warning
@@ -297,14 +300,16 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
     const thrust = ship.impact || ship.systems.lost ? 0 : ship.arcade.load || (ship.output / IMPULSE) ** 0.34
     const air = Math.min(1, ship.systems.space.pressure / 120000)
     const power = jump ? 1 : driving ? Math.min(1, Math.log1p(ship.drive.speed) / 19) : 0.52 * thrust
+    // Drop the engine tone as the throat narrows, then let it rise back into the arrival cue.
+    const depth = Math.sin(progress * Math.PI)
     smooth(main.gain, volume * (ship.external ? 0.52 : 1), t)
     smooth(background.gain, speaking ? 0.38 : 1, t)
     const cooling = ship.systems.cooling ? Math.max(power, Math.min(1, (ship.systems.kelvin - 500) / 480)) : 0
     fan(t, 0.055 + 0.07 * cooling, 0.96 + 0.43 * cooling)
-    engine(t, ship.systems.offline ? 0.035 : 0.25 + power * 0.26, 1.15 + power * 1.55)
+    engine(t, ship.systems.offline ? 0.035 : 0.25 + power * 0.26, 1.15 + power * 1.55 - 1.65 * depth)
     impulse(t, 0.43 * thrust, 0.62 + 0.6 * thrust)
-    tremor(t, 0.34 * Math.max(thrust ** 3, power * 0.62, air), 0.32 + power * 0.11)
-    electrical(t, 0.023 + power * 0.01, 5.4)
+    tremor(t, 0.34 * Math.max(thrust ** 3, power * 0.62, air, depth), 0.32 + power * 0.11 + .16 * depth)
+    electrical(t, 0.023 + power * 0.01 + .035 * depth, 5.4 + 2.2 * depth)
   }
   return { update, click }
 }

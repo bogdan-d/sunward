@@ -286,9 +286,10 @@ export function label(app: App, configure: (preset: Scenario) => void, change: (
     spoken,
     update() {
       const pressed = buttons().indexOf(document.activeElement as HTMLElement)
+      const preventScroll = FINGERS && element.classList.contains('guided') && !document.activeElement?.matches(':focus-visible')
       render()
       // a button that changes what is written here should not lose the keyboard's place
-      if (pressed >= 0) buttons().at(Math.min(pressed, buttons().length - 1))?.focus()
+      if (pressed >= 0) buttons().at(Math.min(pressed, buttons().length - 1))?.focus({ preventScroll })
       const says = app.roaming ? 'Free roam' : [...element.querySelectorAll('h1, .line')].map((el) => el.textContent).join('. ') || 'The whole solar system'
       if (says !== spoken.textContent) spoken.textContent = says
     },

@@ -25,6 +25,9 @@ const choices: Record<Study, Views> = {
   intruder: { experiment: 'Search', detail: 'Reveal intruder', system: 'Planetary orbits' },
   double: { ground: 'South Atlantic', detail: 'Dayside', experiment: 'Both orbits' },
   broken: { experiment: 'Giant', detail: 'Rocky world', partner: 'Debris' },
+  rime: { experiment: 'Tidal pass', detail: 'Neptune', partner: 'Above the ring' },
+  cinder: { experiment: 'Shared centre', detail: 'Venus', partner: 'Cinder', system: 'Solar system' },
+  nomad: { experiment: 'Flyby', detail: 'Mars', partner: 'Nomad', system: 'Solar system' },
 }
 
 const notes: Record<Study, string> = {
@@ -38,6 +41,9 @@ const notes: Record<Study, string> = {
   intruder: 'Watch for a patch of moving starlight. The lens is enlarged. Compare Earth with its undisturbed path in violet.',
   double: 'From 8° S, 14° W, the discs are magnified up to 28×. The shared area counts just once. Change either crossing time to separate the shadows.',
   broken: 'A Mars-sized world grazes a giant with Jupiter’s radius. Try 70,000 km at one Jupiter mass for a direct hit, 90,000 km at six masses for a surviving core or 120,000 km for an intact flyby.',
+  rime: 'Watch Neptune stretch Rime into an arc of ice. Compare a 31,000 km pass with a 55,000 km pass, or make the moon denser. Distances are from Neptune’s centre.',
+  cinder: 'The gold cross marks the centre of mass when it lies outside Venus. Try a companion with 5% of Venus’s mass, then raise it to 40% and watch Venus trace a wider circle.',
+  nomad: 'Nomad passes Mars on its way in from interstellar space. Compare a 220,000 km pass with a 3 million km pass. Check Mars’s speed against solar escape speed after the encounter.',
 }
 
 const percent = (x: number) => (x * 100).toFixed(1) + '%'
@@ -55,6 +61,29 @@ function measurements(app: App, study: Study, world: World, values: number[]): s
   }
   switch (study) {
     case 'stolen': return ['Moon · ' + host('moon'), 'Earth to Moon · ' + gap('earth', 'moon'), 'Visitor to Moon · ' + gap('strayplanet', 'moon')]
+    case 'rime': {
+      const ring = sim.ringAt('neptune'), moon = sim.find('guest11')
+      return [moon?.name === 'Rime' ? 'Rime · ' + gap('guest11', 'neptune') : 'Rime disrupted',
+        ring ? 'Ice arc · ' + percent(ring.coverage) : 'No new ring',
+        ring ? 'Ring radius · ' + distance(ring.ring.radius) : 'Debris streams · ' + sim.streams.filter(s => s.host === 'neptune').length]
+    }
+    case 'cinder': {
+      const a = sim.find('venus'), b = sim.find('guest11')
+      if (!a || b?.name !== 'Cinder') return ['Pair lost']
+      const separation = a.p.distanceTo(b.p)
+      const radius = separation * b.gm / (a.gm + b.gm)
+      return ['Separation · ' + distance(separation), 'Centre from Venus · ' + distance(radius),
+        radius < a.radius ? 'Centre inside Venus' : 'Centre between worlds']
+    }
+    case 'nomad': {
+      const mars = sim.find('mars'), sun = sim.find('sun')
+      if (!mars || !sun) return ['Solar orbit unavailable']
+      const speed = mars.v.distanceTo(sun.v), escape = Math.sqrt(2 * (sun.gm + mars.gm) / mars.p.distanceTo(sun.p))
+      const moons = (['phobos', 'deimos'] as const).filter(id => sim.find(id)?.parent === 'mars').length
+      return [sim.find('guest11')?.name === 'Nomad' ? 'Nomad to Mars · ' + gap('mars', 'guest11') : 'Nomad lost',
+        'Mars · ' + number(speed) + ' km/s', 'Escape · ' + number(escape) + ' km/s',
+        (speed >= escape ? 'Escape path' : 'Bound orbit') + ' · ' + moons + (moons === 1 ? ' moon' : ' moons')]
+    }
     case 'twins': {
       if (!earth || !sim.has('guest11')) return ['The pair has separated or merged.']
       const twin = sim.find('guest11')!
@@ -175,6 +204,14 @@ export function studyGuide(app: App, study: Study, adjust?: (preset: Scenario) =
     case 'awakening': jump('After 6 hours', 0.25); break
     case 'intruder': jump('After 90 days', 90); break
     case 'broken': jump('After 2 hours', 2 / 24); break
+    case 'rime': jump('After 3 hours', 3 / 24); jump('After 30 hours', 30 / 24); break
+    case 'cinder': {
+      const period = 2 * Math.PI * Math.sqrt(values[2]! ** 3 / (body('venus').gm! * (1 + values[1]! / 100)))
+      jump('After 4 hours', 4 / 24)
+      jump('Half an orbit', period / 172800)
+      break
+    }
+    case 'nomad': jump('After 6½ hours', 6.5 / 24); jump('After one day', 1); break
     case 'bombardment': {
       const swarm = app.swarm(values, history.start)
       for (const impact of [false, true]) {

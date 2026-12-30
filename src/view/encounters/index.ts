@@ -19,6 +19,7 @@ export type SceneSpec = Omit<Encounter, 'id'> & { id: EncounterId | 'impact-repl
 
 export interface Model {
   group: Group
+  choose?(index: number): void
   /** Compose with the user's orbit and return the distance to the nearest surface. */
   orbit?(view: number, seconds: number, pivot: Vector3, back: Vector3, width: number, headset: boolean): number
   update(seconds: number, eye: Vector3, headset: boolean): void
@@ -121,6 +122,7 @@ export class EncounterView {
   private readonly docks: { restore: () => void; seconds: number; paused: boolean; rate: number }[] = []
   private cabin?: SurveyBridge
   view = 0
+  choice = 0
   cut = true
 
   constructor(private readonly stage: Stage, readonly spec: SceneSpec, private readonly model: Model) {
@@ -138,6 +140,12 @@ export class EncounterView {
     }
     stage.rig.local = this.local
     this.frame(0)
+  }
+
+  choose(index = 0) {
+    if (!this.spec.choices?.[index] || !this.model.choose) return
+    this.model.choose(index)
+    this.choice = index
   }
 
   frame(view: number) {
@@ -204,7 +212,7 @@ export class EncounterView {
     this.eye.addVectors(rig.target, headset.on ? headset.eye : rig.eye)
     this.model.group.position.copy(rig.target).negate()
     this.model.update(this.clock.seconds, this.eye, headset.on)
-    if (this.spec.id === 'heart') sky.lens.value.set(-rig.target.x,-rig.target.y,-rig.target.z, Math.sqrt(2 * this.eye.length()))
+    if (this.spec.id === 'heart') sky.lens.value.set(-rig.target.x,-rig.target.y,-rig.target.z, this.choice === 2 ? 0 : Math.sqrt(2 * this.eye.length()))
     if (this.local.helm && !this.cabin) {
       this.cabin = new SurveyBridge(this.stage)
       this.scene.add(this.cabin.root)

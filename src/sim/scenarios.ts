@@ -6,6 +6,7 @@ import { blackout } from './blackout.ts'
 import { awaken, intruder, jupiterMasses, wander } from './visitors.ts'
 import { brokenPlanet, saturnNextDoor, secondMoon, stolenMoon, twoEarths } from './perturbations.ts'
 import { doubleEclipse } from './double-eclipse.ts'
+import { binaryVenus, iceRing, rogueGiant } from './exotic.ts'
 import { collapsedSun, EARTH_GM, guest, horizon, openLongitude, orbitAround, PRESETS, SOLAR_GM, type Change } from './experiment.ts'
 import { Sandbox } from './sandbox.ts'
 import { diskEdge, stirringLevels, type Formation } from './formation.ts'
@@ -33,7 +34,7 @@ interface Setup {
 
 export interface Scenario {
   name: string
-  study?: 'stolen' | 'twins' | 'second' | 'awakening' | 'saturn' | 'bombardment' | 'wander' | 'intruder' | 'double' | 'broken'
+  study?: 'stolen' | 'twins' | 'second' | 'awakening' | 'saturn' | 'bombardment' | 'wander' | 'intruder' | 'double' | 'broken' | 'rime' | 'cinder' | 'nomad'
   icon: Template
   description: string
   gear: number
@@ -320,6 +321,28 @@ export const SCENARIOS: readonly Scenario[] = [
       const object = { ...guest(world, body('neptune'))!, name: 'Planet Nine', gm: mass * EARTH_GM, radius: 6378 * mass ** 0.4, temperature: 30 }
       return { focus: object.id, radii: 6, changes: [{ kind: 'add', object, ...orbitAround(world, 'sun', object, distance * AU, 40, 20) }] }
     },
+  },
+  {
+    name: 'Neptune’s ice ring', icon: 'neptune', gear: 3, study: 'rime',
+    description: 'Send Rime, an icy moon, through Neptune’s tidal limit. Watch the debris spread into a bright ring. Try a 55,000 km pass to keep Rime intact.',
+    parameters: [parameter('Periapsis', 'km', 31000, 30000, 31000, 35000, 40000, 45000, 55000),
+      parameter('Moon density', 'g/cm³', 0.8, 0.6, 0.8, 1, 1.4, 1.8)],
+    prepare: iceRing,
+  },
+  {
+    name: 'Binary Venus', icon: 'venus', gear: 3, study: 'cinder',
+    description: 'Pair Venus with a smaller rocky planet, Cinder. Change Cinder’s mass to move their shared centre of gravity from inside Venus into the space between them.',
+    parameters: [parameter('Cinder mass', '% of Venus', 40, 5, 10, 20, 40, 60, 80),
+      parameter('Separation', 'km', 40000, 25000, 30000, 40000, 50000, 60000)],
+    prepare: binaryVenus,
+  },
+  {
+    name: 'Rogue gas giant', icon: 'jupiter', gear: 3, study: 'nomad',
+    description: 'Nomad sweeps past Mars on its way towards the Sun. Compare a close slingshot with a wide pass and see whether Mars stays in the Solar System.',
+    parameters: [parameter('Nomad mass', 'Jupiters', 2, 0.5, 1, 2, 3, 5),
+      parameter('Closest approach', 'km', 220000, 180000, 220000, 350000, 600000, 1200000, 3000000),
+      parameter('Excess speed at Mars', 'km/s', 45, 35, 45, 60, 80)],
+    prepare: rogueGiant,
   },
 ]
 

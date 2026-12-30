@@ -1,10 +1,11 @@
 uniform sampler2D uRays;
 uniform float uTime;
+uniform int uOptics;
 uniform bool uMixed;
 varying vec3 vEye, vRay;
 const float PI = 3.14159265;
 vec3 base, tangent;
-float row, start, turn;
+float row, start, turn, impact, observer, angular;
 bool inbound;
 
 vec3 path(float x) {
@@ -13,8 +14,11 @@ vec3 path(float x) {
 
 float radiusAt(float phi) {
   float angle = start + (inbound ? phi : -phi);
+  // The straight-ray comparison still has an opaque sphere at the horizon.
+  if (uOptics == 2 && inbound && impact < 1. && angle > .5 * PI) return 1e4;
   angle = min(angle, 2. * turn - angle);
   if (angle < 0.) return 1e4;
+  if (uOptics == 2) return impact / max(.00001, sin(angle));
   return 1. / max(.0001, path(angle / (3. * PI)).r);
 }
 
@@ -36,11 +40,13 @@ vec4 plasma(float phi) {
   float phase = fract(uTime / 16.);
   float clouds = mix(eddy(az,r,phase), eddy(az,r,fract(phase+.5)), .5 + .5 * cos(2. * PI * phase));
   float hot = exp(-.32 * (r - 3.));
-  float dotV = dot(vec2(-az.y,az.x), base.xz) / sqrt(2. * (r - 1.));
-  float boost = 1. / (1. - dotV);
+  // Circular emitter, static observer. The signed angular momentum of the
+  // incoming photon distinguishes the direct and the bent images of a patch.
+  float shift = uOptics == 0 ? sqrt(1. - 1.5 / r) / (observer * (1. - angular / (r * sqrt(2. * r)))) : 1.;
   float depth = smoothstep(3.,3.35,r) * (1. - smoothstep(7.,14.,r)) * clamp(.82 + clouds, .08, 1.);
-  vec3 tint = mix(vec3(1.,.136,.032), vec3(1.,.71,.39), min(1.,hot * boost * 1.21));
-  float light = (.15 + 3.1 * hot) * pow(boost,2.4) * exp2(3.2 * clouds);
+  vec3 tint = mix(vec3(1.,.136,.032), vec3(1.,.71,.39), min(1.,hot * shift * 1.21));
+  tint = mix(tint, vec3(.71,.91,1.), smoothstep(1.02,1.48,shift));
+  float light = (.15 + 3.1 * hot) * square(square(shift)) * exp2(3.2 * clouds);
   return vec4(tint * light * depth, depth);
 }
 
@@ -62,25 +68,33 @@ void main() {
   base = normalize(vEye);
   float mu = clamp(-dot(base,ray),-1.,1.);
   inbound = mu > 0.;
-  float b = length(cross(base,ray)) * distanceToHole / sqrt(1. - 1. / distanceToHole);
+  bool straight = uOptics == 2;
+  observer = straight ? 1. : sqrt(1. - 1. / distanceToHole);
+  float b = length(cross(base,ray)) * distanceToHole / observer;
+  impact = b;
   if (b > 22. || (!inbound && distanceToHole > 20.)) discard;
-  float diff = b - CRITICAL;
-  row = ((sign(diff) * log(1. + abs(diff) * 200.) + 7.) / 21. * float(RAYS-1) + .5) / float(RAYS);
-  vec3 orbit = path(acos(abs(mu)) * (2. / PI));
-  start = orbit.g;
-  turn = orbit.b;
+  float diff = b - (straight ? 1. : CRITICAL);
+  start = acos(abs(mu));
+  turn = .5 * PI;
+  if (!straight) {
+    row = ((sign(diff) * log(1. + abs(diff) * 200.) + 7.) / 21. * float(RAYS-1) + .5) / float(RAYS);
+    vec3 orbit = path(start * (2. / PI));
+    start = orbit.g;
+    turn = orbit.b;
+  }
   tangent = normalize(ray + mu * base + vec3(1e-8,0.,0.));
+  angular = b * cross(base,tangent).y;
 
   float phi = mod(atan(-base.y,tangent.y) + PI, PI);
   float pole = mod(atan(tangent.y,base.y) + PI, PI);
   vec4 disk = plasma(phi);
-  if (inbound && b < 9.) {
+  if (!straight && inbound && b < 9.) {
     disk += (1. - disk.a) * plasma(phi + PI);
     if (b < 3.12) disk += (1. - disk.a) * plasma(phi + 2. * PI);
   }
   vec3 light = disk.rgb + jet(pole) * (pole > phi ? 1. - disk.a : 1.);
-  if (inbound && b < 6.) light += jet(pole + PI) * (1. - disk.a);
-  if (inbound) {
+  if (!straight && inbound && b < 6.) light += jet(pole + PI) * (1. - disk.a);
+  if (!straight && inbound) {
     float x = abs(diff);
     light += (1. - disk.a) * vec3(1.,.64,.31) * (.85 * exp(-x * 93.) + .06 * exp(-x * 5.));
   }

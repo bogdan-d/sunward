@@ -1,4 +1,4 @@
-uniform float uPhase, uOffset;
+uniform float uPhase, uOffset, uTurn, uLight;
 varying vec3 vDust;
 varying float vHeight;
 
@@ -8,8 +8,8 @@ void main() {
   vec2 dir = p / r;
   float a = 6.2831853 * uPhase + uOffset;
   float shadow = smoothstep(0.80, 0.995, dot(dir, vec2(cos(a), -sin(a))));
-  // Wind the cloud texture into two ragged spiral arms. Only the shadow sweeps a full turn.
-  float twist = 5.8 * log(r + 0.13) + uOffset;
+  // The shadow sweeps independently of the two spiral arms.
+  float twist = 5.8 * log(r + 0.13) + uOffset + uTurn;
   vec2 curl = mat2(cos(twist), sin(twist), -sin(twist), cos(twist)) * dir;
   vec3 q = vec3(3.2 * curl, 17.0 * r + 0.35 * vHeight);
   float grit = noise(q) + 0.46 * noise(q * 3.1 + 1.7) + 0.22 * noise(q * 8.5);
@@ -25,5 +25,5 @@ void main() {
   float light = (0.11 + skin) * (1.0 - 0.84 * shadow) * (0.17 + 0.078 / (r * r + 0.026));
   float opacity = edge * (0.26 + 0.70 * gaps) * clamp(0.85 + 0.3 * grit, 0.55, 1.0);
   if (opacity < 0.01) discard;
-  gl_FragColor = vec4(colour * scatter * light, opacity);
+  gl_FragColor = vec4(colour * scatter * light * (0.16 + 0.84 * uLight), opacity);
 }

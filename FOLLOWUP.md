@@ -50,9 +50,9 @@ Keep subsystem damage and power management in custom battles with **Tactical** d
 
 ### Atmospheric flight and weather
 
-- [ ] Follow the transition from orbit to the surface through cloud layers, turbulence, wind and reentry plasma. Extend the existing drag model for atmospheric flight and keep Arcade easy to steer.
-- [ ] Add Earth’s storms, lightning, oceans and sunsets. Extend Mars’s dust effects with dust devils and local storm fronts.
-- [ ] Fly into Jupiter’s Great Red Spot, descend through Venus’s clouds, cross Titan’s methane lakes in the rain and follow Neptune’s dark storms.
+- [x] Follow reentry through plasma, drag, cloud layers and gusts. Keep Arcade easy to steer. See [weather flights](README.md#weather-flights).
+- [x] Add Earth’s storms, lightning and ocean swells, Mars’s dust devils, Jupiter’s Great Red Spot, Venus’s cloud deck and Titan’s methane rain.
+- [ ] Follow local storm fronts on Mars, cross Titan’s methane lakes in the rain and follow Neptune’s dark storms. Extend sunset lighting on Earth.
 - [ ] Explore solar prominences and coronal loops up close. Budget cloud and plasma effects separately for desktop and VR.
 
 ### Surface discoveries
@@ -78,9 +78,12 @@ Keep subsystem damage and power management in custom battles with **Tactical** d
 ### Cosmic physics
 
 - [ ] Add a light travel time view that shows events as their light reaches each observer. Keep apparent positions separate from the physics calculation.
-- [ ] Extend black hole passes to rotating holes, frame dragging and improved lensing. Explore Doppler shifts and aberration during fast flights.
-- [ ] Model neutron star mergers with expanding ejecta and gravitational wave signals.
-- [ ] Explore nebula collapse and star formation, then galaxy encounters at a larger scale.
+- [x] Compare straight rays, lensing and relativistic shifts around a nonrotating black hole. See [encounter models and limits](docs/exploration.md#encounter-models-and-limits).
+- [ ] Extend black hole passes to rotating holes and frame dragging. Explore Doppler shifts and aberration from the ship’s own motion.
+- [x] Compare neutron star mergers with expanding ejecta, gravitational waves and kilonovae.
+- [x] Explore nebula collapse and star formation, then galaxy encounters at a larger scale.
+- [x] Try [planet pairs, a rogue giant and tidal ring formation](README.md#close-encounters-between-planets).
+- [x] Fly through a fictional [wormhole between Earth and Saturn](README.md#wormhole-travel).
 
 ## Phase 13 — Life outside the ship
 

@@ -8,6 +8,22 @@ import { distance, duration } from './dom.ts'
 const number = new Intl.NumberFormat('en', { maximumSignificantDigits: 3 })
 const value = (n: number) => n > 0 && n < 0.001 ? n.toExponential(1) : number.format(n)
 
+export const CROSSINGS = [
+  { title: 'Earth to Saturn', from: 'earth', guided: true },
+  { title: 'Saturn to Earth', from: 'saturn', guided: true },
+  { title: 'Fly in at Earth', from: 'earth', guided: false },
+  { title: 'Fly in at Saturn', from: 'saturn', guided: false },
+] as const
+
+export function wormholeHint(ship: Ship) {
+  if (ship.wormhole?.active) return 'Pause to look around or skip ahead to arrive in orbit.'
+  if (ship.canFaceWormhole) return 'Choose Face wormhole, then thrust forward to cross. Steer to interrupt the turn.'
+  if (!ship.canOpenWormhole) return 'Finish the jump or drill, turn off Rocket only and undock. Both planets must still exist.'
+  return 'The first two routes fly for you. Choose Fly in to steer through the opening yourself. Turn back to return.'
+}
+
+export const endCrossing = (ship: Ship) => ship.wormhole?.active ? 'Skip to arrival' : 'Close wormhole'
+
 /** Acquire the destination heights before a low jump. In normal flight it
  * would be unsafe to replace the ground beneath a ship below 35 km. */
 export async function flyPass(app: App, pass: Pass) {

@@ -56,6 +56,9 @@ function build(app: App, adjust?: (preset: Scenario) => void, edit?: () => void)
     const actions: Action[] = spec.views.map(([text], i) => ({
       text, on: !app.roaming && encounter.view === i, press: () => app.encounterView(i),
     }))
+    spec.choices?.forEach((text, i) => actions.push({
+      text, on: encounter.choice === i, press: () => { encounter.choose(i); app.onChange() },
+    }))
     for (const [text, seconds, view] of spec.cues ?? []) {
       actions.push({ text, press: () => app.encounterView(view ?? encounter.view, seconds) })
     }

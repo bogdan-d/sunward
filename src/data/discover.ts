@@ -78,14 +78,17 @@ const cards: Record<string, [id: string, theme: Theme, related: readonly BodyId[
   'Planetary migration': ['planetary-migration', 'Orbits', ['jupiter', 'mercury', 'venus', 'earth', 'mars'], 'Move Jupiter inwards with its moons and follow the disruption of the inner planets.'],
   'Earth without the Moon': ['earth-without-the-moon', 'Orbits', ['earth', 'moon'], 'Take away the Moon and measure the small change in Earth’s path around the Sun.'],
   'Planet Nine': ['planet-nine', 'Orbits', ['neptune', 'pluto', 'haumea', 'makemake', 'eris'], 'Add a hypothetical planet beyond Neptune and trace its pull on distant worlds.'],
+  'Neptune’s ice ring': ['neptune-ice-ring', 'Orbits', ['neptune'], 'Drop an icy moon toward Neptune. Can it clear the tidal limit or will it become a ring?'],
+  'Binary Venus': ['binary-venus', 'Orbits', ['venus'], 'Change the mass of Venus’s companion and follow the two planets around their common centre of mass.'],
+  'Rogue gas giant': ['rogue-giant', 'Orbits', ['mars', 'sun'], 'Fly a wandering giant past Mars. Change its aim and compare the orbit it leaves behind.'],
 }
 
 const encounters: Record<EncounterId, [theme: Theme, summary: string]> = {
   lighthouse: ['Stars', 'Fly into a pulsar’s rotating beam and catch a pulse as it sweeps across the ship.'],
-  heart: ['Black holes', 'Find the far side of the accretion disk twice, above and below a supermassive black hole.'],
-  nursery: ['Deep space', 'Fly through a nebula to find disks of dust where planets could form around newborn stars.'],
+  heart: ['Black holes', 'Compare gravitational lensing and Doppler shifts around a supermassive black hole.'],
+  nursery: ['Deep space', 'Follow the collapse of a nebula into a protostar and a dusty planet-forming disk.'],
   magnetar: ['Stars', 'Follow the magnetic loops of a neutron star as an eruption lights them up.'],
-  dance: ['Stars', 'Watch two neutron stars spiral together and the debris glow in a kilonova.'],
+  dance: ['Stars', 'Change the masses of two merging neutron stars and compare the light of their kilonovae.'],
   orphan: ['Deep space', 'Explore a rogue planet with no sun by the light of auroras and lava fields.'],
   dying: ['Deep space', 'Travel through the expanding shells of a planetary nebula to find the white dwarf inside.'],
   collision: ['Deep space', 'Watch gravity stretch two spiral galaxies into long tidal tails as they merge.'],
@@ -122,7 +125,7 @@ const words = (s: string): string[] => s.toLowerCase().normalize('NFD').replace(
 
 function keywords(d: Discovery) {
   if (d.kind === 'scenario') return ['experiment', d.scenario.description, ...d.scenario.parameters.map(p => p.label)]
-  if (d.kind === 'encounter') return [d.encounter.description, ...d.encounter.views.map(([name]) => name)]
+  if (d.kind === 'encounter') return [d.encounter.description, ...d.encounter.views.map(([name]) => name), ...d.encounter.choices ?? []]
   const m = d.moment, at = utToDate(momentPeak(m))
   const terms = [m.text, m.when.slice(0, 10), at.toISOString().slice(0, 10), date.format(at)]
   if (m.eclipse) terms.push('total solar eclipse', m.eclipse.name, ...(m.track ?? []).map(([name]) => name))

@@ -777,14 +777,17 @@ export class App {
     return {
       ...this.savedView(), origin: this.origin?.view, originalShadow: this.originalShadow,
       comparison: this.history?.comparison, slow: this.slow, gear: this.clock.gear, ut: this.world.ut,
-      encounter: encounter && { view: encounter.view, seconds: encounter.clock.seconds, rate: encounter.clock.rate, helm: encounter.local.helm },
+      encounter: encounter && { view: encounter.view, seconds: encounter.clock.seconds, rate: encounter.clock.rate, helm: encounter.local.helm, choice: encounter.choice },
     }
   }
 
   recall(saved: ReturnType<App['bookmark']>, moment?: Moment, history?: Recording) {
     const { camera, viewpoint, encounter } = saved, { stage, world, clock } = this
     if (encounter && this.encounter) {
-      this.encounter.recall(encounter.view, encounter.seconds, encounter.rate, camera, encounter.helm)
+      this.encounter.choose(encounter.choice)
+      // Before core selection, the first nursery view was Clouds.
+      const clouds = this.encounter.spec.id === 'nursery' && encounter.view === 0 && encounter.choice === undefined
+      this.encounter.recall(clouds ? 3 : encounter.view, encounter.seconds, encounter.rate, camera, encounter.helm)
       return this.onChange()
     }
     this.touring = false
@@ -1045,6 +1048,11 @@ export class App {
     return true
   }
 
+  // Fit both worlds at their new separation only if the pilot is still in Flyby when the solver arrives.
+  private milestoneView(requested?: Viewpoint) {
+    return requested ?? (this.viewpoint === 'experiment' && this.study === 'nomad' ? this.viewpoint : undefined)
+  }
+
   /** Follow an existing recording or advance the solver in bounded jobs. Keep the chosen time gear. */
   findEvent(ut: number, view?: Viewpoint) {
     const { history, clock, world } = this
@@ -1062,7 +1070,8 @@ export class App {
       this.stage.place()
       clock.set(ut)
       clock.paused = true
-      if (view) return this.frameEvent(view)
+      const shot = this.milestoneView(view)
+      if (shot) return this.frameEvent(shot)
     } else {
       world.sandbox.advance(world.ut) // cancel any outstanding step past the target
       this.stopAt = { ut, gear: clock.gear, view }
@@ -1348,7 +1357,7 @@ export class App {
       }
     }
     if (this.stopAt && world.ut === this.stopAt.ut) {
-      const { view } = this.stopAt
+      const view = this.milestoneView(this.stopAt.view)
       this.stopAt = undefined
       clock.paused = true
       if (view) this.frameEvent(view)

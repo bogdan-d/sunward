@@ -1,5 +1,5 @@
 import { BackSide, BufferAttribute, BufferGeometry, DoubleSide, DynamicDrawUsage, Group, InstancedBufferGeometry, type IUniform, MathUtils, Mesh, PlaneGeometry, SphereGeometry, Vector3 } from 'three'
-import { BEAM, CONTACT, danceAt, dipole, FLARES, magnetarAt, orbitalPhase, pulsarAt, RADIUS, TILT } from '../../sim/neutron.ts'
+import { BEAM, BINARIES, CONTACT, danceAt, dipole, FLARES, magnetarAt, orbitalPhase, pulsarAt, RADIUS, TILT } from '../../sim/neutron.ts'
 import beamVert from '../glsl/neutron-beam.vert?raw'
 import ejectaFrag from '../glsl/neutron-ejecta.frag?raw'
 import ejectaVert from '../glsl/neutron-ejecta.vert?raw'
@@ -177,15 +177,18 @@ export function dance() {
   pair.add(first.group, second.group)
   const time = { value: 0 }, radius = { value: 0 }, phase = { value: 0 }, spread = { value: 0 }, red = { value: 0 }
   const jet = { value: 0 }, tide = { value: 0 }, power = { value: 0 }
-
+  const slope = { value: 0 }, asymmetry = { value: 0 }, collapse = { value: 0 }
   const steps = QUEST ? 108 : 164, crests = strips(steps, 6)
   const angles = new BufferAttribute(new Float32Array(2 * (steps + 1)), 1).setUsage(DynamicDrawUsage)
   crests.setAttribute('aPhase', angles)
   const waves = ribbons(crests, waveVert, { uTime: time, uRadius: radius, uContact: { value: CONTACT } })
-  const tails = ribbons(strips(72, 40), tailsVert, { uPhase: phase, uPower: tide, uRadius: radius, uSpread: spread, uRed: red })
+  const tails = ribbons(strips(72, 40), tailsVert, {
+    uPhase: phase, uPower: tide, uRadius: radius, uSpread: spread, uRed: red, uAsymmetry: asymmetry, uCollapse: collapse,
+  })
+  const plume = new Vector3()
   const jets = ribbons(strips(40, 20), beamVert, {
-    uTime: time, uPower: jet, uTint: { value: new Vector3(1.0, 0.26, 0.082) },
-    uSlope: { value: 0.102 }, uExtent: { value: 5.2 },
+    uTime: time, uPower: jet, uTint: { value: plume },
+    uSlope: slope, uExtent: { value: 5.2 },
   })
   const shell = new Mesh(new SphereGeometry(1, QUEST ? 64 : 96, QUEST ? 40 : 56), paint({
     ...glow, uniforms: { uSpread: spread, uRed: red, uPower: power },
@@ -193,58 +196,90 @@ export function dance() {
   }))
   shell.frustumCulled = false
   group.add(pair, waves, tails, jets, shell)
-  let lastWave = -1
+  let binary = BINARIES[0], lastWave = -1, headset = false
+
+  function show(seconds: number) {
+    const state = danceAt(seconds, binary)
+    const { age, joined, days } = state
+    time.value = state.time
+    pair.rotation.y = phase.value = state.phase
+    first.group.position.x = state.first / RADIUS
+    second.group.position.x = state.second / RADIUS
+    const fade = smoothstep(age, 2, 19)
+    collapse.value = state.collapse
+    first.group.scale.setScalar((1 + 0.18 * joined - 0.42 * state.collapse) * (1 - 0.7 * fade))
+    second.group.scale.setScalar(1 - 0.45 * joined ** 2)
+    second.group.visible = joined < 1
+    const impact = smoothstep(time.value, CONTACT - 1.2, CONTACT + 1.1) * (1 - smoothstep(age, 1.1, 4))
+    first.light.value = (1 + impact * (headset ? 0.8 : 1.6)) * (1 - 0.84 * fade) * (1 - state.collapse)
+    second.light.value = first.light.value * (1 - joined)
+    first.heat.value = second.heat.value = 0.56 * impact
+    first.tint.copy(blue).lerp(ember, state.red)
+
+    radius.value = Math.max(1, state.km / (2 * RADIUS))
+    waves.visible = age < 5.05
+    if (waves.visible && time.value !== lastWave) {
+      // The two arms and their diffuse envelopes share the same retarded phases.
+      for (let i = 0; i <= steps; i++) {
+        const angle = orbitalPhase(time.value - 4.5 * (1 - i / steps), binary)
+        angles.setX(2 * i, angle)
+        angles.setX(2 * i + 1, angle)
+      }
+      angles.needsUpdate = true
+      lastWave = time.value
+    }
+
+    // Compress the light curve for display, blending from the initial shock into radioactive heating.
+    const shock = binary.ejecta / 0.05 * (1 - smoothstep(days, 0, 0.75))
+    const brightness = Math.sqrt(shock + state.luminosity / 35)
+    spread.value = state.spread
+    red.value = state.red
+    asymmetry.value = 1 - binary.b / binary.a
+    tide.value = smoothstep(time.value, CONTACT - 2.4, CONTACT + 0.6) * (1 - 0.42 * fade) * brightness
+    tails.geometry.instanceCount = headset ? 26 : 40
+    tails.visible = tide.value > 0
+    const wind = binary.outcome === 'survivor'
+    slope.value = wind ? 0.45 : 0.102
+    plume.copy(wind ? blue : ember)
+    jet.value = binary.outcome === 'prompt' ? 0 : smoothstep(age, 0.45, 1.75) * (1 - smoothstep(age, 2.4, 5))
+    jets.visible = jet.value > 0
+    // Fast blue polar winds inflate the lobes. Prompt collapse leaves mostly equatorial debris.
+    shell.scale.y = 0.55 + 1.3 * binary.blue / binary.ejecta
+    power.value = smoothstep(age, 0, 1.8) * 1.3 * brightness
+    shell.visible = power.value > 0
+  }
+
   return {
     group,
-    update(seconds: number, _eye: Vector3, headset: boolean) {
-      const state = danceAt(seconds)
-      const { age, joined, km } = state
-      time.value = state.time
-      pair.rotation.y = phase.value = state.phase
-      first.group.position.x = km / (2 * RADIUS)
-      second.group.position.x = -first.group.position.x
-      const fade = smoothstep(age, 2, 19)
-      first.group.scale.setScalar(1 + 0.18 * joined - 0.85 * fade)
-      second.group.scale.setScalar(1 - 0.45 * joined ** 2)
-      second.group.visible = joined < 1
-      const impact = smoothstep(time.value, CONTACT - 1.2, CONTACT + 1.1) * (1 - smoothstep(age, 1.1, 4))
-      first.light.value = (1 + impact * (headset ? 0.8 : 1.6)) * (1 - 0.84 * fade)
-      second.light.value = first.light.value * (1 - joined)
-      first.heat.value = second.heat.value = 0.56 * impact
-      first.tint.copy(blue).lerp(ember, state.red)
-
-      radius.value = Math.max(1, first.group.position.x)
-      waves.visible = age < 5.05
-      if (waves.visible && time.value !== lastWave) {
-        // The two arms and their diffuse envelopes share the same retarded phases.
-        for (let i = 0; i <= steps; i++) {
-          const angle = orbitalPhase(time.value - 4.5 * (1 - i / steps))
-          angles.setX(2 * i, angle)
-          angles.setX(2 * i + 1, angle)
-        }
-        angles.needsUpdate = true
-        lastWave = time.value
-      }
-
-      spread.value = state.spread
-      red.value = state.red
-      tide.value = smoothstep(time.value, CONTACT - 2.4, CONTACT + 0.6) * (1 - 0.42 * fade)
-      tails.geometry.instanceCount = headset ? 26 : 40
-      tails.visible = tide.value > 0
-      jet.value = smoothstep(age, 0.45, 1.75) * (1 - smoothstep(age, 2.4, 5))
-      jets.visible = jet.value > 0
-      power.value = smoothstep(age, 0, 1.8) * (1.3 - 0.65 * fade)
-      shell.visible = power.value > 0
+    choose(index: number) {
+      const next = BINARIES[index] ?? BINARIES[0]
+      if (next === binary) return
+      binary = next
+      lastWave = -1
+      show(time.value)
+    },
+    update(seconds: number, _eye: Vector3, inHeadset: boolean) {
+      headset = inHeadset
+      show(seconds)
     },
     reading(seconds: number, _eye: Vector3) {
-      const { time, km, hz, age, days } = danceAt(seconds)
+      const { time, km, hz, age, days, red, luminosity, collapse } = danceAt(seconds, binary)
+      const masses = `${binary.a} + ${binary.b} M☉`
+      const ejecta = `~${+binary.ejecta.toFixed(3)} M☉ ejected`
       if (time < CONTACT) {
-        const stage = time < CONTACT - 2.4 ? 'Inspiral · slowed' : 'Final plunge · slowed'
-        return `${stage}\nCentres ${km.toFixed(1)} km apart\nGravitational waves ${Math.round(hz)} Hz`
+        const stage = time < CONTACT - 2.4 ? 'Inspiral' : 'Plunge'
+        return `${stage} · ${masses}\nCentres ${km.toFixed(1)} km apart\nGravitational waves ${Math.round(hz)} Hz`
       }
-      if (age < 1.3) return 'The stars merge\nTidal arms fling matter outward'
-      if (age < 4) return 'Jets above and below\nHot blue ejecta expand'
-      return `Kilonova · day ${days.toFixed(1)}\nRadioactive decay lights the gas\n${days < 2 ? 'Blue ejecta' : 'Cooling toward infrared'}`
+      if (age < 1.3) return `Contact · ${masses}\nTidal arms shed matter\n${ejecta}`
+      if (age < 4) {
+        const fate = binary.outcome === 'prompt' ? 'Prompt collapse model\nFaint equatorial debris'
+          : binary.outcome === 'survivor' ? 'Long-lived star model\nA broad polar wind'
+          : collapse < 1 ? 'Short-lived star model\nTwo narrow jets' : 'Delayed collapse model\nJets fade'
+        return `${fate}\n${ejecta}`
+      }
+      const light = days < 0.1 ? 'Radioactive heating' : `~${+luminosity.toFixed(1)} million Suns`
+      const colour = red < 0.3 ? 'Blue' : red < 0.8 ? 'Cooling' : 'Infrared'
+      return `Kilonova · day ${days.toFixed(1)}\n${light}\n${colour} · ${ejecta}`
     },
   }
 }

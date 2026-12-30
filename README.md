@@ -45,11 +45,11 @@ You slow down near a world and speed up in open space. Use `−` and `+` to adju
 
 ### Discover
 
-Open **Discover** on screen or on your wrist. Browse 27 dated Moments, 28 editable scenarios and eight encounters. On screen, search by name, world or year and filter by topic. **Timeline** sorts dated events by their highlights. **Nearby** suggests visits connected to the selected world and its moons. **Surprise me** picks from the current list and takes you straight to the highlight of a dated event.
+Open **Discover** on screen or on your wrist. Browse 27 dated Moments, 31 editable scenarios and eight encounters. On screen, search by name, world or year and filter by topic. **Timeline** sorts dated events by their highlights. **Nearby** suggests visits connected to the selected world and its moons. **Surprise me** picks from the current list and takes you straight to the highlight of a dated event.
 
 Use **Free flight** to look around and **F** to return on desktop. In a headset use **Discover → Leave free flight** or B/Y. **Take the helm** gives the ship its own clock. Leave the ship to return to the view and time you left behind. The headset has a magnified view for the three telescope Moments, including **Pale Blue Dot**.
 
-Choose the star or **Favorite** to keep an entry in **Discover → Saved**. **Bookmark** saves the time and viewpoint, including a free camera or a survey flight. Experiments include their runs. Open a bookmark to return paused at the saved speed. Saves stay in this browser on this device. Save before opening a different date or replacing an experiment. Clearing site data removes these saves.
+Choose the star or **Favorite** to keep an entry in **Discover → Saved**. **Bookmark** saves the time, viewpoint and encounter settings, including a free camera or a survey flight. Experiments include their runs. Open a bookmark to return paused at the saved speed. Saves stay in this browser on this device. Save before opening a different date or replacing an experiment. Clearing site data removes these saves.
 
 Start any dated Moment, pause where you like and choose **What if?** to try changes at that instant. For example, choose **Total eclipse over Egypt → Luxor → Totality → What if?**. Make the Moon 10% larger or move it 10% closer. Switch between the two skies and compare the percentage of Sun covered at your site with the shadow diameter. Try the same thing near sunset in Burgos. **Reset changes** keeps your previous run in the experiment timeline. **Return to moment** restores your original viewpoint and pauses at the starting instant. If you have runs to keep, bookmark them before confirming **Discard runs and return?** See the [model limits](docs/exploration.md#timing-and-reconstruction-limits).
 
@@ -69,11 +69,25 @@ Follow Voyager 2 through all four giant-planet flybys or choose **Farewell to Pl
 
 **Experiment → Scenarios → Planetary blackout** sends a gas giant between Earth and the Sun. Try 1 minute per second. The default puts the whole dayside in shadow for roughly 28 minutes. Start a new run at the same date with a 70,000 km offset to see a partial eclipse. **Compare runs** shows how much light is lost, how much of the projected dayside is in total shadow, the accumulated time in complete darkness, Earth's bulk temperature and the change in its velocity relative to the unchanged sky. Temperature changes are in millikelvin, a thousandth of a degree each.
 
+### Close encounters between planets
+
+Open **Discover → Scenarios**. Use **Adjust setup** to change one parameter, then **Start as a new run** to keep both experiments for comparison.
+
+- **Neptune’s ice ring** starts with a moon of ice called Rime. Try **After 3 hours** to see it near the limit, then **After 30 hours** to see the ring. Raise the closest approach to 55,000 km and try again.
+- **Binary Venus** adds Cinder to Venus’s orbit. Turn on orbit paths and choose **Shared centre**. A gold cross marks the centre of mass when visible. Try **Half an orbit** to watch the pair swap sides. To compare the same instant, choose **After 4 hours** in both runs, first at 40% of Venus’s mass and then at 5%.
+- **Rogue gas giant** sends Nomad past Mars. Compare Mars’s speed with solar escape speed at **After 6½ hours** and **After one day**. Check how many moons Mars keeps when Nomad passes farther away.
+
 ### Encounters beyond the solar system
 
 Open **Discover → Encounters** on screen or on your wrist. Catch a pulsar beam, fly over an accretion disk, visit a nursery of young stars, watch a magnetar flare, follow a neutron star merger, skim an orphan world’s auroras, fly inside a planetary nebula or watch two galaxies collide. Try **In the disk** to ride with a galaxy as its neighbour passes.
 
 Choose a viewpoint, pause at a landmark or drag the time bar. **Slower** and **Faster** change local playback from reverse through slow motion to double speed. **Return to solar system** restores the original view, experiment and clock. See [encounter models and limits](docs/exploration.md#encounter-models-and-limits) for what the simulations measure.
+
+Pause to compare different models at the same instant.
+
+- In **The dark heart**, choose **Photon ring**. Switch from **Straight rays** to **Lensing only** to see light bend around the hole, then **Full relativity** to see the disk’s brightness and colour change.
+- In **The stellar nursery**, choose **After 2,500 years**. Compare the **Dense core** and **Diffuse core**, then advance to **Outflows**.
+- In **The final dance**, choose **Remnant** and switch between the three mass pairs. Compare their ejecta at **Kilonova**. These are illustrative outcomes.
 
 **Take the helm** (`J`) opens Asteria’s survey bridge. These visits use free-flight controls and a local instrument strip. The regular mission, combat and fuel systems stay in the solar system. Drag to turn, fly with `W A S D`, move down and up with `Q E`, and hold Shift to boost. Use the pad on touch screens. In VR, fly with the left stick and turn or change altitude with the right. **Exit ship** (`J`, or B or Y in VR) restores the observation at the instant you boarded. **Free flight** (`F`) gives you an unobstructed view.
 
@@ -377,6 +391,16 @@ Regional elevations come from [lunar laser altimetry](https://svs.gsfc.nasa.gov/
 At ground level, craters, ridgelines, cliffs and valleys add detail between the measured samples. The survey, landing radar, touchdown and walking all use the same terrain. Ice fissures, glowing seams on Io and loose stones are visual details. The local terrain is illustrative, even at named landmarks.
 
 **Systems → Headlights** lights up the ground ahead. **Landing lights** illuminate the area around the ship when the gear is down. Both start enabled. Low thruster burns kick up dust that settles under local gravity. You can also switch the lights from the headset menu while walking.
+
+### Wormhole travel
+
+Press `J` to pilot the ship in the solar system, then open **Systems → Wormholes** on screen or on your wrist. This fictional route connects two openings above Earth and Saturn, clear of Saturn’s rings. It appears only when requested. Try it from the cockpit or in **Chase**.
+
+- **Earth to Saturn** and **Saturn to Earth** guide you from the approach into the tunnel and release you into orbit. Look through the opening to see the destination. Pause to look around or choose **Skip to arrival** to finish immediately and close the link.
+- **Fly in at Earth** and **Fly in at Saturn** leave the approach to you. In Arcade, hold `W`, the touch thrust button or the forward stick. A pass outside the rim misses. After arrival, use **Face wormhole** in Arcade to turn back toward the opening, then thrust to return.
+- **Close wormhole** removes the route. An ordinary jump also closes it. You can save the approach or the arrival orbit. Finish the crossing before saving.
+
+Both planets must still exist. Undock, leave combat training and turn off **Rocket only** before opening the route. The crossing runs independently of the speed lever. The ship’s clock resumes on arrival. The tunnel changes the ship’s location and sets a circular orbital velocity. The view through it is an illustration of the opposite planet and sky.
 
 ### Weather flights
 

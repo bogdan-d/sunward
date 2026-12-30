@@ -10,7 +10,8 @@ export const SHELVES = ['Explore', 'Moments', 'Scenarios', 'Encounters', 'Timeli
 export type Shelf = typeof SHELVES[number]
 const byId = new Map(DISCOVERIES.map(d => [d.id, d]))
 const highlights = ['egypt-eclipse', 'collision', 'saturn-next-door', 'earthrise', 'perfect-alignment', 'heart', 'eclipse-on-mars',
-  'two-earths', 'dance', 'planetary-parade', 'feeding-the-void', 'nursery', 'gathering-2161', 'orphan', 'giant-impact']
+  'neptune-ice-ring', 'two-earths', 'dance', 'planetary-parade', 'binary-venus', 'feeding-the-void', 'nursery',
+  'gathering-2161', 'orphan', 'giant-impact', 'rogue-giant']
 const explore = [...highlights.map(id => byId.get(id)!), ...DISCOVERIES.filter(d => !highlights.includes(d.id))]
 const favoritesKey = 'sunward-favorites'
 const stamp = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' })
@@ -106,7 +107,8 @@ export class Library {
     if (!item || app.ship || app.aiming || app.clock.travelling || app.findingEvent && !app.encounter) return
     const view = app.bookmark()
     const time = view.encounter ? view.encounter.seconds.toFixed(2) + ' s' : stamp.format(utToDate(view.ut)) + ' UTC'
-    const key: Key = [Date.now(), item.id, label + ' · ' + time]
+    const option = app.encounter?.spec.choices?.[app.encounter.choice]
+    const key: Key = [Date.now(), item.id, [label, option, time].filter(Boolean).join(' · ')]
     try {
       const run = !view.encounter && app.history ? archive(app.world.sandbox!, view.gear) : undefined
       await store('readwrite', s => s.add({ view, run } satisfies Saved, key), 'bookmarks')

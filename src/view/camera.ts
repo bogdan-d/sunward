@@ -72,8 +72,8 @@ export class Rig {
   /** A point on the orbital plane picked by panning, independent of any moving body. */
   private pivot?: Vector3
   private readonly pair = new Vector3()
-  /** Orbit the common centre of an equal-mass pair until the pilot zooms in on one member. */
-  twin?: BodyId
+  /** Follow the midpoint of a close encounter or the centre of mass of a binary. */
+  twin?: BodyId | { barycentre: BodyId }
   focus: BodyId = 'sun'
   roam: Roam | null = null
   ship: Ship | null = null
@@ -95,6 +95,7 @@ export class Rig {
   private readonly goal: Shot = { ...this.now }
   private readonly drift = { yaw: 0, pitch: 0 }
   private boostFov = 0
+  private passageFraming = 0
   private flight: Flight | null = null
   recalled = false
   private held = false
@@ -115,6 +116,13 @@ export class Rig {
 
   get panned() {
     return !!this.pivot
+  }
+
+  get binaryPartner() {
+    if (typeof this.twin !== 'object' || this.roam || this.ship || this.telescope) return
+    const host = this.world.get(this.focus), other = this.world.get(this.twin.barycentre)
+    if (host.exists && host.body.gm && other.exists && other.body.parent === this.focus && other.body.gm)
+      return other.body.id
   }
 
   /** Drawn distance between camera and target. */
@@ -285,9 +293,10 @@ export class Rig {
     // A wide shot of a local event must keep its outer edge in frame even at a planetary overview distance.
     if (spanKm) {
       const focus = this.world.get(this.focus).body
-      const old = this.scale.distance(focus, spanKm)
+      const span = () => this.binaryPartner ? this.scale.radius(focus) : this.scale.distance(focus, spanKm)
+      const old = span()
       change()
-      const ratio = this.scale.distance(focus, spanKm) / old
+      const ratio = span() / old
       for (const shot of shots) shot.reach = this.within(shot.reach * ratio)
       return
     }
@@ -544,9 +553,12 @@ export class Rig {
     if (this.local) return this.local.pivot
     if (this.pivot) return this.pivot
     const at = this.at(this.focus)
-    if (this.twin && this.world.get(this.twin).exists) {
-      const other = this.at(this.twin), gap = at.distanceTo(other)
-      return this.pair.copy(at).lerp(other, 0.5 * smoothstep(reach, 0.36 * gap, 1.15 * gap))
+    const second = typeof this.twin === 'string' ? this.twin : this.twin?.barycentre
+    if (second && this.world.get(second).exists) {
+      const other = this.at(second), gap = at.distanceTo(other)
+      const a = this.world.get(this.focus).body.gm, b = this.world.get(second).body.gm
+      const share = typeof this.twin === 'object' && a && b ? b / (a + b) : .5
+      return this.pair.copy(at).lerp(other, share * smoothstep(reach, 0.36 * gap, 1.15 * gap))
     }
     const tide = this.world.sandbox?.tide
     if (this.focus !== this.world.sandbox?.holeId || !tide?.pull) return at
@@ -573,7 +585,12 @@ export class Rig {
         if (walker) this.hullOffset.subVectors(ship.position, this.observer).applyQuaternion(ship.view.clone().invert()).divideScalar(km)
         else {
           const d = ship.viewDistance * this.hullScale / (0.78 * width)
-          this.hullOffset.set(0, -0.09 * d, -d)
+          // Lower the hull in frame near the opening. The route can stay open all the way to touchdown.
+          const gate = ship.wormhole
+          const near = gate && (gate.active || this.pair.subVectors(gate.near.host.position, ship.position)
+            .add(gate.near.offset).lengthSq() < (8 * gate.near.radius) ** 2)
+          this.passageFraming = damp(this.passageFraming, near ? 1 : 0, 5, dt)
+          this.hullOffset.set(0, lerp(-.09, -.25, this.passageFraming) * d, -d)
           const gap = Math.min(ground?.height ?? Infinity, traffic)
           if (gap < 0.6 || ship.weapons.selected) {
             // Ease from the distant chase model to an actual 60 m ship, then keep the lens above the ground.

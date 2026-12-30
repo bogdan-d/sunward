@@ -391,7 +391,7 @@ export class Stage {
     if (this.vessel) {
       this.vessel.root.visible = !!ship
       if (ship) {
-        this.vessel.update(ship, rig, headset, dt)
+        this.vessel.update(ship, this, dt)
         this.vessel.audio.update(ship, headset)
       } else if (this.vessel.audio.enabled) this.vessel.audio.close()
     }
@@ -488,6 +488,7 @@ export class Stage {
   /** Work out where everything is drawn. */
   place() {
     const { tt } = MakeTime(this.world.ut)
+    const partner = this.rig.binaryPartner
     const where = (id: BodyId) => this.world.get(id).position
     const separation = (a: Drawn, b: Drawn) => where(a.body.id).distanceTo(where(b.body.id)) / (a.body.radius + b.body.radius)
     // At low speeds an approaching planet can become a moon. Its radius and
@@ -509,6 +510,14 @@ export class Stage {
       if (parent && exists) {
         const host = this.get(parent)
         place(host)
+        // The shared-centre view needs the same units for both surfaces and
+        // their separation. Compression can put the barycentre inside Venus.
+        if (id === partner) {
+          const unit = host.size / host.body.radius
+          d.size = d.body.radius * unit
+          d.at.subVectors(position, where(parent)).multiplyScalar(unit).add(host.at)
+          return
+        }
         localPosition(d, host, d.at)
         return
       }
@@ -582,8 +591,10 @@ export class Stage {
         if (!gap || gap >= edge) continue
         close.push({ d, host, gap, radii: separation(d, host) })
       }
-      // A moon escaping during impact must not displace the colliding pair.
-      for (const { d, host, gap, radii } of close.sort((a, b) => a.radii - b.radii)) {
+      // Resolve contact first. Weight more distant passes by the smaller disc
+      // so stripped moons can't lock both planets into overlapping positions.
+      const priority = ({ radii, d, host }: typeof close[number]) => (radii - 1) / Math.min(d.size, host.size)
+      for (const { d, host, gap, radii } of close.sort((a, b) => priority(a) - priority(b))) {
         if (d.astray && host.astray) continue
         const axis = V.subVectors(where(d.body.id), where(host.body.id))
         const apart = this.scale.encounter(radii, gap, edge) * (d.size + host.size)
@@ -658,14 +669,18 @@ export class Stage {
 
   private updateViews(dt: number) {
     const { world, rig, show, eye } = this
+    const crossing = rig.ship?.wormhole?.progress ?? 0
+    // The full-screen section of the throat has no view of the local sky.
+    const tunnel = crossing > .17 && crossing < .68
     const tt = world.ut + 0.0008 // terrestrial time runs about 69 s ahead; close enough for the drift of a line
     const nearby = rig.ship?.reference.body.id ?? rig.roam?.nearest ?? rig.focus, focusSystem = this.get(nearby).body.parent ?? nearby
 
     const sun = this.get('sun')
     this.updateSun(dt)
+    if (tunnel) this.sun.group.visible = false
     if (this.transfer) this.transfer.points.visible = false
     const pair = world.sandbox?.binary
-    if (pair?.flowing) {
+    if (!tunnel && pair?.flowing) {
       const a = this.get(pair.donor.id), b = this.get(pair.receiver.id)
       const gap = a.rel.distanceTo(b.rel)
       if (Math.max(a.pixels, b.pixels) > 2 && gap > a.size + b.size && this.sight.has(b.rel, gap)) {
@@ -679,7 +694,7 @@ export class Stage {
     }
     for (const [id, star] of this.stars) {
       const d = this.get(id)
-      star.group.visible = this.exists(d) && this.sight.has(d.rel, star.reach(eye.distanceTo(d.rel), d.size))
+      star.group.visible = !tunnel && this.exists(d) && this.sight.has(d.rel, star.reach(eye.distanceTo(d.rel), d.size))
       star.group.position.copy(d.rel)
       if (star.group.visible) {
         const tide = world.sandbox?.stretch.get(id)
@@ -707,7 +722,7 @@ export class Stage {
       const strain = world.sandbox?.stretch.get(id)
       const ring = world.sandbox?.ringAt(id)
       const reach = Math.max(view.reach, strain ? 2.6 : 0, ring ? ring.outer / d.body.radius : 0)
-      view.group.visible = d.pixels > 0.4 && this.exists(d) && this.sight.has(d.rel, d.size * reach)
+      view.group.visible = !tunnel && d.pixels > 0.4 && this.exists(d) && this.sight.has(d.rel, d.size * reach)
       if (!view.group.visible) continue
       if (strain) {
         const axis = V.subVectors(this.get(strain.host).at, d.at).normalize()
@@ -734,7 +749,7 @@ export class Stage {
     if (rig.ship) this.vessel?.landscape.update(rig, rig.ship.ground ? this.planets.get(rig.ship.ground.host.body.id) : undefined, dt, show.clouds)
     this.streamTextures()
 
-    const obscured = rig.ship && this.vessel?.landscape.hidesStars
+    const obscured = tunnel || rig.ship && this.vessel?.landscape.hidesStars
     // Comet tails and markers normally draw after translucent objects.
     // Do not put them in front of an opaque daytime storm.
     this.markers.points.visible = !obscured
@@ -768,6 +783,10 @@ export class Stage {
     const width = eye.length()
     const near = 1 - smoothstep(width / this.get(nearby).size, 12, 60)
     const overview = !rig.roam && rig.focus === 'sun' && width > 200
+    const partner = rig.binaryPartner
+    const primary = this.get(rig.focus)
+    const binary = partner && this.get(partner)
+    this.markers.centre(show.orbits && binary ? V.copy(primary.rel).lerp(binary.rel, binary.body.gm! / (primary.body.gm! + binary.body.gm!)) : undefined)
     for (const d of this.drawn) {
       const { kind, parent, id } = d.body
       if (id === 'sun') continue
@@ -788,6 +807,7 @@ export class Stage {
         } else want = (kind === 'craft' ? 0.16 : 0.20) * (1 - 0.8 * near)
         if (id === this.hovered || (!rig.roam && id === rig.focus)) want = Math.max(want * 1.6, kind === 'moon' ? 0.5 : 0.45 * (1 - 0.55 * near))
         if (kind === 'guest') want = world.sandbox?.formation && id !== this.hovered && id !== rig.focus ? 0.24 : 0.8
+        if (binary && (d === primary || d === binary)) want = .72
         // a line that passes its body by would only confuse; those of spacecraft go astray with them
         if (kind === 'craft' ? world.sandbox : d.astray) want = 0
         if (this.gathering && kind !== 'planet') want = 0
@@ -796,13 +816,15 @@ export class Stage {
       p ??= this.addPath(id)
       p.opacity = damp(p.opacity, want, 6, dt)
       const centre = parent ? this.get(parent).rel : this.get(world.sandbox?.centreId ?? sun.body.id).rel
-      p.update(world, tt, this.scale, V.subVectors(d.rel, centre), d.rel, d.size, (id === this.hovered ? 2.4 : 1.5) * this.pixelScale.value, overview)
+      const companion = binary && (d === primary || d === binary) ? binary : undefined
+      const offset = companion ? V.subVectors(companion.rel, primary.rel) : V.subVectors(d.rel, centre)
+      p.update(world, tt, this.scale, offset, d.rel, d.size, (id === this.hovered ? 2.4 : 1.5) * this.pixelScale.value, overview, companion?.body.id)
     }
 
     this.belts.opacity.value = damp(this.belts.opacity.value, show.asteroids && !this.gathering ? 0.10 + 0.90 * smoothstep(width, 10, 110) : 0, 5, dt)
     this.belts.update(tt, world.sandbox)
     if (obscured) {
-      // The daytime dome is opaque. Avoid submitting both point catalogues behind it.
+      // Avoid submitting both point catalogues behind the opaque dome or tunnel.
       this.sky.group.visible = this.belts.points.visible = false
     }
     if (world.sandbox?.formation && show.asteroids && world.get('sun').exists) {

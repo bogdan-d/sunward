@@ -172,7 +172,7 @@ export function flightManual(app: App, closePanels: () => void) {
     }
     const hide = !guide.text || !!app.ship?.planning || !!app.ship?.planner
     if (strip.hidden !== hide) strip.hidden = hide
-    const hideIntro = busy || !inputs.settings.tips || !!app.ship?.weapons.selected
+    const hideIntro = busy || !inputs.settings.tips || !!app.ship?.weapons.selected || !!app.ship?.wormhole?.active
     if (intro.hidden !== hideIntro) intro.hidden = hideIntro
     if (hide) return
     const content = guide.heading + guide.text

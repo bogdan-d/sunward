@@ -18,7 +18,7 @@ export class ArcadeFlight {
   speed = 1
   active = false
   entering = false
-  facing = false
+  facing: false | 'target' | 'wormhole' = false
   leveling = false
   pitch = 0
   readonly velocity = new Vector3()
@@ -78,10 +78,12 @@ export class ArcadeFlight {
     this.pitch = tilted
   }
 
-  faceOnce() {
+  faceOnce(towards: 'target' | 'wormhole') {
     this.leveling = false
-    this.facing = true
-    this.turnRemaining = Math.PI
+    this.facing = towards
+    // A gate behind and above can take more than π in combined yaw and pitch,
+    // especially while the ship is still coasting at 100×.
+    this.turnRemaining = towards === 'wormhole' ? 2 * Math.PI : Math.PI
   }
 
   /** Bring the marker to the nose without rolling, even when it starts behind us. */
@@ -94,7 +96,7 @@ export class ArcadeFlight {
     const angle = Math.hypot(yaw, pitch)
     if (!to.lengthSq() || !angle) return true
     // At boost speed a fighter can circle faster than a comfortable headset turn.
-    // Bound a manual turn to half a revolution. Autopilot tracking stays continuous.
+    // Bound a manual turn. Autopilot tracking stays continuous.
     if (bearing && this.facing) {
       const step = Math.min(angle, dt * rate, this.turnRemaining)
       this.turnRemaining -= step

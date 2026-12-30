@@ -16,6 +16,7 @@ import type { Systems } from './systems.ts'
 import { Vessel } from './vessel.ts'
 import { World } from './world.ts'
 import { WEATHER } from './weather.ts'
+import { PORTS, routeOpen, Wormhole } from './wormhole.ts'
 
 function reserves(s: Systems) {
   const { simulation, shields, cooling, shield, energy, hull, kelvin, cutout } = s
@@ -58,6 +59,7 @@ export function saveFlight(ship: Ship) {
   return {
     version: 1, saved: Date.now(), title: ship.name + ' · ' + ship.reference.body.name,
     ut: world.ut, frame: world.sandbox?.snapshot(), origin: ship.lab.origin, exploration: exploration(ship),
+    wormhole: ship.wormhole?.snapshot(),
     ...pose(ship), target: ship.target.body.id, pinned: ship.pinned?.body.id,
     angular: ship.angular.toArray(), hold: ship.holdOffset.toArray(), clearance: ship.clearance,
     power, rate, assist, gear, headlights, landingLights, rotationAssist, external, finiteFuel, rockets,
@@ -140,6 +142,10 @@ export function readFlight(raw: unknown) {
   check(isBodyId(origin.home) && isBodyId(data.host) && isBodyId(data.target) && [1, 10, 100].includes(rate))
   check(['coast', 'damp', 'hold', 'orbit'].includes(assist) && bounded(power, 0, 100) && bounded(data.level, 0, 100))
   check(flags(gear, headlights, landingLights, rotationAssist, external, finiteFuel, rockets) && (!rockets || finiteFuel))
+  if (data.wormhole !== undefined) {
+    const { from, near, far } = data.wormhole
+    check(PORTS.includes(from) && vector(near) && unit(near) && vector(far) && unit(far))
+  }
   if (data.arcade !== undefined) {
     const { enabled, active, speed } = data.arcade
     check(flags(enabled, active) && speeds.some(n => n === speed))
@@ -215,6 +221,10 @@ export function resumeFlight(world: World, file: ReturnType<typeof readFlight>, 
     ship.headlights = d.headlights
     ship.landingLights = d.landingLights
     ship.rotationAssist = d.rotationAssist
+    if (d.wormhole) {
+      check(routeOpen(world))
+      ship.wormhole = new Wormhole(world, d.wormhole.from, false, d.wormhole)
+    }
     ship.external = d.external
     ship.drive.level = d.level
     ship.bodyClearance = d.clearance

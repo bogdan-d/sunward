@@ -12,9 +12,10 @@ export class Markers {
 
   constructor(pixelScale: IUniform<number>) {
     const g = new BufferGeometry()
-    this.position = new BufferAttribute(new Float32Array(BODIES.length * 3), 3).setUsage(DynamicDrawUsage)
-    this.strength = new BufferAttribute(new Float32Array(BODIES.length), 1).setUsage(DynamicDrawUsage)
-    const color = new BufferAttribute(new Float32Array(BODIES.length * 3), 3)
+    const count = BODIES.length + 1
+    this.position = new BufferAttribute(new Float32Array(count * 3), 3).setUsage(DynamicDrawUsage)
+    this.strength = new BufferAttribute(new Float32Array(count), 1).setUsage(DynamicDrawUsage)
+    const color = new BufferAttribute(new Float32Array(count * 3), 3)
     BODIES.forEach((b, i) => {
       const c = new Color(colorOf(b.id))
       color.setXYZ(i, c.r, c.g, c.b)
@@ -31,9 +32,19 @@ export class Markers {
           void main() {
             vColor = aColor * aStrength;
             gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-            gl_PointSize = aStrength > 0.0 ? (4.0 + 5.0 * aStrength) * uScale : 0.0;
+            gl_PointSize = aStrength < 0. ? 19.*uScale : aStrength > 0.0 ? (4.0 + 5.0 * aStrength) * uScale : 0.0;
+            if (aStrength < 0.) vColor = vec3(-1.);
           }`,
-        fragmentShader: `varying vec3 vColor; void main() { float r = length(gl_PointCoord * 2.0 - 1.0); if (r > 1.0) discard; gl_FragColor = vec4(vColor * (exp(-r * r * 9.0) * 1.9 + 0.10 * (1.0 - r)), 1.0); }`,
+        fragmentShader: `varying vec3 vColor;
+          void main() {
+            vec2 p = abs(gl_PointCoord * 2.0 - 1.0);
+            float r = length(p);
+            if (r > 1.0) discard;
+            if (vColor.r < 0.) {
+              float crosshair = max(1.-smoothstep(.05,.18,min(p.x,p.y)), 1.-smoothstep(.03,.16,abs(r-.55)));
+              gl_FragColor = vec4(vec3(1.,.72,.35) * crosshair,1.);
+            } else gl_FragColor = vec4(vColor * (exp(-r * r * 9.0) * 1.9 + 0.10 * (1.0 - r)), 1.0);
+          }`,
         ...additive,
       }),
     )
@@ -45,6 +56,11 @@ export class Markers {
     const i = this.index.get(id)!
     this.position.setXYZ(i, at.x, at.y, at.z)
     this.strength.setX(i, strength)
+  }
+
+  centre(at?: Vector3) {
+    if (at) this.position.setXYZ(BODIES.length, at.x, at.y, at.z)
+    this.strength.setX(BODIES.length, at ? -1 : 0)
   }
 
   flush() {

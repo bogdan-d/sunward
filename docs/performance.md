@@ -61,3 +61,16 @@ With the same paused date and Quest 3 profile, enter Asteria from the overview. 
 | Great Red Spot | 42 | 184,720 | 170,458 |
 
 An opaque daytime sky skips the star and asteroid catalogues, comet tails and distant markers. They return at altitude or at dusk. On the headset the cloud deck samples three depths per ray and the near rain field uses 4,200 instanced drops. Counts depend on viewing direction and terrain. Measure fill cost, resolution and frame pacing on a headset, especially over Jupiter and while flying through the cloud layer.
+
+## Wormhole crossing
+
+With the same stereo setup, choose **Systems → Wormholes → Earth to Saturn**. Keep the menu closed. These counts cover both eyes, starting after the jump to the entrance.
+
+| Forward cockpit view | Draws | Triangles | Points |
+| --- | ---: | ---: | ---: |
+| Approach at 2.4 s | 32 | 46,624 | 170,460 |
+| Tunnel at 8.5 s | 18 | 17,768 | 0 |
+| Emerging at 12.1 s | 40 | 35,072 | 170,460 |
+| Saturn orbit | 50 | 38,672 | 170,460 |
+
+Each eye sees the opposite planet through a shell that reuses the loaded maps. The headset draws one layer of filaments. When the shell is opaque, the renderer skips the local sky, distant planets and asteroid belts. Full-screen shading still costs GPU time. Check frame pacing on a physical headset at the rim and when the destination reappears.

@@ -250,6 +250,8 @@ export class PlanetView {
     return this.uniforms[this.body.id === 'earth' ? 'uClouds' : 'uMap']!.value
   }
 
+  get ringMap(): Texture | undefined { return this.uniforms.uRingMap?.value }
+
   private beneath?: Texture | null
 
   /** Use the radar or infrared surface beneath a permanent cloud cover, without changing the orbital view. */
@@ -344,6 +346,7 @@ export class PlanetView {
   }
 
   set cloudCover(v: number) { this.uniforms.uCloudCover!.value = v }
+  get cloudOpacity(): number { return this.uniforms.uCloudCover!.value * this.uniforms.uMoisture!.value }
   set cloudTurn(v: number) { this.uniforms.uCloudTurn!.value = v }
   get cloudTurn(): number { return this.uniforms.uCloudTurn!.value }
   set cloudSurvey(v: number) { this.uniforms.uSurvey!.value = v }

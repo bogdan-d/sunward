@@ -11,6 +11,8 @@ export interface Encounter {
   radius: number
   views: [label: string, eye: Position, centre?: Position | 'primary', framing?: 'fixed'][]
   cues?: [label: string, seconds: number, view?: number][]
+  /** Switch the model at the same instant, leaving the observer and playback alone. */
+  choices?: readonly string[]
 }
 
 export const ENCOUNTERS: Encounter[] = [
@@ -22,14 +24,16 @@ export const ENCOUNTERS: Encounter[] = [
   },
   {
     id: 'heart', title: 'The dark heart', duration: 32, loop: true, radius: 2.45,
-    description: 'Light bends around a black hole. The arch above the shadow is the far side of the disk. Look for its second image underneath. The jets and the speed of the gas are illustrative.',
+    description: 'The arch is the far side of the disk. Turn off the colour and brightness shifts to isolate the bending of light, then compare with straight rays. The clock is for an observer hovering here.',
+    choices: ['Full relativity', 'Lensing only', 'Straight rays'],
     views: [['Across the disk',[0,7,37]], ['Photon ring',[6,5,13]], ['Above the jets',[-6,35,7]]],
   },
   {
-    id: 'nursery', title: 'The stellar nursery', duration: 48, loop: true, radius: .075,
-    description: 'Fly through clouds of gas and dust to find newborn stars. The flat disks around them are places where planets could form.',
-    views: [['Clouds',[2,2,20],[0,0,-1]], ['Young disk',[.62,.76,3.65],undefined,'fixed'], ['Second star',[-4.8,3,-.9],[-4.6,2.1,-3.7],'fixed']],
-    cues: [['Passing shadow',36,1]],
+    id: 'nursery', title: 'The stellar nursery', duration: 48, radius: .075,
+    description: 'Watch a cloud contract and feed a newborn star. Compare cores at the same age. A rotating disk gathers around the star and jets escape through the poles.',
+    choices: ['Standard core', 'Dense core', 'Diffuse core'],
+    views: [['Core',[1,.5,10.5]], ['Young disk',[.62,.76,3.65],undefined,'fixed'], ['Second star',[-4.8,3,-.9],[-4.6,2.1,-3.7],'fixed'], ['Clouds',[2,2,20],[0,0,-1]]],
+    cues: [['Collapse',12,0], ['After 2,500 years',25,1], ['Passing shadow',36,2], ['Outflows',42,0]],
   },
   {
     id: 'magnetar', title: 'The magnetar', duration: 24, loop: true, radius: 1,
@@ -38,10 +42,11 @@ export const ENCOUNTERS: Encounter[] = [
     cues: [['First eruption',4.25,0], ['Second eruption',16.25,0]],
   },
   {
-    id: 'dance', title: 'The final dance', duration: 40, radius: 3,
-    description: 'Two neutron stars lose energy in gravitational waves. Watch their orbit shrink and the debris glow as new elements form.',
+    id: 'dance', title: 'The final dance', duration: 40, radius: 3.6,
+    description: 'Compare pairs of neutron stars by mass in Suns. Gravitational waves drain their orbit. The remnant and the glow of the ejecta are possible outcomes of each merger.',
     views: [['Binary',[2.6,8.5,10]], ['Along the orbit',[1,.3,11]], ['Ejecta',[3,12,32]]],
-    cues: [['Tidal arms',19.5,0], ['Contact',20,0], ['Jets',22,1], ['Kilonova',34,2]],
+    choices: ['1.4 + 1.4', '1.3 + 1.1', '1.9 + 1.5'],
+    cues: [['Tidal arms',19.5,0], ['Contact',20,0], ['Remnant',22,1], ['Kilonova',34,2]],
   },
   {
     id: 'orphan', title: 'The orphan world', duration: 48, loop: true, radius: 1,

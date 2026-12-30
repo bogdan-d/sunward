@@ -22,8 +22,8 @@ import { decks } from './decks.ts'
 import { DOOR } from '../sim/interior.ts'
 import { burnStatus } from '../ui/burn.ts'
 import { blastStatus, braking } from '../ui/systems.ts'
-import type { Rig } from './camera.ts'
-import type { Headset } from './headset.ts'
+import type { Stage } from './stage.ts'
+import { Passage } from './wormhole.ts'
 import { Helmet } from './helmet.ts'
 import { FieldMap } from './field-map.ts'
 import { Landscape } from './landscape.ts'
@@ -50,12 +50,15 @@ function instruments(board: Board, ship: Ship, throttle: number) {
     ? ship.ground.height : ship.altitude))
   const pin = ship.waypoint
   const craft = ship.docking?.target ?? ship.contact
-  const range = craft ? distance(craft.range(ship)) : pin && ground ? distance(pin.range(ground)) : distance(position.distanceTo(target.position))
-  const destination = craft ? 'NAV   /   ' + craft.name.toUpperCase()
+  const gate = ship.wormhole
+  const range = gate?.active ? gate.progress > 0 ? Math.floor(gate.progress * 100) + '%'
+    : distance(Math.max(0, relative.subVectors(position, gate.near.host.position).distanceTo(gate.near.offset) - gate.near.radius))
+    : craft ? distance(craft.range(ship)) : pin && ground ? distance(pin.range(ground)) : distance(position.distanceTo(target.position))
+  const destination = gate?.active ? 'WORMHOLE   /   ' + gate.far.host.body.name.toUpperCase() : craft ? 'NAV   /   ' + craft.name.toUpperCase()
     : pin ? 'SITE   /   ' + (pin.hazard || pin.name || target.body.name).toUpperCase() : 'NAV   /   ' + target.body.name.toUpperCase()
   const alert = danger && danger.seconds < 120
   const drag = ship.systems.simulation && ship.systems.space.density > 0
-  const state = ship.planner ? 'SURVEY' : ship.paused ? 'PAUSED' : ship.systems.offline ? 'OFFLINE' : ship.jumpTime ? 'JUMP' : ship.impact ? 'CONTACT'
+  const state = ship.planner ? 'SURVEY' : ship.paused ? 'PAUSED' : ship.systems.offline ? 'OFFLINE' : gate?.active ? 'TRANSIT' : ship.jumpTime ? 'JUMP' : ship.impact ? 'CONTACT'
     : ship.moored ? 'DOCKED' : ship.landed ? 'LANDED' : ship.burn ? ship.burn.delay ? 'ARMED' : 'BURN' : ship.docking ? ship.docking.phase.toUpperCase() : ship.autopilot ? ship.autopilot.phase.toUpperCase()
     : drive.active ? 'WARP' : ship.brake ? 'BRAKING' : ship.hovering ? 'HOVER'
     : ship.arcade.active ? ship.arcade.dodging ? 'DODGE' : ship.boost ? 'BOOST' : !v ? 'HOLDING' : ship.thrust.lengthSq() ? 'CRUISE' : 'SLOWING'
@@ -65,7 +68,7 @@ function instruments(board: Board, ship: Ship, throttle: number) {
   const issue = ship.alert?.toUpperCase() ?? 'DRIVES OFFLINE'
   const blast = blastStatus(ship)
   const power = Math.round(throttle * 16)
-  const message = ship.impact ? ship.rockets ? 'Reset flight in Lab' : 'Jump to recover' : ship.jumpTime ? target.body.gm ? 'Orbit insertion' : 'Rendezvous'
+  const message = gate?.active ? gate.status : ship.impact ? ship.rockets ? 'Reset flight in Lab' : 'Jump to recover' : ship.jumpTime ? target.body.gm ? 'Orbit insertion' : 'Rendezvous'
     : ship.systems.warning || ship.systems.offline ? ship.systems.status
     : ship.moored ? ship.missions.receipt || blast || 'Station services · Ops'
     : ship.landed ? ship.missions.objective || blast || 'Touchdown · Engines idle'
@@ -220,6 +223,7 @@ export class Starship {
   private readonly course = locator('course')
   private readonly nose = locator('nose')
   private readonly jump = corridor()
+  private passage?: Passage
   private readonly panel: Board
   private readonly display: Board
   private readonly systems: Board
@@ -253,7 +257,8 @@ export class Starship {
       mesh.material.depthTest = mesh.material.depthWrite = true
     }
     mesh.rotation.x = 0.37
-    this.jump.renderOrder = 20
+    this.jets.renderOrder = 22
+    this.nav.renderOrder = this.course.renderOrder = this.nose.renderOrder = 25
     this.nose.position.z = -5
     this.decks = decks(renderer, this.helm.material)
     this.cabin.add(this.helm, mesh, this.arms.root, this.decks.root)
@@ -273,7 +278,8 @@ export class Starship {
     return this.chart.hit(this.systems, at, ahead, touch)
   }
 
-  update(pilot: Ship, rig: Rig, headset: Headset, dt: number) {
+  update(pilot: Ship, stage: Stage, dt: number) {
+    const { rig, headset } = stage
     const vr = headset.on
     const device = vr ? headset.hands.some(h => h.source.hand) ? 'hand' : 'controller' : FINGERS ? 'touch' : 'keyboard'
     this.guide.tick(pilot, dt, device)
@@ -462,12 +468,13 @@ export class Starship {
     const ratio = vr ? 1 : Math.min(1, aspect / 1.6)
     const portrait = !vr && aspect < 0.78
     const size = portrait ? Math.min(1, aspect * 1.65) : ratio
-    display.mesh.visible = !pilot.interior && !pilot.planner && pilot.instruments && helm.visible && !(portrait && (pilot.chart || pilot.weapons.selected))
+    const transit = pilot.wormhole?.active
+    display.mesh.visible = !transit && !pilot.interior && !pilot.planner && pilot.instruments && helm.visible && !(portrait && (pilot.chart || pilot.weapons.selected))
     display.mesh.scale.setScalar(size)
     display.mesh.rotation.y = portrait ? 0 : 0.38
     display.mesh.position.set(portrait ? 0 : -0.716 * ratio, -0.024, -0.984)
     const { chart, systems } = this
-    systems.mesh.visible = !pilot.interior && !pilot.planner && pilot.chart && helm.visible && !(portrait && pilot.weapons.selected)
+    systems.mesh.visible = !transit && !pilot.interior && !pilot.planner && pilot.chart && helm.visible && !(portrait && pilot.weapons.selected)
     chart.lab = pilot.lab.open
     // Leave the in-reach chart and Lab interactive when a pilot calls them up in combat.
     const close = vr && pilot.chartClose && pilot.controls
@@ -502,10 +509,17 @@ export class Starship {
     }
 
     if (!pilot.paused) this.travel += dt * cruise
-    jump.visible = !pilot.planner && (!!pilot.jumpTime || !!cruise)
+    if (pilot.wormhole && !this.passage) {
+      this.passage = new Passage()
+      root.add(this.passage.mesh)
+      // Start linking during the departure fade, a second before the mouth appears.
+      if (stage.renderer.extensions.has('KHR_parallel_shader_compile')) void stage.renderer.compileAsync(this.passage.mesh, rig.camera)
+    }
+    this.passage?.update(pilot, stage, this.time)
+    jump.visible = !transit && !pilot.planner && (!!pilot.jumpTime || !!cruise)
     jump.material.uniforms.time!.value = pilot.jumpTime || this.travel
     jump.material.uniforms.cruise!.value = cruise
-    jump.renderOrder = cruise ? -1 : 20
+    jump.renderOrder = cruise ? -1 : 22
     nav.visible = !pilot.weapons.selected && !pilot.interior && !pilot.planner && !pilot.jumpTime && !pilot.impact && !pilot.secured
     this.nose.visible = nav.visible && !pilot.external
     const tracked = pilot.docking?.target ?? pilot.contact
@@ -518,7 +532,6 @@ export class Starship {
     nav.material.uniforms.edge!.value = away
     nav.rotation.z = away ? Math.atan2(dir.y, dir.x) : 0
     nav.material.depthTest = !pin
-    nav.renderOrder = pin ? 25 : 0
     const scale = 3 / Math.max(1e-8, edge, -dir.z)
     nav.position.set(dir.x * scale, dir.y * scale, -3)
     // A crossed ring marks the opposite direction when the ship flies backwards.

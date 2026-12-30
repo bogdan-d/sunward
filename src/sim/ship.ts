@@ -24,6 +24,7 @@ import { Survey } from './survey.ts'
 import { Missions } from './missions.ts'
 import { Burn, BurnPlan } from './burn.ts'
 import { arrivalRange, WarpDrive } from './warp.ts'
+import { routeOpen, Wormhole, type Port } from './wormhole.ts'
 import { ArcadeFlight } from './arcade.ts'
 import { flightReadings, type FlightReadings } from './navigation.ts'
 
@@ -94,7 +95,7 @@ export class Ship {
   }
 
   centerView() {
-    this.angles.set(this.external ? -0.36 : 0, 0, 0)
+    this.angles.set(this.external ? this.wormhole ? -.16 : -.36 : 0, 0, 0)
     this.viewDistance = 3.2
     this.inspecting = false
   }
@@ -236,12 +237,13 @@ export class Ship {
     this.refresh = 0
   }
 
-  faceTarget() {
+  faceTarget(towards: 'target' | 'wormhole' = 'target') {
+    if (towards === 'wormhole' && !this.canFaceWormhole) return
     if (!this.manualArcade || this.paused || this.interior || this.planning || this.planner) return
     if (this.weapons.survival?.recovery) return
     this.command(null)
     this.weapons.tracking = false
-    this.arcade.faceOnce()
+    this.arcade.faceOnce(towards)
   }
 
   levelFlight() {
@@ -267,6 +269,40 @@ export class Ship {
   get name() { return this.mothership ? 'Kestrel' : 'Asteria' }
   get hullMetres() { return this.mothership ? 2.65 : 17.5 }
   get jumpingTo() { return this.pass?.route.title ?? this.jumpPort?.name ?? this.target.body.name }
+  wormhole?: Wormhole
+
+  get canOpenWormhole() {
+    return this.canJump && !this.weapons.drill && !this.planning && !this.planner && !this.preparing && routeOpen(this.world)
+  }
+
+  get canFaceWormhole() {
+    return !!this.wormhole && !this.paused && this.manualArcade && this.canOpenWormhole
+  }
+
+  openWormhole(from: Port, guided = true) {
+    if (!this.canOpenWormhole) return
+    this.target = this.world.get(from)
+    this.site = null
+    this.jump()
+    this.wormhole = new Wormhole(this.world, from, guided)
+    this.centerView()
+  }
+
+  finishWormhole() {
+    if (!this.wormhole || this.jumpTime && !this.wormhole.active) return
+    const paused = this.paused
+    if (this.wormhole.active) this.crossWormhole(this.wormhole, this.wormhole.remaining)
+    this.wormhole = undefined
+    this.paused = paused
+  }
+
+  private crossWormhole(gate: Wormhole, dt: number) {
+    gate.advance(this, dt, to => {
+      this.target = to
+      this.orbit()
+    })
+    this.jumpTime = gate.active ? this.jumpTime + dt : 0
+  }
 
   get trafficRange() {
     let range = this.mothership && !this.mothership.lost ? this.mothership.range(this) : Infinity
@@ -796,6 +832,10 @@ export class Ship {
 
   private finishJump() {
     this.jumpTime = 0
+    if (this.wormhole?.guided) {
+      this.wormhole.time = 0
+      this.jumpTime = .001
+    } else if (this.wormhole && this.arcadeMode) this.arcade.hold()
     if (this.pass && !this.arcade.active && this.pass.route.title !== 'Earth reentry') {
       if (this.ground && this.ground.height < 30) this.hover()
       else this.setAssist('hold')
@@ -819,6 +859,7 @@ export class Ship {
   jump(port?: Vessel) {
     if (!this.canJump || port?.lost) return
     this.pass = undefined
+    this.wormhole = undefined
     this.weapons.safe()
     if (port !== this.contact) this.contact = undefined
     this.survey.cancel()
@@ -854,6 +895,7 @@ export class Ship {
     this.assist = 'coast'
     this.trainingJump = undefined
     this.pass = undefined
+    this.wormhole = undefined
     this.jumpTime = 0
     this.external = false
     this.orbit()
@@ -1067,6 +1109,7 @@ export class Ship {
     this.refresh -= dt
     this.lab.tick(dt)
     if (this.jumpTime) {
+      if (this.wormhole?.active) return this.crossWormhole(this.wormhole, dt)
       const elapsed = this.jumpTime + dt
       if (this.jumpTime < 1 && elapsed >= 1) {
         const port = this.jumpPort
@@ -1075,7 +1118,10 @@ export class Ship {
           if (this.impact || this.systems.lost) this.systems.restore()
           port.place(this, port.standoff)
           this.transfer(port.host)
-        } else this.orbit()
+        } else {
+          this.orbit()
+          this.wormhole?.place(this, false)
+        }
       }
       if (elapsed >= 2) this.finishJump()
       else this.jumpTime = elapsed
@@ -1148,7 +1194,11 @@ export class Ship {
       if (ahead.set(0, 0, -1).applyQuaternion(this.attitude).dot(bearing) > 0.866 * bearing.length())
         this.arcade.face(this, dt, headset ? 0.38 : 0.82, bearing)
     }
-    if (arcade && this.arcade.facing) this.arcade.facing = !this.arcade.face(this, dt, headset ? 1 : 4)
+    if (arcade && this.arcade.facing) {
+      const portal = this.arcade.facing === 'wormhole', near = this.wormhole?.near
+      const bearing = portal && near ? ahead.subVectors(near.host.position, this.position).add(near.offset) : undefined
+      if (portal && !near || this.arcade.face(this, dt, headset ? 1 : 4, bearing)) this.arcade.facing = false
+    }
     if (arcade && this.arcade.leveling) this.arcade.level(this, dt, headset)
     // Leave an untouched orbit or lab trajectory alone until the first manual translation.
     const moving = arcade && (this.arcade.active || this.thrust.lengthSq() > 0 || this.brake || accelerating)
@@ -1240,5 +1290,15 @@ export class Ship {
     this.missions.lock(this, dt)
     if (this.secured) this.survey.cancel()
     else this.survey.step(this, dt)
+    const gate = this.wormhole
+    if (gate) {
+      if (!routeOpen(world) || this.impact || this.secured || this.rockets) this.wormhole = undefined
+      else if (!cruising && !systems.offline && !this.interior && !this.weapons.drill &&
+        gate.crosses(this, this.previous.get(gate.near.host)!)) {
+        this.jump()
+        this.wormhole = gate
+        gate.enter()
+      }
+    }
   }
 }

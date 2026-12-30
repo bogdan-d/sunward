@@ -1,5 +1,32 @@
 import { expect, test } from 'bun:test'
-import { lobeRadius, outflowAge, shadowPhase } from '../src/sim/nebula.ts'
+import { coreAt, lobeRadius, outflowAge, shadowPhase } from '../src/sim/nebula.ts'
+
+test('a larger core at fixed mass and rim speed falls later and circularises farther out', () => {
+  const normal = coreAt(48), dense = coreAt(48, 1), diffuse = coreAt(48, 2)
+  expect(dense.radius).toBeLessThan(normal.radius)
+  expect(diffuse.radius).toBeGreaterThan(normal.radius)
+  for (const core of [normal, dense, diffuse]) {
+    // Free fall takes half a Kepler period on a radial orbit of semimajor axis R/2.
+    expect(core.freeFall).toBeCloseTo(0.5 * Math.sqrt((core.radius / 2) ** 3 / 0.2), 6)
+    const angularMomentum = 2 * Math.PI * Math.sqrt(0.2 * core.disk)
+    expect(angularMomentum / core.radius).toBeCloseTo(0.095, 6)
+  }
+})
+
+test('the 48-second history separates flattening, protostar light and clearing for every core', () => {
+  for (const choice of [0, 1, 2]) {
+    const at = (seconds: number) => coreAt(seconds, choice)
+    const start = at(0), birth = start.freeFall / 100
+    expect(at(-1)).toEqual(start)
+    expect(start.disk).toBe(0)
+    expect(at(birth - 1).disk).toBeGreaterThan(0)
+    expect(at(birth - 1).light).toBe(0)
+    expect(at(birth + 0.5).light).toBeGreaterThan(0)
+    expect(at(birth + 0.5).wind).toBe(0)
+    expect(at(48).wind).toBe(1)
+    expect(at(90)).toEqual(at(48))
+  }
+})
 
 test('the disk shadow stays continuous when seeking across the loop in either direction', () => {
   for (const seconds of [-12, 0, 7.5, 47.99]) {

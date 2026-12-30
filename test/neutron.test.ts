@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { Vector3 } from 'three'
-import { danceAt, dipole, FLARES, magnetarAt, orbitalPhase, pulsarAt } from '../src/sim/neutron.ts'
+import { ENCOUNTERS } from '../src/data/encounters.ts'
+import { BINARIES, danceAt, dipole, FLARES, magnetarAt, orbitalPhase, pulsarAt, RADIUS } from '../src/sim/neutron.ts'
 
 test('a pulse requires the observer to be in one of the moving cones', () => {
   const eye = new Vector3(0, 5, 5 * Math.sqrt(3))
@@ -50,4 +51,39 @@ test('quadrupole decay chirps at twice the orbital frequency and stops at surfac
   expect(danceAt(26).spread).toBeLessThan(danceAt(37).spread)
   expect(danceAt(26).red).toBeLessThan(danceAt(37).red)
   expect(danceAt(60)).toEqual(danceAt(40))
+})
+
+test('all pairs orbit the barycentre and chirp on the same clock up to contact', () => {
+  const rate = 0.018349354 / 20
+  const boundary = ENCOUNTERS.find(e => e.id === 'dance')!.radius
+  for (const pair of BINARIES) {
+    const start = danceAt(0, pair)
+    expect(Math.max(Math.abs(start.first), Math.abs(start.second)) / RADIUS + 1).toBeLessThanOrEqual(boundary)
+    const plunge = danceAt(19.5, pair), contact = danceAt(20, pair)
+    expect(plunge.first - plunge.second).toBeCloseTo(plunge.km, 10)
+    expect(pair.a * plunge.first + pair.b * plunge.second).toBeCloseTo(0, 10)
+    expect(contact.km).toBe(24)
+    expect(contact.hz).toBeGreaterThan(plunge.hz)
+    const radians = (orbitalPhase(19.5001, pair) - orbitalPhase(19.4999, pair)) / 2e-4
+    expect(radians / Math.PI / rate).toBeCloseTo(plunge.hz, 3)
+  }
+  expect(danceAt(0, BINARIES[1]).km).toBeLessThan(48)
+  expect(danceAt(0, BINARIES[2]).km).toBeGreaterThan(48)
+})
+
+test('the three remnant histories give distinct ejecta light curves at the same age', () => {
+  const [delayed, survivor, prompt] = BINARIES
+  expect(danceAt(22, prompt).collapse).toBe(1)
+  expect(danceAt(22, delayed).collapse).toBe(0)
+  expect(danceAt(24, delayed).collapse).toBe(1)
+  expect(danceAt(40, survivor).collapse).toBe(0)
+
+  const normal = danceAt(34, delayed), bright = danceAt(34, survivor), faint = danceAt(34, prompt)
+  expect(normal.days).toBe(5)
+  expect(bright.luminosity).toBeGreaterThan(normal.luminosity)
+  expect(normal.luminosity).toBeGreaterThan(faint.luminosity)
+  expect(faint.luminosity).toBeGreaterThan(0)
+  expect(bright.red).toBeLessThan(normal.red)
+  expect(danceAt(26, prompt).red).toBeGreaterThan(danceAt(26, delayed).red)
+  expect(danceAt(40, survivor).luminosity).toBeLessThan(bright.luminosity)
 })

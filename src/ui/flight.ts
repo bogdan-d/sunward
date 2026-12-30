@@ -6,7 +6,7 @@ import { COMMANDS } from '../sim/autopilot.ts'
 import { G } from '../sim/propulsion.ts'
 import { speeds } from '../sim/arcade.ts'
 import { warpSpeed } from '../sim/warp.ts'
-import { blastStatus, braking, flightConditions, flyPass, passHint, systemHint, telemetry, weatherLabel } from './systems.ts'
+import { blastStatus, braking, CROSSINGS, endCrossing, flightConditions, flyPass, passHint, systemHint, telemetry, weatherLabel, wormholeHint } from './systems.ts'
 import { canFlyPass, PASSES } from '../sim/weather.ts'
 import { burnEditor, burnStatus } from './burn.ts'
 import { landingPicker } from './sites.ts'
@@ -164,15 +164,32 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
   const flightHelp = h('p')
   const flights = h('fieldset', { hidden: true },
     h('legend', {}, 'Choose a flight'), ...routes, flightHelp)
+  const crossings = CROSSINGS.map(({ title, from, guided }) => action(title, guided ? 'Guided crossing' : 'Fly through the wormhole yourself', () => {
+    if (!app.ship?.canOpenWormhole) return
+    app.ship.openWormhole(from, guided)
+    show()
+  }))
+  const end = action('Close wormhole', 'End this route', () => { app.ship?.finishWormhole(); show() })
+  const align = action('Face wormhole', 'Turn toward the nearby opening without thrusting', () => { app.ship?.faceTarget('wormhole'); show() })
+  const wormholeHelp = h('p')
+  const wormholes = h('fieldset', { hidden: true }, h('legend', {}, 'Wormhole routes'), ...crossings, align, end, wormholeHelp)
+  const wormholeMenu = action('Wormholes', 'Open a fictional passage between Earth and Saturn', () => {
+    flights.hidden = true
+    weatherMenu.setAttribute('aria-expanded', 'false')
+    wormholes.hidden = !wormholes.hidden
+    wormholeMenu.setAttribute('aria-expanded', String(!wormholes.hidden))
+  })
   const weatherMenu = action('Weather flights', 'Jump to an atmospheric flight', () => {
     if (app.ship?.preparing) return app.ship.cancelPass()
+    wormholes.hidden = true
+    wormholeMenu.setAttribute('aria-expanded', 'false')
     flights.hidden = !flights.hidden
     weatherMenu.setAttribute('aria-expanded', String(!flights.hidden))
   })
   const field = action('Vesta fly-through', 'Jump into a practice asteroid field', () => app.ship?.flyField())
   const summary = h('output'), sensors = h('dl'), description = h('p')
   const systems = h('aside', { class: 'helm orders engineering', hidden: true, attr: { 'aria-label': 'Ship systems' } },
-    summary, h('fieldset', {}, h('legend', {}, 'Atmosphere'), weatherMenu, weather), flights,
+    summary, h('fieldset', {}, h('legend', {}, 'Explore'), weatherMenu, wormholeMenu, weather), flights, wormholes,
     h('fieldset', {}, h('legend', {}, 'Flight mode'), explore, simulate, fuel, rocket, refill, transfer), description, sensors,
     h('fieldset', {}, h('legend', {}, 'Surface'), headlights, landingLights),
     h('fieldset', {}, h('legend', {}, 'Engineering'), shields, cooling, field))
@@ -373,7 +390,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
     if (rate.disabled !== drive.active) rate.disabled = drive.active
     const landing = ship.autopilot?.command === 'Land'
     const recovery = ship.rockets ? 'Reset flight in Lab' : 'Jump to return to orbit'
-    const state = ship.paused ? (ship.interior ? '' : 'Flight paused') : ship.jumpTime ? 'Jump   /   ' + ship.jumpingTo : ship.impact ? 'Contact with ' + ship.impact.body.name + ' · ' + recovery : s.warning || s.offline ? s.status : ship.lab.message ||
+    const state = ship.paused ? (ship.interior ? '' : 'Flight paused') : ship.wormhole?.active ? ship.wormhole.status : ship.jumpTime ? 'Jump   /   ' + ship.jumpingTo : ship.impact ? 'Contact with ' + ship.impact.body.name + ' · ' + recovery : s.warning || s.offline ? s.status : ship.lab.message ||
       (ship.moored ? ship.missions.receipt || 'Docked · ' + ship.moored.name + ' · Ops for services' : '') ||
       (ship.docking?.manual ? portGuide(ship) : ship.docking ? ship.docking.phase + ' · ' + ship.docking.target.name + ' · ' + distance(ship.docking.target.range(ship)) : '') ||
       (ship.burn ? burnStatus(ship.burn) : '') ||
@@ -403,6 +420,11 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
       weather.hidden = !id
       if (id) weather.textContent = weatherLabel(ship) + ' · ' + ship.weather[id]
       routes.forEach((b, i) => { b.disabled = !!ship.preparing || !canFlyPass(ship, PASSES[i]!) })
+      crossings.forEach(b => { b.disabled = !ship.canOpenWormhole })
+      align.hidden = !ship.canFaceWormhole
+      end.hidden = !ship.wormhole || !!ship.jumpTime && !ship.wormhole.active
+      end.textContent = endCrossing(ship)
+      if (wormholeHelp.textContent !== wormholeHint(ship)) wormholeHelp.textContent = wormholeHint(ship)
       if (flightHelp.textContent !== passHint(ship)) flightHelp.textContent = passHint(ship)
       mark(shields, s.shields)
       mark(cooling, s.cooling)
