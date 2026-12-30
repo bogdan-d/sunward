@@ -1,4 +1,7 @@
 uniform sampler2D uMap;
+uniform sampler2D uOceanMap;
+uniform vec3 uZenith;
+uniform float uOcean, uWaveBlur, uStorm, uFlash;
 uniform vec3 uAnchor, uSun, uLight, uViewer, uTint, uHaze;
 uniform vec4 uTile;
 uniform float uFade, uShadow, uAir, uFog, uDust, uTime;
@@ -34,6 +37,33 @@ float surfaceNoise(vec3 p, float frequency) {
 #endif
 }
 
+// Wind bends each train into short ridges. The axes give whole cycles across a 4096 m
+// tile, so replacing the mesh changes neither phase nor the noise breaking up the crests.
+vec4 wave(vec3 p, float pixel, vec3 axis, float frequency, float rate) {
+  float cells = pixel * frequency;
+  if (cells >= .24) return vec4(0.);
+  vec3 direction = normalize(axis);
+  float drift = rate * uTime;
+  float gust = surfaceNoise(p - direction * (.09 * drift / frequency), frequency);
+  float phase = 6.2831853 * fract(dot(p,axis)*frequency) - drift + 3.2*gust;
+  float crest = sin(phase);
+  vec3 slope = direction * cos(phase) * (1. + .42*crest);
+  return vec4(slope, crest) * (1.-smoothstep(.055,.24,cells));
+}
+
+// Sum slopes instead of displacing the surface. Radar and the landing gear still meet sea level.
+vec4 swells(vec3 p, float pixel) {
+  vec4 sea = wave(p,pixel,vec3(.875,.25,-.375),1./128.,.69);
+  sea += .78 * wave(p,pixel,vec3(.25,-.625,-.75),1./32.,1.38);
+  sea += .67 * wave(p,pixel,vec3(.75,.625,-.125),1./8.,2.74);
+  sea += .51 * wave(p,pixel,vec3(.625,-.125,-.75),.5,5.48);
+  sea += .39 * wave(p,pixel,vec3(-.25,.875,-.5),2.,11.);
+#ifndef LEAN
+  sea += .26 * wave(p,pixel,vec3(.875,.125,.5),8.,22.);
+#endif
+  return sea;
+}
+
 // Shadow of the forward deck, keel and twin engine booms cast onto the actual topography.
 float silhouette(vec3 p) {
   vec3 light = uToHull * uSun;
@@ -65,22 +95,28 @@ void main() {
   vec3 albedo = texture2D(uMap, uv).rgb;
   vec3 view = vPosition - uViewer;
   float range = length(view);
+  float water = 0.;
+  if (uOcean > 0. && range < 36.) {
+    // Heights.at starts cells at sample centres, north first. Never filter into a land cell.
+    vec2 cell = vec2(uv.x,1.-uv.y) - .5/vec2(textureSize(uOceanMap,0));
+    water = textureLod(uOceanMap,cell,0.).r * uOcean * (1.-smoothstep(14.,36.,range));
+  }
   float close = 1. - smoothstep(0., 11., range);
   vec3 n = normalize(vNormal);
   float facing = dot(up,uSun);
   float slope = 1. - clamp(dot(n,up),0.,1.);
   vec3 sand = mix(albedo, uTint, .48 * close);
   vec3 emission = vec3(0.);
-  if (range > .06 && range < 420.) {
+  if (water < 1. && range > .06 && range < 420.) {
     vec3 hills = (uAnchor + vPosition) * .17;
     float beds = noise(hills) + .47 * noise(hills*4. + 2.8);
     sand *= 1. + beds * .25 * smoothstep(.06,3.,range) * (1.-smoothstep(80.,420.,range));
   }
-  if (range < 16.) {
-    // Surface coordinates are in metres relative to a nearby origin to keep fine grain stable.
-    vec3 p = vPosition * 1000. + uTile.xyz;
-    vec3 dx = dFdx(p), dy = dFdy(p);
-    float pixel = max(length(dx),length(dy));
+  // Measure the footprint before branching at a shoreline. Offsets are in metres.
+  vec3 p = vPosition * 1000. + uTile.xyz;
+  vec3 dx = dFdx(vPosition)*1000., dy = dFdy(vPosition)*1000.;
+  float pixel = max(length(dx),length(dy));
+  if (water < 1. && range < 16.) {
     float ridge = surfaceNoise(p, 1./32.) * (1.-smoothstep(8.,30.,pixel));
     float strata = pixel<3. ? surfaceNoise(p + 16.4, .25) * (1.-smoothstep(.65,3.,pixel)) : 0.;
     float grit = pixel<.4 ? surfaceNoise(p + vec3(3.5,6.5,.15), 2.) * (1.-smoothstep(.08,.4,pixel)) : 0.;
@@ -123,6 +159,16 @@ void main() {
     vec3 gradient = (dFdx(relief)*tx+dFdy(relief)*ty) * sign(det) / max(.0000001,abs(det));
     n = normalize(n-clamp(gradient,vec3(-.44),vec3(.44))*(1.-smoothstep(.5,4.,pixel)));
   }
+  float foam = 0.;
+  if (water > 0.) {
+    pixel = max(pixel,uWaveBlur);
+    vec4 sea = swells(p,pixel);
+    vec3 tilt = sea.xyz - up*dot(up,sea.xyz);
+    n = normalize(mix(n,up - tilt*(.088+.087*uStorm),water));
+    foam = smoothstep(2.42-.7*uStorm,3.2-.55*uStorm,sea.w);
+    vec3 deep = vec3(.003,.042,.076) * (1.+.14*sea.w);
+    sand = mix(sand,mix(deep,vec3(.65,.8,.82),foam),water);
+  }
   float lit = smoothstep(-.04,.025,facing);
   float sun = max(dot(n,uSun), 0.) * lit;
   if (uShadow > 0. && range < 16.) sun *= 1. - .94*uShadow*silhouette(vPosition);
@@ -145,6 +191,21 @@ void main() {
   ambient += uHaze * uAir * (.15+.27*uDust);
   float contrast = .99 + .34 * (1. - clamp(-dot(n,normalize(view)),0.,1.));
   vec3 color = emission + sand*(ambient + uLight*sun*contrast + lamps(vPosition,n));
+  if (water > 0.) {
+    vec3 ray = normalize(view);
+    vec3 reflected = reflect(ray,n);
+    float mu = clamp(-dot(n,ray),0.,1.);
+    float fresnel = .022 + .89*pow(1.-mu,5.);
+    float h = max(0.,dot(reflected,up));
+    vec3 sky = mix(uZenith,uHaze,exp(-4.2*h)) * uAir;
+    sky += vec3(.56,.71,1.) * uFlash;
+    // Broaden the solar reflection as chop falls below the pixel footprint.
+    float gloss = mix(920.,230.,smoothstep(.03,2.,pixel)) / (1.+1.8*uStorm);
+    float glitter = pow(clamp(dot(reflected,uSun),0.,1.),gloss);
+    float clear = water * (1.-foam);
+    color = mix(color,sky,fresnel*clear);
+    color += uLight * sun * glitter * clear * (.24+.0026*gloss) * (1.+5.*fresnel);
+  }
   if (uIce && lit>0.) {
     vec3 reflected = reflect(normalize(view),n);
     color += uLight * (.32*pow(max(0.,dot(reflected,uSun)),38.)+.08*pow(1.-clamp(-dot(n,normalize(view)),0.,1.),4.)) * sun;

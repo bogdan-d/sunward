@@ -3,7 +3,8 @@ import type { Ship } from './ship.ts'
 import type { State } from './world.ts'
 import type { Vessel } from './vessel.ts'
 import { LIGHT_SPEED } from './relativity.ts'
-import { surfaceMotion } from './hazards.ts'
+import { airAltitude, densityAt, surfaceMotion } from './hazards.ts'
+import { cloudRadius, oblateClouds, stormAt, variableWeather } from './weather.ts'
 
 export const speeds = [0.25, 0.5, 1, 2, 4] as const
 const right = new Vector3(1, 0, 0), rotation = new Quaternion()
@@ -16,6 +17,7 @@ export class ArcadeFlight {
   enabled = false
   speed = 1
   active = false
+  entering = false
   facing = false
   leveling = false
   pitch = 0
@@ -27,6 +29,7 @@ export class ArcadeFlight {
   private readonly offset = new Vector3()
   private frame?: State | Vessel
   private rotating = false
+  private gustPhase = 0
 
   get load() { return Math.min(1, this.travel.length() * 0.58) }
   get dodging() { return this.kick > 0 }
@@ -34,6 +37,8 @@ export class ArcadeFlight {
   /** Keyboard taps can begin and end between animation frames. */
   dodge(ship: Ship) {
     if (this.boosting || ship.brake || ship.paused) return
+    this.entering = false
+    ship.cancelPass()
     this.travel.copy(ship.thrust)
     if (!this.travel.lengthSq()) this.travel.z = -1
     this.travel.applyQuaternion(ship.attitude).setLength(3.6)
@@ -49,7 +54,7 @@ export class ArcadeFlight {
   }
 
   halt() {
-    this.facing = this.leveling = false
+    this.facing = this.leveling = this.entering = false
     this.brake()
   }
 
@@ -121,7 +126,8 @@ export class ArcadeFlight {
     for (const s of ship.world.states) {
       if (!s.exists) continue
       // Warp's stand-off radius can enclose an entire black-hole encounter.
-      const d = s === ground?.host ? ground.height : position.distanceTo(s.position) - s.body.radius
+      const offset = away.subVectors(position, s.position)
+      const d = s === ground?.host ? ground.height : offset.length() - cloudRadius(s, offset)
       gap = Math.min(d, gap)
       // Slow down on approach, but don't hitch a ride on a distant passing probe.
       if (d < anchorGap && (s.body.kind !== 'craft' || d < 50 &&
@@ -140,16 +146,20 @@ export class ArcadeFlight {
         gap = d
       }
     }
-    this.rotating = ground?.host === this.frame && ground.height < 50
+    this.rotating = ground?.host === this.frame && ground.height < (ground.host.body.id === 'earth' ? 200 : 50) ||
+      this.frame === ship.host && oblateClouds(ship.host) && anchorGap < ship.host.body.radius * .3
     return Math.max(0, Math.min(gap, ship.field?.nearest ?? Infinity, ship.weapons.pace))
   }
 
   /** Stick response, braking and the distance covered use wall time, even at 100×. */
   move(ship: Ship, dt: number, headset: boolean) {
     this.active = true
+    this.gustPhase += dt * 1.7
     const gap = this.clearance(ship)
     wish.copy(ship.thrust).clampLength(0, 1)
     const boost = ship.boost && !ship.brake
+    if (this.entering && (boost || ship.brake || wish.lengthSq() || this.facing || this.leveling ||
+      ship.turn.lengthSq() || this.frame !== ship.ground?.host || gap < .25)) this.entering = false
     if (boost && !wish.lengthSq()) wish.z = -1
     wish.applyQuaternion(ship.attitude)
     // A desktop tap dodges in the chosen direction. In VR ease into boost without a camera kick.
@@ -162,7 +172,7 @@ export class ArcadeFlight {
       const response = boost ? 0.15 : wish.lengthSq() ? 0.18 : 0.24
       const decay = Math.exp(-dt / response)
       // Leaving a gravity well can increase the local speed scale faster than drag slows us.
-      if (!wish.lengthSq()) limit = this.velocity.length() * decay
+      if (!wish.lengthSq() && !this.entering) limit = this.velocity.length() * decay
       this.travel.lerp(wish.multiplyScalar(boost ? 2.7 : 1), 1 - decay)
       if (this.travel.lengthSq() < 1e-6) this.travel.setScalar(0)
     }
@@ -170,6 +180,27 @@ export class ArcadeFlight {
     const offset = this.offset.subVectors(ship.position, frame.position)
     const pace = this.speed * (headset ? 0.48 : 0.9)
     this.velocity.copy(this.travel).multiplyScalar(Math.max(gap, 0.025) * pace)
+    if (this.entering) {
+      // An assisted glide on the same terrain and air model as ordinary
+      // flight. Pilot input takes over instantly. No forced camera turns.
+      const up = away.copy(offset).normalize()
+      this.velocity.set(0, 0, -1).applyQuaternion(ship.attitude).projectOnPlane(up)
+        .setLength(Math.min(7.3, .26 * gap)).addScaledVector(up, -Math.min(3.1, gap * .22))
+    } else if (gap < 1000 && this.velocity.lengthSq()) {
+      // Arcade thrusters compensate most of the drag and hold station at rest.
+      const host = ship.host, id = host.body.id
+      const rho = densityAt(host.body, airAltitude(host, away.subVectors(ship.position, host.position)))
+      if (rho > 0) {
+        const drag = Math.min(.6, Math.sqrt(rho) * .28)
+        this.velocity.multiplyScalar(1 - drag)
+        if (variableWeather(id) && ship.ground?.host === host) {
+          const storm = stormAt(host.body, ship.ground.local, ship.world.ut, ship.weather[id])
+          const gust = Math.sin(this.gustPhase)
+          this.velocity.addScaledVector(away.cross(this.velocity).normalize(),
+            Math.min(.02, this.velocity.length() * .08) * storm * gust * Math.min(1, rho * 100))
+        }
+      }
+    }
     // A single step cannot consume the whole approach. At the surface allow an escape or a strafe.
     this.velocity.clampLength(0, Math.min(limit, Math.max(gap, 0.025) * 0.25 / dt))
     if (gap < 0.1) {
@@ -179,11 +210,11 @@ export class ArcadeFlight {
       if (inward > descent) this.velocity.addScaledVector(outward, inward - descent)
     }
     offset.addScaledVector(this.velocity, dt)
-    if (this.rotating) {
-      const ground = ship.ground!
-      offset.applyQuaternion(rotation.copy(ground.host.spin).invert())
+    if (this.rotating && 'body' in frame) {
+      const ground = ship.ground
+      offset.applyQuaternion(rotation.copy(frame.spin).invert())
       // Check the terrain under the new position. A radial descent limit alone misses rising slopes.
-      if (ground.height < 1) {
+      if (ground && ground.height < 1) {
         const normal = away.copy(offset).normalize()
         const floor = ground.radius(normal) + ground.bottom(ship.gear) + Math.min(0.01, Math.max(0.001, ground.height))
         const lift = floor - offset.length()

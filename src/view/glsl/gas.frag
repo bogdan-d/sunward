@@ -47,6 +47,63 @@ vec3 clouds() {
   return mix(texture2D(uMap, ua).rgb, texture2D(uMap, ub).rgb, abs(a * 2.0 - 1.0));
 }
 
+#ifdef JUPITER
+uniform float uSurvey;
+
+// Follow smaller and smaller cloud cells as the orbital map runs out of
+// resolution. Keep the eddies fixed to the rotating wind field, and stop
+// adding detail when a pixel spans a cell.
+float turbulence(vec3 p, float pixel) {
+  vec3 q = p * vec3(264.,472.,264.) + vec3(uTime*.023,0.,0.);
+  float billow = 0., cells = pixel*360.;
+  #ifdef LEAN
+    const int LAYERS = 3;
+  #else
+    const int LAYERS = 4;
+  #endif
+  for (int j=0; j<LAYERS; j++) {
+    float weight = 1.-smoothstep(.16,.59,cells);
+    if (weight<=0.) break;
+    float curl = noise(q*.63 + uTime*.012);
+    float sheet = noise(q*1.72+vec3(curl,.72*curl,.06*uTime));
+    billow += weight*(.75-float(j)*.095)*(.18-abs(sheet)+.59*curl);
+    q = q*7.7 + vec3(1.7,-3.9,1.3)*sheet;
+    cells *= 7.7;
+  }
+  return billow;
+}
+
+// Unwind an ellipse into a turbulent ribbon. Differential rotation is
+// bounded so the outer jets never shear the eye into a pinwheel.
+vec3 cyclone(vec2 d, vec3 base, float fine) {
+  float radius = length(d);
+  float phase = uTime * .061;
+  float angle = 3.2*exp(-radius*radius*.96)-phase;
+  vec2 q = mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*d;
+  vec3 p = vec3(q*4.,phase*.36);
+  vec2 bend = vec2(noise(p),noise(p+7.6));
+  float billow = noise(vec3(q*12.+bend,phase*.83));
+  float contour = radius + .044*bend.x + .028*billow;
+  float jet = 1.-smoothstep(.1,.36,abs(contour-.98));
+  float r = contour + (.055+.11*jet)*bend.y;
+  vec3 band = vec3(q*5.+bend*1.1,r*27.+.23*phase);
+  float curl = noise(band);
+  float filament = noise(2.7*band+vec3(2.*curl));
+  float vein = .6*curl + .35*filament + .24*billow;
+  #ifndef LEAN
+    vein += fine*(.21*noise(6.7*band+filament)+.13*noise(14.*band));
+  #endif
+  vec3 brick = mix(vec3(.24,.042,.016),vec3(.91,.34,.12),smoothstep(.21,.98,r+vein*.42));
+  vec3 foam = vec3(.83,.71,.55);
+  vec3 pale = mix(foam,vec3(.36,.17,.073),smoothstep(.14,.79,r+vein*.67));
+  vec3 red = mix(brick,pale,.61*smoothstep(-.05,.44,vein));
+  red = mix(red,foam,smoothstep(.86,1.10,contour+.16*vein));
+  red *= .86 + .61*vein + .13*bend.y;
+  float storm = 1.-smoothstep(.96,1.31,contour);
+  return mix(base*(1.+.32*vein),mix(base,red,.73),storm);
+}
+#endif
+
 void surface() {
   vec3 up = normalize(vNormal);
   vec3 view = normalize(uEye - vPoint);
@@ -83,6 +140,22 @@ void surface() {
     total += light;
     night *= 1.0 - smoothstep(-0.16, 0.04, geo) * clamp(dot(uIntensity[i], vec3(0.3333)), 0.0, 1.0);
   }
+  #ifdef JUPITER
+    float pixel = max(length(dFdx(vLocal)),length(dFdy(vLocal)));
+    if (uSurvey > 0.) {
+      vec2 d = (vUv-uStorm.xy)/uStorm.zw;
+      if (dot(d,d)<3.24)
+        color = mix(color,cyclone(d,color,close),uSurvey*(1.-smoothstep(1.43,1.8,length(d))));
+      float zoom = 1.-smoothstep(.017,.065,distance(uEye,vPoint));
+      if (zoom>.001) {
+        float grain = turbulence(vLocal,pixel);
+        color *= 1.+uSurvey*zoom*clamp(grain*1.03,-.74,.81);
+      }
+      // False-colour fill in the ship's near-field survey. Keep the
+      // actual terminator and eclipses in ordinary planet views.
+      total += uSurvey * disc * vec3(.43,.39,.39) * (1.-smoothstep(.0,.68,total.g));
+    }
+  #endif
   color *= total;
 
   if (night > 0.0) {

@@ -31,6 +31,50 @@ test('air co-rotates with Earth, slows and heats a fast pass, and never reverses
   expect(ship.impact).toBeNull()
 })
 
+test('Arcade measures entry against travel, ignores orbital momentum at rest and leaves Exploration protected', () => {
+  const ship = launch(), earth = ship.reference, { space } = ship.systems
+  ship.systems.mode(false)
+  ship.setArcade(true)
+  ship.position.set(earth.body.radius + 70, 0, 0).applyQuaternion(earth.spin).add(earth.position)
+  ship.arcade.hold()
+  ship.arcade.velocity.set(0, 0, -4)
+  space.sample(ship, 1)
+  const { pressure, heating } = space
+  ship.arcade.velocity.z = -8
+  space.sample(ship, 1)
+  expect(space.flow.z).toBe(8)
+  expect(space.pressure / pressure).toBeCloseTo(4)
+  expect(space.heating / heating).toBeCloseTo(8)
+  expect(space.plasma).toBeGreaterThan(0.9)
+  ship.systems.update(10, 0, false)
+  expect(ship.systems.kelvin).toBe(295)
+  ship.arcade.hold()
+  space.sample(ship, 1)
+  expect(space.pressure).toBe(0)
+  expect(space.heating).toBe(0)
+  expect(space.plasma).toBe(0)
+})
+
+test('entry over a gas giant follows its polar radius and stops in warp', () => {
+  const ship = launch('jupiter'), j = ship.reference, { space } = ship.systems
+  const pole = j.body.radius * (1 - j.body.flattening!)
+  const at = (height: number) => {
+    const offset = new Vector3(0, pole + height, 0).applyQuaternion(j.spin)
+    ship.position.copy(j.position).add(offset)
+    surfaceMotion(ship.world, j, offset, ship.velocity).z += 20
+    space.sample(ship, 1)
+  }
+  at(200)
+  const { heating } = space
+  at(100)
+  expect(space.heating / heating).toBeCloseTo(Math.sqrt(Math.exp(100 / 27)))
+  expect(space.plasma).toBe(1)
+  ship.toggleWarp()
+  at(100)
+  expect(space.heating).toBe(0)
+  expect(space.plasma).toBe(0)
+})
+
 test('the Sun and Jupiter drain shields, exploration is protected, and a jump recovers the ship', () => {
   const j = launch('jupiter')
   j.step(1)

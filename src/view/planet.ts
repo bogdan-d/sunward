@@ -3,6 +3,7 @@ import { body, type Body, type BodyId } from '../data/bodies.ts'
 import { LOOKS, type Air, type Look, type RingBand, type Rings } from '../data/looks.ts'
 import type { State } from '../sim/world.ts'
 import { aftermath } from '../sim/aftermath.ts'
+import { RED_SPOT } from '../sim/weather.ts'
 import type { RingState } from '../sim/rings.ts'
 import airGlsl from './glsl/air.glsl?raw'
 import bodyVert from './glsl/body.vert?raw'
@@ -115,8 +116,8 @@ export class PlanetView {
       uRough: { value: look.rough ?? 0 },
       uFlow: { value: look.flow ?? 0 },
       uStormy: { value: look.stormy ?? 0 },
-      // the Great Red Spot, at 51 W, 21 S on the map
-      uStorm: { value: id === 'jupiter' ? new Vector4(0.358, 0.387, 0.030, 0.040) : new Vector4() },
+      uStorm: { value: id === 'jupiter' ? new Vector4(...RED_SPOT) : new Vector4() },
+      uSurvey: { value: 0 },
       uNight: { value: BLACK },
       uClouds: { value: BLACK },
       uCloudTurn: { value: 0 },
@@ -126,6 +127,7 @@ export class PlanetView {
     const defines: Record<string, string> = {}
     if (look.reliefMap) defines.RELIEF = ''
     if (look.shape) defines.SHAPED = ''
+    if (id === 'jupiter') defines.JUPITER = ''
     if (air && look.shader === 'rock') defines.AIR = ''
     const veiled = QUEST && !!air
     if (veiled) defines.VEILED = ''
@@ -244,6 +246,10 @@ export class PlanetView {
     return this.wanted !== 'small'
   }
 
+  get cloudMap(): Texture {
+    return this.uniforms[this.body.id === 'earth' ? 'uClouds' : 'uMap']!.value
+  }
+
   private beneath?: Texture | null
 
   /** Use the radar or infrared surface beneath a permanent cloud cover, without changing the orbital view. */
@@ -339,6 +345,8 @@ export class PlanetView {
 
   set cloudCover(v: number) { this.uniforms.uCloudCover!.value = v }
   set cloudTurn(v: number) { this.uniforms.uCloudTurn!.value = v }
+  get cloudTurn(): number { return this.uniforms.uCloudTurn!.value }
+  set cloudSurvey(v: number) { this.uniforms.uSurvey!.value = v }
 
   private updateDebris(state: RingState | undefined, radius: number) {
     if (!this.debris) {

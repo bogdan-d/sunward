@@ -184,7 +184,8 @@ export function drawNavigation(board: Board, ship: Ship) {
   const radius = reading.radius
   const near = !course ? '—' : course.near < radius ? reading.compact ? 'Inside horizon' : 'Below surface' : distance(course.near - radius)
   const far = !course ? '—' : course.bound ? distance(course.far - radius) : 'Open'
-  const note = danger ? (drag ? 'Vacuum · ' : 'Coast · ') + danger.body.body.name + ' impact in ' + countdown(danger.seconds)
+  const note = ship.cloudSurvey && !danger ? 'Cloud survey · False colour'
+    : danger ? (drag ? 'Vacuum · ' : 'Coast · ') + danger.body.body.name + ' impact in ' + countdown(danger.seconds)
     : 'ETA · ' + target.body.name + '   ' + (Number.isFinite(eta) ? '≈ ' + countdown(eta) : '—')
   const location = directions(ship) || ground && coordinate(Math.asin(ground.local.y), 'NS') + '    ' + coordinate(Math.atan2(-ground.local.z, ground.local.x), 'EW')
   const arcade = !ground && ship.arcade.active

@@ -15,6 +15,7 @@ import { SurfaceLog } from './surface-nav.ts'
 import type { Systems } from './systems.ts'
 import { Vessel } from './vessel.ts'
 import { World } from './world.ts'
+import { WEATHER } from './weather.ts'
 
 function reserves(s: Systems) {
   const { simulation, shields, cooling, shield, energy, hull, kelvin, cutout } = s
@@ -35,10 +36,10 @@ export function saveBlock(ship: Ship) {
 }
 
 function exploration(ship: Ship) {
-  const { suit, marsDust, steadyRover, grabWheel, snapTurns, vignette, sensitivity } = ship
+  const { suit, weather, steadyRover, grabWheel, snapTurns, vignette, sensitivity } = ship
   const rover = ship.ground?.rover
   return {
-    suit: { ...suit }, marsDust, steadyRover, grabWheel, snapTurns, vignette, sensitivity,
+    suit: { ...suit }, marsDust: weather.mars, earth: weather.earth, titan: weather.titan, steadyRover, grabWheel, snapTurns, vignette, sensitivity,
     rover: rover && { centre: rover.centre.toArray(), attitude: rover.attitude.toArray(), charge: rover.charge, lights: rover.lights, chase: rover.chase },
     logs: [...ship.logs].filter(([s]) => s.exists).map(([s, log]) => ({
       id: s.body.id,
@@ -102,9 +103,11 @@ function restoreExploration(ship: Ship, data: ReturnType<typeof exploration>) {
   const { suit, marsDust, steadyRover, grabWheel, snapTurns, vignette, sensitivity, rover, logs } = data
   const { visor, reflections, lamp, steady } = suit
   check(flags(visor, reflections, lamp, steady, steadyRover, grabWheel, snapTurns, vignette))
-  check(['Local', 'Clear', 'Storm'].includes(marsDust) && bounded(sensitivity, 0.25, 2))
+  const { earth = 'Local', titan = 'Local' } = data
+  check([marsDust, earth, titan].every(mode => WEATHER.includes(mode)) && bounded(sensitivity, 0.25, 2))
   Object.assign(ship.suit, { visor, reflections, lamp, steady })
-  Object.assign(ship, { marsDust, steadyRover, grabWheel, snapTurns, vignette, sensitivity })
+  Object.assign(ship, { steadyRover, grabWheel, snapTurns, vignette, sensitivity })
+  Object.assign(ship.weather, { mars: marsDust, earth, titan })
   if (rover) {
     const { centre, attitude, lights, charge, chase } = rover
     check(ship.ground?.parked && !ship.mothership && flags(lights, chase) && bounded(charge, 0, 1))

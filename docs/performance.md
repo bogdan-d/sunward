@@ -45,3 +45,19 @@ For CPU timing, pause automatic frames with `manual(true)`. Measure `app.advance
 For a repeatable breakup, pause at 9856.5 days since J2000. In the Quest 3 simulator with the Oculus Browser rendering profile, open **Experiment → Custom object → Plan impact**. Select Earth, **Head-on**, then **Double speed** once and **Launch → Find impact**. Inspect `app.stage.renderer.info` with the menu open at replay time 5 seconds.
 
 The side view submitted 57,916 triangles in 48 draws for both eyes. **Near the Moon** submitted 66,876 triangles in 50 draws, including the foreground moon. Using the full globe geometry for all eight fragments had cost 110,396 triangles in that view. After each of three replays, returning to the experiment left 68 uploaded geometries and 59 textures in this run. Texture counts depend on the maps already loaded. These measurements cover scene complexity and resource reuse. Check frame pacing on a physical headset.
+
+## Weather flights
+
+With the same paused date and Quest 3 profile, enter Asteria from the overview. Open **Systems → Weather flights** on the wrist, select each route and measure after the jump with the menu closed. The storm measurements below are between lightning flashes.
+
+| Forward cockpit view, both eyes | Draws | Triangles | Points |
+| --- | ---: | ---: | ---: |
+| Earth reentry at 61 km | 48 | 108,148 | 170,458 |
+| Thunderheads | 38 | 121,400 | 0 |
+| Ocean skim | 36 | 104,600 | 0 |
+| Dust devils | 44 | 116,512 | 0 |
+| Methane rain | 46 | 122,320 | 0 |
+| Clouds of Venus | 54 | 92,700 | 170,458 |
+| Great Red Spot | 42 | 184,720 | 170,458 |
+
+An opaque daytime sky skips the star and asteroid catalogues, comet tails and distant markers. They return at altitude or at dusk. On the headset the cloud deck samples three depths per ray and the near rain field uses 4,200 instanced drops. Counts depend on viewing direction and terrain. Measure fill cost, resolution and frame pacing on a headset, especially over Jupiter and while flying through the cloud layer.

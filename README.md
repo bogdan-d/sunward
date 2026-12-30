@@ -378,14 +378,24 @@ At ground level, craters, ridgelines, cliffs and valleys add detail between the 
 
 **Systems → Headlights** lights up the ground ahead. **Landing lights** illuminate the area around the ship when the gear is down. Both start enabled. Low thruster burns kick up dust that settles under local gravity. You can also switch the lights from the headset menu while walking.
 
-The sky changes with altitude, atmosphere and sunlight. Look toward the setting Sun on Mars for a [blue glow in the dusty sky](https://science.nasa.gov/solar-system/planets/mars/what-does-a-sunrise-sunset-look-like-on-mars/). With Mars selected or nearby, **Systems → Mars dust** cycles through **Local**, **Clear** and **Storm**. Local weather varies with position and simulation time. The storms affect visibility and lighting only.
+### Weather flights
+
+Fly down from orbit, or open **Systems → Weather flights** from the bridge or wrist menu for a shortcut. Each route places you above the actual world at the current date. The first Earth or Mars pass may take a moment to load its elevation map. Steer, brake, pause or choose **Cancel flight request** under **Systems** to cancel during loading.
+
+- **Earth reentry** starts at 128 km. In Arcade the ship glides through plasma and clouds and brakes about 250 m above the sea. Use **Chase** to see the bow glow and wake, or watch airspeed, dynamic pressure and entry heat in **Systems**. Steer, brake or thrust to take over. With Arcade off, this is a steep, unassisted entry at 7.8 km/s. Set flight speed to **1×** and be ready to pull up and brake.
+- **Thunderheads** puts you under a storm with rain, lightning and reflections. Reduced motion suppresses lightning. **Ocean skim** starts 90 m above moving swells. Waves affect the light, while landing radar measures clearance above sea level.
+- **Dust devils** starts low over Mars. Follow the [whirling columns of dust](https://science.nasa.gov/svs/a-devil-on-mars/) across the ground. Look toward the setting Sun for a [blue glow](https://science.nasa.gov/solar-system/planets/mars/what-does-a-sunrise-sunset-look-like-on-mars/).
+- **Clouds of Venus** starts just above the [upper cloud deck](https://www.esa.int/Science_Exploration/Space_Science/Chasing_clouds_on_Venus). Descend into it or climb back toward space. **Methane rain** puts you below the clouds on [Titan](https://science.nasa.gov/saturn/moons/titan/facts/).
+- **Great Red Spot** looks down into [Jupiter’s storm](https://science.nasa.gov/jupiter/jupiter-facts/). Close to Jupiter, the bridge uses false colour to show cloud structure even on the night side. The flattened cloud surface is the flight limit. This shortcut requires **Exploration**. Switching to **Simulation** inside the radiation belts can destroy the ship in seconds.
+
+Use **Earth storms**, **Mars dust** or **Titan rain** in **Systems** to cycle between **Local**, **Clear** and **Storm**. Each world remembers its own setting in flight saves. Local weather varies with position and simulation time. Arcade compensates for most drag and lets you feel small gusts as you fly. Weather is procedural and illustrative. An experiment that removes the atmosphere also removes its weather.
 
 ### Ship systems
 
-Open **Systems** on screen or in VR. **Exploration** starts with unlimited power, protected hull and vacuum flight. **Simulation** enables atmospheric drag and turbulence, finite power, thermal limits and damage. Changing modes restores the ship. The engineering console shows shield strength, hull, power reserve and temperature. The menu adds live sensor values and controls for cooling and shields.
+Open **Systems** on screen or in VR. **Exploration** starts with unlimited power and a protected hull. Unassisted orbits assume a vacuum in this mode. **Simulation** enables atmospheric drag and turbulence, finite power, thermal limits and damage. Changing modes restores the ship. The engineering console shows shield strength, hull, power reserve and temperature. The menu adds live sensor values and controls for cooling and shields.
 
 - High thrust and warp can outpace the reactor. Coast to recharge. Heat or low power can shut down the engines until the ship cools or recovers enough charge. Damaged ships generate less power.
-- Atmospheric drag uses velocity relative to rotating air and an exponential density estimate. Heating rises with airspeed and dynamic pressure. The navigation plot still assumes a vacuum.
+- Atmospheric drag uses velocity relative to rotating air and an exponential density estimate. The [Sutton–Graves heating estimate](https://ntrs.nasa.gov/api/citations/20080013535/downloads/20080013535.pdf#page=4) scales with the cube of airspeed and the square root of density. It assumes a 15 cm leading edge and approximates gases other than the Martian atmosphere as air. Plasma is a visual approximation. The navigation plot still assumes a vacuum.
 - Near the Sun or an accretion disk, watch irradiance and temperature. Jupiter's radiation belts drain shields. Black hole tides can damage the hull directly. A supernova's light and expanding shell reach you separately.
 - A ring crossing depends on angle, speed relative to the grains and density. Saturn uses the visible opacity profile once loaded. **Vesta fly-through** jumps to a fictional swarm in the main belt. Fly between its orbiting rocks or select **Clear practice field**. The distant asteroid catalogue remains a point display.
 

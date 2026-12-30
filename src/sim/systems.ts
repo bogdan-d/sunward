@@ -65,6 +65,7 @@ export class Systems {
   }
 
   restore(keepSwitches = false) {
+    this.space.clearAir()
     if (!keepSwitches) this.shields = this.cooling = true
     this.cutout = false
     this.energy = this.shield = this.hull = 1
@@ -97,8 +98,7 @@ export class Systems {
     this.energy = fraction(this.energy + (this.generation - this.draw) * seconds)
 
     // W/m² absorbed by the hull, with a limited pumped loop and passive radiation.
-    const shock = space.pressure * space.airspeed * 0.012
-    const incident = (0.38 * space.flux + shock) * (this.protected ? 0.34 : 1)
+    const incident = (0.38 * space.flux + space.heating) * (this.protected ? 0.34 : 1)
     const heat = 240000 * engine + incident
     const excess = Math.max(0, this.kelvin - 295)
     this.coolingRate = (active ? Math.min(340000, 1800 * excess) : 0) + 1.7e-7 * (this.kelvin ** 4 - 295 ** 4)

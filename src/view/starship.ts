@@ -16,6 +16,7 @@ import { CombatView } from './combat.ts'
 import { Chart, engineering } from './chart.ts'
 import { lightsAt, starColor } from './lighting.ts'
 import { bridge, cruiser, exhaust, kestrel, undercarriage } from './hull.ts'
+import { Reentry } from './reentry.ts'
 import { lifeboat, trafficModel } from './outpost.ts'
 import { decks } from './decks.ts'
 import { DOOR } from '../sim/interior.ts'
@@ -213,6 +214,7 @@ export class Starship {
   private readonly traffic = new Map<string, ReturnType<typeof trafficModel>>()
   private capsule?: ReturnType<typeof lifeboat>
   private readonly jets = exhaust()
+  private readonly entry = new Reentry()
   private readonly legs = undercarriage()
   private readonly nav = locator('bearing')
   private readonly course = locator('course')
@@ -310,21 +312,18 @@ export class Starship {
       : pilot.paused ? 0 : pilot.walker ? Math.min(0.65, pilot.walker.velocity.length() * 270) : 0.6 * pilot.arcade.load
     const dim = vr && pilot.vignette ? Math.min(0.9, Math.max(stride, rate * 1.6)) : 0
     shade.amount!.value += (dim - shade.amount!.value) * (1 - Math.exp(-dt * 8))
-    // The bow shock only glows during a fast, dense entry. Reuse the optional comfort overlay.
-    const { pressure, airspeed } = pilot.systems.space
-    shade.heat!.value = MathUtils.smoothstep(airspeed, 1400, 3600) * MathUtils.smoothstep(pressure * airspeed, 1e6, 70e6)
-    shade.time!.value = this.time
-    this.shade.visible = shade.amount!.value > 0.01 || shade.heat!.value > 0.01
+    this.shade.visible = shade.amount!.value > 0.01
     const width = vr ? 1 : Math.min(1, aspect)
     const cruise = pilot.drive.active ? Math.log1p(pilot.drive.speed) / 20 : 0
     const power = pilot.paused || pilot.impact || pilot.systems.lost ? 0 : pilot.jumpTime ? 1 : cruise || pilot.arcade.load || Math.log1p(pilot.output * 1000) / Math.log1p(IMPULSE * 1000)
     const heat = MathUtils.smoothstep(pilot.systems.kelvin, 490, 1010)
-    const load = Math.max(heat, power)
+    const load = Math.max(heat, power, pilot.systems.space.plasma)
     if (!pilot.paused) {
       this.time += dt
       this.shutters = MathUtils.damp(this.shutters, load, load > this.shutters ? 6 : 1.8, dt)
       this.gear = pilot.landed ? 1 : MathUtils.clamp(this.gear + (pilot.gear ? dt : -dt) / 0.72, 0, 1)
     }
+    this.entry.update(pilot, ship, this.cabin, this.time, vr)
     if (ship.visible) {
       ship.position.copy(rig.hullOffset)
       ship.scale.setScalar(rig.hullScale)

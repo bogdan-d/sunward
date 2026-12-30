@@ -403,6 +403,7 @@ export class Stage {
     }
     this.face.value = headset.on ? 0.2 * headset.seat.metre : 0
     const active = this.panorama ?? this.scene
+    this.sky.group.visible = !room.value
     if (headset.seat.home.parent !== active) active.add(headset.seat.home)
     if (this.panorama) {
       encounter?.update(dt)
@@ -713,6 +714,7 @@ export class Stage {
         view.strain.set(axis.x, axis.y, axis.z, strain.pull)
       } else view.strain.set(0, 0, 0, 0)
       view.lighting.update(world)
+      if (id === 'jupiter') view.cloudSurvey = rig.ship?.cloudSurvey ?? 0
       const birth = d.body.remnant === 'fragment' ? world.sandbox?.spinSince(id) : undefined
       const embers = birth == null ? 0 : 0.48 * (1 - smoothstep(Math.abs(world.ut - birth), 0, 0.12))
       view.impact.w = 0
@@ -726,17 +728,21 @@ export class Stage {
       view.update(world.get(id), d.size, d.pixels, embers, ring, !!world.sandbox, world.ut)
     }
     this.collision.update(this, world, this.scene)
-    if (rig.ship) this.vessel?.landscape.update(rig, rig.ship.ground ? this.planets.get(rig.ship.ground.host.body.id) : undefined, dt)
     const earth = this.planets.get('earth')!
     earth.cloudTurn = (this.time.value * 0.00006) % 1
     earth.cloudCover = this.cover = damp(this.cover, show.clouds ? 1 : 0, 4, dt)
+    if (rig.ship) this.vessel?.landscape.update(rig, rig.ship.ground ? this.planets.get(rig.ship.ground.host.body.id) : undefined, dt, show.clouds)
     this.streamTextures()
 
+    const obscured = rig.ship && this.vessel?.landscape.hidesStars
+    // Comet tails and markers normally draw after translucent objects.
+    // Do not put them in front of an opaque daytime storm.
+    this.markers.points.visible = !obscured
     for (const [id, view] of this.comets) {
       const d = this.get(id)
       const position = world.get(id).position
       view.group.position.copy(d.rel)
-      const source = this.exists(d) && lightsAt(world, position)[0]?.source
+      const source = !obscured && this.exists(d) && lightsAt(world, position)[0]?.source
       if (!source) { view.group.visible = false; continue }
       const velocity = world.velocity(id, V).normalize()
       view.update(W.subVectors(source.position, position).normalize(), velocity, world.solarDistance(id), eye.distanceTo(d.rel), d.size)
@@ -795,6 +801,10 @@ export class Stage {
 
     this.belts.opacity.value = damp(this.belts.opacity.value, show.asteroids && !this.gathering ? 0.10 + 0.90 * smoothstep(width, 10, 110) : 0, 5, dt)
     this.belts.update(tt, world.sandbox)
+    if (obscured) {
+      // The daytime dome is opaque. Avoid submitting both point catalogues behind it.
+      this.sky.group.visible = this.belts.points.visible = false
+    }
     if (world.sandbox?.formation && show.asteroids && world.get('sun').exists) {
       if (!this.nursery) {
         this.nursery = new Nursery(this.pixelScale, rig.target)

@@ -223,7 +223,8 @@ test('arcade hold masks the impact warning but still checks the carrier before l
   const ship = flight()
   const host = ship.world.get('jupiter')
   ship.arrive(host)
-  ship.position.sub(host.position).setLength(host.body.radius + 33).add(host.position)
+  // Place the carrier 33 km over the actual deck at this latitude.
+  ship.position.addScaledVector(ship.position.clone().sub(host.position).normalize(), 33 - ship.altitude)
   ship.brake = true
   fly(ship, 2)
   ship.brake = false

@@ -1,8 +1,9 @@
-import { Euler, Matrix4, Quaternion, Vector3 } from 'three'
+import { Euler, MathUtils, Matrix4, Quaternion, Vector3 } from 'three'
 import type { BodyId } from '../data/bodies.ts'
 import { FlightLab } from './flightlab.ts'
 import { isHole } from './experiment.ts'
-import { landable } from './elevation.ts'
+import { landable, type Heights } from './elevation.ts'
+import { canFlyPass, cloudRadius, oblateClouds, startPass, stretchPole, variableWeather, WEATHER, type Pass, type WeatherMode } from './weather.ts'
 import { sourcesAt } from './light.ts'
 import { Site } from './site.ts'
 import { Surface } from './surface.ts'
@@ -27,6 +28,7 @@ import { ArcadeFlight } from './arcade.ts'
 import { flightReadings, type FlightReadings } from './navigation.ts'
 
 const NORTH = new Vector3(0, 1, 0)
+const altitudeOffset = new Vector3()
 const gravity = new Vector3(), relative = new Vector3(), desired = new Vector3(), ahead = new Vector3()
 const delta = new Vector3(), step = new Vector3(), burn = new Vector3(), turn = new Euler(), rotation = new Quaternion()
 const origin = new Vector3(), drift = new Vector3(), correction = new Vector3()
@@ -53,7 +55,12 @@ export class Ship {
   readonly exhaust = new Vector3()
   /** Upward engine acceleration over the local surface, before air resistance. */
   lift = 0
-  paused = false
+  private frozen = false
+  get paused() { return this.frozen }
+  set paused(value: boolean) {
+    if (value !== this.frozen) this.cancelPass()
+    this.frozen = value
+  }
   rate: 1 | 10 | 100 = 1
   chart = true
   chartClose = false
@@ -109,9 +116,29 @@ export class Ship {
   readonly suit = { visor: true, reflections: true, lamp: false, steady: false }
   steadyRover = true
   grabWheel = false
-  marsDust: 'Local' | 'Clear' | 'Storm' = 'Local'
-  cycleDust() {
-    this.marsDust = this.marsDust === 'Local' ? 'Clear' : this.marsDust === 'Clear' ? 'Storm' : 'Local'
+  readonly weather: Record<'earth' | 'mars' | 'titan', WeatherMode> = { earth: 'Local', mars: 'Local', titan: 'Local' }
+  private pass?: { route: Pass; heights?: Heights }
+  preparing?: { route: Pass; controller: AbortController }
+  cancelPass() {
+    this.preparing?.controller.abort()
+    this.preparing = undefined
+  }
+  get weatherWorld() {
+    const ground = this.ground, id = ground?.host.body.id
+    if (ground && id && variableWeather(id) && ground.height < .25 * ground.host.body.radius) return id
+    if (variableWeather(this.target.body.id)) return this.target.body.id
+    if (id && variableWeather(id)) return id
+  }
+  cycleWeather() {
+    const id = this.weatherWorld
+    if (id) this.weather[id] = WEATHER[(WEATHER.indexOf(this.weather[id]) + 1) % WEATHER.length]!
+  }
+  flyPass(route: Pass, heights?: Heights) {
+    if (!canFlyPass(this, route)) return
+    this.target = this.world.get(route.id)
+    this.site = null
+    this.jump()
+    this.pass = { route, heights }
   }
   get landed() { return !!this.ground?.parked }
   get secured() { return this.landed || !!this.moored }
@@ -137,6 +164,7 @@ export class Ship {
   get target() { return this.destination }
   set target(next: State) {
     if (this.destination !== next) {
+      this.cancelPass()
       this.planner = this.site = null
       this.survey.cancel()
     }
@@ -238,7 +266,7 @@ export class Ship {
   get systems() { return this.mothership ? this.shuttle : this.carrier }
   get name() { return this.mothership ? 'Kestrel' : 'Asteria' }
   get hullMetres() { return this.mothership ? 2.65 : 17.5 }
-  get jumpingTo() { return this.jumpPort?.name ?? this.target.body.name }
+  get jumpingTo() { return this.pass?.route.title ?? this.jumpPort?.name ?? this.target.body.name }
 
   get trafficRange() {
     let range = this.mothership && !this.mothership.lost ? this.mothership.range(this) : Infinity
@@ -338,6 +366,7 @@ export class Ship {
   }
 
   command(order: Command | null) {
+    if (this.preparing) this.cancelPass()
     if (!order) {
       this.docking = undefined
       this.burn = undefined
@@ -430,7 +459,15 @@ export class Ship {
   }
 
   get altitude() {
-    return this.position.distanceTo(this.reference.position) - this.reference.body.radius
+    const offset = altitudeOffset.subVectors(this.position, this.reference.position)
+    return offset.length() - cloudRadius(this.reference, offset)
+  }
+
+  /** Optical and false-colour cloud detail near Jupiter, even at local midnight. */
+  get cloudSurvey() {
+    const s = this.host
+    return s.body.id === 'jupiter' && !this.drive.active
+      ? 1 - MathUtils.smoothstep(this.position.distanceTo(s.position) / s.body.radius, 1.28, 1.46) : 0
   }
 
   cycleRate() {
@@ -445,6 +482,7 @@ export class Ship {
   }
 
   private releaseControls() {
+    this.cancelPass()
     this.weapons.release()
     this.weapons.tracking = false
     this.arcade.halt()
@@ -586,13 +624,17 @@ export class Ship {
     if (this.walker) return this.walker.look(pitch, yaw)
     if (this.secured) return this.look(yaw, pitch)
     if (!pitch && !yaw && !roll) return
+    if (this.preparing) this.cancelPass()
     this.weapons.tracking = false
     if (this.manualArcade && (this.arcade.facing || this.arcade.leveling || this.autopilot?.command === 'Face target')) {
       if (Math.hypot(pitch, yaw) < 0.005 && this.turn.lengthSq() < 0.04) return
       this.arcade.facing = this.arcade.leveling = false
     }
     if (this.autopilot || this.docking || this.burn) this.command(null)
-    if (this.manualArcade) return this.arcade.steer(this.attitude, pitch, yaw)
+    if (this.manualArcade) {
+      if (pitch || yaw) this.arcade.entering = false
+      return this.arcade.steer(this.attitude, pitch, yaw)
+    }
     this.arcade.reset()
     this.attitude.multiply(rotation.setFromEuler(turn.set(pitch, yaw, roll, 'YXZ'))).normalize()
   }
@@ -754,6 +796,11 @@ export class Ship {
 
   private finishJump() {
     this.jumpTime = 0
+    if (this.pass && !this.arcade.active && this.pass.route.title !== 'Earth reentry') {
+      if (this.ground && this.ground.height < 30) this.hover()
+      else this.setAssist('hold')
+    }
+    this.pass = undefined
     const jump = this.trainingJump
     this.trainingJump = undefined
     if (!jump || jump === 'practice') return
@@ -771,6 +818,7 @@ export class Ship {
   /** A jump changes orbit at the midpoint. It never gives the ship a superluminal velocity. */
   jump(port?: Vessel) {
     if (!this.canJump || port?.lost) return
+    this.pass = undefined
     this.weapons.safe()
     if (port !== this.contact) this.contact = undefined
     this.survey.cancel()
@@ -778,6 +826,7 @@ export class Ship {
     this.stop()
     this.arcade.reset()
     this.jumpPort = port
+    this.systems.space.clearAir()
     this.assist = 'coast'
     this.output = this.lift = 0
     this.jumpTime = 0.001
@@ -804,6 +853,7 @@ export class Ship {
     this.systems.restore()
     this.assist = 'coast'
     this.trainingJump = undefined
+    this.pass = undefined
     this.jumpTime = 0
     this.external = false
     this.orbit()
@@ -818,6 +868,7 @@ export class Ship {
 
   private orbit() {
     this.weapons.safe()
+    this.systems.space.clearAir()
     const s = this.target
     const disk = this.world.sandbox?.accreting(s.body.id)
     const r = Math.max(arrivalRange(s), disk ? disk.radius * 2.8 : 0)
@@ -849,6 +900,7 @@ export class Ship {
       this.field = new Field(s, this.position, tangent, this.world.ut, ambush ? this.attitude : undefined)
     }
     this.ground?.sample(this)
+    if (this.pass) startPass(this, this.pass.route, this.pass.heights)
   }
 
   /** Return a bounded change of velocity. Thrust takes over from position and orbit holds. */
@@ -898,7 +950,7 @@ export class Ship {
       // The active terrain is sampled after movement. A moon like Phobos can be
       // closer than the landable world supplying that terrain.
       if (s !== this.ground?.host || range >= 4 * r || !landable(s))
-        this.bodyClearance = Math.min(this.bodyClearance, range - r)
+        this.bodyClearance = Math.min(this.bodyClearance, range - cloudRadius(s, end))
       if (s.body.kind === 'craft') continue
       if (range < 4 * r && range / r < nearest && landable(s)) {
         nearest = range / r
@@ -921,8 +973,13 @@ export class Ship {
         }
         continue
       }
-      step.subVectors(end, begin)
-      const a = step.lengthSq(), b = begin.dot(step), c = begin.lengthSq() - r * r
+      // Test oblate cloud decks in scaled space. Keep the
+      // original endpoints intact for the inertial contact position.
+      const oblate = oblateClouds(s)
+      const from = oblate ? stretchPole(s, relative.copy(begin)) : begin
+      if (oblate) stretchPole(s, end)
+      step.subVectors(end, from)
+      const a = step.lengthSq(), b = from.dot(step), c = from.lengthSq() - r * r
       if (c > 0 && (b >= 0 || b * b < a * c)) continue
       const hit = c <= 0 ? 0 : (-b - Math.sqrt(b * b - a * c)) / a
       if (hit <= 1 && hit < fraction) {
@@ -936,7 +993,10 @@ export class Ship {
       const s = this.impact
       this.refresh = 0
       if (swept?.host === s) this.position.copy(swept.contact)
-      else this.position.sub(s.position).lerp(this.previous.get(s)!, 1 - fraction).setLength(s.body.radius).add(s.position)
+      else {
+        this.position.sub(s.position).lerp(this.previous.get(s)!, 1 - fraction)
+        this.position.setLength(cloudRadius(s, this.position)).add(s.position)
+      }
       this.pinned = null
       this.primary = s
       this.assist = 'coast'
@@ -1064,6 +1124,7 @@ export class Ship {
       this.turn.lengthSq() < 0.04) this.turn.setScalar(0)
     const accelerating = this.manualArcade && (this.boost || this.arcade.dodging)
     const manual = this.brake || this.turn.lengthSq() || this.thrust.lengthSq() || accelerating
+    if (manual && this.preparing) this.cancelPass()
     if (this.burn && (manual || this.systems.offline)) this.command(null)
     if (this.docking && (!this.docking.manual && manual ||
       this.drive.active || this.docking.target.lost || this.docking.manual && this.docking.target.range(this) > 0.65)) this.command(null)
@@ -1161,7 +1222,10 @@ export class Ship {
       this.assist = 'coast'
       if (systems.lost) this.stop()
     }
-    if (this.impact || this.landed) this.arcade.reset()
+    if (this.impact || this.landed) {
+      this.systems.space.clearAir()
+      this.arcade.reset()
+    }
     if (!this.impact && !this.landed) {
       if (!moving) velocity.addScaledVector(gravityAt(world, this, gravity), seconds / 2)
       if (this.ground) {

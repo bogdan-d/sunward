@@ -30,7 +30,8 @@ import { elapsed } from './timeline.ts'
 import { OVERLAYS } from '../view/observations.ts'
 import { trackFor } from '../sim/stellar.ts'
 import { stellarActions } from './stellar.ts'
-import { braking, systemHint, telemetry } from './systems.ts'
+import { braking, flyPass, passHint, systemHint, telemetry, weatherLabel } from './systems.ts'
+import { canFlyPass, PASSES } from '../sim/weather.ts'
 import { climateReadings } from './environment.ts'
 import { planetOrRock } from '../sim/experiment.ts'
 import { impactPanel } from './impact-panel.ts'
@@ -110,6 +111,7 @@ export function panel(app: App, saves: FlightSaves) {
 
   const tabs = ['Flight', 'Helm', 'Autopilot', 'Systems', 'Ops', 'Lab', 'Seat', 'Saves'] as const
   let shipPage: typeof tabs[number] = 'Flight'
+  let weatherFlights = false
   const operations = new Operations()
   let ops: ReturnType<Operations['read']> | undefined
   let markerPage = 0
@@ -196,7 +198,7 @@ export function panel(app: App, saves: FlightSaves) {
       const lights = [
         { text: 'Headlights', on: ship.headlights, press: () => ship.headlights = !ship.headlights },
         { text: 'Landing lights', on: ship.landingLights, press: () => ship.landingLights = !ship.landingLights },
-        ship.target.body.id === 'mars' || ship.ground?.host.body.id === 'mars' ? { text: 'Mars dust', hint: ship.marsDust, press: () => ship.cycleDust() } : null,
+        ship.weatherWorld ? { text: weatherLabel(ship), hint: ship.weather[ship.weatherWorld], press: () => ship.cycleWeather() } : null,
       ]
       const rover = ship.roverAction ? { text: ship.roverAction, press: () => { ship.useRover(); board.mesh.visible = false } } : null
       if (ship.walker) {
@@ -270,6 +272,7 @@ export function panel(app: App, saves: FlightSaves) {
       const w = (WIDTH - 2 * PAD) / tabs.length
       tabs.forEach((text, i) => list.push({ x: left + i * w, w, y: 14, text, on: shipPage === text, press: () => {
         shipPage = text
+        weatherFlights = false
         if (text === 'Saves') saves.open()
       } }))
       if (shipPage === 'Ops') {
@@ -302,6 +305,19 @@ export function panel(app: App, saves: FlightSaves) {
       }
       if (shipPage === 'Systems') {
         const s = ship.systems
+        if (weatherFlights) {
+          column(left, half, [
+            { text: '‹ Systems', press: () => weatherFlights = false },
+            ship.preparing ? { text: 'Cancel flight request', press: () => ship.cancelPass() } : null,
+            ...PASSES.map(p => !ship.preparing && canFlyPass(ship, p) ? { text: p.title, press: async () => {
+              if (await flyPass(app, p) && app.ship === ship && shipPage === 'Systems' && weatherFlights) {
+                weatherFlights = false
+                board.mesh.visible = false
+              }
+            } } : null),
+          ])
+          return list
+        }
         column(left, half, [
           { text: 'Exploration', on: !s.simulation, press: () => s.mode(false) },
           { text: 'Simulation', on: s.simulation, press: () => s.mode(true) },
@@ -310,6 +326,8 @@ export function panel(app: App, saves: FlightSaves) {
           ship.finiteFuel && ship.secured ? { text: 'Refuel', press: () => ship.refuel() }
             : ship.canTransferFuel ? { text: 'Refuel Kestrel', press: () => ship.refuelShuttle() } : null,
           ...lights,
+          ship.preparing ? { text: 'Cancel flight request', press: () => ship.cancelPass() } :
+            ship.canJump && !ship.weapons.drill ? { text: 'Weather flights', press: () => weatherFlights = true } : null,
           s.simulation ? { text: 'Shields', on: s.shields, press: () => s.shields = !s.shields } : null,
           s.simulation ? { text: 'Active cooling', on: s.cooling, press: () => s.cooling = !s.cooling } : null,
           ship.world.get('vesta').exists && (!lock || ship.field) ? { text: ship.field ? 'Clear practice field' : 'Vesta fly-through', press: () => ship.flyField() } : null,
@@ -815,9 +833,10 @@ export function panel(app: App, saves: FlightSaves) {
             board.line(key, WIDTH / 2 + 20, y, 34, SOFT, 200)
             board.line(value, WIDTH / 2 + 230, y, 34, INK, 225)
           })
-          board.paragraph(systemHint(app.ship), PAD + 22, 100 + 11.1 * ROW, 32, SOFT, 410)
+          board.paragraph(weatherFlights ? passHint(app.ship) : systemHint(app.ship), PAD + 22, 100 + (weatherFlights ? 9.5 : 12.1) * ROW, 32, SOFT, 410)
         }
-        const note = app.ship.walker ? 'On foot' : systems ? app.ship.systems.status : app.ship.burn ? burnStatus(app.ship.burn)
+        const note = app.ship.preparing ? 'Surveying terrain · ' + app.ship.preparing.route.title
+          : app.ship.walker ? 'On foot' : systems ? app.ship.systems.status : app.ship.burn ? burnStatus(app.ship.burn)
           : app.ship.docking ? app.ship.docking.phase + ' · ' + app.ship.docking.target.name + ' · ' + distance(app.ship.docking.target.range(app.ship)) : app.ship.lab.message ||
           (shipPage === 'Lab' ? 'Fire at target · Encounters start fresh' : shipPage === 'Helm' ? app.ship.finiteFuel || app.ship.systems.simulation
             ? 'Orbital · Turn off fuel limits and simulation for Arcade' : launch ? 'Kestrel · ' + launch : 'Frame · ' + app.ship.reference.body.name

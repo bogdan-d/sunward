@@ -17,9 +17,25 @@ export interface Patch {
   position: Float32Array<ArrayBuffer>
   normal: Float32Array<ArrayBuffer>
   stones: Float32Array<ArrayBuffer>
+  ocean?: Uint8Array<ArrayBuffer>
 }
 
 let heights: Heights | undefined
+
+// Earth's samples are non-negative. Heights.at is zero where all four corners of a cell
+// are zero. Bake that test once per map so the shoreline never follows the moving rings.
+function oceanMask(samples: Int16Array) {
+  const width = Math.sqrt(samples.length * 2)
+  const mask = new Uint8Array(samples.length)
+  for (let row = 0; row < samples.length; row += width) {
+    const below = Math.min(row + width, samples.length - width)
+    for (let x = 0; x < width; x++) {
+      const right = (x + 1) % width
+      if (!samples[row + x] && !samples[row + right] && !samples[below + x] && !samples[below + right]) mask[row + x] = 255
+    }
+  }
+  return mask
+}
 
 // Seed stones by geographic cell, then rest them on the actual triangles of the current level of detail.
 function scatter(data: Survey, up: Vector3, east: Vector3, south: Vector3, position: Float32Array, inner: number, spacing: number) {
@@ -113,5 +129,8 @@ addEventListener('message', ({ data }: MessageEvent<Survey | MapSurvey>) => {
     }
   }
   const stones = scatter(data, up, east, south, position, inner, spacing)
-  postMessage({ anchor: anchor.toArray(), position, normal, stones } satisfies Patch, { transfer: [position.buffer, normal.buffer, stones.buffer] })
+  const ocean = body.id === 'earth' && samples ? oceanMask(samples) : undefined
+  const transfer = [position.buffer, normal.buffer, stones.buffer]
+  if (ocean) transfer.push(ocean.buffer)
+  postMessage({ anchor: anchor.toArray(), position, normal, stones, ocean } satisfies Patch, { transfer })
 })

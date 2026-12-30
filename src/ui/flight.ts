@@ -6,7 +6,8 @@ import { COMMANDS } from '../sim/autopilot.ts'
 import { G } from '../sim/propulsion.ts'
 import { speeds } from '../sim/arcade.ts'
 import { warpSpeed } from '../sim/warp.ts'
-import { blastStatus, braking, systemHint, telemetry } from './systems.ts'
+import { blastStatus, braking, flightConditions, flyPass, passHint, systemHint, telemetry, weatherLabel } from './systems.ts'
+import { canFlyPass, PASSES } from '../sim/weather.ts'
 import { burnEditor, burnStatus } from './burn.ts'
 import { landingPicker } from './sites.ts'
 import { type FlightSaves, saveMenu } from './flight-saves.ts'
@@ -155,12 +156,25 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
   })
   const headlights = action('Headlights', 'Forward beams · H', () => { if (app.ship) app.ship.headlights = !app.ship.headlights })
   const landingLights = action('Landing lights', 'Downward lamps when the gear is deployed', () => { if (app.ship) app.ship.landingLights = !app.ship.landingLights })
-  const dust = action('Mars dust', 'Cycle between local weather, clear and dust storm', () => app.ship?.cycleDust())
+  const weather = action('Weather', 'Cycle local weather, clear skies and storm', () => app.ship?.cycleWeather())
+  const routes = PASSES.map(pass => action(pass.title, 'Jump to ' + pass.id + ' · ' + distance(pass.height), () => {
+    show(systems)
+    void flyPass(app, pass)
+  }))
+  const flightHelp = h('p')
+  const flights = h('fieldset', { hidden: true },
+    h('legend', {}, 'Choose a flight'), ...routes, flightHelp)
+  const weatherMenu = action('Weather flights', 'Jump to an atmospheric flight', () => {
+    if (app.ship?.preparing) return app.ship.cancelPass()
+    flights.hidden = !flights.hidden
+    weatherMenu.setAttribute('aria-expanded', String(!flights.hidden))
+  })
   const field = action('Vesta fly-through', 'Jump into a practice asteroid field', () => app.ship?.flyField())
   const summary = h('output'), sensors = h('dl'), description = h('p')
   const systems = h('aside', { class: 'helm orders engineering', hidden: true, attr: { 'aria-label': 'Ship systems' } },
-    summary, h('fieldset', {}, h('legend', {}, 'Flight mode'), explore, simulate, fuel, rocket, refill, transfer), description, sensors,
-    h('fieldset', {}, h('legend', {}, 'Surface'), headlights, landingLights, dust),
+    summary, h('fieldset', {}, h('legend', {}, 'Atmosphere'), weatherMenu, weather), flights,
+    h('fieldset', {}, h('legend', {}, 'Flight mode'), explore, simulate, fuel, rocket, refill, transfer), description, sensors,
+    h('fieldset', {}, h('legend', {}, 'Surface'), headlights, landingLights),
     h('fieldset', {}, h('legend', {}, 'Engineering'), shields, cooling, field))
   const trials = LAB.map((key) => action(key, key, () => {
     const ship = app.ship
@@ -364,11 +378,11 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
       (ship.docking?.manual ? portGuide(ship) : ship.docking ? ship.docking.phase + ' · ' + ship.docking.target.name + ' · ' + distance(ship.docking.target.range(ship)) : '') ||
       (ship.burn ? burnStatus(ship.burn) : '') ||
       (ship.mothership?.lost ? 'Asteria lost · Reset flight in Lab' : '') ||
-      (landing && ship.rate === 1 && (ship.ground?.height ?? Infinity) > 100 ? 'Landing on ' + ship.target.body.name + ' · Try 10× or 100×' : blastStatus(ship))
+      (landing && ship.rate === 1 && (ship.ground?.height ?? Infinity) > 100 ? 'Landing on ' + ship.target.body.name + ' · Try 10× or 100×' : blastStatus(ship) || flightConditions(ship))
     const warpLabel = drive.active ? 'Drop warp' : 'Warp'
     if (warp.textContent !== warpLabel) warp.textContent = warpLabel
     if (status.textContent !== state) status.textContent = state
-    status.classList.toggle('event', !!ship.moored || !!ship.docking || !!ship.burn || !!ship.lab.message && state === ship.lab.message || state.startsWith('Landing on'))
+    status.classList.toggle('event', !!ship.moored || !!ship.docking || !!ship.burn || !!ship.lab.message && state === ship.lab.message || state.startsWith('Landing on') || !!state && state === flightConditions(ship))
     const camera = ship.external ? 'Cockpit' : 'Chase', time = ship.paused ? 'Resume' : 'Pause'
     if (view.textContent !== camera) view.textContent = camera
     if (pause.textContent !== time) pause.textContent = time
@@ -384,8 +398,12 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
       transfer.hidden = !ship.canTransferFuel || ship.secured
       mark(headlights, ship.headlights)
       mark(landingLights, ship.landingLights)
-      dust.hidden = ship.target.body.id !== 'mars' && ship.ground?.host.body.id !== 'mars'
-      if (!dust.hidden) dust.textContent = 'Mars dust · ' + ship.marsDust
+      const id = ship.weatherWorld
+      weatherMenu.textContent = ship.preparing ? 'Cancel flight request' : 'Weather flights'
+      weather.hidden = !id
+      if (id) weather.textContent = weatherLabel(ship) + ' · ' + ship.weather[id]
+      routes.forEach((b, i) => { b.disabled = !!ship.preparing || !canFlyPass(ship, PASSES[i]!) })
+      if (flightHelp.textContent !== passHint(ship)) flightHelp.textContent = passHint(ship)
       mark(shields, s.shields)
       mark(cooling, s.cooling)
       shields.hidden = cooling.hidden = !s.simulation

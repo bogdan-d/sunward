@@ -1,7 +1,8 @@
-import { BufferAttribute, BufferGeometry, Color, Group, MathUtils, Matrix3, Matrix4, Mesh, Quaternion, Vector3, Vector4, type WebGLRenderer } from 'three'
+import { BufferAttribute, BufferGeometry, Color, DataTexture, Group, MathUtils, Matrix3, Matrix4, Mesh, Quaternion, RedFormat, RepeatWrapping, Vector3, Vector4, type WebGLRenderer } from 'three'
 import { colorOf } from '../data/looks.ts'
 import type { BodyId } from '../data/bodies.ts'
 import { Heights, datum, groundKind } from '../sim/elevation.ts'
+import { conditions } from '../sim/environment.ts'
 import { hasGrid } from '../sim/site.ts'
 import type { Surface } from '../sim/surface.ts'
 import { AU } from '../sim/world.ts'
@@ -18,6 +19,7 @@ import { stones } from './stones.ts'
 import { beacons } from './beacons.ts'
 import { roverUniforms, roverView } from './rover.ts'
 import { Weather } from './weather.ts'
+import { Precipitation } from './precipitation.ts'
 import { Downwash } from './downwash.ts'
 import { Tracks } from './tracks.ts'
 import lamps from './glsl/lamps.glsl?raw'
@@ -54,8 +56,14 @@ export class Landscape {
   readonly root = new Group()
   readonly lamp = { uLampEye: { value: new Vector3() }, uLampAim: { value: new Vector3() }, uFlashlight: { value: false } }
   private readonly weather = new Weather()
+  private readonly precipitation = new Precipitation()
   private readonly sky = this.weather.sky
+  get hidesStars() {
+    const u = this.weather.uniforms
+    return this.root.visible && u.uAir.value > .997 && u.uSun.value.dot(u.uUp.value) > 0
+  }
   private readonly tracks = new Tracks()
+  private readonly ocean = { value: null as DataTexture | null }
   private readonly grid = new Mesh(grid(), paint({
     uniforms: {
       uAnchor: { value: new Vector3() }, uViewer: { value: new Vector3() }, uTile: { value: new Vector4() },
@@ -64,6 +72,7 @@ export class Landscape {
       uShip: { value: new Vector3() }, uToHull: { value: new Matrix3() }, uShadow: { value: 0 }, uHullScale: { value: 1 },
       uHeadlights: { value: false }, uLandingLights: { value: false },
       uMap: { value: null }, uFade: { value: 0 },
+      uOceanMap: this.ocean, uOcean: { value: 0 }, uWaveBlur: { value: 0 },
     },
     vertexShader: `
       varying vec3 vPosition, vNormal;
@@ -96,7 +105,7 @@ export class Landscape {
   constructor(private readonly renderer: WebGLRenderer) {
     this.grid.frustumCulled = false
     this.grid.renderOrder = -4
-    this.root.add(this.grid, this.sky, this.stones.mesh, this.stones.shadows, this.dust.mesh, this.beacons.mesh)
+    this.root.add(this.grid, this.sky, this.weather.deck, this.precipitation.group, this.stones.mesh, this.stones.shadows, this.dust.mesh, this.beacons.mesh)
     this.root.visible = false
   }
 
@@ -129,6 +138,16 @@ export class Landscape {
       this.pending = false
       this.anchor.fromArray(patch.anchor)
       this.stones.update(patch.stones)
+      if (!same) {
+        this.ocean.value?.dispose()
+        this.ocean.value = null
+        if (patch.ocean) {
+          const width = Math.sqrt(patch.ocean.length * 2)
+          const mask = this.ocean.value = new DataTexture(patch.ocean, width, width / 2, RedFormat)
+          mask.wrapS = RepeatWrapping
+          mask.needsUpdate = true
+        }
+      }
       // Retain sub-centimetre texture detail without moving the strata each time we rebuild the mesh.
       const { x, y, z } = this.anchor
       this.grid.material.uniforms.uTile!.value.set(x * 1000 % 4096, y * 1000 % 4096, z * 1000 % 4096, this.anchor.length() * 2100 % (2 * Math.PI))
@@ -146,9 +165,8 @@ export class Landscape {
   }
 
   /** Resume on the original terrain. Never substitute procedural relief beneath a parked ship. */
-  async restoreMap(id: BodyId) {
+  async restoreMap(id: BodyId, controller = new AbortController()) {
     if (this.request?.id === id && this.request.heights) return this.request.heights
-    const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 20000)
     try { return await load(id, controller.signal) }
     finally { clearTimeout(timeout) }
@@ -171,8 +189,11 @@ export class Landscape {
   }
 
   clear() {
+    this.precipitation.clear()
     this.dust.clear()
     this.tracks.clear()
+    this.ocean.value?.dispose()
+    this.ocean.value = null
     this.worker?.terminate()
     this.request?.controller.abort()
     this.worker = this.request = this.patch = this.map = undefined
@@ -180,7 +201,7 @@ export class Landscape {
     this.root.visible = this.pending = false
   }
 
-  update(rig: Rig, planet: PlanetView | undefined, dt: number) {
+  update(rig: Rig, planet: PlanetView | undefined, dt: number, clouds: boolean) {
     const { ship } = rig, ground = ship?.ground
     this.root.visible = false
     const plan = ship?.planner
@@ -222,6 +243,10 @@ export class Landscape {
     u.uAnchor!.value.copy(this.anchor)
     u.uViewer!.value.copy(origin).negate()
     u.uMap!.value = planet.groundMap
+    // Catalogue Earth has its full ocean. Experiments can freeze or lose that inventory.
+    u.uOcean!.value = body.id === 'earth' && this.ocean.value ? smoothstep(conditions(body)?.liquid ?? 2.6e6, 3e5, 2.6e6) : 0
+    // Metres swept in a fixed 5 ms exposure. Frame-time jitter must not modulate the waves.
+    u.uWaveBlur!.value = ship.paused || plan ? 0 : ground.lateral * 5
     u.uTint!.value.set(body.id === 'earth' ? 0x9d926e : colorOf(body.id)).multiplyScalar(0.62)
     const lamp = lightsAt(ship.world, ship.position)[0]
     const sun: Vector3 = u.uSun!.value
@@ -235,11 +260,13 @@ export class Landscape {
       u.uSunSize!.value = 0
       u.uLight!.value.setScalar(0)
     }
-    this.weather.update(ship, body, centre, eye.length() - datum(body, centre), this.fade, dt)
-    if (this.sky.visible) {
-      this.sky.position.copy(origin).negate()
-      this.sky.scale.setScalar(body.radius * 2)
-    }
+    this.weather.update(ship, ground, centre, eye.length() - datum(body, centre), this.fade, dt, planet, clouds)
+    // At altitude the bridge is enlarged for depth precision. Draw clouds beyond the hull even inside the deck.
+    const deck = this.weather.deck
+    deck.scale.setScalar(Math.max(deck.scale.x, 6 * rig.localKm))
+    deck.position.copy(origin).negate()
+    this.precipitation.update(ground, this.anchor, eye, u.uTime!.value, u.uStorm!.value, u.uFlash!.value, u.uLight!.value)
+    if (this.sky.visible) this.sky.position.copy(origin).negate()
     const kind = groundKind(body.template ?? body.id)
     u.uIce!.value = kind === 'ice'
     u.uVolcanic!.value = kind === 'volcanic'

@@ -1,6 +1,6 @@
 varying vec3 vRay;
-uniform vec3 uUp,uSun,uHaze,uZenith,uGlow;
-uniform float uAir,uDust,uTime,uSunSize;
+uniform vec3 uUp,uSun,uHaze,uZenith,uGlow,uLimb;
+uniform float uAir,uDust,uTime,uSunSize,uFlash;
 void main(){
   vec3 ray = normalize(vRay);
   float h = max(0.,dot(ray,uUp));
@@ -22,5 +22,23 @@ void main(){
     color = mix(color, uHaze*(.72+.35*veil), uDust*(.5+.47*horizon));
   }
   float opacity = mix(.23+.6*horizon,1.,max(day,uDust));
-  gl_FragColor = vec4(color, uAir*opacity);
+  float depth = mix(uAir,1.-pow(max(0.,1.-uAir),.5+.5*path),horizon);
+  float cover = depth*opacity;
+  if (uLimb.z > 0.) {
+    float r = uLimb.x, eye = 1.+uLimb.y/r;
+    float b = dot(uUp,ray);
+    vec3 nearest = uUp-min(b,0.)*ray;
+    float gap = length(nearest)*eye-1.;
+    float air = exp(-max(0.,gap)*370.);
+    float grazing = inversesqrt(1.+max(0.,-gap)*180.);
+    float lit = smoothstep(-.16,.22,dot(nearest,uSun));
+    vec3 rim = mix(uZenith,uHaze,.18+.57*air)*(.11+.85*lit);
+    float veil = uLimb.z*air*grazing*.91;
+    // This dome is now in front of the terrain. Only the thin limb may
+    // cover the ground. Keep the opaque part of the sky above it.
+    cover *= smoothstep(-.0005,.0001,gap);
+    color = mix(color,rim,veil/max(.0001,veil+cover));
+    cover += veil*(1.-cover);
+  }
+  gl_FragColor = vec4(color + uFlash*vec3(.31,.38,.55), cover);
 }

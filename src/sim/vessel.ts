@@ -3,6 +3,7 @@ import { gravityAt, influence } from './propulsion.ts'
 import { point } from './autopilot.ts'
 import type { Ship } from './ship.ts'
 import type { State, World } from './world.ts'
+import { cloudRadius, oblateClouds, stretchPole } from './weather.ts'
 
 const force = new Vector3(), relative = new Vector3(), offset = new Vector3(), axis = new Vector3()
 const rotation = new Quaternion()
@@ -31,6 +32,10 @@ export class Vessel {
     this.position.add(move)
     this.velocity.add(boost).addScaledVector(gravityAt(world, this, force), seconds / 2)
     const end = relative.subVectors(this.position, this.host.position)
+    if (oblateClouds(this.host)) {
+      stretchPole(this.host, this.start)
+      stretchPole(this.host, end)
+    }
     const path = offset.subVectors(end, this.start)
     // Closest point of the chord in the moving host frame, including a complete crossing in one tick.
     const t = Math.max(0, Math.min(1, -this.start.dot(path) / (path.lengthSq() || 1)))
@@ -39,7 +44,8 @@ export class Vessel {
     for (const s of world.states) {
       if (!s.exists || !s.body.gm) continue
       const d2 = s.position.distanceToSquared(this.position)
-      if (d2 < s.body.radius ** 2) this.lost = true
+      if (d2 < s.body.radius ** 2 && d2 < cloudRadius(s, relative.subVectors(this.position, s.position)) ** 2)
+        this.lost = true
       const pull = influence(s, Math.sqrt(d2))
       if (pull > best) { best = pull; this.host = s }
     }

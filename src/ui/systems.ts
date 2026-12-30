@@ -1,10 +1,51 @@
+import type { App } from '../app.ts'
 import { blastForecast } from '../sim/hazards.ts'
 import type { Ship } from '../sim/ship.ts'
 import { percent } from '../sim/systems.ts'
+import { canFlyPass, type Pass } from '../sim/weather.ts'
 import { distance, duration } from './dom.ts'
 
 const number = new Intl.NumberFormat('en', { maximumSignificantDigits: 3 })
 const value = (n: number) => n > 0 && n < 0.001 ? n.toExponential(1) : number.format(n)
+
+/** Acquire the destination heights before a low jump. In normal flight it
+ * would be unsafe to replace the ground beneath a ship below 35 km. */
+export async function flyPass(app: App, pass: Pass) {
+  const { ship } = app, landscape = app.stage.vessel?.landscape
+  if (!ship || !landscape || ship.preparing || !canFlyPass(ship, pass)) return
+  const request = ship.preparing = { route: pass, controller: new AbortController() }
+  try {
+    const here = ship.ground?.host.body.id === pass.id ? ship.ground.heights : undefined
+    const map = pass.id === 'earth' || pass.id === 'mars' ? here ?? await landscape.restoreMap(pass.id, request.controller) : undefined
+    if (app.ship === ship && ship.preparing === request) {
+      ship.flyPass(pass, map)
+      return !!ship.jumpTime
+    }
+  } catch {
+    if (app.ship === ship && ship.preparing === request) app.notice('Terrain unavailable. Try the flight again when connected.')
+  } finally {
+    if (ship.preparing === request) ship.preparing = undefined
+  }
+}
+
+export function weatherLabel(ship: Ship) {
+  const id = ship.weatherWorld
+  return id === 'mars' ? 'Mars dust' : id === 'titan' ? 'Titan rain' : 'Earth storms'
+}
+
+export function passHint(ship: Ship) {
+  if (ship.systems.simulation) return 'Earth entry is unassisted. Use 1×. Lethal radiation at the Red Spot. Switch to Exploration for that pass.'
+  return ship.arcadeMode
+    ? 'Arcade holds position. Earth reentry starts a glide. Steer or brake to take over.'
+    : 'Earth reentry is unassisted. Use 1× and brake before impact.'
+}
+
+export function flightConditions(ship: Ship) {
+  if (ship.preparing) return 'Surveying terrain · ' + ship.preparing.route.title
+  if (ship.arcade.entering) return 'Earth reentry · Steer or brake to take control'
+  if (ship.systems.space.plasma > .1) return 'Plasma · ' + value(ship.systems.space.heating / 1000) + ' kW/m²'
+  return ''
+}
 
 export function braking(ship: Ship) {
   if (ship.systems.offline) return 'Drives offline'
@@ -41,7 +82,8 @@ export function telemetry({ systems: s, field }: Ship) {
     ['Cooling', Math.round(s.coolingRate / 1000) + ' kW/m²'],
   )
   rows.push(['Irradiance', value(space.flux / 1000) + ' kW/m²'], ['Tidal stress', value(space.tides) + ' g'])
-  if (space.density) rows.push(['Airspeed', value(space.airspeed) + ' m/s'], ['Dynamic p.', value(space.pressure / 1000) + ' kPa'])
+  if (space.density) rows.push(['Airspeed', value(space.airspeed) + ' m/s'], ['Dynamic p.', value(space.pressure / 1000) + ' kPa'],
+    ['Entry heat', value(space.heating / 1000) + ' kW/m²'])
   if (field && Number.isFinite(field.nearest)) rows.push(['Closest rock', distance(Math.max(0, field.nearest))])
   return rows
 }

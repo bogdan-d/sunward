@@ -1,22 +1,25 @@
-import { BackSide, Color, MathUtils, Mesh, SphereGeometry, Vector3 } from 'three'
+import { BackSide, Color, MathUtils, Mesh, SphereGeometry, Vector3, type Texture } from 'three'
 import { LOOKS } from '../data/looks.ts'
-import type { Body } from '../data/bodies.ts'
 import type { Ship } from '../sim/ship.ts'
+import type { Surface } from '../sim/surface.ts'
+import { stormAt, variableWeather } from '../sim/weather.ts'
+import type { PlanetView } from './planet.ts'
 import { terrain } from './terrain.ts'
 import { noiseGlsl } from './noise.ts'
 import { paint } from './paint.ts'
 import sky from './glsl/surfaceSky.frag?raw'
+import clouds from './glsl/clouds.frag?raw'
 
 const { smoothstep } = MathUtils
 const tint = new Color()
 
-/** Broad fronts travel through body-fixed coordinates as the simulation advances. Illustrative weather, not a forecast. */
-function dustAt(ship: Ship, up: Vector3) {
-  if (ship.marsDust !== 'Local') return ship.marsDust === 'Storm' ? 1 : 0
-  const t = ship.world.ut
-  const front = Math.sin(1.38 * t + 6 * up.x - 3 * up.z) + 0.62 * Math.sin(0.39 * t + 4 * up.y + 2 * up.z)
-  return smoothstep(front, 0.59, 1.56)
-}
+const calm = matchMedia('(prefers-reduced-motion: reduce)')
+const ray = `
+  varying vec3 vRay;
+  void main() {
+    vRay = position;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+  }`
 
 /** A single scattering approximation. The dome, ground and stones share a horizon colour and extinction. */
 export class Weather {
@@ -24,44 +27,78 @@ export class Weather {
     uUp: { value: new Vector3() }, uSun: { value: new Vector3() }, uLight: { value: new Color() },
     uHaze: { value: new Color() }, uZenith: { value: new Color() }, uGlow: { value: new Color() },
     uSunSize: { value: 0 }, uAir: { value: 0 }, uFog: { value: 0 }, uDust: { value: 0 }, uTime: { value: 0 },
+    uStorm: { value: 0 }, uFlash: { value: 0 }, uLimb: { value: new Vector3() },
+  }
+  private readonly layer = {
+    uGeometry: { value: new Vector3() }, uBase: { value: 0 }, uRoof: { value: 0 }, uCover: { value: 0 },
+    uClouds: { value: null as Texture | null }, uCloudTurn: { value: 0 }, uDeckColor: { value: new Color() }, uEarth: { value: false },
   }
   readonly sky = new Mesh(new SphereGeometry(1, 36, 22), paint({
-    uniforms: this.uniforms,
-    vertexShader: `
-      varying vec3 vRay;
-      void main() {
-        vRay = position;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
-      }`,
+    uniforms: this.uniforms, vertexShader: ray,
     fragmentShader: noiseGlsl + sky, side: BackSide, transparent: true, depthWrite: false,
+  }))
+  readonly deck = new Mesh(this.sky.geometry, paint({
+    uniforms: { ...this.uniforms, ...this.layer }, vertexShader: ray, fragmentShader: noiseGlsl + clouds,
+    side: BackSide, transparent: true, depthWrite: false,
   }))
 
   constructor() {
     this.sky.renderOrder = 4
+    this.deck.renderOrder = 4.5
     this.sky.frustumCulled = false
+    this.deck.frustumCulled = false
   }
 
-  update(ship: Ship, body: Body, up: Vector3, altitude: number, fade: number, dt: number) {
-    const { uniforms: u, sky } = this
+  update(ship: Ship, ground: Surface, up: Vector3, altitude: number, fade: number, dt: number, planet: PlanetView, showClouds: boolean) {
+    const { uniforms: u, layer, sky, deck } = this
+    const body = ground.host.body
     const id = body.template ?? body.id
-    const air = terrain(body).air
+    const { air, clouds } = terrain(body)
+    if (!ship.paused && !ship.planner && !ship.planning && !ship.walker?.map) u.uTime.value += dt
+    const earth = id === 'earth', mars = id === 'mars', thick = id === 'venus' || id === 'titan'
+    const storm = variableWeather(id) ? stormAt(body, up, ship.world.ut, ship.weather[id]) * Math.min(1, air) : 0
+    u.uStorm.value = storm * fade
+    const pulse = (u.uTime.value + 3.8) % 6.4
+    u.uFlash.value = earth && !calm.matches ? smoothstep(storm, .5, 1) * (1 - smoothstep(altitude, 8, 24))
+      * (1 - smoothstep(pulse, .06, .48)) * smoothstep(pulse, 0, .06) : 0
+    u.uUp.value.copy(up)
+    deck.visible = fade > 0 && (thick || earth && showClouds) && air > .01 && clouds > .01
+    if (deck.visible) {
+      // Lift the deck over high plateaus. Below its base, the real terrain
+      // must occlude the clouds even on a long sightline across a valley.
+      const base = layer.uBase.value = earth ? Math.max(1.45, (ground.heights?.at(up) ?? 0) + 1) : id === 'venus' ? 49 : 11
+      const roof = layer.uRoof.value = earth ? base + 7.55 + 5 * storm : id === 'venus' ? 70 : 30
+      layer.uDeckColor.value.set(earth ? 0xf2f7ff : id === 'venus' ? 0xffdaa1 : 0xffc577)
+      layer.uGeometry.value.set(body.radius, altitude, fade)
+      layer.uEarth.value = earth
+      layer.uClouds.value = planet.cloudMap
+      layer.uCloudTurn.value = planet.cloudTurn
+      layer.uCover.value = clouds * Math.min(1, air) * (earth && ship.weather.earth === 'Clear' ? .08 : 1)
+      deck.scale.setScalar(altitude < base ? 2 * body.radius : Math.max(.12, .9 * (altitude - roof)))
+    }
     const top = LOOKS[id]?.air?.top ?? 0.035
-    const depth = air * (1 - smoothstep(altitude / body.radius, 0, top)) ** 2.4
+    const depth = air * (1 - smoothstep(altitude / body.radius, 0, top)) ** (thick ? 1 : 2.4)
     const thin = id === 'pluto' || id === 'triton'
     u.uAir.value = Math.min(1, depth * (thin ? 0.08 : 1)) * fade
-    sky.visible = u.uAir.value > 0.001
+    // At altitude the horizon falls below the local horizontal. Keep a
+    // grazing column of air even when the sky straight up is already black.
+    const deckHeight = thick && deck.visible ? layer.uRoof.value : 0
+    const aboveDeck = altitude - deckHeight
+    const limb = Math.min(air, 1) * (thin ? .04 : 1) * fade * smoothstep(aboveDeck / body.radius, .003, .023)
+    u.uLimb.value.set(body.radius + deckHeight, aboveDeck, limb)
+    sky.visible = u.uAir.value > 0.001 || limb > .001
+    sky.scale.setScalar(limb ? .8 * aboveDeck : 2 * body.radius)
+    sky.renderOrder = limb ? 4.8 : 4
     u.uDust.value = 0
     u.uFog.value = 0
     if (!sky.visible) return
-    const mars = id === 'mars', thick = id === 'venus' || id === 'titan'
-    const dust = mars ? dustAt(ship, up) * u.uAir.value : 0
+    const dust = mars ? storm * u.uAir.value : 0
     const h = u.uSun.value.dot(up), day = smoothstep(h, -0.19, 0.32)
     const dusk = (1 - smoothstep(Math.abs(h), 0.015, 0.34)) * smoothstep(h, -0.17, -0.01)
     const beam = smoothstep(h, -0.10, 0.005) * (thick ? 0.14 : 1) * (1 - dust * 0.96)
-    u.uUp.value.copy(up)
     u.uDust.value = dust
-    if (!ship.paused && !ship.planner) u.uTime.value += dt
-    u.uFog.value = u.uAir.value * (thick ? 0.42 : mars ? 0.067 + 2.5 * dust ** 3 : 0.036)
+    const above = smoothstep(altitude, 1, 45)
+    u.uFog.value = u.uAir.value * (thick ? .32 : mars ? .067 + .78 * dust ** 3 : .036 + .095 * storm) * (1 - .93 * above)
     u.uZenith.value.set(mars ? 0x9d6450 : thick ? 0xbc702b : 0x327adc)
       .lerp(tint.set(0xb87541), dust).multiplyScalar(0.012 + day * 0.82)
     u.uHaze.value.set(mars ? 0xf1aa7d : thick ? 0xffc679 : 0xb9dbff)
@@ -71,5 +108,11 @@ export class Weather {
       .multiply(u.uLight.value).multiplyScalar(beam)
     u.uLight.value.lerp(tint.set(0xff8844).multiply(u.uLight.value), dusk * (mars ? 0.27 : 0.81))
       .multiplyScalar((thick ? 0.48 : 1) * (1 - 0.87 * dust))
+    if (earth) {
+      const grey = storm * (1 - above)
+      u.uHaze.value.lerp(tint.set(0x69829d).multiplyScalar(day + .04), grey)
+      u.uZenith.value.lerp(tint.set(0x334663).multiplyScalar(day + .04), grey)
+      u.uLight.value.multiplyScalar(1 - .7 * grey)
+    }
   }
 }

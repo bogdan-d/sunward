@@ -4,6 +4,7 @@ import { apsides } from './observe.ts'
 import { compactCoast } from './compact.ts'
 import { isHole } from './experiment.ts'
 import type { Ship } from './ship.ts'
+import { cloudRadius, oblateClouds, stretchPole } from './weather.ts'
 import { SECONDS_PER_DAY, type State } from './world.ts'
 
 const DEG = 180 / Math.PI
@@ -35,7 +36,11 @@ function otherThreat(ship: Ship, host: State, seconds: number) {
     // Only sample distant ephemeris velocities when a close pass is plausible.
     if (!ship.world.sandbox && range > radius + (ship.velocity.length() + 150) * 120) continue
     ship.world.motion(s.body.id, v).sub(ship.velocity)
-    const dot = p.dot(v), a = v.lengthSq(), disc = dot ** 2 - a * (range ** 2 - radius ** 2)
+    if (oblateClouds(s)) {
+      stretchPole(s, p)
+      stretchPole(s, v)
+    }
+    const dot = p.dot(v), a = v.lengthSq(), disc = dot ** 2 - a * (p.lengthSq() - radius ** 2)
     if (dot <= 0 || disc < 0) continue
     const t = (dot - Math.sqrt(disc)) / a
     if (t >= 0 && t < Math.min(seconds, 120)) { body = s; seconds = t }
@@ -50,7 +55,7 @@ export function flightReadings(ship: Ship) {
   // Near a solid world the local datum can be kilometres below the equatorial radius.
   const radius = ship.ground?.host === host && p.length() < host.body.radius * 1.25
     ? ship.ground.radius(p.clone().normalize().applyQuaternion(host.spin.clone().invert())) + ship.ground.bottom(ship.gear)
-    : host.body.radius
+    : cloudRadius(host, p)
   const v = world.motion(host.body.id).sub(velocity).negate()
   const offset = target.position.clone().sub(position)
   const range = offset.length()

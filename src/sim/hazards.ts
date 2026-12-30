@@ -1,4 +1,4 @@
-import { Vector3 } from 'three'
+import { MathUtils, Quaternion, Vector3 } from 'three'
 import type { Body, BodyId } from '../data/bodies.ts'
 import { LOOKS, type Rings } from '../data/looks.ts'
 import { conditions } from './environment.ts'
@@ -10,7 +10,8 @@ import type { Ship } from './ship.ts'
 import { blastTiming, explosionAt, flashFlux, shellCentre } from './supernova.ts'
 import { AU, SECONDS_PER_DAY, SOLAR_FLUX, type State, type World } from './world.ts'
 
-const pole = new Vector3(), radial = new Vector3(), air = new Vector3(), side = new Vector3()
+const pole = new Vector3(), radial = new Vector3(), side = new Vector3()
+const local = new Vector3(), inverse = new Quaternion()
 const path = new Vector3(), hit = new Vector3(), tangent = new Vector3()
 const axis = new Vector3(), toward = new Vector3(), relative = new Vector3()
 
@@ -34,6 +35,12 @@ export function pressureAt(body: Body, altitude: number) {
 export function densityAt(body: Body, altitude: number) {
   const [density, , normal] = AIR[templateOf(body)] ?? AIR.earth!
   return density * pressureAt(body, Math.max(0, altitude)) / normal
+}
+
+/** Atmospheric depth is measured from the oblate datum, independent of terrain and obstacles. */
+export function airAltitude(s: State, offset: Vector3) {
+  local.copy(offset).normalize().applyQuaternion(inverse.copy(s.spin).invert())
+  return offset.length() - datum(s.body, local)
 }
 
 /** Velocity of a point fixed to a rotating body. Offset and result are in world axes. */
@@ -115,21 +122,32 @@ export function blastForecast({ world, position, velocity }: Ship) {
 export class Exposure {
   readonly inertialStart = new Vector3()
   readonly drag = new Vector3()
+  /** Air relative to the hull, in world axes (km/s), before buffeting. */
+  readonly flow = new Vector3()
   density = 0
   airspeed = 0
   pressure = 0
+  heating = 0
+  plasma = 0
   flux = 0
   tides = 0
   belts = 0
   particles = 0
   ejecta = 0
 
+  clearAir() {
+    this.density = this.airspeed = this.pressure = this.heating = this.plasma = 0
+    this.flow.setScalar(0)
+    this.drag.setScalar(0)
+  }
+
   sample(ship: Ship, seconds: number) {
-    const { world, position, velocity } = ship, sim = world.sandbox
+    const { world, position, velocity, arcade } = ship, sim = world.sandbox
+    const air = this.flow
     this.flux = sim ? sim.irradiance(radial.addVectors(position, sim.origin))
       : SOLAR_FLUX * AU ** 2 / Math.max(world.get('sun').body.radius ** 2, position.lengthSq())
-    this.density = this.airspeed = this.pressure = this.tides = this.belts = this.particles = this.ejecta = 0
-    this.drag.setScalar(0)
+    this.tides = this.belts = this.particles = this.ejecta = 0
+    this.clearAir()
     for (const s of world.states) {
       const { body } = s
       if (!s.exists || !body.gm) continue
@@ -137,14 +155,26 @@ export class Exposure {
       // Differential acceleration in g over a 60 m hull, even while freely falling.
       this.tides = Math.max(this.tides, 2 * body.gm * 0.06 / (Math.max(d, body.radius) ** 3 * G))
       if (templateOf(body) === 'jupiter') this.belts += (3 * body.radius / Math.max(d, body.radius)) ** 3
-      if (d > body.radius + 1000) continue
-      const base = ship.ground?.host === s ? datum(body, ship.ground.local) : body.radius
-      const density = densityAt(body, d - base)
+      if (d > body.radius + 1000 || ship.drive.active || ship.jumpTime) continue
+      const altitude = airAltitude(s, radial)
+      const density = densityAt(body, altitude)
       if (density <= this.density || density < 1e-8) continue
       this.density = density
-      surfaceMotion(world, s, radial, air).sub(velocity)
+      if (ship.secured || ship.impact) continue
+      // Arcade carries the frame velocity separately. Holding still must mean zero wind.
+      if (arcade.active) air.copy(arcade.velocity).negate()
+      else surfaceMotion(world, s, radial, air).sub(velocity)
       const speed = this.airspeed = air.length() * 1000
       this.pressure = 0.5 * density * speed ** 2
+      // Sutton–Graves cold-wall estimate in W/m² (NASA NTRS 20080013535, eq. 1).
+      // Approximate other gases as air and both ships' rounded leading edges as 15 cm radius.
+      const id = templateOf(body)
+      this.heating = (id === 'mars' ? 1.9027e-4 : 1.74153e-4) * Math.sqrt(density / 0.15) * speed ** 3
+      // Fade before the density cutoff even at Arcade's exaggerated approach speeds.
+      const height = AIR[id]?.[1] ?? AIR.earth![1]
+      this.plasma = MathUtils.smoothstep(speed, 1600, 3900) * MathUtils.smoothstep(Math.sqrt(this.heating), 230, 1600)
+        * MathUtils.smoothstep(density, 1e-8, 1e-6) * (1 - MathUtils.smoothstep(altitude / height, 11, 16))
+      if (arcade.active || !seconds) continue
       // Integrate quadratic drag analytically at local density. Even at 100× it cannot reverse the airflow.
       const k = density * speed * seconds / (2 * 12000)
       this.drag.copy(air).multiplyScalar(k / (1 + k))
