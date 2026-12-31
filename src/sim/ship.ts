@@ -1,5 +1,6 @@
 import { Euler, MathUtils, Matrix4, Quaternion, Vector3 } from 'three'
 import type { BodyId } from '../data/bodies.ts'
+import { LostExpedition } from './rift.ts'
 import { Europa } from './europa.ts'
 import { landTrip, tripBlock, type Trip } from './expeditions.ts'
 import { FlightLab } from './flightlab.ts'
@@ -122,6 +123,7 @@ export class Ship {
   readonly weather: Record<'earth' | 'mars' | 'titan', WeatherMode> = { earth: 'Local', mars: 'Local', titan: 'Local' }
   readonly finds = new Set<string>()
   europa = new Europa()
+  lost = new LostExpedition()
   private pass?: { route: Pass | Trip; heights?: Heights }
   preparing?: { route: Pass | Trip; controller: AbortController }
   cancelPass() {
@@ -815,12 +817,13 @@ export class Ship {
     this.external = false
     this.paused = false
     if (ground.walker) {
+      this.lost.active = false
       ground.walker.log.park()
       ground.walker = null
     } else {
       const log = this.surfaceLog ?? new SurfaceLog(ground.host.body.id)
       this.logs.set(ground.host, log)
-      ground.walker = new Walker(ground, ground.parked, pitch, log, local => this.missions.plant(ground.host, local), this.finds)
+      ground.walker = new Walker(ground, ground.parked, pitch, log, local => this.missions.plant(ground.host, local), this.finds, this.lost.active ? this.lost : undefined)
     }
     this.centerView()
   }
@@ -875,12 +878,18 @@ export class Ship {
       this.jumpTime = .001
     } else if (this.wormhole && this.arcadeMode) this.arcade.hold()
     if (this.pass && 'site' in this.pass.route) {
+      if (this.pass.route.title === 'The Lost Expedition') {
+        if (this.lost.finished) this.lost = new LostExpedition()
+        this.lost.start()
+        this.suit.lamp = true
+      }
       this.walk(0)
+      if (!this.walker) this.lost.active = false
       if (this.walker && this.pass.route.id === 'europa') {
         this.walker.gallery = this.europa.camp()
         this.walker.walk(this, 0)
         this.suit.lamp = true
-      } else this.walker?.face(this.pass.route.site.local)
+      } else this.walker?.face(this.walker.expeditionGoal?.local ?? this.pass.route.site.local)
     } else if (this.pass && !this.arcade.active && this.pass.route.title !== 'Earth reentry') {
       if (this.ground && this.ground.height < 30) this.hover()
       else this.setAssist('hold')
@@ -929,6 +938,7 @@ export class Ship {
     this.survey.log.clear()
     this.finds.clear()
     this.europa = new Europa()
+    this.lost = new LostExpedition()
     this.missions = new Missions()
     this.moored = undefined
     this.planning = undefined
@@ -1212,6 +1222,7 @@ export class Ship {
         ground?.sample(this)
       } else if (ground) {
         if (!landable(ground.host)) {
+          this.lost.active = false
           this.ground = null
           this.pinned = null
           if (!this.target.exists) this.select(1)

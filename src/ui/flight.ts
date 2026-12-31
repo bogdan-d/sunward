@@ -418,7 +418,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
       for (const page of [helm, orders, systems, lab, files.element, ops.element]) if (!page.hidden) show(page)
     }
     if (touch) {
-      const labels = ship.walker?.dive?.submerged ? ['Ahead', 'Boost', 'Back'] : walking ? ['Walk', 'Run', 'Back'] : ['Thrust', 'Boost', 'Brake']
+      const labels = ship.walker?.flying ? ['Ahead', 'Boost', 'Back'] : walking ? ['Walk', 'Run', 'Back'] : ['Thrust', 'Boost', 'Brake']
       if (touch[0]!.textContent !== labels[0]) touch.forEach((b, i) => b.textContent = labels[i]!)
     }
     const showGuide = !walking && !!ship.waypoint && !ship.autopilot && !ship.docking && !ship.jumpTime && !ship.paused
@@ -479,7 +479,8 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
       (ship.burn ? burnStatus(ship.burn) : '') ||
       (ship.mothership?.lost ? 'Asteria lost · Reset flight in Lab' : '') ||
       (landing && ship.rate === 1 && (ship.ground?.height ?? Infinity) > 100 ? 'Landing on ' + ship.target.body.name + ' · Try 10× or 100×' : blastStatus(ship) || flightConditions(ship)) ||
-      (s.maintenance.fault && !ship.interior ? s.maintenance.status + ' · See Systems' : '')
+      (s.maintenance.fault && !ship.interior ? s.maintenance.status + ' · See Systems' : '') ||
+      (ship.lost.stage === 'recovered' && !ship.walker && !ship.interior && ship.landed && ship.host.body.id === 'mars' ? 'Tape ready · Ops → Signal → The Lost Expedition' : '')
     const warpLabel = drive.active ? 'Drop warp' : 'Warp'
     if (warp.textContent !== warpLabel) warp.textContent = warpLabel
     if (status.textContent !== state) status.textContent = state

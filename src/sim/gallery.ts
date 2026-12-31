@@ -128,7 +128,7 @@ export class Gallery {
     }
   }
 
-  private get nearby() { return this.plan.sites.find(site => distance(this.position, site) <= 2.2) }
+  get nearby() { return this.plan.sites.find(site => distance(this.position, site) <= 2.2) }
 
   use() {
     const site = this.nearby

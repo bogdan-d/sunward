@@ -388,6 +388,13 @@ You have seven minutes of flight time from arrival. **Pause flight** stops the c
 
 In Simulation, the station’s fictional screen shields Asteria from radiation within 15 km and for 90 flight seconds after leaving its protection. Watch your trajectory too. **Jump to Callisto** on the emergency channel takes you out of the belts. The station follows the flight gravity model. Rescue maneuvers use an idealized emergency drive.
 
+### The Lost Expedition
+
+At the helm (`J`), choose **Ops → Signal → The Lost Expedition → Follow crawler**. Follow the tracks and the amber compass arrow. Search on foot with Enter, the on-screen action or the right trigger. The Jezero field trip remains available separately. The storm, settlement and expedition are fictional.
+
+- Fly the scout with WASD, drag or use the arrow keys to turn, and use E and Q to rise and lower. On touch, drag to steer and use **Ahead**, **Rise** and **Lower**. In VR, fly with the left stick and turn and change altitude with the right. Approach a relay and scan it.
+- B or Esc, B or Y in VR, or the on-screen return button recalls the scout or brings you outside. Board Asteria to save progress at the helm. Reopen the adventure under **Signal** to continue or review your findings.
+
 ### Beneath Europa
 
 Take the helm with `J` and choose **Ops → Signal → Beneath Europa → Visit ice camp**. This optional adventure imagines a research site on Europa. The ice movement, drilling time, ocean, sonar delay and discoveries are fictional. Depth is measured in metres below the ice. The local controls work in real time at any flight rate.

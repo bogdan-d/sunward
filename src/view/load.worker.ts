@@ -1,13 +1,15 @@
+import { fieldSounds } from './field-sounds.ts'
 import { shape, type Shape } from './shape.ts'
 import { tables, type Tables } from './tables.ts'
 import type { GalaxySamples } from '../sim/galaxy.ts'
 
 /** Decode and shrink maps, build small worlds and make noise for the headset off the main thread. */
-export type Order = { url: string } & ({ kind: 'map'; widest: number } | { kind: 'shape' } | { kind: 'noise' } | { kind: 'rays' } | { kind: 'galaxy'; count: number })
+export type Order = { url: string } & ({ kind: 'map'; widest: number } | { kind: 'shape' } | { kind: 'fieldSounds' } | { kind: 'noise' } | { kind: 'rays' } | { kind: 'galaxy'; count: number })
 
 export interface Goods {
   map: ImageBitmap
   shape: Shape
+  fieldSounds: ReturnType<typeof fieldSounds>
   noise: Tables
   rays: Uint16Array<ArrayBuffer>
   galaxy: GalaxySamples
@@ -38,6 +40,10 @@ addEventListener('message', async ({ data }: MessageEvent<Order & { id: number }
       sample(60)
       return postMessage({ id, goods: { population, checkpoints } } satisfies Delivery,
         { transfer: [population.buffer, ...checkpoints.map(c => c.buffer)] })
+    }
+    if (data.kind === 'fieldSounds') {
+      const goods = fieldSounds()
+      return postMessage({ id, goods } satisfies Delivery, { transfer: [goods.wave.buffer] })
     }
     if (data.kind === 'noise') {
       const goods = tables()

@@ -260,6 +260,10 @@ export function panel(app: App, saves: FlightSaves) {
         column(right, half, walker.gallery ? [
           fieldAction,
           dive?.alternate ? { text: dive.alternate, press: () => { ship.interact(true); board.mesh.visible = false } } : null,
+          ...(walker.rift?.drone && !ship.paused ? [
+            { text: 'Rise 1 m', press: () => walker.rift?.lift(1) },
+            { text: 'Lower 1 m', press: () => walker.rift?.lift(-1) },
+          ] : []),
           ...(dive?.submerged && !ship.paused ? [
             { text: 'Rise 5 m', press: () => dive.ballast(-5) },
             { text: 'Dive 5 m', press: () => dive.ballast(5) },
@@ -785,7 +789,7 @@ export function panel(app: App, saves: FlightSaves) {
     const launch = shipPage === 'Helm' && app.ship?.arcade.active && !app.ship.mothership ? app.ship.launchBlock : ''
     const field = app.ship?.interior?.field
     const walker = app.ship?.walker
-    const report = walker?.dive?.report(headset.orientation) || walker?.note || walker?.gallery?.status || walker?.action || ''
+    const report = walker?.dive?.report(headset.orientation) || walker?.rift?.report(headset.orientation) || walker?.note || walker?.gallery?.status || walker?.action || ''
     const helpY = () => Math.max(...buttons.map(b => b.y)) + ROW + 12
     const room = ops ? ops.title + ops.readout + ops.tip + ops.stats?.join() + ops.input?.value : app.ship?.interior?.location ?? (shipPage === 'Saves' && app.ship ? saves.current.time + saves.note : launch)
     const lock = app.ship?.interior?.location === 'Airlock' ? airlockStatus(app.ship.interior) : ''
@@ -881,7 +885,8 @@ export function panel(app: App, saves: FlightSaves) {
           if (ops.dial) {
             ink.save()
             ink.translate(PAD + 22, 100 + 6.05 * ROW)
-            ink.scale(1.25, 1.25)
+            // The right column also carries the adventure list.
+            ink.scale(.84, .84)
             drawReceiver(ink, ops.dial)
             ink.restore()
           }

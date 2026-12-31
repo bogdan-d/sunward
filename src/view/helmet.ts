@@ -5,6 +5,7 @@ import type { Ship } from '../sim/ship.ts'
 import { initialTemperature } from '../sim/thermal.ts'
 import { Board } from '../ui/board.ts'
 import { distance, FINGERS } from '../ui/dom.ts'
+import { centre, targets, type Rift } from '../sim/rift.ts'
 import { sonar } from './sonar.ts'
 import { compass } from './compass.ts'
 import type { Headset } from './headset.ts'
@@ -48,6 +49,48 @@ function readings(board: Board, cells: [string, string][], accent = cyan) {
       c.fillStyle = '#f3faff'
       c.fillText(value, x, 67, w - 22)
     })
+  })
+}
+
+/** Plan view, entrance on the left. Keep the route fixed while the pilot looks around. */
+function scout(screen: Board, rift: Rift, head: Quaternion) {
+  const { position: p, scans } = rift
+  const heading = rift.heading(head), height = rift.altitude.toFixed(1)
+  screen.write(['scout', height, scans, Math.round(p.x * 5), Math.round(p.z * 5), Math.round(heading * 40)].join(), c => {
+    c.save()
+    c.textAlign = 'center'
+    screen.line('SCOUT   /   m', 116, 46, 30, cyan)
+    screen.line(height, 116, 119, 68, '#efffff')
+    c.translate(239, 107)
+    c.scale(5.25, 8)
+    c.beginPath()
+    for (let s = 0; s <= 96; s++) c.lineTo(s, centre(s))
+    c.lineJoin = 'round'
+    c.lineWidth = 6.4
+    c.strokeStyle = '#376278'
+    c.stroke()
+    c.lineWidth = 5.9
+    c.strokeStyle = '#122d40'
+    c.stroke()
+    c.scale(1, 5.25 / 8)
+    for (const [i, t] of targets.entries()) {
+      if (i === 2 && scans !== 3) break
+      c.fillStyle = scans & (1 << i) ? '#74ffbc' : amber
+      c.beginPath()
+      c.arc(-t.z, t.x * 8 / 5.25, 1.65, 0, Math.PI * 2)
+      c.fill()
+    }
+    c.translate(-p.z, p.x * 8 / 5.25)
+    c.rotate(-heading)
+    c.fillStyle = '#e2fbff'
+    c.beginPath()
+    c.moveTo(3.2, 0)
+    c.lineTo(-2, -2)
+    c.lineTo(-1, 0)
+    c.lineTo(-2, 2)
+    c.fill()
+    c.restore()
+    screen.ground()
   })
 }
 
@@ -104,7 +147,7 @@ export class Helmet {
     const power = walker?.magnification ?? 1, scope = power > 1
     const rover = walker?.vehicle
     const dive = walker?.dive
-    root.visible = !!walker && (suit.visor || scope || !!rover || !!dive) && !walker.map
+    root.visible = !!walker && (suit.visor || scope || !!rover || !!walker.rift || !!dive) && !walker.map
     if (!walker || !root.visible) { this.elapsed = 1; return }
     const vr = headset.on
     if (vr) {
@@ -117,9 +160,9 @@ export class Helmet {
     const { aspect } = camera
     const half = depth * Math.tan(camera.fov * Math.PI / 360) * power
     root.scale.set(1 / power, 1 / power, 1)
-    rim.visible = !scope && !rover && !dive?.submerged && suit.visor
+    rim.visible = !scope && !rover && !walker.flying && suit.visor
     const dial = this.scope.mesh
-    dial.visible = !!dive?.submerged && !dive.inTransit
+    dial.visible = !!walker.rift?.drone || !!dive?.submerged && !dive.inTransit
     if (dial.visible) {
       const span = vr ? depth * .68 : half * Math.min(aspect * 1.63, Math.max(.83, 520 / innerHeight))
       dial.scale.setScalar(span)
@@ -162,23 +205,24 @@ export class Helmet {
     motion.mesh.position.set(stack || rover ? 0 : -width * 0.515, stack && !rover ? y + width * 0.186 : y, -depth)
     environment.mesh.position.set(stack ? 0 : width * 0.515, y, -depth)
     const w = vr ? depth * 0.92 : half * Math.min(aspect * 1.76, Math.max(1.16, 850 / innerHeight))
-    const report = !vr && walker.action
+    const report = !vr && (walker.action || walker.note)
     const top = Math.max(innerHeight * 0.04, 12) + (innerWidth <= 580 ? 88 : 54) + (report ? 82 : 0)
     this.tape.mesh.scale.setScalar(w)
     this.tape.mesh.position.set(0, vr ? depth * 0.44 : half * (1 - 2 * top / innerHeight) - w * 0.076, -depth)
 
-    const field = vr && (walker.gallery || walker.action)
+    const field = vr && (walker.gallery || walker.action || walker.lost && walker.nearby && walker.note)
     this.tape.mesh.visible = vr || !walker.gallery && !(report && (innerWidth <= 580 || innerHeight < 580))
     this.elapsed += dt
     if (this.elapsed < 0.12) return
     this.elapsed = 0
+    if (walker.rift?.drone) scout(this.scope, walker.rift, root.quaternion)
     if (dive?.submerged && !dive.inTransit) sonar(this.scope, dive, dive.heading(root.quaternion))
     if (field) {
       const hands = headset.hands.some(h => h.source.hand)
       const first = walker.action ? (hands ? 'Menu · ' : 'Right trigger · ') + walker.action
-        : dive ? dive.submerged ? 'Submarine · Europa' : 'Ice station · Europa' : walker.gallery!.status
+        : dive ? dive.submerged ? 'Submarine · Europa' : 'Ice station · Europa' : walker.gallery?.status ?? 'The Lost Expedition'
       const note = dive ? dive.report(headset.orientation) + (dive.alternate && !hands ? ' · Stick click · ' + dive.alternate : '')
-        : walker.note || (walker.gallery ? hands ? 'Menu · Return outside' : 'B / Y to return outside'
+        : walker.rift?.report(headset.orientation) || walker.note || (walker.gallery ? hands ? 'Menu · Return outside' : 'B / Y to return outside'
         : hands ? 'Pinch empty space to open the menu' : 'Or use the wrist menu')
       this.tape.write(first + note, ink => {
         ink.textAlign = 'left'

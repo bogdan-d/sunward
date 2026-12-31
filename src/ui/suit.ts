@@ -40,8 +40,13 @@ export function suitControls(app: App) {
   const board = h('button', { title: 'Return · B or Esc', on: { click: () => app.ship?.walk() } }, 'Board ship')
   const inspect = h('button', { title: 'Interact · Enter', on: { click: () => app.ship?.interact() } })
   const other = h('button', { title: 'Second action · Space', on: { click: () => app.ship?.interact(true) } })
-  const rise = h('button', { title: 'Rise 5 m · E', on: { click: () => app.ship?.walker?.dive?.ballast(-5) } }, 'Rise')
-  const dive = h('button', { title: 'Dive 5 m · Q', on: { click: () => app.ship?.walker?.dive?.ballast(5) } }, 'Dive')
+  function lift(sign: number) {
+    const walker = app.ship?.walker
+    if (walker?.rift) walker.rift.lift(sign)
+    else walker?.dive?.ballast(-5 * sign)
+  }
+  const rise = h('button', { title: 'Rise · E', on: { click: () => lift(1) } }, 'Rise')
+  const dive = h('button', { title: 'Descend · Q', on: { click: () => lift(-1) } }, 'Dive')
   const reading = h('output')
   const field = h('section', { class: 'field-reading', hidden: true }, inspect, other, reading)
   const bar = h('div', { class: 'suit-bar', hidden: true },
@@ -86,7 +91,10 @@ export function suitControls(app: App) {
     }
     const { gallery } = walker
     const sub = !!walker.dive?.submerged
-    if (rise.hidden === sub) rise.hidden = dive.hidden = subHelp.hidden = !sub
+    if (subHelp.hidden === sub) subHelp.hidden = !sub
+    if (rise.hidden === !!walker.flying) rise.hidden = dive.hidden = !walker.flying
+    const down = sub ? 'Dive' : 'Lower'
+    if (dive.textContent !== down) dive.textContent = down
     const alternate = walker.dive?.alternate ?? ''
     if (other.hidden === !!alternate) other.hidden = !alternate
     if (other.textContent !== alternate) other.textContent = alternate

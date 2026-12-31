@@ -35,6 +35,7 @@ export async function flyPass(app: App, pass: Pass | Trip) {
   try {
     const here = ship.ground?.host.body.id === pass.id ? ship.ground.heights : undefined
     if (pass.id === 'europa') await vessel.prepareEuropa()
+    if (pass.title === 'The Lost Expedition') await vessel.prepareJezero()
     const map = pass.id === 'earth' || pass.id === 'mars' || pass.id === 'moon' ? here ?? await vessel.landscape.restoreMap(pass.id, request.controller) : undefined
     if (app.ship === ship && ship.preparing === request) {
       ship.flyPass(pass, map)

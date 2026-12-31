@@ -9,7 +9,7 @@ import { records } from '../ui/survival-records.ts'
 import { distance, FINGERS } from '../ui/dom.ts'
 import { countdown, directions, drawNavigation, speed } from './instruments.ts'
 import { AU } from '../sim/world.ts'
-import { BridgeAudio } from './audio.ts'
+import { BridgeAudio, prepareFieldSounds } from './audio.ts'
 import { Armrests, blinders } from './armrests.ts'
 import { rocks } from './rocks.ts'
 import { CombatView } from './combat.ts'
@@ -32,6 +32,7 @@ import type { Stage } from './stage.ts'
 import { Passage } from './wormhole.ts'
 import { Helmet } from './helmet.ts'
 import { FieldMap } from './field-map.ts'
+import type { JezeroView } from './jezero.ts'
 import type { EuropaView } from './europa.ts'
 import { GalleryCache } from './gallery.ts'
 import { Landscape } from './landscape.ts'
@@ -225,6 +226,7 @@ export class Starship {
   readonly landscape: Landscape
   private readonly gallery = new GalleryCache()
   private europa?: EuropaView
+  private jezero?: JezeroView
   readonly chart = new Chart()
   readonly globe: Globe
   readonly fieldMap: FieldMap
@@ -301,6 +303,14 @@ export class Starship {
     this.root.add(this.cabin, this.ship, this.nav, this.course, this.nose, this.jump)
   }
 
+  async prepareJezero() {
+    const [{ JezeroView }] = await Promise.all([
+      import('./jezero.ts'),
+      prepareFieldSounds().catch(() => console.warn('Jezero ambient sound unavailable.')),
+    ])
+    this.jezero ??= new JezeroView()
+  }
+
   async prepareEuropa() {
     if (this.europa) return
     const { EuropaView } = await import('./europa.ts')
@@ -312,11 +322,13 @@ export class Starship {
     this.landscape.clear()
     this.gallery.clear()
     this.europa?.clear()
+    this.jezero?.clear()
   }
 
   board(pilot: Ship) {
     this.gallery.clear()
     this.europa?.clear()
+    this.jezero?.clear()
     void this.audio.start()
     pilot.weapons.onSurvivalEnd = run => records[run.mode]?.finish(run)
     this.guide.stop()
@@ -353,7 +365,8 @@ export class Starship {
     root.scale.setScalar(eye.length())
     const interior = pilot.walker?.gallery
     this.europa?.show(stage, root, pilot.walker?.dive, pilot.suit.lamp, pilot.approachingCamp)
-    this.gallery.show(root, interior?.kind === 'europa' ? undefined : interior, pilot.walker?.entrance, pilot.suit.lamp, pilot.paused ? 0 : dt)
+    this.jezero?.show(stage, root, pilot)
+    this.gallery.show(root, interior && 'plan' in interior ? interior : undefined, pilot.walker?.entrance, pilot.suit.lamp, pilot.paused ? 0 : dt)
     ship.visible = pilot.external || !!pilot.walker
     this.cabin.visible = !ship.visible
     const visitor = pilot.interior

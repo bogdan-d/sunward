@@ -408,7 +408,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
       else if (ship.walker && !ship.walker.gallery && key === 'm') { held.clear(); ship.toggleMap() }
       else if (ship.walker && (key === 'z' || key === 'escape' && ship.walker.magnification > 1)) ship.walker.binoculars()
       else if (ship.walker && ['=', '+', '-'].includes(key)) ship.walker.zoom(key === '-' ? -1 : 1)
-      else if (ship.walker && !ship.walker.dive && key === 'e') ship.walker.plant()
+      else if (ship.walker && !ship.walker.gallery && key === 'e') ship.walker.plant()
       else if (ship.walker && !ship.driving && key === ' ') ship.hop()
       else if (ship.driving && (key === 'f' || key === 'h')) ship.driving.lights = !ship.driving.lights
       else if (ship.walker && key === 'f') ship.suit.lamp = !ship.suit.lamp

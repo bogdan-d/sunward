@@ -8,6 +8,8 @@ import type { Rover } from '../sim/rover.ts'
 import type { Ship } from '../sim/ship.ts'
 import type { FlightControls } from '../ui/flight-controls.ts'
 import type { Headset } from './headset.ts'
+import { order } from './loader.ts'
+import { gust, windAt } from '../sim/rift.ts'
 
 // Individual dry announcements, each in a 2.5-second slot of computer.mp3.
 const lines = ['online', 'warp', 'drop', 'auto', 'manual', 'approach', 'orbit', 'match', 'collision', 'impact', 'heat',
@@ -233,6 +235,20 @@ function faradaySounds(ctx: AudioContext) {
   return buffer
 }
 
+/** Out in the squall of the expedition, on foot or in the open rover. */
+function weathered({ lost, walker }: Ship) {
+  return !!walker && lost.active && !walker.gallery && walker.ground.host.body.id === 'mars'
+}
+
+let fieldBuffer: AudioBuffer | undefined
+export async function prepareFieldSounds() {
+  if (fieldBuffer) return
+  const { wave, hz } = await order({ kind: 'fieldSounds', url: '' })
+  const buffer = new AudioBuffer({ numberOfChannels: 1, sampleRate: hz, length: wave.length })
+  buffer.copyToChannel(wave, 0)
+  fieldBuffer = buffer
+}
+
 /** Place sources in the listener's frame so orbital speed does not affect the sound. */
 function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
   const main = ctx.createGain(), background = ctx.createGain()
@@ -263,6 +279,7 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
   let radio: AudioBuffer | undefined, carrier: AudioBufferSourceNode | undefined
   let nextCall = 0, nextKnock = 0, lastEvidence = ''
   let cargo: ReturnType<typeof speaker> | undefined
+  let outing: ReturnType<typeof fieldwork> | undefined
   let faradayBuffer: AudioBuffer | undefined, stationSound: ReturnType<typeof faraday> | undefined
   let pumping = false, actuating = false
   let speaking: AudioBufferSourceNode | null = null, pending: Announcement | null = 'online'
@@ -366,6 +383,39 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
           warning = t + (urgent ? 12 : 24)
         }
         ;({ power, safe, evacuating, saved, leaking, burning, blackout } = light)
+      },
+    }
+  }
+
+  /** What a suit picks up on the expedition: the squall outside, then the cave and the drone. */
+  function fieldwork(buffer: AudioBuffer) {
+    const windward = ctx.createStereoPanner()
+    windward.connect(ctx.destination)
+    const wind = bed(ctx, buffer, ctx.destination, 0, 4), grit = bed(ctx, buffer, windward, 4, 3)
+    const cave = bed(ctx, buffer, ctx.destination, 7, 1), drone = bed(ctx, buffer, ctx.destination, 8, 1)
+    let scans: number | undefined
+    return {
+      stop() {
+        for (const sound of [wind, grit, cave, drone]) sound.stop()
+        windward.disconnect()
+      },
+      update(ship: Ship, headset: Headset, t: number, volume: number) {
+        const walker = ship.walker!, { rift } = walker
+        const storm = weathered(ship) ? ship.lost.dust : 0, blow = gust(ship.lost.time)
+        const outside = weathered(ship) ? volume * (ship.driving ? .75 : 1) : 0
+        wind(t, outside * (.03 + .24 * storm * blow), .66 + .4 * blow)
+        grit(t, outside * .2 * storm * blow * blow, .86 + .22 * blow)
+        if (outside) {
+          // The grit rattles on whichever side of the helmet faces the wind.
+          direction.copy(ship.view)
+          if (headset.on) direction.multiply(headset.orientation)
+          windAt(walker.up, position).applyQuaternion(walker.ground.host.spin).applyQuaternion(direction.invert())
+          smooth(windward.pan, -.5 * position.x, t)
+        }
+        cave(t, rift ? volume * .1 : 0, .8)
+        drone(t, rift?.drone ? volume * .11 : 0, rift?.drone ? 1 + .035 * Math.sin(t * 1.9) + .02 * Math.sin(t * 5.3) : .5)
+        if (rift && scans !== undefined && rift.scans > scans) play(buffer, ctx.destination, 9, .9, volume * .3)
+        scans = rift?.scans
       },
     }
   }
@@ -500,6 +550,13 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
     lasers = w.lasers
     hits = w.hits
     explosions = w.explosions
+    if (fieldBuffer && (weathered(ship) || ship.walker?.rift)) {
+      if (!outing) {
+        smooth(main.gain, 0, t)
+        outing = fieldwork(fieldBuffer)
+      }
+      outing.update(ship, headset, t, volume)
+    } else if (outing) { outing.stop(); outing = undefined }
     if (ship.driving) {
       if (!wheels) {
         smooth(main.gain, 0, t)
@@ -508,6 +565,7 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
       return wheels.update(ship.driving, ship.thrust.z, t, volume)
     }
     if (wheels) { wheels.stop(); wheels = undefined }
+    if (outing) return
     const dive = ship.walker?.dive
     if (dive) {
       if (!hydro) {
@@ -651,7 +709,9 @@ export class BridgeAudio {
 
   update(ship: Ship, headset: Headset) {
     if (!this.context) return
-    this.silence(!!ship.walker && !ship.walker.dive && (!ship.driving || !!ship.walker.map) || !!ship.planner || ship.paused ||
+    const { walker } = ship
+    const audible = !walker || walker.dive || !walker.map && (ship.driving || fieldBuffer && (walker.rift || weathered(ship)))
+    this.silence(!audible || !!ship.planner || ship.paused ||
       ship.holdingBattle(headset.on) || (headset.on ? !headset.visible : document.hidden))
     if (!this.quiet) this.mix?.update(ship, headset, this.volume, this.computer)
   }

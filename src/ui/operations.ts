@@ -1,7 +1,7 @@
 import type { App } from '../app.ts'
 import { waveLabel } from '../sim/battle.ts'
 import { utToDate } from '../sim/clock.ts'
-import { trips, tripBlock, fieldKeys, iceCamp } from '../sim/expeditions.ts'
+import { trips, tripBlock, fieldKeys, iceCamp, jezero } from '../sim/expeditions.ts'
 import { galleryFinds } from '../sim/gallery.ts'
 import { PASSES, canFlyPass } from '../sim/weather.ts'
 import { isHole, massLabel, SOLAR_GM } from '../sim/experiment.ts'
@@ -412,6 +412,7 @@ export class Operations {
   private evidence = false
   private light = false
   private ice = false
+  private lost = false
   private repair = false
   private study?: Study
   private readonly setup = new BattleSetup()
@@ -423,6 +424,7 @@ export class Operations {
       this.evidence = false
       this.light = false
       this.ice = false
+      this.lost = false
       this.trips = false
       this.repair = false
       this.setup.open = false
@@ -434,6 +436,26 @@ export class Operations {
 
   private adventure(ship: Ship): Page {
     const { signal, story } = ship.missions
+    if (this.lost) {
+      const { lost } = ship
+      const block = ship.preparing ? 'Wait for the terrain survey.' : tripBlock(ship, jezero)
+      const entries: Control[] = []
+      const deciding = lost.stage === 'recovered'
+      if (deciding) entries.push(
+        { text: 'Relay call', press: () => lost.decide('relay') },
+        { text: 'Seal channel', press: () => lost.decide('seal') },
+      )
+      else if (ship.preparing) entries.push({ text: 'Cancel flight request', press: () => ship.cancelPass() })
+      else if (!block) entries.push({
+        text: lost.finished ? 'Replay expedition' : lost.stage === 'trail' ? 'Follow crawler' : 'Return to Jezero',
+        dismiss: true, press: () => void flyPass(this.app, jezero),
+      })
+      return {
+        title: 'The Lost Expedition · Fiction', labels: ['Jezero', 'Receiver'],
+        readout: deciding ? 'Recovered tape' : block || (lost.finished ? 'Case closed' : 'Mars · Saffron colony'),
+        tip: lost.log, entries, actions: [{ text: 'Back to signal', press: () => this.lost = false }],
+      }
+    }
     if (this.ice) {
       const survey = ship.europa
       const block = ship.preparing ? 'Wait for the terrain survey.' : tripBlock(ship, iceCamp)
@@ -464,7 +486,8 @@ export class Operations {
       ...radio, title: 'The Silent Freighter · Fiction',
       actions: [...radio.actions, { text: 'Evidence log', press: () => this.evidence = true },
         { text: 'The Last Light', on: ship.missions.light.active, press: () => this.light = true },
-        { text: 'Beneath Europa', on: !!ship.europa.record, press: () => this.ice = true }],
+        { text: 'Beneath Europa', on: !!ship.europa.record, press: () => this.ice = true },
+        { text: 'The Lost Expedition', on: ship.lost.finished, press: () => this.lost = true }],
     }
   }
 

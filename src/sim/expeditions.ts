@@ -52,6 +52,7 @@ export const trips = [
   { title: lunarStops[1][0], id: 'moon' as const, site: echo },
   { title: 'Jezero tracks', id: 'mars' as const, site: mars[0]! },
 ]
+export const jezero = { title: 'The Lost Expedition', id: 'mars', site: mars[0]! } as const
 export const iceCamp = { title: 'Beneath Europa', id: 'europa', site: { local: coordinates(24, 8) } } as const
 export type Trip = typeof trips[number] | typeof iceCamp
 

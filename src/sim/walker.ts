@@ -2,6 +2,7 @@ import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three'
 import { datum, groundKind } from './elevation.ts'
 import { fieldClear, fieldSites, slidePast, reach, type FieldSite } from './expeditions.ts'
 import type { Europa } from './europa.ts'
+import { Rift, type LostExpedition } from './rift.ts'
 import { Gallery } from './gallery.ts'
 import { G } from './propulsion.ts'
 import type { Ship } from './ship.ts'
@@ -32,14 +33,16 @@ export class Walker {
   map?: SurfaceMap
   vehicle?: Rover
   magnification = 1
-  gallery?: Gallery | Europa
+  gallery?: Gallery | Europa | Rift
+  get rift() { return this.gallery?.kind === 'rift' ? this.gallery : undefined }
+  get flying() { return this.dive?.submerged || this.rift?.drone }
   get dive() { return this.gallery?.kind === 'europa' ? this.gallery : undefined }
-  get returnLabel() { return this.dive?.submerged ? 'Recall sub' : this.gallery && !this.dive ? 'Return outside' : 'Board ship' }
+  get returnLabel() { return this.rift?.drone ? 'Recall scout' : this.dive?.submerged ? 'Recall sub' : this.gallery && !this.dive ? 'Return outside' : 'Board ship' }
   private readonly sites: readonly FieldSite[]
   private inspected?: FieldSite
 
   constructor(readonly ground: Surface, pose: Quaternion, private pitch: number, readonly log: SurfaceLog,
-    private readonly onBeacon?: (local: Vector3) => void, private readonly found = new Set<string>()) {
+    private readonly onBeacon?: (local: Vector3) => void, private readonly found = new Set<string>(), readonly lost?: LostExpedition) {
     this.sites = fieldSites(ground.host.body.id)
     const { local, host } = ground
     log.park(ground.rover?.up)
@@ -64,11 +67,18 @@ export class Walker {
 
   get entrance() {
     for (const site of this.sites) {
+      if (site.kind === 'cave' && this.lost) continue
       if ((site.kind === 'cave' || site.kind === 'tube' || site.kind === 'habitat') && this.range(site) < 38) return site.kind
     }
   }
 
+  get expeditionGoal() {
+    const goal = this.lost?.goal
+    return goal && this.sites.find(s => s.key === goal)
+  }
+
   get objective() {
+    if (this.lost) return this.expeditionGoal
     let best = 400, next: FieldSite | undefined
     for (const site of this.sites) {
       const d = this.range(site)
@@ -82,27 +92,47 @@ export class Walker {
     return this.sites.find(s => this.range(s) <= reach(s))
   }
 
+  private get bunk() {
+    return this.lost && this.gallery?.kind === 'habitat' && this.gallery.nearby?.key === 'habitat-bunks'
+  }
+
   get action() {
+    if (this.bunk && this.lost?.stage === 'bunks') return 'Lift pressed leaf'
     if (this.gallery) return this.gallery.action
     const site = this.nearby
     if (!site) return ''
+    if (this.lost && site.kind === 'cave') {
+      if (this.lost.stage === 'flight') return 'Launch scout'
+      return this.lost.stage === 'descent' ? 'Descend on foot' : ''
+    }
     if (site.kind === 'tube' || site.kind === 'cave' || site.kind === 'habitat') return 'Enter ' + site.name
     return (this.inspected === site ? 'Close report' : 'Inspect ' + site.name)
   }
 
   get note() {
+    if (this.bunk && this.lost?.stage === 'flight') return '“Fly the scout to both amber relays.” Return outside and head to the cave.'
+    if (this.gallery?.kind === 'habitat' && this.lost?.stage === 'bunks' && !this.gallery.note) return 'Search the bunks. Look beneath the pressed leaf.'
     if (this.gallery) return this.gallery.note
     const site = this.nearby
+    if (this.lost) {
+      if (this.lost.stage === 'recovered' && site?.kind === 'cave') return 'Board Asteria and play the tape in Ops · Signal · The Lost Expedition.'
+      if (site?.kind === 'rover' && this.inspected === site) return this.lost.log
+      if (site?.kind === 'cave') return this.lost.log
+      if (site?.kind === 'habitat' && this.lost.stage === 'bunks') return 'Search the bunks inside Saffron.'
+    }
     return site && (this.inspected === site || site.kind === 'tube' || site.kind === 'cave' || site.kind === 'habitat') ? site.note : ''
   }
 
   inspect() {
+    if (this.bunk && this.lost?.stage === 'bunks') this.lost.stage = 'flight'
     if (this.gallery) return this.gallery.use()
     const site = this.nearby
-    if (!site) return
+    if (!site || this.lost && site.kind === 'cave' && this.lost.goal !== 'shelter') return
     this.found.add(site.key)
+    if (site.kind === 'rover' && this.lost?.stage === 'trail') this.lost.stage = 'bunks'
     if (site.kind === 'tube' || site.kind === 'cave' || site.kind === 'habitat') {
-      this.gallery = new Gallery(site.kind, this.found)
+      this.gallery = this.lost && site.kind === 'cave'
+        ? new Rift(this.lost) : new Gallery(site.kind, this.found)
       this.velocity.setScalar(0)
       this.place()
     } else this.inspected = this.inspected === site ? undefined : site
@@ -222,6 +252,7 @@ export class Walker {
   }
 
   walk(ship: Ship, dt: number) {
+    if (this.lost) this.lost.time += dt
     if (this.gallery) {
       this.gallery.look(ship.turn.x * dt, ship.turn.y * dt * 1.4)
       this.gallery.step(dt, ship.thrust.x, -ship.thrust.z, ship.boost, ship.thrust.y)

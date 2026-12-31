@@ -22,7 +22,7 @@ export function compass(board: Board, walker: Walker, head: Quaternion) {
   }
   const home = to(ground.shipName, ground.local)
   const parked = ground.rover && !walker.vehicle ? to('Lynx', ground.rover.up) : undefined
-  const mark = target?.kind === 'rover' ? undefined : target ?? walker.objective
+  const mark = walker.expeditionGoal ?? (target?.kind === 'rover' ? undefined : target ?? walker.objective)
   const goal = mark && to(mark.name, mark.local)
   board.write([bearing, home.angle, home.range, parked?.angle, parked?.range, goal?.name, goal?.angle, goal?.range].join('|'), c => {
     const middle = board.width / 2

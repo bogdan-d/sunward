@@ -224,6 +224,13 @@ function furniture({ add, random }: Kit, index: number) {
       }
       add(cube, ivory, 0, y + 0.95, 0.43, 2, 0.041, 0.05)
     } else if (index === 1) {
+      if (y === .35) {
+        // A pressed leaf taped to the lower bunk, in reach of the aisle.
+        add(cube, 0xcda879, .55, y + .14, .72, .29, .21, .012, -.08)
+        add(chip, 0x7e5432, .54, y + .14, .736, .104, .055, .007, .42)
+        add(cube, 0xf2bc72, .53, y + .136, .745, .235, .006, .004, .42)
+        for (const side of [-1, 1]) add(cube, 0xd5d4ba, .55 + side * .14, y + .135, .737, .05, .13, .008, -.16)
+      }
       add(cube, ivory, 0, y + 0.13, 0.41, 2.07, 0.16, 0.55)
       add(cube, 0x517072, -0.38, y + 0.21, 0.42, 1.31, 0.07, 0.59)
       add(cube, ivory, 0.78, y + 0.29, 0.42, 0.43, 0.17, 0.52, 0.14)
