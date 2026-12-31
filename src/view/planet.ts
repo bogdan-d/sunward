@@ -52,6 +52,7 @@ export class PlanetView {
   private readonly surface: Mesh<BufferGeometry, ShaderMaterial>
   private readonly distant: Mesh
   private readonly shell?: Mesh<BufferGeometry, ShaderMaterial>
+  localIce = false
   private readonly ringMesh?: Mesh<BufferGeometry, ShaderMaterial>
   private debris?: Mesh<BufferGeometry, ShaderMaterial>
   /** what glows above it */
@@ -339,7 +340,7 @@ export class PlanetView {
       this.uniforms.uFlow!.value = this.bare ? 0 : (this.look.flow ?? 0)
       this.uniforms.uTint!.value.setRGB(...(this.bare ? [1, 1, 1] as const : this.look.tint!))
     }
-    if (this.ringMesh) this.ringMesh.visible = pixels > 1.5 && this.strain.w < 0.1
+    if (this.ringMesh) this.ringMesh.visible = !this.localIce && pixels > 1.5 && this.strain.w < 0.1
     if (ring || this.debris) this.updateDebris(pixels > 1.5 ? ring : undefined, state.body.radius)
     if (this.wisps) this.wisps.visible = pixels > 20 && this.strain.w < 0.01 && dry < 0.4 && melt === 0
       && (this.body.id !== 'earth' || (air > 0.1 && this.lighting.uniforms.uStarCount.value > 0))

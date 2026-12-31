@@ -388,6 +388,7 @@ export class Stage {
     if (!encounter) this.place()
     const seat = encounter ? 'survey' : ship?.driving ? ship.driving.chase ? 'chase' : 'driver'
       : ship?.walker?.polar?.inside ? 'vault' : ship?.walker?.scout || ship?.walker?.rift?.drone ? 'scout'
+      : ship?.walker?.lake ? 'lake' + ship.walker.lake.launches
       : ship?.walker?.dive?.submerged ? 'sub' : ship?.walker?.gallery ? 'gallery' : ship?.walker ? 'suit' : ship?.interior ? 'aboard' : ''
     const cut = !!ship !== !!this.vessel?.root.visible || (!ship && rig.flying) || rig.recalled || seat !== this.seat || !!encounter?.cut
     rig.recalled = false
@@ -738,6 +739,8 @@ export class Stage {
         view.strain.set(axis.x, axis.y, axis.z, strain.pull)
       } else view.strain.set(0, 0, 0, 0)
       view.lighting.update(world)
+      // At metre scale the particle field replaces the edge-on ring sheet.
+      if (id === 'saturn') view.localIce = !!rig.ship?.ice
       if (id === 'jupiter') view.cloudSurvey = rig.ship?.cloudSurvey ?? 0
       const birth = d.body.remnant === 'fragment' ? world.sandbox?.spinSince(id) : undefined
       const embers = birth == null ? 0 : 0.48 * (1 - smoothstep(Math.abs(world.ut - birth), 0, 0.12))

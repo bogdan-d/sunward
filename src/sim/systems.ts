@@ -94,7 +94,7 @@ export class Systems {
     const { space } = this
     this.remaining -= seconds
     if (rock || space.ejecta || space.particles > 0.0001) {
-      this.event = rock ? 'Asteroid strike' : space.ejecta ? 'Ejecta impact' : 'Ring particles'
+      this.event = rock ? 'Kinetic impact' : space.ejecta ? 'Ejecta impact' : 'Ring particles'
       this.remaining = 4
     }
     if (!this.simulation) return

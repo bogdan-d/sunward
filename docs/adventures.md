@@ -1,6 +1,6 @@
 # Sunward adventure plan
 
-**Phases 13, 14A, 14B, 14D, 14E, 14F, 14G, 15A, 15B, 15C, 16A and 16B are playable.** Tick each item here when it works in the game. The [project checklist](../FOLLOWUP.md) tracks the other work.
+**Phases 13, 14A, 14B, 14D, 14E, 14F, 14G, 15A, 15B, 15C, 16A, 16B and 16D are playable.** Tick each item here when it works in the game. The [project checklist](../FOLLOWUP.md) tracks the other work.
 
 The first adventure starts with a weak distress call above Saturn’s rings. A freighter is drifting with its lights flickering and a breach in its hull. Nobody answers. The pilot has to leave Asteria, board the wreck and discover why something in the cargo hold is still drawing power.
 
@@ -94,7 +94,9 @@ Build these as their locations and equipment become playable.
 - [x] **16A — [Europa](../README.md#beneath-europa).** Survey shifting ice, drill a shaft and lower a submarine into a fictional subsurface ocean. Use depth instruments, floodlights, suspended particles and directional sonar to explore and find the way back to the shaft.
 - [x] **16B — [Moon and Mars](../README.md#moon-and-mars-field-trips).** Explore lunar lava tubes, historic landing sites and abandoned probes. Fly Martian canyons in dust storms, trace rover tracks and search abandoned colonies and caves.
 - [ ] **16C — Io and Enceladus.** Route around erupting volcanoes and lava flows on Io. Fly through geysers on Enceladus and bring plume samples home.
-- [ ] **16D — Saturn and Titan.** Navigate dense moving ring ice. Cross Titan’s methane lakes in the rain and explore beneath the surface.
+- [x] **16D — [Saturn and Titan](../README.md#saturn-and-titan).** Navigate dense moving ring ice. Cross Titan’s methane lakes in the rain and explore beneath the surface.
+  - [x] **16D.1** Fly between boulders, avoid impacts and step outside on a tether.
+  - [x] **16D.2** Explore the shore and river in an amphibious sub, dive beneath the lake and log samples at different depths.
 - [ ] **16E — Venus, Jupiter and the Sun.** Send a probe or attempt a time-limited descent under extreme pressure on Venus. Dive into lightning and storms on Jupiter. Fly close to solar prominences and coronal loops. Budget clouds and plasma separately for desktop and VR.
 
 ## Phase 17 — Beyond the Solar System

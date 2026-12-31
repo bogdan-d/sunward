@@ -8,8 +8,9 @@ import { Samples } from './samples.ts'
 import { Voyage } from './voyage.ts'
 import { Umbra } from './umbra.ts'
 import { LostExpedition } from './rift.ts'
+import { Titan } from './titan.ts'
 import { Europa } from './europa.ts'
-import { landTrip, polar, tripBlock, type Trip } from './expeditions.ts'
+import { landTrip, lagoon, polar, tripBlock, type Trip } from './expeditions.ts'
 import { FlightLab } from './flightlab.ts'
 import { isHole } from './experiment.ts'
 import { landable, type Heights } from './elevation.ts'
@@ -25,6 +26,7 @@ import { accelerationAt, type Assist, canOrbit, circularVelocity, gravityAt, IMP
 import { orbitSpeed } from './relativity.ts'
 import { SECONDS_PER_DAY, type State, type World } from './world.ts'
 import { Autopilot, type Command } from './autopilot.ts'
+import { RingIce, ringBlock } from './ring-ice.ts'
 import { Field } from './field.ts'
 import type { Battle } from './battle.ts'
 import { type Weapon, Weapons } from './weapons.ts'
@@ -132,6 +134,7 @@ export class Ship {
   readonly weather: Record<'earth' | 'mars' | 'titan', WeatherMode> = { earth: 'Local', mars: 'Local', titan: 'Local' }
   readonly finds = new Set<string>()
   europa = new Europa()
+  titan = new Titan()
   lost = new LostExpedition()
   umbra = new Umbra()
   private pass?: { route: Pass | Trip; heights?: Heights }
@@ -152,7 +155,7 @@ export class Ship {
   }
   flyPass(route: Pass | Trip, heights?: Heights) {
     if ('site' in route ? tripBlock(this, route) : !canFlyPass(this, route)) return
-    if (!heights && (route.title === 'Valles Marineris' || 'site' in route && route.id !== 'europa')) return
+    if (!heights && (route.title === 'Valles Marineris' || 'site' in route && route.id !== 'europa' && route !== lagoon)) return
     this.target = this.world.get(route.id)
     this.site = null
     this.jump()
@@ -298,6 +301,7 @@ export class Ship {
   get name() { return this.mothership ? 'Kestrel' : 'Asteria' }
   get hullMetres() { return this.mothership ? 2.65 : 17.5 }
   get approachingCrater() { return this.pass?.route === polar }
+  get approachingLake() { return this.pass?.route === lagoon }
   get approachingCamp() { return this.pass?.route.id === 'europa' }
   get jumpingTo() { return this.pass?.route.title ?? this.jumpPort?.name ?? this.target.body.name }
   wormhole?: Wormhole
@@ -337,6 +341,7 @@ export class Ship {
   }
 
   get trafficRange() {
+    if (this.ice) return 0
     let range = this.mothership && !this.mothership.lost ? this.mothership.range(this) : Infinity
     const { body } = this.visitor
     if (body && !body.lost) range = Math.min(range, body.range(this))
@@ -414,6 +419,15 @@ export class Ship {
     this.burn = new Burn(plan.values.Delay, plan.delta.clone(), plan.acceleration)
   }
   readonly lab: FlightLab
+  ice?: RingIce
+  private leavingIce = false
+  get enteringRings() { return this.jumpPort instanceof RingIce }
+  visitRings() {
+    if (ringBlock(this)) return
+    this.target = this.world.get('saturn')
+    this.jump(new RingIce(this))
+  }
+
   field: Field | null = null
   private trainingJump?: 'practice' | { weapon: Weapon; battle: Battle | 1 | 3 }
   autopilot: Autopilot | null = null
@@ -470,6 +484,7 @@ export class Ship {
 
   get alert() {
     if (this.impact) return 'impact' as const
+    if (this.ice?.warning) return 'collision' as const
     if (this.secured || this.hovering && this.ground!.vertical >= -0.003) return this.systems.warning
     const { danger } = this.navigation
     if (danger && danger.seconds < 60 && this.assist === 'coast' && !this.autopilot && !this.docking) return 'collision' as const
@@ -500,7 +515,7 @@ export class Ship {
 
   /** Ideal full-brake distance in km, neglecting changes in external gravity. */
   get stoppingDistance() {
-    const speed = this.velocity.distanceTo(this.world.motion(this.reference.body.id, relative))
+    const speed = this.ice?.speed(this) ?? this.velocity.distanceTo(this.world.motion(this.reference.body.id, relative))
     return this.systems.offline || speed > this.systems.tank.budget ? Infinity : speed * speed / (2 * this.systems.thrust)
   }
 
@@ -533,7 +548,7 @@ export class Ship {
     this.assist = mode
     if (mode === 'hold' || mode === 'orbit') {
       this.pinned = this.reference
-      this.holdOffset.subVectors(this.position, this.reference.position)
+      this.holdOffset.subVectors(this.position, this.ice?.position ?? this.reference.position)
     }
   }
 
@@ -596,7 +611,9 @@ export class Ship {
     this.interior = this.interior ? undefined : new Interior(this)
   }
 
-  get launchBlock() {
+  get launchBlock() { return this.ice ? 'Leave the ice before launching Kestrel' : this.departureBlock }
+
+  get departureBlock() {
     if (this.mothership) return 'Shuttle away'
     if (this.moored) return 'Undock first'
     if (this.drive.active || this.jumpTime) return 'Exit warp first'
@@ -827,6 +844,7 @@ export class Ship {
   interact(second = false) {
     const w = this.walker
     if (!w || this.paused) return
+    if (w.lake) return w.lake.use(second)
     if (w.polar) {
       this.stop()
       w.polar.use(second)
@@ -856,13 +874,19 @@ export class Ship {
       ground.walker.walk(this, 0)
       return
     }
+    if (ground.walker?.lake?.submerged) {
+      this.stop()
+      ground.walker.lake.launch(this.weather.titan)
+      ground.walker.walk(this, 0)
+      return
+    }
     if (ground.walker?.polar?.inside) {
       this.stop()
       ground.walker.polar.leave()
       ground.walker.walk(this, 0)
       return
     }
-    if (ground.walker?.gallery && !ground.walker.dive && !ground.walker.polar) {
+    if (ground.walker?.gallery && !ground.walker.dive && !ground.walker.lake && !ground.walker.polar) {
       this.stop()
       ground.walker.leave()
       return
@@ -944,8 +968,9 @@ export class Ship {
       }
       this.walk(0)
       if (!this.walker) this.lost.active = false
-      if (this.walker && (this.pass.route.id === 'europa' || this.pass.route === polar)) {
-        this.walker.gallery = this.pass.route === polar ? this.umbra.visit() : this.europa.camp()
+      if (this.walker && (this.approachingCamp || this.approachingLake || this.approachingCrater)) {
+        this.walker.gallery = this.approachingLake ? this.titan.launch(this.weather.titan)
+          : this.approachingCrater ? this.umbra.visit() : this.europa.camp()
         this.walker.walk(this, 0)
         this.suit.lamp = true
       } else this.walker?.face(this.walker.expeditionGoal?.local ?? this.pass.route.site.local)
@@ -981,6 +1006,8 @@ export class Ship {
     this.lab.endPass()
     this.stop()
     this.arcade.reset()
+    this.ice = undefined
+    this.leavingIce = false
     this.jumpPort = port
     if (port !== this.visitor.body || !port) this.visitor.active = false
     this.systems.space.clearAir()
@@ -1011,12 +1038,15 @@ export class Ship {
     this.finds.clear()
     this.lynx.stow()
     this.europa = new Europa()
+    this.titan = new Titan()
     this.lost = new LostExpedition()
     this.umbra = new Umbra()
     this.visitor = new Visitor()
     this.missions = new Missions()
     this.moored = undefined
     this.planning = undefined
+    this.ice = undefined
+    this.leavingIce = false
     this.mothership = this.jumpPort = undefined
     this.shuttle.restore()
     this.shuttle.tank.fill()
@@ -1102,15 +1132,17 @@ export class Ship {
       return burn.copy(this.thrust).clampLength(0, 1).applyQuaternion(this.attitude).multiplyScalar(seconds * this.acceleration)
     }
     const host = this.reference
-    this.world.motion(host.body.id, relative).sub(this.velocity).negate()
+    // Braking in the ring should retain the orbital velocity shared with the ice.
+    const frame = this.assist === 'orbit' ? undefined : this.ice
+    relative.subVectors(this.velocity, frame?.velocity ?? this.world.motion(host.body.id, delta))
     if (this.assist === 'orbit') {
       // Natural gravity already supplies the centripetal acceleration.
       circularVelocity(host, this.position, relative, desired, this.world.sandbox?.gravity)
     } else {
       // Match the translating frame, including the pull on both it and the ship.
-      gravityAt(this.world, host, desired).sub(gravity).multiplyScalar(seconds)
+      gravityAt(this.world, frame ?? host, desired).sub(gravity).multiplyScalar(seconds)
       if (this.assist === 'hold') {
-        const offset = delta.subVectors(this.position, host.position).sub(this.holdOffset)
+        const offset = delta.subVectors(this.position, frame?.position ?? host.position).sub(this.holdOffset)
         const speed = Math.min(offset.length() / Math.max(4, 2 * seconds), Math.sqrt(this.systems.thrust * offset.length()))
         desired.sub(offset.setLength(speed))
       }
@@ -1204,6 +1236,7 @@ export class Ship {
     const { world, mothership } = this, sim = world.sandbox
     mothership?.drift(world, seconds)
     this.missions.signal.wreck?.drift(world, seconds)
+    this.ice?.drift(world, seconds)
     this.visitor.body?.drift(world, seconds)
     for (const craft of this.traffic) craft.drift(world, seconds)
     origin.setScalar(0)
@@ -1222,6 +1255,7 @@ export class Ship {
     this.orbital.step(seconds)
     mothership?.finish(world, seconds, origin, drift)
     this.missions.signal.wreck?.finish(world, seconds, origin, drift)
+    this.ice?.finish(world, seconds, origin, drift)
     this.visitor.body?.finish(world, seconds, origin, drift)
     for (const craft of this.traffic) craft.finish(world, seconds, origin, drift)
     this.missions.light.advance(this, seconds)
@@ -1267,6 +1301,10 @@ export class Ship {
           if (this.impact || this.systems.lost) this.systems.restore()
           port.place(this, port.standoff)
           this.transfer(port.host)
+          if (port instanceof RingIce) {
+            this.ice = port
+            port.sweep(this, 0)
+          }
         } else {
           this.orbit()
           this.wormhole?.place(this, false)
@@ -1329,6 +1367,8 @@ export class Ship {
     this.drive.tick(dt)
     if (this.manualArcade && (this.arcade.facing || this.arcade.leveling || this.autopilot?.command === 'Face target') &&
       this.turn.lengthSq() < 0.04) this.turn.setScalar(0)
+    // A dodge pressed before releasing thrust cannot run or decay outside the patch.
+    if (this.leavingIce && this.arcade.dodging) this.arcade.halt()
     const accelerating = this.manualArcade && (this.boost || this.arcade.dodging)
     const manual = this.brake || this.turn.lengthSq() || this.thrust.lengthSq() || accelerating
     if (manual && !this.interior) this.releaseHold()
@@ -1364,7 +1404,8 @@ export class Ship {
     }
     if (arcade && this.arcade.leveling) this.arcade.level(this, dt, headset)
     // Leave an untouched orbit or lab trajectory alone until the first manual translation.
-    const moving = arcade && (this.arcade.active || this.thrust.lengthSq() > 0 || this.brake || accelerating)
+    if (this.leavingIce && (!arcade || !(this.thrust.lengthSq() || this.boost))) this.leavingIce = false
+    const moving = arcade && !this.leavingIce && (this.arcade.active || this.thrust.lengthSq() > 0 || this.brake || accelerating)
     if (moving) {
       if (!this.arcade.active) {
         this.refresh = 0
@@ -1378,7 +1419,7 @@ export class Ship {
     const cruising = this.drive.active
     const seconds = cruising ? dt : dt * this.rate
     const { systems } = this
-    const impulse = guided ?? (moving || cruising || this.burn ? burn.setScalar(0) : this.engines(seconds))
+    const impulse = guided ?? (moving || this.leavingIce || cruising || this.burn ? burn.setScalar(0) : this.engines(seconds))
     correction.setScalar(0)
     if (this.burn) {
       const midpoint = this.burn.impulse(seconds, systems.thrust, impulse, systems.tank.budget)
@@ -1427,6 +1468,17 @@ export class Ship {
     if (this.field && !this.field.ambush) {
       const host = this.field.host
       strike = this.field.sweep(this.previous.get(host)!, delta.subVectors(this.position, host.position), world.ut)
+    }
+    if (this.ice) {
+      strike += this.ice.sweep(this, dt, moving ? dt : seconds)
+      if (this.ice.lost || this.ice.host !== world.get('saturn') || !this.ice.host.exists || this.ice.pilot.lengthSq() > 1000 ** 2) {
+        this.ice = undefined
+        if (this.assist === 'hold' || this.assist === 'damp') this.assist = 'coast'
+        // At the edge, Arcade speed jumps from metres to planetary distances.
+        this.leavingIce = moving && !!(this.thrust.lengthSq() || this.boost)
+        if (this.leavingIce) this.lab.say('Clear of the ice · Release thrust to resume free flight')
+        this.arcade.reset()
+      }
     }
     systems.update(seconds, this.output, cruising, strike)
     if (systems.offline || strike) {

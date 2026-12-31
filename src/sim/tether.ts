@@ -52,6 +52,16 @@ export class Tether {
     }
     if (doorway(p)) { this.reset(); return p.z >= HATCH - .001 && velocity.z > 0 }
 
+    // Drifting ice can overtake a guide point while the line is wrapped around it.
+    if (this.cabin.ship.ice && this.path.length > 1) {
+      this.used = 1.4
+      for (let i = 1; i < this.path.length; i++) {
+        const bend = this.path[i]!
+        const gap = this.cabin.clearance(bend, normal)
+        if (gap < radius) bend.addScaledVector(normal, radius - gap)
+        this.used += this.path[i - 1]!.distanceTo(bend)
+      }
+    }
     for (let i = 0; i < 4; i++) {
       const gap = this.cabin.clearance(p, normal)
       if (gap >= radius - .0001) break

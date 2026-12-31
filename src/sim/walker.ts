@@ -3,6 +3,7 @@ import { datum } from './elevation.ts'
 import { fieldClear, fieldSites, slidePast, reach, type FieldSite } from './expeditions.ts'
 import { measure, reachable, scanReport, Scout, span, STATION_REACH, stationReport, survey, traction, type Station } from './scout.ts'
 import type { Umbra } from './umbra.ts'
+import type { Titan } from './titan.ts'
 import type { Europa } from './europa.ts'
 import { Rift, type LostExpedition } from './rift.ts'
 import { Gallery } from './gallery.ts'
@@ -35,7 +36,7 @@ export class Walker {
   map?: SurfaceMap
   vehicle?: Rover
   magnification = 1
-  gallery?: Gallery | Europa | Rift | Umbra
+  gallery?: Gallery | Titan | Europa | Rift | Umbra
   /** Set while the pilot flies the survey drone. Position, up and attitude then follow its camera. */
   scout?: Scout
   readonly lost?: LostExpedition
@@ -43,13 +44,16 @@ export class Walker {
   private message = ''
   private until = 0
   private checked = 0
+  get lake() { return this.gallery?.kind === 'titan' ? this.gallery : undefined }
+  get sub() { return this.dive ?? this.lake }
   get polar() { return this.gallery?.kind === 'umbra' ? this.gallery : undefined }
-  get alternate() { return this.dive?.alternate || this.polar?.alternate || '' }
+  get alternate() { return this.sub?.alternate || this.polar?.alternate || '' }
   get rift() { return this.gallery?.kind === 'rift' ? this.gallery : undefined }
-  get flying() { return this.dive?.submerged || this.rift?.drone || !!this.scout }
+  get flying() { return this.sub?.submerged || this.rift?.drone || !!this.scout }
   get dive() { return this.gallery?.kind === 'europa' ? this.gallery : undefined }
   get returnLabel() {
     if (this.scout) return 'Recall drone'
+    if (this.lake) return this.lake.submerged ? 'Recall to shore' : 'Board ship'
     if (this.polar) return this.polar.inside ? 'Return outside' : 'Board ship'
     return this.rift?.drone ? 'Recall scout' : this.dive?.submerged ? 'Recall sub' : this.gallery && !this.dive ? 'Return outside' : 'Board ship'
   }

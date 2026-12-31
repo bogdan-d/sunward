@@ -11,6 +11,7 @@ import { galleryFinds } from './gallery.ts'
 import { placeRover } from './parked-rover.ts'
 import type { Rover } from './rover.ts'
 import { Sandbox } from './sandbox.ts'
+import { RingIce } from './ring-ice.ts'
 import { Ship } from './ship.ts'
 import { hasGrid, Site } from './site.ts'
 import { Surface } from './surface.ts'
@@ -85,9 +86,10 @@ export function saveFlight(ship: Ship) {
     traffic: ship.traffic.map(craft => ({ name: craft.name, ...pose(craft), lost: craft.lost })),
     contact: ship.contact?.name, port: docking?.target.name, moored: ship.moored?.name,
     survey: { log: [...ship.survey.log.values()], exposure: ship.survey.active ? ship.survey.progress : undefined },
-    missions: ship.missions.save(), lastLight: ship.missions.light.snapshot(), europa: ship.europa.snapshot(), lost: ship.lost.snapshot(),
+    missions: ship.missions.save(), lastLight: ship.missions.light.snapshot(), europa: ship.europa.snapshot(), lake: ship.titan.snapshot(), lost: ship.lost.snapshot(),
     umbra: ship.umbra.snapshot(), voyage: ship.voyage.snapshot(), samples: ship.samples.snapshot(),
     orbital: ship.orbital.snapshot(), scouting: ship.scouting.snapshot(), events: ship.events.snapshot(),
+    ice: ship.ice && { ...pose(ship.ice), time: ship.ice.time, broken: ship.ice.rocks.flatMap((r, i) => r.broken ? [i] : []) },
     visitor: ship.visitor.save(),
     adventure: { signal: ship.missions.signal.save(), story: ship.missions.story.save() },
     command: ship.autopilot?.command, docking: docking?.mode,
@@ -239,6 +241,7 @@ export function resumeFlight(world: World, file: ReturnType<typeof readFlight>, 
     ship.target = at(d.target)
     if (d.umbra !== undefined) check(ship.umbra.load(d.umbra))
     if (d.lost !== undefined) check(ship.lost.load(d.lost))
+    if (d.lake !== undefined) check(ship.titan.load(d.lake))
     if (d.europa !== undefined) check(ship.europa.load(d.europa))
     if (d.lastLight !== undefined) {
       check(d.lastLight && Array.isArray(d.traffic))
@@ -349,6 +352,20 @@ export function resumeFlight(world: World, file: ReturnType<typeof readFlight>, 
     if (d.adventure !== undefined) {
       check(ship.missions.signal.restore(ship, d.adventure.signal))
       check(ship.missions.story.restore(d.adventure.story))
+    }
+    if (d.ice !== undefined) {
+      const field = new RingIce(ship)
+      check(d.ice.host === 'saturn' && field.host.exists && field.host === ship.host && !ship.mothership &&
+        !ship.secured && bounded(d.ice.time, 0, 1e9) && Array.isArray(d.ice.broken) && d.ice.broken.length <= field.rocks.length)
+      position(field, d.ice)
+      check(field.range(ship) <= 1)
+      for (const i of d.ice.broken) {
+        check(Number.isInteger(i) && field.rocks[i] && !field.rocks[i]!.broken)
+        field.rocks[i]!.broken = true
+      }
+      field.time = d.ice.time
+      field.sweep(ship, 0)
+      ship.ice = field
     }
     if (d.visitor !== undefined) check(ship.visitor.restore(ship, d.visitor))
     if (d.orbital !== undefined) check(ship.orbital.load(d.orbital))

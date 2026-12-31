@@ -205,6 +205,7 @@ export class FlightGuide {
   private tip(ship: Ship, device: Device) {
     if (ship.paused || ship.jumpTime || ship.impact || ship.systems.offline || ship.docking || ship.burn || ship.moored) return ''
     const alert = ship.alert
+    if (ship.ice?.warning) return 'Brake or steer clear of the ice.'
     if (alert === 'collision') return 'Check the impact countdown and turn clear.'
     if (alert === 'heat') return 'Reduce engine power and turn cooling on in Systems.'
     if (alert === 'power') return 'Coast to let the power plant recharge.'

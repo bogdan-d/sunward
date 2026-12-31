@@ -259,7 +259,7 @@ export function panel(app: App, saves: FlightSaves) {
         ])
         const chart = { text: 'Surface map', press: () => { markerPage = 0; ship.toggleMap() } }
         const fieldAction = walker.action ? { text: walker.action, press: () => { ship.interact(); board.mesh.visible = false } } : null
-        const dive = walker.dive
+        const dive = walker.sub
         column(right, half, kit ? [
           { text: 'Back to suit', press: () => kit = false },
           { text: 'Launch drone', disabled: !walker.ready, press: () => {
@@ -889,7 +889,7 @@ export function panel(app: App, saves: FlightSaves) {
         }
         if (app.ship.walker) {
           const { map } = app.ship.walker
-          board.line((map ? 'Map · ' : app.ship.walker.dive?.submerged ? 'Submarine · ' : 'Surface · ') + app.ship.reference.body.name, PAD + 22, 52, 40, EMBER)
+          board.line((map ? 'Map · ' : app.ship.walker.sub?.submerged ? 'Submarine · ' : 'Surface · ') + app.ship.reference.body.name, PAD + 22, 52, 40, EMBER)
           if (map) {
             board.paragraph('Pick a point on the map to check its elevation and save a waypoint. Choose a marker to follow it.', PAD + 22, helpY(), 34, SOFT, 885)
             board.line('Flight on hold', PAD + 22, HEIGHT - ROW - 14, 36, SOFT)

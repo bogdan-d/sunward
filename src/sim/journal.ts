@@ -47,6 +47,7 @@ export function readings(ship: Ship): JournalEntry[] {
     detail: 'Bearing ' + fixes.map(r => Math.round(r.bearing) % 360 + '°').join(' × '),
     world: signal.located ? wreck?.host : undefined, fiction: true,
   })
+  entries.push(...ship.titan.records)
   for (const [i, side] of ['West', 'East'].entries()) {
     const flex = ship.europa.flex[i]
     if (ship.europa.scans & (1 << i)) entries.push({ world: 'europa', fiction: true, title: side + ' gauge', detail: flex == null ? 'Ice flex measured at the drill site.' : 'Ice flex · ' + flex + '%' })

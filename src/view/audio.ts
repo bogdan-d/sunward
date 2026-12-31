@@ -402,7 +402,15 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
         windward.disconnect()
       },
       update(ship: Ship, headset: Headset, t: number, volume: number) {
-        const walker = ship.walker!, { rift, polar } = walker
+        const walker = ship.walker!, { rift, polar, lake } = walker
+        if (lake) {
+          const speed = Math.min(1, lake.speed / 8), rain = lake.submerged ? 0 : lake.storm
+          wind(t, volume * (lake.submerged ? .035 : .018 + .1 * rain), lake.submerged ? .36 : .9)
+          grit(t, volume * .2 * rain, 1.14)
+          cave(t, volume * (lake.submerged ? .09 : .04), .72)
+          drone(t, volume * (.025 + speed * .11), .38 + .58 * speed)
+          return
+        }
         const storm = weathered(ship) ? ship.lost.dust : 0, blow = gust(ship.lost.time)
         const outside = weathered(ship) ? volume * (ship.driving ? .75 : 1) : 0
         wind(t, outside * (.03 + .24 * storm * blow), .66 + .4 * blow)
@@ -563,7 +571,7 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
     lasers = w.lasers
     hits = w.hits
     explosions = w.explosions
-    if (fieldBuffer && (weathered(ship) || ship.walker?.rift || ship.walker?.polar)) {
+    if (fieldBuffer && (weathered(ship) || ship.walker?.rift || ship.walker?.polar || ship.walker?.lake)) {
       if (!outing) {
         smooth(main.gain, 0, t)
         outing = fieldwork(fieldBuffer)
@@ -723,7 +731,7 @@ export class BridgeAudio {
   update(ship: Ship, headset: Headset) {
     if (!this.context) return
     const { walker } = ship
-    const audible = !walker || walker.dive || !walker.map && (ship.driving || fieldBuffer && (walker.rift || walker.polar || weathered(ship)))
+    const audible = !walker || walker.dive || !walker.map && (ship.driving || fieldBuffer && (walker.lake || walker.rift || walker.polar || weathered(ship)))
     this.silence(!audible || !!ship.planner || ship.paused ||
       ship.holdingBattle(headset.on) || (headset.on ? !headset.visible : document.hidden))
     if (!this.quiet) this.mix?.update(ship, headset, this.volume, this.computer)

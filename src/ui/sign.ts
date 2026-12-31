@@ -119,6 +119,10 @@ export function sign(app: App) {
         'Click the left stick for lights, the right for chase view. Level horizon keeps the view steady on slopes.',
         'A or X toggles the menu. Stop and press B or Y to step outside.',
       ]
+      else if (app.ship?.walker?.lake) text = [
+        sticks ? 'Use the left stick to drive into the lake. Turn with the right. Right trigger samples the air or lake.' : 'Use controllers to drive and the wrist menu to sample, dive or surface.',
+        'Click the right stick to dive or surface. Tilt it up or down for depth. B or Y recalls the sub or boards Asteria.',
+      ]
       else if (app.ship?.walker?.dive) text = [
         sticks ? 'Use the left stick to move, the right to turn and the trigger to interact.' : 'Use controllers to move. Pinch empty space to open the menu.',
         sticks ? 'In the sub, tilt the right stick up or down for depth. Click for the second action.' : 'Use the wrist menu for ballast and sonar.',

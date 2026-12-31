@@ -21,6 +21,7 @@ import { lifeboat, trafficModel } from './outpost.ts'
 import { freighter, type Freighter } from './freighter.ts'
 import { decks } from './decks.ts'
 import { DOOR } from '../sim/interior.ts'
+import { RingIceView } from './ring-ice.ts'
 import { visitorModel } from './visitor.ts'
 import { BOW } from '../sim/spacewalk.ts'
 import { OrbitalView } from './orbital-kit.ts'
@@ -37,6 +38,7 @@ import { Helmet } from './helmet.ts'
 import { FieldMap } from './field-map.ts'
 import type { CraterView } from './crater.ts'
 import type { JezeroView } from './jezero.ts'
+import type { TitanView } from './titan.ts'
 import type { EuropaView } from './europa.ts'
 import { GalleryCache } from './gallery.ts'
 import { Landscape } from './landscape.ts'
@@ -77,7 +79,7 @@ function instruments(board: Board, ship: Ship, throttle: number) {
   const { reference, target, position, drive } = ship
   const { v: velocity, closing, danger, compact } = ship.navigation
   const ground = ship.radar
-  const v = ship.arcade.active ? ship.arcade.velocity.length() : ground ? Math.hypot(ground.vertical, ground.lateral) : velocity.length()
+  const v = ship.ice ? ship.ice.speed(ship) : ship.arcade.active ? ship.arcade.velocity.length() : ground ? Math.hypot(ground.vertical, ground.lateral) : velocity.length()
   const alt = Math.max(0, ground?.height ?? (ship.ground?.host === reference && ship.ground.height < 0.25 * reference.body.radius
     ? ship.ground.height : ship.altitude))
   const pin = ship.waypoint
@@ -113,6 +115,7 @@ function instruments(board: Board, ship: Ship, throttle: number) {
     : ground && ship.autopilot?.command === 'Land' ? 'Auto · ' + ship.autopilot.phase
     : alert && !ship.hovering ? (drag ? 'Vacuum impact · ' : 'Coast impact · ') + danger.body.body.name + ' in ' + countdown(danger.seconds)
     : blast ? blast
+    : ship.ice ? ship.ice.status
     : ship.visitor.locked ? 'Spin matched · Airlock ready'
     : ship.visitor.approaching ? 'Matching spin · ' + distance(ship.visitor.body!.range(ship))
     : ship.events.alert ? ship.events.alert
@@ -127,7 +130,7 @@ function instruments(board: Board, ship: Ship, throttle: number) {
   const engine = drive.active ? 'SET   ' + warpSpeed(drive.requested) : ship.manualArcade && !ship.autopilot && !ship.burn && !ship.docking
     ? 'ARCADE    ' + ship.arcade.speed + '×' : (ship.acceleration / G).toFixed(1) + ' g' + (ship.rotationAssist ? '    AUTO ROT' : '    FREE ROT')
   const stop = ship.systems.offline ? 'Drives offline' : drive.active ? 'Impulse · ' + speed(v)
-    : ground ? 'Landing gear · ' + (ship.gear ? 'Down' : 'Up') : braking(ship)
+    : ship.ice ? 'Avoid large ice' : ground ? 'Landing gear · ' + (ship.gear ? 'Down' : 'Up') : braking(ship)
   const tank = ship.systems.tank
   const fuel = tank.limited ? 'FUEL   ' + Math.ceil(tank.fraction * 100) + '%' : 'SURVEY   07'
   const reading = drive.active ? warpSpeed(drive.speed) : compact && !ship.arcade.active ? ship.impact || compact.speed == null ? '—' : speed(compact.speed) : speed(v)
@@ -152,7 +155,7 @@ function instruments(board: Board, ship: Ship, throttle: number) {
     label(stop, 40, 175, 27, grey, 342)
     label(drive.active ? 'WARP SPEED' : compact ? 'LOCAL SPEED' : ship.impact ? 'IMPACT SPEED' : 'SPEED', 439, 49, 25, cyan)
     label(reading, 437, 112, 42, chalk, 239)
-    label(drive.active ? 'Set ' + warpSpeed(drive.requested) : ship.arcade.active ? 'Adaptive speed' : ground ? 'Over ground' : 'Rel. ' + reference.body.name, 439, 172, 28, grey, 238)
+    label(drive.active ? 'Set ' + warpSpeed(drive.requested) : ship.ice ? 'Rel. ring ice' : ship.arcade.active ? 'Adaptive speed' : ground ? 'Over ground' : 'Rel. ' + reference.body.name, 439, 172, 28, grey, 238)
     if (level) {
       rect(714, 0, 497, 71, level === 2 ? '#902522' : '#643813')
       label((level === 2 ? 'ALERT   /   ' : 'CAUTION   /   ') + issue, 744, 47, 33, '#fff3de', 441)
@@ -245,6 +248,7 @@ export class Starship {
   private readonly orbital = new OrbitalView()
   private readonly sightings = new Sightings()
   private readonly gallery = new GalleryCache()
+  private titan?: TitanView
   private europa?: EuropaView
   private jezero?: JezeroView
   private crater?: CraterView
@@ -273,6 +277,7 @@ export class Starship {
   private shuttle?: ReturnType<typeof kestrel>
   private readonly traffic = new Map<string, ReturnType<typeof trafficModel>>()
   private fittingWreck?: ReturnType<typeof freighter>
+  private ice?: RingIceView
   private readonly interstellar = new Fitting(visitorModel)
   private wreck?: Freighter
   private capsule?: ReturnType<typeof lifeboat>
@@ -345,6 +350,15 @@ export class Starship {
     this.jezero ??= new JezeroView()
   }
 
+  async prepareTitan() {
+    if (this.titan) return
+    const [{ TitanView }] = await Promise.all([
+      import('./titan.ts'),
+      prepareFieldSounds().catch(() => console.warn('Titan ambient sound unavailable.')),
+    ])
+    this.titan ??= new TitanView()
+  }
+
   async prepareEuropa() {
     if (this.europa) return
     const { EuropaView } = await import('./europa.ts')
@@ -356,6 +370,7 @@ export class Starship {
     this.landscape.clear()
     this.gallery.clear()
     this.europa?.clear()
+    this.titan?.clear()
     this.jezero?.clear()
     this.crater?.clear()
   }
@@ -363,6 +378,7 @@ export class Starship {
   board(pilot: Ship) {
     this.gallery.clear()
     this.europa?.clear()
+    this.titan?.clear()
     this.jezero?.clear()
     this.crater?.clear()
     void this.audio.start()
@@ -400,6 +416,7 @@ export class Starship {
     root.quaternion.copy(pilot.external || pilot.walker ? pilot.view : pilot.interior?.station.attitude ?? pilot.attitude)
     root.scale.setScalar(eye.length())
     const interior = pilot.walker?.gallery
+    this.titan?.show(stage, root, pilot.walker?.lake, pilot.suit.lamp, pilot.approachingLake)
     this.europa?.show(stage, root, pilot.walker?.dive, pilot.suit.lamp, pilot.approachingCamp)
     this.jezero?.show(stage, root, pilot)
     this.crater?.show(stage, root, pilot)
@@ -553,6 +570,26 @@ export class Starship {
       this.wreck.tintSun.copy(uniforms.tintSun!.value)
       this.wreck.update(signal.locked ? visitor : undefined, this.time, story, headset)
     } else if (this.wreck) this.wreck.root.visible = false
+
+    const ice = pilot.ice
+    if (!this.ice && (ice || pilot.enteringRings)) {
+      this.ice = new RingIceView()
+      root.add(this.ice.root)
+      if (!ice) stage.prepareModel(this.ice.root)
+    }
+    if (this.ice) this.ice.root.visible = !!ice
+    if (ice && this.ice) {
+      const model = this.ice.root
+      inverse.copy(root.quaternion).invert()
+      model.position.subVectors(ice.position, rig.observer).applyQuaternion(inverse).divideScalar(rig.localKm)
+      model.scale.setScalar(.001 / rig.localKm)
+      model.quaternion.multiplyQuaternions(inverse, ice.attitude)
+      const inward = bearing.subVectors(ice.host.position, ice.position)
+      const shade = !lamp || inward.dot(light) > 0 && inward.cross(light).length() < ice.host.body.radius ? 1 : 0
+      inverse.copy(ice.attitude).invert()
+      this.ice.update(ice.rocks, ice.time, relative.copy(light).applyQuaternion(inverse), shade,
+        bearing.subVectors(rig.observer, ice.position).multiplyScalar(1000).applyQuaternion(inverse), !!visitor?.eva && visitor.suit.lamp, ice.impact, ice.strikeAge)
+    }
 
     const rock = pilot.visitor.body
     if (rock && !rock.lost && !this.interstellar.model) this.interstellar.install(root, stage, false, rock.range(pilot) < 4 ? 4 : 1)

@@ -152,6 +152,10 @@ export class ArcadeFlight {
     if (signal.located) consider(signal.wreck)
     consider(ship.mothership)
     for (const craft of ship.traffic) consider(craft)
+    if (ship.ice) {
+      this.frame = ship.ice
+      gap = Math.min(gap, .055, ship.ice.nearest / 1000)
+    }
     this.rotating = ground?.host === this.frame && ground.height < (ground.host.body.id === 'earth' ? 200 : 50) ||
       this.frame === ship.host && oblateClouds(ship.host) && anchorGap < ship.host.body.radius * .3
     return Math.max(0, Math.min(gap, ship.field?.nearest ?? Infinity, ship.weapons.pace))
@@ -209,7 +213,7 @@ export class ArcadeFlight {
     }
     // A single step cannot consume the whole approach. At the surface allow an escape or a strafe.
     this.velocity.clampLength(0, Math.min(limit, Math.max(gap, 0.025) * 0.25 / dt))
-    if (gap < 0.1) {
+    if (!ship.ice && gap < 0.1) {
       const outward = away.copy(offset).normalize()
       const inward = -this.velocity.dot(outward)
       const descent = Math.max(0, gap - 0.01) * Math.min(1.5, 0.25 / dt)

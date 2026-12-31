@@ -55,16 +55,23 @@ export const trips = [
 export const jezero = { title: 'The Lost Expedition', id: 'mars', site: mars[0]! } as const
 export const polar = { title: 'The Dark Side', id: 'moon', site: { local: coordinates(-89.1, 0) } } as const
 export const iceCamp = { title: 'Beneath Europa', id: 'europa', site: { local: coordinates(24, 8) } } as const
-export type Trip = typeof trips[number] | typeof iceCamp | typeof polar
+export const lagoon = { title: 'Titan lakes', id: 'titan', site: { local: coordinates(78, -70) } } as const
+export type Trip = typeof trips[number] | typeof lagoon | typeof iceCamp | typeof polar
 
-export function tripBlock(ship: Ship, trip: Pick<Trip, 'id'>) {
+export function fieldBlock(ship: Ship) {
   if (ship.mothership) return 'Return to Asteria first.'
   if (ship.moored) return 'Undock first.'
   if (ship.landed && ship.ground?.rover && !ship.lynx.remains) return 'Retrieve Lynx first.'
   if (ship.weapons.drill || ship.missions.active || ship.missions.light.active || ship.holding || ship.approaching) return 'Finish your current assignment or release the hold first.'
   if (ship.rockets) return 'Switch off rocket-only flight for field trips.'
-  if (trip.id === 'europa' && ship.systems.simulation && !ship.systems.shields) return 'Enable shields before entering Jupiter’s radiation belts.'
   if (!ship.canJump || ship.planning || ship.planner) return 'Return to the helm and select a world.'
+  return ''
+}
+
+export function tripBlock(ship: Ship, trip: Pick<Trip, 'id'>) {
+  const block = fieldBlock(ship)
+  if (block) return block
+  if (trip.id === 'europa' && ship.systems.simulation && !ship.systems.shields) return 'Enable shields before entering Jupiter’s radiation belts.'
   if (!landable(ship.world.get(trip.id))) return 'Terrain unavailable.'
   return ''
 }

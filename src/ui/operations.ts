@@ -1,9 +1,10 @@
 import type { App } from '../app.ts'
 import { waveLabel } from '../sim/battle.ts'
 import { utToDate } from '../sim/clock.ts'
-import { trips, tripBlock, fieldKeys, iceCamp, jezero, polar } from '../sim/expeditions.ts'
+import { trips, tripBlock, fieldKeys, iceCamp, jezero, lagoon, polar } from '../sim/expeditions.ts'
 import { galleryFinds } from '../sim/gallery.ts'
-import { PASSES, canFlyPass } from '../sim/weather.ts'
+import { ringBlock } from '../sim/ring-ice.ts'
+import { PASSES, WEATHER, canFlyPass } from '../sim/weather.ts'
 import { isHole, massLabel, SOLAR_GM } from '../sim/experiment.ts'
 import { blastForecast } from '../sim/hazards.ts'
 import { EXPEDITIONS, FIELD_RADIUS, RESCUES } from '../sim/missions.ts'
@@ -409,7 +410,7 @@ const pages = ['Traffic', 'Science', 'Missions', 'Signal', 'Events', 'Physics', 
 export class Operations {
   constructor(private readonly app: App) {}
   private journal?: Journal
-  private sciencePage?: 'trips' | 'lab' | 'orbit'
+  private sciencePage?: 'trips' | 'lab' | 'orbit' | 'saturn'
   private page: typeof pages[number] = 'Traffic'
   private selected?: Scan
   private monitor = false
@@ -681,6 +682,25 @@ export class Operations {
       this.journal = undefined
       this.sciencePage = undefined
     })
+    if (this.sciencePage === 'saturn') {
+      const entries: Control[] = [], actions: Control[] = []
+      const block = ship.preparing ? 'Preparing the shore.' : ringBlock(ship)
+      if (!block) {
+        entries.push({ text: ship.ice ? 'Restart passage' : 'Enter rings', dismiss: true, press: () => ship.visitRings() })
+        if (ship.ice) entries.push({ text: 'Return to orbit', dismiss: true, press: () => {
+          ship.target = ship.world.get('saturn')
+          ship.jump()
+        } })
+      }
+      const lake = tripBlock(ship, lagoon)
+      if (!ship.preparing && !lake) actions.push({ text: lagoon.title, dismiss: true, press: () => void flyPass(this.app, lagoon) })
+      actions.push({ text: 'Rain · ' + ship.weather.titan, press: () => {
+        ship.weather.titan = WEATHER[(WEATHER.indexOf(ship.weather.titan) + 1) % WEATHER.length]!
+      } }, { text: 'Back to scanner', press: () => this.sciencePage = undefined })
+      return { title: 'Saturn & Titan', readout: (ship.ice?.status ?? 'Ring passage') + ' · ' + ship.titan.status,
+        entries, actions, labels: ['Saturn', 'Titan'],
+        tip: block || lake || 'Steer between the ice. Brake for a spacewalk. Impacts damage the ship in Simulation. On Titan drive into the lake to dive. Sample air, lake and deep liquid.' }
+    }
     if (this.sciencePage === 'trips') return this.fieldTrips(ship)
     if (this.sciencePage === 'orbit') return orbitalPage(ship.orbital, () => this.sciencePage = undefined)
     if (this.sciencePage === 'lab') {
@@ -723,7 +743,8 @@ export class Operations {
     const scan = this.selected ?? log.get(id)
     const entries: Control[] = [], actions: Control[] = []
     actions.push({ text: 'Journal', press: () => this.journal = new Journal() },
-      { text: 'Field trips', press: () => this.sciencePage = 'trips' })
+      { text: 'Field trips', press: () => this.sciencePage = 'trips' },
+      { text: 'Saturn & Titan', press: () => this.sciencePage = 'saturn' })
     entries.push({ text: 'Orbital kit', press: () => this.sciencePage = 'orbit' },
       { text: 'Science lab', press: () => this.sciencePage = 'lab' })
     const reason = survey.signal(ship)

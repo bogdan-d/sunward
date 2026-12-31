@@ -3,7 +3,7 @@ import { blastForecast } from '../sim/hazards.ts'
 import type { Ship } from '../sim/ship.ts'
 import type { Interior } from '../sim/interior.ts'
 import { percent } from '../sim/systems.ts'
-import { polar, tripBlock, type Trip } from '../sim/expeditions.ts'
+import { lagoon, polar, tripBlock, type Trip } from '../sim/expeditions.ts'
 import { canFlyPass, type Pass } from '../sim/weather.ts'
 import { distance, duration } from './dom.ts'
 
@@ -35,6 +35,7 @@ export async function flyPass(app: App, pass: Pass | Trip) {
   try {
     const here = ship.ground?.host.body.id === pass.id ? ship.ground.heights : undefined
     if (pass.id === 'europa') await vessel.prepareEuropa()
+    if (pass === lagoon) await vessel.prepareTitan()
     if (pass === polar) await vessel.prepareCrater()
     if (pass.title === 'The Lost Expedition') await vessel.prepareJezero()
     const map = pass.id === 'earth' || pass.id === 'mars' || pass.id === 'moon' ? here ?? await vessel.landscape.restoreMap(pass.id, request.controller) : undefined

@@ -64,6 +64,7 @@ export class Interior {
 
   clearance(point: Vector3, normal?: Vector3) {
     const hull = hullDistance(point, normal, this.boarding)
+    if (this.ship.ice) return this.ship.ice.suitGap(this.ship, point, hull, normal)
     if (this.ship.visitor.locked && point.z < hull - 12) {
       const phase = this.ship.visitor.phase
       probe.subVectors(point, rock).applyAxisAngle(pole, -phase)

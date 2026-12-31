@@ -20,7 +20,7 @@ export function suitControls(app: App) {
     if (app.ship) app.ship.paused = !app.ship.paused
   } } })
   const subHelp = h('p', {}, FINGERS ? 'Drag to steer. Hold Ahead or Back, tap Dive or Rise to set ballast.' :
-    'WASD moves. Drag or use arrows to steer. Q dives, E rises. Enter sends a pulse. Space selects the second action.')
+    'WASD moves. Drag or use arrows to steer. Q dives, E rises. Enter uses the instrument. Space selects the second action.')
   const menu = h('div', { class: 'sheet suit-settings', attr: { id: 'suit-settings', popover: 'auto' } },
     visor, reflections, steady, subHelp,
     h('p', {}, 'Steady footing adds grip, shortens jumps and smooths landings.'),
@@ -54,7 +54,7 @@ export function suitControls(app: App) {
     const walker = app.ship?.walker
     if (walker?.scout) walker.scout.lift(3 * sign)
     else if (walker?.rift) walker.rift.lift(sign)
-    else walker?.dive?.ballast(-5 * sign)
+    else walker?.sub?.ballast(-5 * sign)
   }
   const rise = h('button', { title: 'Rise · E', on: { click: () => lift(1) } }, 'Rise')
   const dive = h('button', { title: 'Descend · Q', on: { click: () => lift(-1) } }, 'Dive')
@@ -112,7 +112,7 @@ export function suitControls(app: App) {
       if (inventory.textContent !== info) inventory.textContent = info
     }
     const { gallery } = walker
-    const sub = !!walker.dive?.submerged
+    const sub = !!walker.sub?.submerged
     if (subHelp.hidden === sub) subHelp.hidden = !sub
     if (rise.hidden === !!walker.flying) rise.hidden = dive.hidden = !walker.flying
     const down = sub ? 'Dive' : 'Lower'
@@ -124,7 +124,7 @@ export function suitControls(app: App) {
     const prompt = walker.action
     if (inspect.textContent !== prompt) inspect.textContent = prompt
     if (inspect.hidden === !!prompt) inspect.hidden = !prompt
-    const report = (walker.note || gallery?.status || '') + (walker.polar?.matching && alternate && !FINGERS ? ' · Space cycles' : '')
+    const report = (walker.note || gallery?.status || '') + (walker.polar?.matching && alternate && !FINGERS ? ' · Space cycles' : walker.lake && alternate && !FINGERS ? ' · Space · ' + alternate : '')
     if (reading.textContent !== report) reading.textContent = report
     if (field.hidden === !!(prompt || report)) field.hidden = !prompt && !report
     const back = walker.returnLabel

@@ -38,7 +38,8 @@ export class Airlock {
     if (signal.located && !signal.locked && signal.wreck && !signal.wreck.lost && signal.wreck.range(ship) < .13)
       return 'Match drift first'
     // The pilot and winch operate in real seconds, even at 100× orbital speed.
-    return ship.launchBlock || (ship.navigation.coastImpact < 60 * ship.rate ? 'Unsafe trajectory' : '')
+    if (ship.ice && ship.ice.speed(ship) > .0005) return 'Brake before leaving the ship'
+    return ship.departureBlock || (ship.navigation.coastImpact < 60 * ship.rate ? 'Unsafe trajectory' : '')
   }
 
   get sealed() { return this.pressure === 1 && !this.outer && !this.departing }

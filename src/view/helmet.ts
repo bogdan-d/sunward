@@ -148,7 +148,7 @@ export class Helmet {
     const power = walker?.magnification ?? 1, scope = power > 1
     const rover = walker?.vehicle
     const dive = walker?.dive, polar = walker?.polar
-    root.visible = !!walker && (suit.visor || scope || !!rover || !!polar || !!walker.rift || !!walker.scout || !!dive) && !walker.map
+    root.visible = !!walker && (suit.visor || scope || !!rover || !!polar || !!walker.rift || !!walker.scout || !!walker.sub) && !walker.map
     if (!walker || !root.visible) { this.elapsed = 1; return }
     const vr = headset.on
     if (vr) {
@@ -232,7 +232,7 @@ export class Helmet {
       const hands = headset.hands.some(h => h.source.hand)
       const first = walker.action ? (hands ? 'Menu · ' : 'Right trigger · ') + walker.action
         : dive ? dive.submerged ? 'Submarine · Europa' : 'Ice station · Europa' : walker.gallery?.status ?? (walker.lost ? 'The Lost Expedition' : 'Field kit')
-      const note = polar || dive ? (polar?.note ?? dive!.report(headset.orientation)) + (walker.alternate && !hands ? ' · Stick click · ' + walker.alternate : '')
+      const note = polar || walker.sub ? (polar?.note ?? walker.lake?.note ?? dive!.report(headset.orientation)) + (walker.alternate && !hands ? ' · Stick click · ' + walker.alternate : '')
         : walker.rift?.report(headset.orientation) || walker.note || (walker.gallery ? hands ? 'Menu · Return outside' : 'B / Y to return outside'
         : hands ? 'Pinch empty space to open the menu' : 'Or use the wrist menu')
       const board = fieldReport ? this.scope : this.tape

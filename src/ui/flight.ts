@@ -419,7 +419,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
       for (const page of [helm, orders, systems, lab, files.element, ops.element]) if (!page.hidden) show(page)
     }
     if (touch) {
-      const labels = ship.walker?.flying ? ['Ahead', 'Boost', 'Back'] : walking ? ['Walk', 'Run', 'Back'] : ['Thrust', 'Boost', 'Brake']
+      const labels = ship.walker?.flying || ship.walker?.lake ? ['Ahead', 'Boost', 'Back'] : walking ? ['Walk', 'Run', 'Back'] : ['Thrust', 'Boost', 'Brake']
       if (touch[0]!.textContent !== labels[0]) touch.forEach((b, i) => b.textContent = labels[i]!)
     }
     const showGuide = !walking && !!ship.waypoint && !ship.autopilot && !ship.docking && !ship.jumpTime && !ship.paused
@@ -474,6 +474,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
     const light = ship.missions.light, warning = light.departure(ship)
     const incoming = !walking && ship.events.alert
     const state = ship.paused ? (ship.interior ? '' : warning || 'Flight paused') : ship.wormhole?.active ? ship.wormhole.status : ship.jumpTime ? 'Jump   /   ' + ship.jumpingTo : ship.impact ? 'Contact with ' + ship.impact.body.name + ' · ' + recovery : s.warning || s.offline ? s.status : ship.lab.message ||
+      (!ship.interior && ship.ice?.status) ||
       (ship.visitor.approaching ? 'Matching the visitor · Steer to abort' : ship.visitor.locked && !ship.interior ?
         ship.samples.cargo ? 'Holding · Ops → Science → Science lab' : 'Holding · Leave seat and take lift to Airlock' : '') ||
       (ship.missions.signal.approaching ? 'Matching drift · Steer to abort' : ship.missions.signal.locked && !ship.interior ?

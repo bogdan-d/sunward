@@ -407,6 +407,17 @@ At Asteria’s helm, open **Ops → Signal → The Visitor**. Track an interstel
 
 The object and its samples are fictional. It travels under the same gravity as the ship. The close approach uses pilot time and a shared rotating frame so your view stays level.
 
+### Saturn and Titan
+
+Take the helm (`J`) and open **Ops → Science → Saturn & Titan** on screen or on your wrist.
+
+- **Enter rings** puts Asteria among moving ice in Saturn’s A ring. Start in Arcade at 1× flight speed. Watch the clearance readout and steer through the gaps. A warning means your current path leads into ice. In Simulation, a strike can drain shields and damage the hull.
+- Brake, leave the seat and take the lift to **Airlock** for a tethered spacewalk. **Return to hatch** reels you in. You can save the passage at the helm. Choose **Return to orbit** or fly a kilometre from the entry point to leave. Release thrust before accelerating again.
+- **Titan lakes** starts you on shore in an amphibious sub. Set **Rain** before you go. Local weather varies during the trip. Drive ahead into the lake, then dive in water deeper than five metres. Sample the air on land, the upper lake and the liquid at depths of 15 metres or more. After all three readings, follow the bearings to the river on the surface or the crystal garden below. Board Asteria to save and see **Journal → Readings**.
+- On desktop, use WASD and drag to turn. Enter samples, Space dives or surfaces, and Q and E change depth underwater. On touch, drag to steer and use the on-screen actions. In VR, drive with the left stick, steer and control depth with the right, click it to dive or surface and squeeze the right trigger to sample. B or Y in VR, B on desktop or the on-screen return action recalls the sub from underwater or boards Asteria from the surface.
+
+The ring passage and lake basin are fictional. The passage orbits under the flight gravity model. Inside it, the largest 256 boulders have collision envelopes and move in pilot time. Smaller ice and dust provide visual depth. Titan’s shoreline, weather cycle and sample readings are illustrative.
+
 ### Events in flight
 
 Take the helm (`J`) and open **Ops → Events** on screen or on your wrist. Keep flying to pick up a local call, or choose **Listen now**. These encounters are fictional. Use **Rare**, **Normal** or **Frequent** to change how often they arrive. Choose **Off** for a quiet flight.
