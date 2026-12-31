@@ -10,7 +10,7 @@ export default defineConfig(({ mode }) => ({
     rolldownOptions: { output: { codeSplitting: { groups: [
       { name: 'three-core', test: /\/three\/build\/three\.core\.js$/ },
       { name: 'three-renderer', test: /\/three\/build\/three\.module\.js$/ },
-      { name: 'flight-instruments', includeDependenciesRecursively: false, test: /\/view\/(scout|orbital-kit|flight-events|visitor|ring-ice|corer)\.ts$/ },
+      { name: 'flight-instruments', includeDependenciesRecursively: false, test: /\/view\/(scout|orbital-kit|flight-events|visitor|ring-ice|echo-relay|corer)\.ts$/ },
     ] } } },
   },
   // browsers only show things in a headset that come over https, so make a certificate for it here

@@ -4,6 +4,7 @@ import { OrbitalKit } from './orbital-kit.ts'
 import { FlightEvents } from './flight-events.ts'
 import { Scouting } from './scout.ts'
 import { Visitor } from './visitor.ts'
+import { Echoes } from './echoes.ts'
 import { Samples } from './samples.ts'
 import { Voyage } from './voyage.ts'
 import { Umbra } from './umbra.ts'
@@ -286,6 +287,7 @@ export class Ship {
   scouting = new Scouting()
   voyage = new Voyage()
   visitor = new Visitor()
+  echoes = new Echoes()
   missions = new Missions()
   readonly carrier = new Systems()
   readonly shuttle = new Systems(12)
@@ -421,11 +423,19 @@ export class Ship {
   readonly lab: FlightLab
   ice?: RingIce
   private leavingIce = false
-  get enteringRings() { return this.jumpPort instanceof RingIce }
-  visitRings() {
-    if (ringBlock(this)) return
+  get ringDestination() { return this.jumpPort instanceof RingIce ? this.jumpPort : undefined }
+  visitRings(tracking = false) {
+    if (ringBlock(this) || tracking && !this.echoes.decoded) return
     this.target = this.world.get('saturn')
-    this.jump(new RingIce(this))
+    this.jump(new RingIce(this, tracking))
+  }
+
+  crossGap() {
+    const leg = this.ice?.nextLeg
+    if (!leg || !this.manualArcade || this.paused || this.interior || this.echoes.inspected || ringBlock(this)) return
+    this.stop()
+    this.arcade.hold()
+    this.arcade.leg = leg.at
   }
 
   field: Field | null = null
@@ -590,7 +600,7 @@ export class Ship {
     this.boost = this.brake = false
   }
 
-  stop() {
+  stopFlight() {
     if (this.drive.active && this.arcadeMode) {
       this.arcade.hold()
       this.refresh = 0
@@ -598,6 +608,10 @@ export class Ship {
     this.command(null)
     this.drive.cut()
     this.releaseControls()
+  }
+
+  stop() {
+    this.stopFlight()
     this.interior?.stop()
   }
 
@@ -1042,6 +1056,7 @@ export class Ship {
     this.lost = new LostExpedition()
     this.umbra = new Umbra()
     this.visitor = new Visitor()
+    this.echoes = new Echoes()
     this.missions = new Missions()
     this.moored = undefined
     this.planning = undefined
@@ -1399,6 +1414,7 @@ export class Ship {
     if (arcade && this.arcade.facing) {
       const { facing } = this.arcade, near = this.wormhole?.near
       const bearing = facing === 'event' && this.canFaceEvent ? this.events.direction
+        : facing === 'signal' && this.ice?.tracking ? this.ice.signalDirection(ahead)
         : facing === 'wormhole' && near ? ahead.subVectors(near.host.position, this.position).add(near.offset) : undefined
       if (facing !== 'target' && !bearing || this.arcade.face(this, dt, headset ? 1 : 4, bearing)) this.arcade.facing = false
     }
@@ -1492,7 +1508,8 @@ export class Ship {
       this.arcade.reset()
     }
     if (!this.impact && !this.landed) {
-      if (!moving) velocity.addScaledVector(gravityAt(world, this, gravity), seconds / 2)
+      // The relay stop already copied the ice's end-of-step velocity.
+      if (!moving && !this.ice?.stopped) velocity.addScaledVector(gravityAt(world, this, gravity), seconds / 2)
       if (this.ground) {
         this.ground.sample(this)
         this.bodyClearance = Math.min(this.bodyClearance, this.ground.height + this.ground.stand)

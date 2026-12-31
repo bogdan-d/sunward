@@ -418,6 +418,15 @@ Take the helm (`J`) and open **Ops → Science → Saturn & Titan** on screen or
 
 The ring passage and lake basin are fictional. The passage orbits under the flight gravity model. Inside it, the largest 256 boulders have collision envelopes and move in pilot time. Smaller ice and dust provide visual depth. Titan’s shoreline, weather cycle and sample readings are illustrative.
 
+### Echoes of Saturn
+
+Take the helm (`J`) and open **Ops → Signal → Echoes of Saturn**. Compare the numbered pulses on the receiver. If a sequence doesn’t fit, the receiver gives a hint. This fictional investigation works with sound off.
+
+- Choose **Follow signal**. Fly between the first two boulders, then steer left. The bearing points directly at the source, so watch the ice clearance too. Stop about 60 m away and face the pulse.
+- For help in Arcade, reopen **Ops** between legs and choose **Fly to gap**, **Slip to port**, then **Match drift**. Thrust or brake to take over. If drifting ice could cross your route, the next leg disappears. Steer back into the lane or choose **Restart passage** to try again with your decoding progress intact. **Face signal** turns the bow.
+- Leave your seat, take the lift to **Airlock** and **Cycle out**. Follow the pulse on your tether. Within 3 m, use the on-screen action, wrist menu or point and trigger in VR.
+- **Return to hatch** and wait for the chamber to seal. At the helm, reopen **Echoes of Saturn** to decide what to do. Save at the helm to continue later. **Replay signal** changes the puzzle and keeps the previous outcome in **Ops → Science → Journal**.
+
 ### Events in flight
 
 Take the helm (`J`) and open **Ops → Events** on screen or on your wrist. Keep flying to pick up a local call, or choose **Listen now**. These encounters are fictional. Use **Rare**, **Normal** or **Frequent** to change how often they arrive. Choose **Off** for a quiet flight.

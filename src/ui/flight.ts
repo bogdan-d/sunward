@@ -24,10 +24,10 @@ function spacewalkHint(v: Interior) {
   if (v.ship.paused) return 'Resume flight to continue your spacewalk'
   if (v.suit.returning) return 'Returning to Asteria · The airlock will pressurize automatically'
   if (v.suit.holds.active) return FINGERS ? 'Move to pull along the rail · Push off to drift' : 'WASD pull along rail · G release · Space push off'
-  if (v.suit.boots.active) return FINGERS ? 'Walk along the hull · Tap Mag boots to detach' : 'WASD walk on plating · M detach · G grab rail · R return'
+  if (v.suit.boots.active) return FINGERS ? 'Walk along the hull · Tap Mag boots to detach' : 'WASD walk · M detach · G grab rail · R return'
   if (v.suit.drifting) return FINGERS ? 'Drifting · Brake to stop' : 'Drifting · Space to brake · G grab rail · M magnetic boots'
   if (!v.disabled('Grab rail')) return FINGERS ? 'Rail in reach · Grab rail to hold on' : 'G grab rail · M magnetic boots · R return'
-  if (!v.disabled('Mag boots')) return FINGERS ? 'Mag boots can attach here' : 'M walk on hull · WASD move · Q/E down/up · R return'
+  if (!v.disabled('Mag boots')) return FINGERS ? 'Mag boots can attach here' : 'M attach boots · WASD move · Q/E down/up · R return'
   if (FINGERS) return v.suit.stable ? 'Drag to look · Turn off Stabilize to coast' : 'Drag to look · Release to coast'
   return 'WASD move · Q/E down/up · Drag or arrows to look · Z/C roll · Shift fast · Space brake · R return · F light'
 }
@@ -392,7 +392,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
       }
       const tip = !FINGERS && visitor.station.aboard ? visitor.station.floating ?
         'WASD move · Q/E down/up · Space brake · Shift fast' : 'WASD walk · Drag or arrows to look · Shift run' :
-        page && (FINGERS || !visitor.tools.active && !visitor.nearVisitor) ? '' : spacewalkHint(visitor)
+        page && (FINGERS || !visitor.tools.active && !visitor.nearVisitor && !visitor.nearRelay) ? '' : spacewalkHint(visitor)
       if (hint.textContent !== tip) hint.textContent = tip
       if (hint.hidden === !!tip) hint.hidden = !tip
       if (controls !== visitor.controls) {
@@ -474,7 +474,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
     const light = ship.missions.light, warning = light.departure(ship)
     const incoming = !walking && ship.events.alert
     const state = ship.paused ? (ship.interior ? '' : warning || 'Flight paused') : ship.wormhole?.active ? ship.wormhole.status : ship.jumpTime ? 'Jump   /   ' + ship.jumpingTo : ship.impact ? 'Contact with ' + ship.impact.body.name + ' · ' + recovery : s.warning || s.offline ? s.status : ship.lab.message ||
-      (!ship.interior && ship.ice?.status) ||
+      (!ship.interior && ship.ice && (ship.ice.tracking ? ship.ice.guidance(ship) + ' · ' + ship.ice.status : ship.ice.status)) ||
       (ship.visitor.approaching ? 'Matching the visitor · Steer to abort' : ship.visitor.locked && !ship.interior ?
         ship.samples.cargo ? 'Holding · Ops → Science → Science lab' : 'Holding · Leave seat and take lift to Airlock' : '') ||
       (ship.missions.signal.approaching ? 'Matching drift · Steer to abort' : ship.missions.signal.locked && !ship.interior ?

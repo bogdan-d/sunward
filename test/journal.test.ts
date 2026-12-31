@@ -39,6 +39,22 @@ test('replaying a case keeps the prior decision and the return point in the save
   expect(copy.voyage.records(copy).filter(e => e.detail === decision).map(e => e.title)).toEqual(['Prior · Jezero · Decision'])
 })
 
+test('replaying the freighter case never archives an unfinished Saturn signal', () => {
+  const ship = flight(), { story } = ship.missions
+  story.restore({ circuit: 'powered', log: true, recorder: true, sampled: true, choice: 'isolate', complete: true })
+  for (const action of ['3 ticks', '1 2 7', '2 6']) ship.echoes.use(action)
+  const unfinished = ship.echoes.log
+  ship.voyage.preserve(ship, 'freighter')
+  story.use('Replay', null)
+  story.use('Restart', null)
+  ship.echoes.inspect()
+  ship.echoes.use('Answer')
+  const rows = ship.voyage.records(ship)
+  expect(rows.some(row => row.title.startsWith('Prior · '))).toBeTrue()
+  expect(rows.some(row => row.detail === unfinished)).toBeFalse()
+  expect(rows.some(row => row.detail === ship.echoes.log)).toBeTrue()
+})
+
 test('Places counts a wormhole exit and a close approach inside another planet’s gravity', () => {
   const ship = flight()
   ship.openWormhole('earth')

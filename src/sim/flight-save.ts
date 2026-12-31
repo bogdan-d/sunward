@@ -89,7 +89,8 @@ export function saveFlight(ship: Ship) {
     missions: ship.missions.save(), lastLight: ship.missions.light.snapshot(), europa: ship.europa.snapshot(), lake: ship.titan.snapshot(), lost: ship.lost.snapshot(),
     umbra: ship.umbra.snapshot(), voyage: ship.voyage.snapshot(), samples: ship.samples.snapshot(),
     orbital: ship.orbital.snapshot(), scouting: ship.scouting.snapshot(), events: ship.events.snapshot(),
-    ice: ship.ice && { ...pose(ship.ice), time: ship.ice.time, broken: ship.ice.rocks.flatMap((r, i) => r.broken ? [i] : []) },
+    echoes: ship.echoes.save(),
+    ice: ship.ice && { ...pose(ship.ice), tracking: ship.ice.tracking, time: ship.ice.time, broken: ship.ice.rocks.flatMap((r, i) => r.broken ? [i] : []) },
     visitor: ship.visitor.save(),
     adventure: { signal: ship.missions.signal.save(), story: ship.missions.story.save() },
     command: ship.autopilot?.command, docking: docking?.mode,
@@ -353,8 +354,10 @@ export function resumeFlight(world: World, file: ReturnType<typeof readFlight>, 
       check(ship.missions.signal.restore(ship, d.adventure.signal))
       check(ship.missions.story.restore(d.adventure.story))
     }
+    if (d.echoes !== undefined) check(ship.echoes.restore(d.echoes))
     if (d.ice !== undefined) {
-      const field = new RingIce(ship)
+      check(d.ice.tracking === undefined || d.ice.tracking === false || d.ice.tracking === true && ship.echoes.decoded)
+      const field = new RingIce(ship, d.ice.tracking)
       check(d.ice.host === 'saturn' && field.host.exists && field.host === ship.host && !ship.mothership &&
         !ship.secured && bounded(d.ice.time, 0, 1e9) && Array.isArray(d.ice.broken) && d.ice.broken.length <= field.rocks.length)
       position(field, d.ice)

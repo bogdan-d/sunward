@@ -3,8 +3,9 @@ import { breach, instrumentHit } from './boarding.ts'
 import { station as instrumentAt } from './investigation.ts'
 import { LAB_ACTIONS, type LabAction } from './samples.ts'
 import { hullDistance } from './plating.ts'
+import { RELAY_RADIUS } from './ring-ice.ts'
 import type { Ship } from './ship.ts'
-import { Airlock, BOW, HATCH, Spacewalk } from './spacewalk.ts'
+import { Airlock, BOW, collar, HATCH, Spacewalk, TETHER_LENGTH } from './spacewalk.ts'
 import { Station } from './station.ts'
 import { VISITOR_RANGE } from './visitor.ts'
 import { CRUST, VEIN, visitorDistance } from './visitor-shape.ts'
@@ -19,7 +20,7 @@ export const POWER = ['Simulation', 'Shields', 'Active cooling'] as const
 export const BAY = ['Bay doors', 'Work lights', 'Launch Kestrel'] as const
 export const LOCK_CONTROLS = ['Cycle out', 'Cycle in', 'Cancel cycle'] as const
 const SUIT = ['Return to hatch', 'Helmet light', 'Stabilize', 'Grab rail', 'Push off', 'Mag boots', 'Follow hull', 'Reel in', 'Pay out'] as const
-const INSPECTIONS = ['Set anchor', 'Chip blue seam', 'Chip copper crust', 'Scan panel', 'Open panel', 'Read log', 'Take recorder', 'Scan object'] as const
+const INSPECTIONS = ['Set anchor', 'Chip blue seam', 'Chip copper crust', 'Inspect relay', 'Scan panel', 'Open panel', 'Read log', 'Take recorder', 'Scan object'] as const
 const DIAGNOSTICS = ['Shield drill', 'Cooling drill', 'Scan panel', 'Open panel', 'Trace A', 'Trace B', 'Reconnect'] as const
 function fieldControl(key: string): key is LabAction | typeof DIAGNOSTICS[number] | typeof INSPECTIONS[number] {
   return LAB_ACTIONS.some(action => action === key) || DIAGNOSTICS.some(action => action === key) || INSPECTIONS.some(action => action === key)
@@ -81,6 +82,24 @@ export class Interior {
   }
 
   get nearVisitor() { return this.eva && this.ship.visitor.locked && this.position.z < -12 }
+  get nearRelay() { return this.eva && this.ship.ice?.tracking && this.suit.distance > 3 }
+
+  private get relay() {
+    if (!this.nearRelay || this.suit.returning || this.ship.paused) return
+    const { ice, echoes } = this.ship
+    const to = ice!.fromHatch(this.ship, probe)
+    const reachable = to.distanceTo(collar) <= TETHER_LENGTH + RELAY_RADIUS + 3
+    to.sub(this.position)
+    const gap = Math.max(0, to.length() - RELAY_RADIUS)
+    const close = gap <= 3
+    const tip = echoes.inspected ? 'Recording sealed. Return to hatch, then open Ops → Signal → Echoes of Saturn at the helm.'
+      : close ? 'Inspect the relay to recover its recording.'
+      : !reachable ? 'Out of tether range. Return to the helm and approach the signal.'
+      : 'Follow the pulse. Move within 3 m to inspect the relay.'
+    return { title: 'Echoes of Saturn', readout: gap.toFixed(1) + ' m to relay', tip,
+      actions: close && !echoes.inspected ? ['Inspect relay'] : [] }
+  }
+
   get anchored() { return this.nearVisitor && this.suit.boots.active }
 
   pull(dt: number) {
@@ -122,12 +141,15 @@ export class Interior {
       if (Math.abs(p.x) < (hold ? 5 : 2.4) && Math.abs(p.y) < (hold ? 3.4 : 2.2) && p.z > -27)
         return this.ship.missions.story.page(p)
     }
-    return this.outcrop ?? this.tools.page
+    const relay = this.relay
+    if (relay?.actions.length) return relay
+    return this.outcrop ?? this.tools.page ?? relay
   }
 
   interact(key: string, hand?: Tools['hand']): void {
     if (!this.field?.actions.includes(key)) return
     if (this.atLab) return this.ship.samples.use(key)
+    if (key === 'Inspect relay') return this.ship.echoes.inspect()
     if (key === 'Set anchor' || key === 'Release anchor') return this.use('Mag boots')
     if (key === 'Chip blue seam') return this.ship.samples.chip('Blue seam', VEIN)
     if (key === 'Chip copper crust') return this.ship.samples.chip('Copper crust', CRUST)
@@ -231,6 +253,13 @@ export class Interior {
     origin.copy(at).applyEuler(this.angles).add(this.position)
     ray.copy(ahead).applyEuler(this.angles)
     if (this.eva) {
+      if (this.relay?.actions.length) {
+        const to = this.ship.ice!.fromHatch(this.ship, probe).sub(origin)
+        const along = to.dot(ray)
+        const chord = RELAY_RADIUS ** 2 - (to.lengthSq() - along * along)
+        if (along > 0 && chord >= 0) return { station: 'Inspect relay', range: Math.max(0, along - Math.sqrt(chord)) } as const
+        return
+      }
       if (this.nearVisitor) {
         const actions = this.outcrop?.actions
         if (!actions?.length) return

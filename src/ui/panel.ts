@@ -17,7 +17,7 @@ import { COMMANDS } from '../sim/autopilot.ts'
 import { AXES } from '../sim/burn.ts'
 import { burnStatus } from './burn.ts'
 import type { FlightSaves } from './flight-saves.ts'
-import { drawReceiver, Operations, type Page } from './operations.ts'
+import { drawPulses, drawReceiver, Operations, type Page } from './operations.ts'
 import { G } from '../sim/propulsion.ts'
 import { warpSpeed } from '../sim/warp.ts'
 import { collapsedSun, guest, horizon, isHole, massLabel, openLongitude, orbitAround, PRESETS, relativeVelocity } from '../sim/experiment.ts'
@@ -907,6 +907,13 @@ export function panel(app: App, saves: FlightSaves) {
             board.line(value ? value + '│' : placeholder, PAD + 22, 100 + 1.5 * ROW, 41, value ? EMBER : SOFT, 710)
             board.line(value.length + ' / ' + limit, WIDTH - 186, 100 + 1.5 * ROW, 33, SOFT)
           }
+          if (ops.pulses) {
+            ink.save()
+            ink.translate(PAD + 22, 100 + 5.2 * ROW)
+            ink.scale(1.62, 1.62)
+            drawPulses(ink, ops.pulses)
+            ink.restore()
+          }
           if (ops.dial) {
             ink.save()
             ink.translate(PAD + 22, 100 + 6.05 * ROW)
@@ -923,7 +930,7 @@ export function panel(app: App, saves: FlightSaves) {
             board.line(key, x, y, 34, SOFT, 178)
             board.line(value, x + 191, y, 36, INK, 236)
           })
-          board.line(ops.title, PAD + 22, 100 + 9 * ROW, 41, EMBER, 864)
+          board.line(ops.title, PAD + 22, 100 + (ops.actions.length > 7 ? 9.35 : 9) * ROW, 41, EMBER, 864)
           board.line(ops.readout, PAD + 22, 100 + 10 * ROW, 38, INK, 864)
           board.paragraph(ops.tip, PAD + 22, 100 + 10.8 * ROW, 35, SOFT, 875)
           return board.ground()

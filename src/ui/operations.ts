@@ -1,6 +1,7 @@
 import type { App } from '../app.ts'
 import { waveLabel } from '../sim/battle.ts'
 import { utToDate } from '../sim/clock.ts'
+import type { PulseTrain } from '../sim/echoes.ts'
 import { trips, tripBlock, fieldKeys, iceCamp, jezero, lagoon, polar } from '../sim/expeditions.ts'
 import { galleryFinds } from '../sim/gallery.ts'
 import { ringBlock } from '../sim/ring-ice.ts'
@@ -34,6 +35,7 @@ export interface Page {
   labels?: [string, string]
   input?: { value: string; placeholder: string; limit: number; change: (value: string) => void }
   dial?: { bearing: number; dish: number; strength: number; previous?: number }
+  pulses?: PulseTrain[]
   stats?: [string, string][]
 }
 
@@ -416,7 +418,7 @@ export class Operations {
   private monitor = false
   private evidence = false
   private light = false
-  private expedition?: 'visitor' | 'ice' | 'lost' | 'dark'
+  private expedition?: 'visitor' | 'ice' | 'lost' | 'dark' | 'echoes'
   private repair = false
   private study?: Study
   private readonly setup = new BattleSetup()
@@ -464,8 +466,47 @@ export class Operations {
     return { title: events.title, readout: events.readout, tip: events.tip, entries, actions }
   }
 
+  private echoes(ship: Ship): Page {
+    const { echoes, ice } = ship
+    const entries: Control[] = echoes.actions.map(text => ({ text, press: () => echoes.use(text) }))
+    const actions: Control[] = []
+    let { readout, tip } = echoes
+    if (echoes.decoded && !echoes.inspected) {
+      const block = ringBlock(ship)
+      if (block) tip = block
+      else if (!ice?.tracking) entries.push({ text: 'Follow signal', dismiss: true, press: () => ship.visitRings(true) })
+      else {
+        readout = ice.guidance(ship)
+        const leg = ice.nextLeg
+        tip = 'Pass the first pair, then steer left. Stop about 60 m from the pulse, facing it. Leave your seat and take the lift to Airlock.'
+        if (ship.paused) tip = 'Resume flight to continue through the ice.'
+        else if (ship.arcade.leg) entries.push({ text: 'Brake', press: () => ship.stop() })
+        else if (ship.manualArcade) {
+          if (leg) {
+            entries.push({ text: leg.name, dismiss: true, press: () => ship.crossGap() })
+            tip = 'Pilot between the boulders or fly one assisted leg at a time. Reopen Ops for the next leg. Thrust or brake to take over.'
+          } else if (ice.rangeToSignal > 90) tip = 'Outside the safe approach. Steer between the ice manually or restart the passage for assistance.'
+          entries.push({ text: 'Face signal', dismiss: true, press: () => ship.faceTarget('signal') })
+        }
+        actions.push({ text: 'Restart passage', dismiss: true, press: () => ship.visitRings(true) })
+      }
+    }
+    if (ice?.tracking && !ringBlock(ship)) actions.push({ text: 'Return to orbit', dismiss: true, press: () => {
+      ship.target = ship.world.get('saturn')
+      ship.jump()
+    } })
+    if (echoes.choice) actions.push({ text: 'Replay signal', press: () => {
+      ship.voyage.preserve(ship, 'echoes')
+      if (ice) ice.tracking = false
+      echoes.reset()
+    } })
+    actions.push({ text: 'Back to signal', press: () => this.expedition = undefined })
+    return { title: 'Echoes of Saturn · Fiction', labels: ['Receiver', 'Expedition'], readout, tip, entries, actions, pulses: echoes.pulses }
+  }
+
   private adventure(ship: Ship): Page {
     const { signal, story } = ship.missions
+    if (this.expedition === 'echoes') return this.echoes(ship)
     if (this.expedition === 'visitor') {
       const page = ship.visitor.page(ship)
       const log = ship.samples.visitorLog
@@ -531,7 +572,7 @@ export class Operations {
       return {
         ...file, labels: ['Evidence', 'Receiver'],
         entries: file.actions.map(text => ({ text, press: () => {
-          if (text === 'Restart') ship.voyage.preserve(ship, 'saturn')
+          if (text === 'Restart') ship.voyage.preserve(ship, 'freighter')
           story.use(text, null)
         } })),
         actions: [{ text: 'Back to signal', press: () => this.evidence = false }],
@@ -545,7 +586,8 @@ export class Operations {
         { text: 'Beneath Europa', on: !!ship.europa.record, press: () => this.expedition = 'ice' },
         { text: 'The Lost Expedition', on: ship.lost.finished, press: () => this.expedition = 'lost' },
         { text: 'The Dark Side', on: !!ship.umbra.choice, press: () => this.expedition = 'dark' },
-        { text: 'The Visitor', on: ship.visitor.active || !!ship.samples.visitorLog, press: () => this.expedition = 'visitor' }],
+        { text: 'The Visitor', on: ship.visitor.active || !!ship.samples.visitorLog, press: () => this.expedition = 'visitor' },
+        { text: 'Echoes of Saturn', on: ship.echoes.decoded, press: () => this.expedition = 'echoes' }],
     }
   }
 
@@ -777,6 +819,34 @@ export class Operations {
   }
 }
 
+/** Keep both traces on the same clock, including missing returns. */
+export function drawPulses(c: CanvasRenderingContext2D, pulses: PulseTrain[]) {
+  c.save()
+  c.fillStyle = '#041523'
+  c.fillRect(0, 0, 520, 158)
+  c.textAlign = 'center'
+  c.font = '500 21px system-ui'
+  const count = Math.max(...pulses.flatMap(row => row.ticks))
+  for (let tick = 1; tick <= count; tick++) {
+    const x = 81 + (tick - .5) * 430 / count
+    c.fillStyle = '#214356'
+    c.fillRect(x - 1, 10, 2, 106)
+    c.fillStyle = '#bfd6e2'
+    c.fillText(String(tick), x, 144)
+  }
+  pulses.forEach(({ label, ticks }, index) => {
+    const y = pulses.length === 1 ? 84 : 52 + 58 * index
+    c.fillStyle = index ? '#ffb971' : '#68e2ff'
+    c.fillText(label, 41, y - 6)
+    c.fillRect(81, y, 430, 2)
+    for (const tick of ticks) {
+      const x = 81 + (tick - .5) * 430 / count
+      c.fillRect(x - 5, y - 36, 10, 36)
+    }
+  })
+  c.restore()
+}
+
 /** The same instrument is printed on the wrist panel and the desktop receiver. */
 export function drawReceiver(c: CanvasRenderingContext2D, dial: NonNullable<Page['dial']>) {
   c.save()
@@ -876,10 +946,12 @@ export function operationsMenu(app: App, close: () => void) {
     if (element.classList.toggle('journal', !!menu.journal)) {
       if (readout.nextSibling !== tip) readout.after(tip)
     } else if (element.lastChild !== tip) element.append(tip)
-    dial.hidden = !menu.dial
-    if (menu.dial && dial.dataset.key !== menu.readout + menu.dial.previous) {
-      drawReceiver(dial.getContext('2d')!, menu.dial)
-      dial.dataset.key = menu.readout + menu.dial.previous
+    dial.hidden = !menu.dial && !menu.pulses
+    const key = menu.readout + menu.dial?.previous
+    if (!dial.hidden && dial.dataset.key !== key) {
+      if (menu.dial) drawReceiver(dial.getContext('2d')!, menu.dial)
+      if (menu.pulses) drawPulses(dial.getContext('2d')!, menu.pulses)
+      dial.dataset.key = key
     }
     if (heading.value !== menu.title) heading.value = menu.title
     if (readout.textContent !== menu.readout) readout.textContent = menu.readout

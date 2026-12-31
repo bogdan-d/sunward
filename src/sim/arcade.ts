@@ -6,11 +6,12 @@ import { LIGHT_SPEED } from './relativity.ts'
 import { airAltitude, densityAt, surfaceMotion } from './hazards.ts'
 import { cloudRadius, oblateClouds, stormAt, variableWeather } from './weather.ts'
 
-export type Bearing = 'target' | 'wormhole' | 'event'
+export type Bearing = 'target' | 'wormhole' | 'event' | 'signal'
 export const speeds = [0.25, 0.5, 1, 2, 4] as const
 const right = new Vector3(1, 0, 0), rotation = new Quaternion()
 const wish = new Vector3(), away = new Vector3(), axis = new Vector3()
 const level = new Quaternion(), basis = new Matrix4(), zero = new Vector3()
+const approachSpeed = .019
 const pitchLimit = Math.PI / 2 - 0.0001
 
 /** Manual exploration drive. Like warp, travel is separate from the velocity handed back to orbital flight. */
@@ -19,6 +20,7 @@ export class ArcadeFlight {
   speed = 1
   active = false
   entering = false
+  leg?: Vector3
   facing: false | Bearing = false
   leveling = false
   pitch = 0
@@ -32,13 +34,18 @@ export class ArcadeFlight {
   private rotating = false
   private gustPhase = 0
 
-  get load() { return Math.min(1, this.travel.length() * 0.58) }
+  get load() {
+    // Assisted translation bypasses the stick. Keep the vignette and jets in sync with it.
+    const thrust = this.leg ? this.velocity.length() / approachSpeed : this.travel.length()
+    return Math.min(1, thrust * .58)
+  }
   get dodging() { return this.kick > 0 }
 
   /** Keyboard taps can begin and end between animation frames. */
   dodge(ship: Ship) {
     if (this.boosting || ship.brake || ship.paused) return
     this.entering = false
+    this.leg = undefined
     ship.cancelPass()
     this.travel.copy(ship.thrust)
     if (!this.travel.lengthSq()) this.travel.z = -1
@@ -56,6 +63,7 @@ export class ArcadeFlight {
 
   halt() {
     this.facing = this.leveling = this.entering = false
+    this.leg = undefined
     this.brake()
   }
 
@@ -168,6 +176,7 @@ export class ArcadeFlight {
     const gap = this.clearance(ship)
     wish.copy(ship.thrust).clampLength(0, 1)
     const boost = ship.boost && !ship.brake
+    if (this.leg && (boost || ship.brake || wish.lengthSq() || !ship.ice?.tracking)) this.leg = undefined
     if (this.entering && (boost || ship.brake || wish.lengthSq() || this.facing || this.leveling ||
       ship.turn.lengthSq() || this.frame !== ship.ground?.host || gap < .25)) this.entering = false
     if (boost && !wish.lengthSq()) wish.z = -1
@@ -190,7 +199,15 @@ export class ArcadeFlight {
     const offset = this.offset.subVectors(ship.position, frame.position)
     const pace = this.speed * (headset ? 0.48 : 0.9)
     this.velocity.copy(this.travel).multiplyScalar(Math.max(gap, 0.025) * pace)
-    if (this.entering) {
+    if (this.leg && ship.ice) {
+      const direction = wish.subVectors(this.leg, ship.ice.pilot)
+      const metres = direction.length()
+      if (metres < .08) this.halt()
+      else {
+        limit = Math.min(headset ? .011 : approachSpeed, metres * .002)
+        this.velocity.copy(direction).applyQuaternion(ship.ice.attitude).setLength(limit)
+      }
+    } else if (this.entering) {
       // An assisted glide on the same terrain and air model as ordinary
       // flight. Pilot input takes over instantly. No forced camera turns.
       const up = away.copy(offset).normalize()

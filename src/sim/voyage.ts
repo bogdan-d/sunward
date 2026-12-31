@@ -1,7 +1,7 @@
 import type { Quaternion } from 'three'
 import { body, BODIES, isBodyId, type BodyId } from '../data/bodies.ts'
 import { EARLIEST, LATEST } from './clock.ts'
-import { archive, retired, type JournalEntry } from './journal.ts'
+import { archive, caseRecords, retired, type Case, type JournalEntry } from './journal.ts'
 import type { Ship } from './ship.ts'
 import { approachRadius, arrivalRange } from './warp.ts'
 import type { State } from './world.ts'
@@ -43,9 +43,9 @@ export class Voyage {
   }
 
   // Replaying a case replaces its live state. Retain the records that would otherwise disappear.
-  preserve(ship: Ship, world: BodyId) {
-    for (const entry of archive(ship)) {
-      if (entry.world === world && entry.fiction && !this.previous.some(p => same(p, entry))) this.previous.push(entry)
+  preserve(ship: Ship, id: Case) {
+    for (const entry of caseRecords(ship, id)) {
+      if (!this.previous.some(p => same(p, entry))) this.previous.push(entry)
     }
     if (this.previous.length > 128) this.previous.splice(0, this.previous.length - 128)
   }

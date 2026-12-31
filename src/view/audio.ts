@@ -281,6 +281,7 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
   let heard: Ship['events']['active']
   let sample: Ship['samples']['cargo']
   let cargo: ReturnType<typeof speaker> | undefined
+  let relay: ReturnType<typeof speaker> | undefined, nextEcho = 0
   let outing: ReturnType<typeof fieldwork> | undefined
   let faradayBuffer: AudioBuffer | undefined, stationSound: ReturnType<typeof faraday> | undefined
   let pumping = false, actuating = false
@@ -454,6 +455,26 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
       carrier.stop()
       carrier = undefined
       nextCall = 0
+    }
+    if (visitor?.eva && ship.ice?.tracking && !ship.echoes.inspected && !visitor.suit.returning) {
+      // Reconstruct the bearing in the suit radio, including head turns in VR.
+      relay ??= speaker(ctx, ctx.destination, 0, 0, 0)
+      listener.copy(visitor.position)
+      direction.setFromEuler(visitor.angles)
+      if (headset.on) direction.multiply(headset.orientation)
+      direction.invert()
+      ship.ice.fromHatch(ship, relay.at)
+      const range = relay.at.distanceTo(listener)
+      relay.at.sub(listener).setLength(2).add(listener)
+      place(relay)
+      if (t >= nextEcho) {
+        play(radio ??= transmission(ctx), relay.node, 0, .35, volume * .25).playbackRate.value = .84
+        nextEcho = t + .7 + Math.min(range / 19, 3)
+      }
+    } else if (relay) {
+      relay.node.disconnect()
+      relay = undefined
+      nextEcho = 0
     }
     if (visitor?.boarding && visitor.position.z < -21) {
       const state = [story.scanned, story.open, story.powered, story.log, story.recorder, story.choice].join()

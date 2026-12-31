@@ -675,7 +675,7 @@ export function hands(app: App, menu: Panel) {
       }
       const contact = on && 'deck' in on ? on.deck : null
       const visitor = app.ship?.interior
-      const station = visitor?.atLab || visitor?.station.near || visitor?.controls && (!visitor.eva || visitor.boarding || visitor.nearVisitor)
+      const station = visitor?.atLab || visitor?.station.near || visitor?.controls && (!visitor.eva || visitor.boarding || visitor.nearVisitor || visitor.nearRelay)
       group.visible = !contact?.direct && (!app.ship || menu.open || !!app.ship.walker?.map || !!station || !!contact || !!side)
       group.position.copy(hand.at)
       group.quaternion.setFromUnitVectors(AHEAD, hand.ahead)

@@ -10,7 +10,7 @@ export { collar }
 const wish = new Vector3(), previous = new Vector3()
 const orientation = new Quaternion(), delta = new Quaternion(), turn = new Euler(0, 0, 0, 'YXZ')
 const threshold = new Vector3(0, .32, HATCH + .65)
-const length = 90
+export const TETHER_LENGTH = 90
 
 /** Two independent doors. Reversing a cycle closes the open one before changing pressure. */
 export class Airlock {
@@ -87,8 +87,8 @@ export class Spacewalk {
   oxygen = 1
   battery = 1
   propellant = 1
-  cable = length
-  private limit = length
+  cable = TETHER_LENGTH
+  private limit = TETHER_LENGTH
   private aligning = false
   private entering = false
 
@@ -110,9 +110,9 @@ export class Spacewalk {
   }
 
   reel(out: boolean) {
-    this.limit = clamp(this.limit + (out ? 5 : -5), 3, length)
+    this.limit = clamp(this.limit + (out ? 5 : -5), 3, TETHER_LENGTH)
   }
-  atLimit(out: boolean) { return out ? this.limit === length : this.limit === 3 }
+  atLimit(out: boolean) { return out ? this.limit === TETHER_LENGTH : this.limit === 3 }
 
   recall() {
     if (this.returning) return
@@ -136,7 +136,7 @@ export class Spacewalk {
     this.cabin.eva = true
     this.tether.reset()
     this.velocity.setScalar(0)
-    this.cable = this.limit = length
+    this.cable = this.limit = TETHER_LENGTH
     this.aligning = this.entering = false
   }
 
@@ -177,7 +177,7 @@ export class Spacewalk {
     else {
       wish.copy(v.move).clampLength(0, 1).applyEuler(a)
       const before = vel.length()
-      const precision = v.nearVisitor && v.clearance(p) < 5 || v.boarding && p.z < -13 || v.tools.active && this.distance < 6
+      const precision = (v.nearVisitor || v.nearRelay) && v.clearance(p) < 5 || v.boarding && p.z < -13 || v.tools.active && this.distance < 6
       const cruise = precision && this.stable && !v.fast ? 1.65 : 5
       if (this.brake || wish.lengthSq()) this.drifting = false
       if (this.brake || this.stable && !this.drifting && !wish.lengthSq()) {

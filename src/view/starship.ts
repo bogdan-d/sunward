@@ -21,6 +21,7 @@ import { lifeboat, trafficModel } from './outpost.ts'
 import { freighter, type Freighter } from './freighter.ts'
 import { decks } from './decks.ts'
 import { DOOR } from '../sim/interior.ts'
+import { EchoRelay } from './echo-relay.ts'
 import { RingIceView } from './ring-ice.ts'
 import { visitorModel } from './visitor.ts'
 import { BOW } from '../sim/spacewalk.ts'
@@ -130,6 +131,7 @@ function instruments(board: Board, ship: Ship, throttle: number) {
   const engine = drive.active ? 'SET   ' + warpSpeed(drive.requested) : ship.manualArcade && !ship.autopilot && !ship.burn && !ship.docking
     ? 'ARCADE    ' + ship.arcade.speed + '×' : (ship.acceleration / G).toFixed(1) + ' g' + (ship.rotationAssist ? '    AUTO ROT' : '    FREE ROT')
   const stop = ship.systems.offline ? 'Drives offline' : drive.active ? 'Impulse · ' + speed(v)
+    : ship.ice?.tracking ? ship.ice.guidance(ship)
     : ship.ice ? 'Avoid large ice' : ground ? 'Landing gear · ' + (ship.gear ? 'Down' : 'Up') : braking(ship)
   const tank = ship.systems.tank
   const fuel = tank.limited ? 'FUEL   ' + Math.ceil(tank.fraction * 100) + '%' : 'SURVEY   07'
@@ -278,6 +280,7 @@ export class Starship {
   private readonly traffic = new Map<string, ReturnType<typeof trafficModel>>()
   private fittingWreck?: ReturnType<typeof freighter>
   private ice?: RingIceView
+  private relay?: EchoRelay
   private readonly interstellar = new Fitting(visitorModel)
   private wreck?: Freighter
   private capsule?: ReturnType<typeof lifeboat>
@@ -571,11 +574,20 @@ export class Starship {
       this.wreck.update(signal.locked ? visitor : undefined, this.time, story, headset)
     } else if (this.wreck) this.wreck.root.visible = false
 
-    const ice = pilot.ice
-    if (!this.ice && (ice || pilot.enteringRings)) {
+    const ice = pilot.ice, rings = ice ?? pilot.ringDestination
+    if (!this.ice && rings) {
       this.ice = new RingIceView()
       root.add(this.ice.root)
       if (!ice) stage.prepareModel(this.ice.root)
+    }
+    if (rings?.relay && this.ice && !this.relay) {
+      this.relay = new EchoRelay()
+      this.relay.root.position.copy(rings.relay)
+      this.ice.root.add(this.relay.root)
+      if (!ice) stage.prepareModel(this.relay.root)
+    } else if (this.relay && !rings?.tracking) {
+      this.relay.dispose()
+      this.relay = undefined
     }
     if (this.ice) this.ice.root.visible = !!ice
     if (ice && this.ice) {
@@ -587,8 +599,14 @@ export class Starship {
       const inward = bearing.subVectors(ice.host.position, ice.position)
       const shade = !lamp || inward.dot(light) > 0 && inward.cross(light).length() < ice.host.body.radius ? 1 : 0
       inverse.copy(ice.attitude).invert()
-      this.ice.update(ice.rocks, ice.time, relative.copy(light).applyQuaternion(inverse), shade,
-        bearing.subVectors(rig.observer, ice.position).multiplyScalar(1000).applyQuaternion(inverse), !!visitor?.eva && visitor.suit.lamp, ice.impact, ice.strikeAge)
+      const sun = relative.copy(light).applyQuaternion(inverse), lampOn = !!visitor?.eva && visitor.suit.lamp
+      this.ice.update(ice.rocks, ice.time, sun, shade,
+        bearing.subVectors(rig.observer, ice.position).multiplyScalar(1000).applyQuaternion(inverse), lampOn, ice.impact, ice.strikeAge)
+      if (this.relay) {
+        this.relay.sun.copy(sun).multiplyScalar(1 - shade)
+        this.relay.lamp = lampOn
+        this.relay.update(ice.time, pilot.echoes.inspected, pilot.echoes.choice)
+      }
     }
 
     const rock = pilot.visitor.body

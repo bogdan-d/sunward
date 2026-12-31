@@ -26,13 +26,7 @@ function reload(ship: Ship) {
   return copy
 }
 
-test('the first lane is clear for a spacewalk and coasts with the ring at 100×', () => {
-  const ship = flight()
-  ship.visitRings()
-  run(ship, 2.2)
-  const ice = ship.ice!
-  ship.brake = true
-  run(ship, 2)
+function cycleOut(ship: Ship) {
   ship.changeSeat()
   const v = ship.interior!
   v.deck = 'Airlock'
@@ -41,6 +35,17 @@ test('the first lane is clear for a spacewalk and coasts with the ring at 100×'
   expect(v.airlock.unsafe).toBe('')
   v.use('Cycle out')
   run(ship, 5)
+  return v
+}
+
+test('the first lane is clear for a spacewalk and coasts with the ring at 100×', () => {
+  const ship = flight()
+  ship.visitRings()
+  run(ship, 2.2)
+  const ice = ship.ice!
+  ship.brake = true
+  run(ship, 2)
+  const v = cycleOut(ship)
   v.move.z = -1
   run(ship, 6)
   expect(v.eva).toBeTrue()
@@ -58,13 +63,7 @@ test('recall around a drifting boulder keeps the suit outside the ice', () => {
   const ship = flight()
   ship.visitRings()
   run(ship, 2.2)
-  ship.changeSeat()
-  const v = ship.interior!
-  v.deck = 'Airlock'
-  v.angles.set(0, 0, 0)
-  v.position.set(0, .32, 0)
-  v.use('Cycle out')
-  run(ship, 5)
+  const v = cycleOut(ship)
   v.move.z = -1
   run(ship, 3)
   for (const point of [new Vector3(-30, 34, -44), new Vector3(-64, 30, -44), new Vector3(-86, 6, -40)]) {
@@ -156,6 +155,99 @@ test('a fast crossing between ticks hits ice and loads shields in Simulation', (
   expect(ship.ice!.rocks[2]!.broken).toBeTrue()
   expect(ship.systems.shield).toBeLessThan(.99)
   expect(ship.systems.hull).toBe(1)
+})
+
+function followSignal(ship: Ship) {
+  for (const tick of ['3 ticks', '1 2 7', '2 6']) ship.echoes.use(tick)
+  ship.visitRings(true)
+  run(ship, 2.1)
+}
+
+test('one accelerated step cannot skip across the signal or leave residual velocity at the stop', () => {
+  const ship = flight()
+  ship.systems.mode(true)
+  followSignal(ship)
+  const ice = ship.ice!
+  const approach = ice.signalDirection(new Vector3())
+  ship.velocity.add(approach.clone().setLength(.078))
+  ship.step(.05)
+  const remaining = ice.signalDirection(new Vector3())
+  expect(approach.dot(remaining)).toBeGreaterThan(0)
+  expect(remaining.length()).toBeCloseTo(48, 1)
+  expect(ice.speed(ship)).toBeLessThan(.00001)
+})
+
+test('after a sideways detour the pilot cannot start an assisted leg through moving ice', () => {
+  const ship = flight()
+  followSignal(ship)
+  ship.thrust.x = -1
+  run(ship, 2)
+  ship.stop()
+  ship.crossGap()
+  run(ship, 3)
+  expect(ship.arcade.leg).toBeUndefined()
+  expect(ship.ice!.rocks.every(r => !r.broken)).toBeTrue()
+})
+
+test('automatic station keeping at 100× leaves the departing pilot free to move', () => {
+  const ship = flight()
+  followSignal(ship)
+  for (let i = 0; i < 3; i++) {
+    ship.crossGap()
+    run(ship, 10)
+  }
+  ship.setArcade(false)
+  ship.thrust.z = -1
+  for (let i = 0; i < 60 && !ship.ice!.stopped; i++) ship.step(.05)
+  expect(ship.ice!.stopped).toBeTrue()
+  ship.systems.maintenance.fail('shields')
+  const v = cycleOut(ship)
+  v.move.z = -1
+  run(ship, 8)
+  expect(v.eva).toBeTrue()
+  expect(v.position.z).toBeLessThan(-10)
+  expect(ship.lab.message).toBe('')
+  v.interact('Inspect relay')
+  expect(ship.echoes.inspected).toBeTrue()
+})
+
+test('a decoded transmission leads through the ice to an EVA inspection and an answer back aboard', () => {
+  let ship = flight()
+  followSignal(ship)
+  ship.crossGap()
+  run(ship, 1)
+  ship.brake = true
+  run(ship, .5)
+  ship.brake = false
+  expect(ship.arcade.leg).toBeUndefined()
+  expect(ship.ice!.speed(ship)).toBeLessThan(.0001)
+  for (let i = 0; i < 3; i++) {
+    ship.crossGap()
+    run(ship, 10)
+    ship = reload(ship)
+  }
+  expect(ship.ice!.rocks.every(r => !r.broken)).toBeTrue()
+  expect(ship.ice!.rangeToSignal).toBeCloseTo(60, 0)
+  const v = cycleOut(ship)
+  v.move.z = -1
+  run(ship, 4)
+  v.interact('Inspect relay')
+  expect(ship.echoes.inspected).toBeFalse()
+  run(ship, 7)
+  v.stop()
+  expect(v.pick(new Vector3(), new Vector3(0, 0, 1))).toBeUndefined()
+  const hit = v.pick(new Vector3(), new Vector3(0, 0, -1))!
+  expect(hit.station).toBe('Inspect relay')
+  v.use(hit.station)
+  v.use('Return to hatch')
+  run(ship, 24)
+  ship.changeSeat()
+  ship = reload(ship)
+  expect(ship.echoes.inspected).toBeTrue()
+  ship.echoes.use('Answer')
+  const copy = reload(ship)
+  expect(copy.echoes.choice).toBe('answer')
+  expect(copy.voyage.records(copy).some(entry => entry.detail === copy.echoes.log)).toBeTrue()
 })
 
 test('the downhill face of the submerged boulder still blocks an 18 m dive', () => {

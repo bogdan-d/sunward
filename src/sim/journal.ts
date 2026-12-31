@@ -102,6 +102,23 @@ function faraday(entries: JournalEntry[], light: LastLight) {
   if (light.port?.lost) add('Signal lost', light.status)
 }
 
+const cases = ['echoes', 'freighter', 'europa', 'mars', 'jupiter'] as const
+export type Case = typeof cases[number]
+
+/** Replaying one case leaves other records from the same world live. */
+export function caseRecords(ship: Ship, id: Case, entries: JournalEntry[] = []) {
+  const { europa, echoes, missions } = ship
+  if (id === 'echoes' && echoes.log) append(entries, { world: 'saturn', fiction: true, title: 'Echoes of Saturn', detail: echoes.log })
+  if (id === 'freighter') freighter(entries, missions.story)
+  if (id === 'europa' && europa.record) {
+    const title = europa.record === 'relay' ? 'Dive · Left a beacon' : 'Dive · Kept silent'
+    entries.push({ world: 'europa', fiction: true, title, detail: europa.log })
+  }
+  if (id === 'mars') expedition(entries, ship.lost)
+  if (id === 'jupiter') faraday(entries, missions.light)
+  return entries
+}
+
 export function archive(ship: Ship): JournalEntry[] {
   const entries: JournalEntry[] = []
   for (const key of ship.finds) {
@@ -109,14 +126,8 @@ export function archive(ship: Ship): JournalEntry[] {
     if (entry) entries.push({ ...entry })
   }
   entries.push(...ship.samples.expeditions)
-  const { europa, umbra, missions: { story, light } } = ship
-  freighter(entries, story)
-  if (europa.record) {
-    const title = europa.record === 'relay' ? 'Dive · Left a beacon' : 'Dive · Kept silent'
-    entries.push({ world: 'europa', fiction: true, title, detail: europa.log })
-  }
-  expedition(entries, ship.lost)
-  faraday(entries, light)
+  for (const id of cases) caseRecords(ship, id, entries)
+  const { umbra } = ship
   for (const [i, detail] of captions.slice(0, umbra.tuned).entries()) {
     entries.push({ world: 'moon', fiction: true, title: 'Lunar trace ' + (i + 1), detail })
   }
