@@ -1,5 +1,9 @@
 .suit-bar { position: absolute; top: max(4dvh, 12px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; padding: 0 10px; white-space: nowrap; color: #e4f3fc; background: #041423df; border: 1px solid #6facc064; border-radius: 9px; }
 .suit-bar > div:not(.sheet) { display: flex; align-items: center; }
+.suit-bar:not(.aboard-bar) { width: max-content; max-width: 98vw; flex-wrap: wrap; justify-content: center; }
+.suit-bar:not(.aboard-bar) > div:not(.sheet) { flex-wrap: wrap; justify-content: center; }
+#field-kit button { color: var(--ember); }
+#field-kit button:disabled { color: #899cad; }
 .suit-bar.aboard-bar { flex-direction: column; width: max-content; }
 .aboard-bar.on-station { top: auto; bottom: max(4dvh, 12px); }
 .aboard-bar > div:not(.sheet) { max-width: 94vw; justify-content: center; flex-wrap: wrap; }
@@ -71,7 +75,6 @@
 @media (orientation: portrait) {
   .flight-touch.pedals { bottom: 15%; }
 }
-.flight-site:not([hidden]) { flex-wrap: wrap; }
 @media (max-width: 720px) {
   .suit-bar > div:not(.sheet) button { padding-inline: 5px; }
   .pedals { left: 8px; right: 8px; gap: 5px; }

@@ -148,7 +148,7 @@ export class Helmet {
     const power = walker?.magnification ?? 1, scope = power > 1
     const rover = walker?.vehicle
     const dive = walker?.dive, polar = walker?.polar
-    root.visible = !!walker && (suit.visor || scope || !!rover || !!polar || !!walker.rift || !!dive) && !walker.map
+    root.visible = !!walker && (suit.visor || scope || !!rover || !!polar || !!walker.rift || !!walker.scout || !!dive) && !walker.map
     if (!walker || !root.visible) { this.elapsed = 1; return }
     const vr = headset.on
     if (vr) {
@@ -163,8 +163,15 @@ export class Helmet {
     root.scale.set(1 / power, 1 / power, 1)
     rim.visible = !scope && !rover && !walker.flying && suit.visor
     const dial = this.scope.mesh
-    dial.visible = !!polar || !!walker.rift?.drone || !!dive?.submerged && !dive.inTransit
-    if (dial.visible) {
+    const fieldReport = vr && walker.inField && !!(walker.action || walker.note)
+    const show = fieldReport || !!polar || !!walker.rift?.drone || !!dive?.submerged && !dive.inTransit
+    if (dial.visible !== show) this.elapsed = 1
+    dial.visible = show
+    if (fieldReport) {
+      // A kit report can stay on screen for the whole walk. Keep the compass above it.
+      dial.scale.setScalar(.71 * depth)
+      dial.position.set(0, .255 * depth, -depth)
+    } else if (dial.visible) {
       const span = vr ? depth * .68 : half * Math.min(aspect * 1.63, Math.max(.83, 520 / innerHeight))
       dial.scale.setScalar(span)
       dial.position.set(0, vr ? -.42 * depth : -.90 * half + .14 * span, -depth)
@@ -207,12 +214,14 @@ export class Helmet {
     environment.mesh.position.set(stack ? 0 : width * 0.515, y, -depth)
     const w = vr ? depth * 0.92 : half * Math.min(aspect * 1.76, Math.max(1.16, 850 / innerHeight))
     const report = !vr && (walker.action || walker.note)
-    const top = Math.max(innerHeight * 0.04, 12) + (innerWidth <= 580 ? 88 : 54) + (report ? 82 : 0)
+    // Leave room for a single line of bearings while walking back to a drill.
+    const brief = report && walker.inField && !walker.action && report.length <= 34
+    const top = Math.max(innerHeight * 0.04, 12) + (innerWidth <= 580 ? 88 : 54) + (brief ? 48 : report ? 82 : 0)
     this.tape.mesh.scale.setScalar(w)
     this.tape.mesh.position.set(0, vr ? depth * 0.44 : half * (1 - 2 * top / innerHeight) - w * 0.076, -depth)
 
-    const field = vr && (walker.gallery || walker.action || walker.lost && walker.nearby && walker.note)
-    this.tape.mesh.visible = vr || !walker.gallery && !(report && (innerWidth <= 580 || innerHeight < 580))
+    const field = vr && (fieldReport || walker.gallery || walker.action || walker.lost && walker.nearby && walker.note)
+    this.tape.mesh.visible = vr || !walker.gallery && !(report && !brief && (innerWidth <= 580 || innerHeight < 580))
     this.elapsed += dt
     if (this.elapsed < 0.12) return
     this.elapsed = 0
@@ -222,17 +231,19 @@ export class Helmet {
     if (field) {
       const hands = headset.hands.some(h => h.source.hand)
       const first = walker.action ? (hands ? 'Menu · ' : 'Right trigger · ') + walker.action
-        : dive ? dive.submerged ? 'Submarine · Europa' : 'Ice station · Europa' : walker.gallery?.status ?? 'The Lost Expedition'
+        : dive ? dive.submerged ? 'Submarine · Europa' : 'Ice station · Europa' : walker.gallery?.status ?? (walker.lost ? 'The Lost Expedition' : 'Field kit')
       const note = polar || dive ? (polar?.note ?? dive!.report(headset.orientation)) + (walker.alternate && !hands ? ' · Stick click · ' + walker.alternate : '')
         : walker.rift?.report(headset.orientation) || walker.note || (walker.gallery ? hands ? 'Menu · Return outside' : 'B / Y to return outside'
         : hands ? 'Pinch empty space to open the menu' : 'Or use the wrist menu')
-      this.tape.write(first + note, ink => {
+      const board = fieldReport ? this.scope : this.tape
+      board.write(first + note, ink => {
         ink.textAlign = 'left'
-        this.tape.line(first, 22, 30, 38, amber)
-        this.tape.paragraph(note, 22, 57, 31, cyan)
-        this.tape.ground()
+        board.line(first, 22, 30, 38, amber)
+        const end = board.paragraph(note, 22, 57, fieldReport ? 29 : 31, cyan)
+        board.ground(board.width, Math.min(board.height, end + 10))
       })
-    } else if (!walker.gallery) compass(this.tape, walker, root.quaternion)
+    }
+    if (fieldReport || !field && !walker.gallery) compass(this.tape, walker, root.quaternion)
     if (scope || !motion.mesh.visible) return
     const gap = ship.missions.range(walker.ground.host, walker.up)
     const objective: [string, string] | undefined = !Number.isFinite(gap) ? undefined
@@ -249,13 +260,13 @@ export class Helmet {
     }
     const body = walker.ground.host.body, kelvin = initialTemperature(body)
     const speed = walker.velocity.length() * 1000
-    const state = ship.paused ? 'PAUSED' : !walker.grounded ? 'AIRBORNE' : walker.sliding ? 'SLIPPING'
+    const state = ship.paused ? 'PAUSED' : walker.scout ? 'DRONE' : !walker.grounded ? 'AIRBORNE' : walker.sliding ? 'SLIPPING'
       : speed < 0.05 ? 'AT REST' : ship.boost ? 'RUN' : 'WALK'
     readings(motion, [
       [state, speed.toFixed(1) + ' m/s'],
-      ['GRAVITY', (walker.gravity * 1000).toFixed(2) + ' m/s²'],
+      walker.scout ? ['TO SUIT', distance(walker.scout.range)] : ['GRAVITY', (walker.gravity * 1000).toFixed(2) + ' m/s²'],
       walker.grounded ? ['SLOPE', Math.round(walker.slope) + '°'] : ['CLEARANCE', (walker.height * 1000).toFixed(1) + ' m'],
-    ], walker.sliding || !walker.grounded ? amber : cyan)
+    ], walker.sliding || !walker.grounded && !walker.scout ? amber : cyan)
     readings(environment, [
       objective ?? ['MEAN TEMP', kelvin === undefined ? '—' : Math.round(kelvin - 273.15) + ' °C'],
       ['PRESSURE', pressure(pressureAt(body, walker.elevation))],

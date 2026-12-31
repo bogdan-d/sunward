@@ -213,13 +213,15 @@ export interface KeyHooks {
 export function keyboard(app: App, hooks: KeyHooks) {
   const { rig } = app.stage
   const held = new Set<string>()
-  const suitMode = () => app.ship?.interior?.eva ? app.ship.paused ? 'paused' : 'active' : null
+  const suitMode = () => app.ship?.walker?.scout ? app.ship.paused ? 'paused' : 'drone'
+    : app.ship?.interior?.eva ? app.ship.paused ? 'paused' : 'active' : null
   let pilot = app.ship, interior = app.ship?.interior, eva = suitMode()
   const checkSeat = () => {
     if (pilot === app.ship && interior === app.ship?.interior) {
       if (eva === suitMode()) return
       // Walking through a hatch with W held must not start a thruster burn.
       interior?.stop()
+      if (app.ship?.walker?.scout) app.ship.stop()
     }
     pilot = app.ship
     interior = app.ship?.interior
@@ -410,10 +412,10 @@ export function keyboard(app: App, hooks: KeyHooks) {
         ship.interact(key === ' ')
       }
       else if (ship.walker && key === 'enter') { held.clear(); ship.stop(); ship.interact() }
-      else if (ship.walker && !ship.walker.gallery && key === 'm') { held.clear(); ship.toggleMap() }
+      else if (ship.walker && !ship.walker.gallery && !ship.walker.scout && key === 'm') { held.clear(); ship.toggleMap() }
       else if (ship.walker && (key === 'z' || key === 'escape' && ship.walker.magnification > 1)) ship.walker.binoculars()
       else if (ship.walker && ['=', '+', '-'].includes(key)) ship.walker.zoom(key === '-' ? -1 : 1)
-      else if (ship.walker && !ship.walker.gallery && key === 'e') ship.walker.plant()
+      else if (ship.walker && !ship.walker.gallery && !ship.walker.scout && key === 'e') ship.walker.plant()
       else if (ship.walker && !ship.driving && key === ' ') ship.hop()
       else if (ship.driving && (key === 'f' || key === 'h')) ship.driving.lights = !ship.driving.lights
       else if (ship.walker && key === 'f') ship.suit.lamp = !ship.suit.lamp
@@ -421,13 +423,14 @@ export function keyboard(app: App, hooks: KeyHooks) {
       else if (ship.walker && key === 'r') ship.suit.reflections = !ship.suit.reflections
       else if (ship.manualArcade && (key === 'z' || key === 'tab' && !!document.pointerLockElement)) ship.faceTarget()
       else if (/^(?:[wasdqezx ]|arrow(up|down|left|right)|shift)$/.test(key)) {
+        if (ship.walker?.scout && ship.paused) return e.preventDefault()
         if (key === ' ') spaceBoost = ship.manualArcade
         if (key === 'x') xBrake = ship.manualArcade
         if (key.startsWith('arrow') && !turning()) turnStarted = performance.now()
         held.add(key)
         steer()
         if (ship.manualArcade && ship.boost && (key === 'shift' || key === ' ')) ship.arcade.dodge(ship)
-      } else if (key === 'b' && ship.weapons.shields) ship.weapons.balanceShields()
+      } else if (key === 'b' && !ship.walker && ship.weapons.shields) ship.weapons.balanceShields()
       else if (key === 'b' || (ship.walker && key === 'escape')) {
         if (!ship.driving || ship.driving.canExit) { held.clear(); ship.walk() }
       }

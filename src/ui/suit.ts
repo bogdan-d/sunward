@@ -34,15 +34,26 @@ export function suitControls(app: App) {
   const scope = h('button', { title: 'Binoculars · Z', on: { click: () => app.ship?.walker?.binoculars() } }, 'Binoculars')
   const less = h('button', { title: 'Lower magnification · −', on: { click: () => app.ship?.walker?.zoom(-1) } }, '−')
   const more = h('button', { title: 'Higher magnification · +', on: { click: () => app.ship?.walker?.zoom(1) } }, '+')
+  const drill = h('button', { on: { click: () => { app.ship?.samples.deploy(); kit.hidePopover() } } }, 'Deploy drill')
+  const launch = h('button', { on: { click: () => { app.ship?.walker?.launchScout(); kit.hidePopover() } } }, 'Launch drone')
+  const station = h('button', { on: { click: () => { app.ship?.walker?.instrument(); kit.hidePopover() } } })
+  const inventory = h('p')
+  const kit = h('div', { class: 'sheet suit-settings', attr: { id: 'field-kit', popover: 'auto' } },
+    launch, h('p', {}, FINGERS ? 'Drag to steer. Hold Ahead or Back. Tap Rise or Lower. Scan the cyan ring to set your compass.'
+      : 'WASD to fly, E to rise, Q to descend. Enter scans the cyan ring. B recalls the drone.'),
+    station, h('p', {}, 'Leave a station to measure sunlight, gravity and pressure. Return here to retrieve it.'),
+    drill, inventory, h('p', {}, 'Collect a core within 4 m. Board the ship and choose Ops → Science → Science lab.'))
+  const science = h('button', { attr: { popovertarget: kit.id } }, 'Field kit')
   const tools = h('div', {}, location,
     h('button', { title: 'Surface map · M', on: { click: () => app.ship?.toggleMap() } }, 'Map'),
-    plant, less, scope, more)
+    plant, science, less, scope, more)
   const board = h('button', { title: 'Return · B or Esc', on: { click: () => app.ship?.walk() } }, 'Board ship')
   const inspect = h('button', { title: 'Interact · Enter', on: { click: () => app.ship?.interact() } })
   const other = h('button', { title: 'Second action · Space', on: { click: () => app.ship?.interact(true) } })
   function lift(sign: number) {
     const walker = app.ship?.walker
-    if (walker?.rift) walker.rift.lift(sign)
+    if (walker?.scout) walker.scout.lift(3 * sign)
+    else if (walker?.rift) walker.rift.lift(sign)
     else walker?.dive?.ballast(-5 * sign)
   }
   const rise = h('button', { title: 'Rise · E', on: { click: () => lift(1) } }, 'Rise')
@@ -52,7 +63,7 @@ export function suitControls(app: App) {
   const bar = h('div', { class: 'suit-bar', hidden: true },
     tools, h('div', {}, rover, jump, rise, dive, lamp,
       h('button', { attr: { popovertarget: menu.id } }, 'Suit'),
-      board), menu, field)
+      board), menu, kit, field)
   const camera = h('button', { title: 'Change driving view · V', on: { click: () => app.ship?.roverView() } })
   const lights = h('button', { title: 'Rover headlights · F', on: { click: () => {
     const r = app.ship?.driving
@@ -77,6 +88,7 @@ export function suitControls(app: App) {
       if (bar.hidden && menu.matches(':popover-open')) menu.hidePopover()
     }
     if (drive.hidden === !!vehicle) drive.hidden = !vehicle
+    if (!walker?.inField && kit.matches(':popover-open')) kit.hidePopover()
     if (!walker) return
     const action = ship.roverAction
     if (vehicle) {
@@ -88,6 +100,16 @@ export function suitControls(app: App) {
       if (lights.ariaPressed !== String(vehicle.lights)) lights.ariaPressed = String(vehicle.lights)
       if (audio.ariaPressed !== String(app.stage.vessel?.audio.enabled)) audio.ariaPressed = String(app.stage.vessel?.audio.enabled)
       return
+    }
+    if (science.hidden === walker.inField) science.hidden = !walker.inField
+    if (kit.matches(':popover-open')) {
+      drill.hidden = !!ship.samples.cargo
+      drill.disabled = launch.disabled = station.disabled = !walker.ready
+      const instrument = walker.instrumentAction
+      station.hidden = !instrument
+      if (station.textContent !== instrument) station.textContent = instrument
+      const info = ship.samples.status
+      if (inventory.textContent !== info) inventory.textContent = info
     }
     const { gallery } = walker
     const sub = !!walker.dive?.submerged
@@ -107,7 +129,8 @@ export function suitControls(app: App) {
     if (field.hidden === !!(prompt || report)) field.hidden = !prompt && !report
     const back = walker.returnLabel
     if (board.textContent !== back) board.textContent = back
-    if (tools.hidden !== !!gallery) tools.hidden = jump.hidden = !!gallery
+    const remote = !!gallery || !!walker.scout
+    if (tools.hidden !== remote) tools.hidden = jump.hidden = remote
     if (rover.hidden === !!action) rover.hidden = !action
     if (action && rover.textContent !== action) rover.textContent = action
     const text = suit.visor || walker.magnification > 1 ? walker.ground.host.body.name : distance(walker.distance) + ' to ship'

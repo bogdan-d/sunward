@@ -628,7 +628,7 @@ export function hands(app: App, menu: Panel) {
         const gaze = V.set(0, 0, -1).applyQuaternion(headset.orientation)
         const angle = Math.atan2(-gaze.x, -gaze.z)
         if (ship.walker.polar) ship.walker.polar.headYaw = angle
-        if ((ship.walker.dive || ship.walker.rift || ship.walker.polar) && (menu.open || ship.paused)) return ship.stop()
+        if ((ship.walker.dive || ship.walker.rift || ship.walker.polar || ship.walker.scout) && (menu.open || ship.paused)) return ship.stop()
         ship.thrust.set(x * Math.cos(angle) + y * Math.sin(angle), ship.walker.flying ? pitch : 0, y * Math.cos(angle) - x * Math.sin(angle))
         ship.turn.set(0, yaw, 0)
       } else {
@@ -674,7 +674,8 @@ export function hands(app: App, menu: Panel) {
         return
       }
       const contact = on && 'deck' in on ? on.deck : null
-      const station = app.ship?.interior?.station.near || app.ship?.interior?.controls && (!app.ship.interior.eva || app.ship.interior.boarding)
+      const visitor = app.ship?.interior
+      const station = visitor?.atLab || visitor?.station.near || visitor?.controls && (!visitor.eva || visitor.boarding)
       group.visible = !contact?.direct && (!app.ship || menu.open || !!app.ship.walker?.map || !!station || !!contact || !!side)
       group.position.copy(hand.at)
       group.quaternion.setFromUnitVectors(AHEAD, hand.ahead)

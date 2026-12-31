@@ -127,6 +127,10 @@ export function sign(app: App) {
         'Walk with the left stick and turn with the right. Follow the marked survey arcs and set each geophone with the right trigger.',
         'Click the right stick for the second action. Click the left for light. B or Y to return.',
       ] : ['Use controllers to move. Pinch empty space to use the wrist menu for the instruments, light and return.']
+      else if (app.ship?.walker?.scout) text = [
+        sticks ? 'Fly with the left stick. Turn and change altitude with the right.' : 'Use controllers to fly. Pinch empty space to open the menu.',
+        sticks ? 'Right trigger scans the cyan ring. B or Y recalls the drone.' : 'Use Scan ground and Recall drone in the wrist menu.',
+      ]
       else if (app.ship?.walker?.rift?.drone) text = [
         'Left stick to fly. Right stick to turn and change altitude. Scan amber relays with the right trigger.',
         'B or Y recalls the scout. Launch again at the cave to resume.',
@@ -139,7 +143,7 @@ export function sign(app: App) {
       else if (app.ship?.walker) text = [
         sticks ? 'Walk with the left stick. Turn with the right. Hold the right grip to run.' : 'Pinch empty space to show or hide the menu. Use controllers to move.',
         sticks ? 'Click the left stick for the flashlight and the right to jump.' : 'Select Flashlight and look where you want the light to fall.',
-        sticks ? 'Right trigger inspects a nearby site or opens binoculars.' : 'Inspect nearby sites from the wrist menu.',
+        sticks ? 'Right trigger to inspect or use binoculars. Open Field kit for science tools.' : 'Inspect sites and use Field kit in the wrist menu.',
         sticks ? 'In binoculars, tilt the right stick up or down to zoom.' : 'In binoculars, pinch left to zoom and right to exit.',
         sticks ? 'A or X toggles the menu. B or Y returns to the bridge.' : 'Choose Board ship to return to the bridge.',
       ]

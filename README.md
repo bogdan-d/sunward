@@ -308,6 +308,8 @@ In VR, choose **Leave seat** on **Flight** or **Seat**. Walk with the left stick
 
 Walk through the doors behind the chair and follow the blue floor lights to the lift. The doors open as you approach. Click or tap a deck on the wall panel, point and pull the trigger in VR, or choose a destination in the walking controls. When the doors reopen, turn around and follow the corridor to the **Observation** deck. Its forward dome looks out along the ship’s current heading. Take the lift back to **Bridge** or use **Take seat** from any deck.
 
+In **Science lab**, approach the bench to [analyse a sample](#field-science). The left screen runs the analyser, and the right screen compares the layers in your previous cores.
+
 In **Engineering**, walk up to the reactor console. **Simulation** enables finite power, heat and damage. Toggle **Shields** and **Active cooling** here or on the bridge. Both panels control the same systems. Switching between Simulation and Exploration restores reserves and repairs damage.
 
 In the **Shuttle bay**, turn left at the rail for the Kestrel console. Use **Work lights** to illuminate the shuttle and **Bay doors** to open the outer shutter. Follow the side walkways for a closer look at the shuttle.
@@ -454,6 +456,25 @@ The science log keeps the latest report for each world. Coordinates mark the poi
 Open **Ops → Missions** and choose Tycho on the Moon, Jezero crater on Mars or the fictional ice camp on Europa. Fly to the world, collect a fresh scan, then select **Mission site → Plan landing**. If the terrain is too steep, use the nearby search. Walk outside and plant a beacon within 30 km of the site. Your helmet confirms the reading.
 
 Lift off and return to **Missions** to track the receiving station. Dock there in either spacecraft to deliver the data. A check mark records each completed expedition. Saving your flight keeps the current objective and completed sites. A fresh Lab encounter starts a new mission log.
+
+### Field science
+
+Press `J` and choose **Ops → Science → Field trips → Jezero tracks** to try the equipment quickly. You can also land yourself. Open **Field kit** outdoors on foot, on screen or from the VR wrist menu. Story visits have their own tools.
+
+- **Launch drone** to scout up to 600 m from your suit and about 80 m above the ground. Fly with `W A S D`, steer by dragging and use `E` to climb or `Q` to descend. Hold Shift to speed up. On touch, drag to steer, hold **Ahead** or **Back** and tap **Rise** or **Lower**. In VR, fly with the left stick and use the right stick for heading and height.
+- Aim the cyan ring at open ground. Press `Enter`, pull the right trigger or choose **Scan ground**. Each walkable result moves the **Scan site** waypoint. Rename it on the map to keep it. In VR, recall the drone and choose **Surface map → Keep scan** on your wrist. Use **Recall drone**, `B` or the controller’s B or Y to return to your suit and follow the compass.
+- **Deploy station** leaves an instrument that measures gravity, air pressure, slope, elevation and sunlight. Leave one per world. Use **Find station** to set your compass on return. Approach within 3.5 m to compare sunlight with the first reading. **Retrieve station** files the result.
+- **Deploy drill** cuts a core in three seconds. Within 4 m, choose **Collect sample** and board your craft. If you flew Kestrel, dock with Asteria to transfer the canister. A drill left behind keeps the core. Find it in **Journal → Equipment**, or use **Recall without core** in the lab to give up that sample.
+
+Open **Ops → Science → Science lab → Visit lab** to walk up to the bench, or start **Analyse sample** directly from the helm. Give it four seconds with the flight running. The canister holds one core and frees up after analysis. The mixture is fictional and repeatable at a given location. Elevation and slope come from the simulated terrain. Cores taken within 30 km of a [field expedition](#field-expeditions) carry its name. **View core** on that mission opens its result. Sampling is optional and the mission still needs a beacon.
+
+In local flight near a world, open **Ops → Science → Orbital kit** aboard Asteria. You can deploy all three instruments at once. They use flight time at your selected rate.
+
+- **Satellite** maps its ground position, star altitude and orbital period in 12 seconds. Choose **Map again** for another fix.
+- **Descent probe** reports local gravity and pressure on a compressed 48-second powered descent. It stops at the reference level or cloud tops and ignores local terrain.
+- **Telescope** measures apparent diameter, distance and light travel time. It needs eight seconds of exposure. The host world can block the view. Aim at another target or wait for it to rise.
+
+The orbiters follow ideal circular paths. **Recall to bay** takes eight flight seconds near the deployment world. Use **Journal → Equipment** to locate instruments and **Readings** for results. Each [saved flight](#saving-a-flight) keeps deployments, work in progress and the latest 24 drone scans, 12 station records, 64 core analyses and 128 orbital readings. A fresh flight or flight lab reset starts a new collection.
 
 ### Moon and Mars field trips
 

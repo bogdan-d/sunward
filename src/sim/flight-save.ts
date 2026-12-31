@@ -60,7 +60,7 @@ function exploration(ship: Ship) {
       return {
         id: s.body.id,
         target: target < 0 ? undefined : target,
-        marks: marks.filter(m => m.kind !== 'landmark').map(m => ({ kind: m.kind, name: m.name, local: m.local.toArray() })),
+        marks: marks.filter(m => m.kind !== 'landmark').map(m => ({ kind: m.kind, name: m.name, source: m.source, local: m.local.toArray() })),
       }
     }),
   }
@@ -85,7 +85,8 @@ export function saveFlight(ship: Ship) {
     contact: ship.contact?.name, port: docking?.target.name, moored: ship.moored?.name,
     survey: { log: [...ship.survey.log.values()], exposure: ship.survey.active ? ship.survey.progress : undefined },
     missions: ship.missions.save(), lastLight: ship.missions.light.snapshot(), europa: ship.europa.snapshot(), lost: ship.lost.snapshot(),
-    umbra: ship.umbra.snapshot(), voyage: ship.voyage.snapshot(),
+    umbra: ship.umbra.snapshot(), voyage: ship.voyage.snapshot(), samples: ship.samples.snapshot(),
+    orbital: ship.orbital.snapshot(), scouting: ship.scouting.snapshot(),
     adventure: { signal: ship.missions.signal.save(), story: ship.missions.story.save() },
     command: ship.autopilot?.command, docking: docking?.mode,
     burn: burn && { delay: burn.delay, remaining: burn.remaining.toArray(), acceleration: burn.acceleration },
@@ -158,9 +159,13 @@ function restoreExploration(ship: Ship, data: ReturnType<typeof exploration>) {
   for (const { id, target, marks } of logs) {
     check(isBodyId(id) && Array.isArray(marks))
     const log = new SurfaceLog(id)
-    for (const { kind, local, name } of marks) {
+    for (const { kind, local, name, source } of marks) {
       check((kind === 'beacon' || kind === 'waypoint') && vector(local) && unit(local) && typeof name === 'string' && name.length <= 24)
-      log.add(kind, new Vector3().fromArray(local)).name = name
+      check(source === undefined || kind === 'waypoint' && (source === 'scan' || source === 'station') &&
+        !log.marks.some(m => m.source === source))
+      const marker = log.add(kind, new Vector3().fromArray(local))
+      marker.name = name
+      marker.source = source
     }
     if (target !== undefined) {
       check(Number.isInteger(target) && log.marks[target])
@@ -343,6 +348,9 @@ export function resumeFlight(world: World, file: ReturnType<typeof readFlight>, 
       check(ship.missions.signal.restore(ship, d.adventure.signal))
       check(ship.missions.story.restore(d.adventure.story))
     }
+    if (d.orbital !== undefined) check(ship.orbital.load(d.orbital))
+    if (d.scouting !== undefined) check(ship.scouting.load(d.scouting))
+    if (d.samples !== undefined) check(ship.samples.load(d.samples))
     if (d.voyage !== undefined) check(ship.voyage.load(d.voyage))
     ship.voyage.observe(ship)
     ship.angular.fromArray(d.angular)

@@ -90,6 +90,7 @@ export function panel(app: App, saves: FlightSaves) {
   let page: (typeof PAGES)[number] = 'Worlds', open = '', here: BodyId | null | undefined, buttons: Button[] = [], ticks = 0
 
   const go = (b: Body, x: number, y: number, w: number): Button => ({ x, y, w, text: b.name, on: !app.wide && b.id === app.focus, press: () => void app.visit(b.id) })
+  let kit = false
   let changing = false, confirming: BodyId | null = null, offset = 0
   const discover = discoveryPanel(app, board, PAD, ROW)
   let gallery: ReturnType<typeof discover.layout> | undefined
@@ -137,6 +138,7 @@ export function panel(app: App, saves: FlightSaves) {
     const { recorder } = headset
     const record = { text: recorder.label, on: recorder.active, press: () => recorder.toggle(headset.mixed) }
     const follow = { text: 'Follow left hand', on: mount.enabled, press: () => mount.enabled = !mount.enabled }
+    if (!ship?.walker?.inField) kit = false
     if (ship) {
       const worlds = ship.destinations, audio = app.stage.vessel!.audio
       if (offset >= worlds.length) offset = 0
@@ -230,7 +232,8 @@ export function panel(app: App, saves: FlightSaves) {
             { text: 'Close map', press: () => { ship.toggleMap(); board.mesh.visible = false } },
             map.closest ? null : { text: 'Zoom in', press: () => map.zoom(1) },
             map.widest ? null : { text: 'Zoom out', press: () => map.zoom(-1) },
-            map.cursor ? { text: 'Save waypoint', press: () => map.save() } : null,
+            map.cursor ? { text: 'Save waypoint', press: () => map.save() } :
+              log.target?.source === 'scan' ? { text: 'Keep scan', press: () => log.keepScan() } : null,
             plant,
             map.cursor ? { text: 'Cancel pin', press: () => map.cursor = undefined }
             : log.editable
@@ -257,7 +260,26 @@ export function panel(app: App, saves: FlightSaves) {
         const chart = { text: 'Surface map', press: () => { markerPage = 0; ship.toggleMap() } }
         const fieldAction = walker.action ? { text: walker.action, press: () => { ship.interact(); board.mesh.visible = false } } : null
         const dive = walker.dive
-        column(right, half, walker.gallery ? [
+        column(right, half, kit ? [
+          { text: 'Back to suit', press: () => kit = false },
+          { text: 'Launch drone', disabled: !walker.ready, press: () => {
+            walker.launchScout()
+            kit = board.mesh.visible = false
+          } },
+          walker.instrumentAction ? { text: walker.instrumentAction, disabled: !walker.ready, press: () => {
+            walker.instrument()
+            kit = board.mesh.visible = false
+          } } : null,
+          !ship.samples.cargo ? { text: 'Deploy drill', disabled: !walker.ready, press: () => {
+            ship.samples.deploy()
+            kit = board.mesh.visible = false
+          } } : { text: ship.samples.status, disabled: true, press: () => {} },
+          fieldAction,
+        ] : walker.scout ? [
+          fieldAction,
+          { text: 'Rise 3 m', disabled: ship.paused, press: () => walker.scout?.lift(3) },
+          { text: 'Lower 3 m', disabled: ship.paused, press: () => walker.scout?.lift(-3) },
+        ] : walker.gallery ? [
           fieldAction,
           walker.alternate ? { text: walker.alternate, press: () => { ship.interact(true); board.mesh.visible = false } } : null,
           ...(walker.rift?.drone && !ship.paused ? [
@@ -281,6 +303,7 @@ export function panel(app: App, saves: FlightSaves) {
           { text: 'Recover rover', press: () => { ship.recoverRover(); board.mesh.visible = false } },
         ] : [
           fieldAction ?? rover,
+          walker.inField ? { text: 'Field kit', press: () => kit = true } : null,
           { text: 'Jump', press: () => ship.hop() },
           { text: 'Flashlight', on: suit.lamp, press: () => suit.lamp = !suit.lamp },
           { text: 'Helmet display', on: suit.visor, press: () => suit.visor = !suit.visor },
@@ -872,8 +895,8 @@ export function panel(app: App, saves: FlightSaves) {
             board.line('Flight on hold', PAD + 22, HEIGHT - ROW - 14, 36, SOFT)
             return board.ground()
           }
-          if (report) {
-            board.paragraph(report, PAD + 22, helpY(), 32, SOFT, WIDTH - 2 * PAD - 44)
+          if (report || kit) {
+            board.paragraph(kit ? 'Scan terrain by drone, leave a station or drill a core. Collect it within 4 m and take it to Science lab.' : report, PAD + 22, helpY(), 32, SOFT, WIDTH - 2 * PAD - 44)
             return board.ground()
           }
           board.paragraph(app.ship.driving ? 'Click the left stick for headlights and the right for the chase camera.' : 'Click the left stick for light and the right to jump. Right trigger toggles binoculars with the menu hidden.', PAD + 22, helpY(), 34, SOFT, 885)

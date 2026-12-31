@@ -13,6 +13,7 @@ import type { Ship } from '../sim/ship.ts'
 import type { Scan } from '../sim/survey.ts'
 import { percent } from '../sim/systems.ts'
 import { WEAPONS } from '../sim/weapons.ts'
+import { orbitalPage } from './orbital-kit.ts'
 import { Journal } from './journal.ts'
 import { BattleSetup } from './battle-setup.ts'
 import { debrief } from './debrief.ts'
@@ -408,7 +409,7 @@ const pages = ['Traffic', 'Science', 'Missions', 'Signal', 'Physics', 'Combat'] 
 export class Operations {
   constructor(private readonly app: App) {}
   private journal?: Journal
-  private trips = false
+  private sciencePage?: 'trips' | 'lab' | 'orbit'
   private page: typeof pages[number] = 'Traffic'
   private selected?: Scan
   private monitor = false
@@ -427,7 +428,7 @@ export class Operations {
       this.light = false
       this.expedition = undefined
       this.journal = undefined
-      this.trips = false
+      this.sciencePage = undefined
       this.repair = false
       this.setup.open = false
     } }))
@@ -591,7 +592,7 @@ export class Operations {
         if (ship.landed && ship.ground?.host === world) {
           const gap = missions.range(world, ship.ground.local)
           readout = distance(gap) + ' from ' + name
-          tip = gap <= FIELD_RADIUS ? 'Walk outside and plant a beacon.' : 'Move within ' + FIELD_RADIUS + ' km of the site before planting a beacon.'
+          tip = gap <= FIELD_RADIUS ? 'Walk outside and plant a beacon. For an optional core sample, open Field kit.' : 'Move within ' + FIELD_RADIUS + ' km of the site before planting a beacon.'
         } else {
           if (ship.target === world && ship.canPlan) entries.push({ text: 'Plan landing', press: () => {
             ship.planLanding()
@@ -600,6 +601,14 @@ export class Operations {
           tip = 'Land within ' + FIELD_RADIUS + ' km of ' + name + '. Find level ground if needed, then plant a beacon.'
         }
       }
+    }
+    const core = ship.samples.records.findIndex(c => c.site === name && c.world === id)
+    if ('local' in active && core >= 0) {
+      readout += ' · Core analysed'
+      entries.push({ text: 'View core', press: () => {
+        this.page = 'Science'
+        this.journal = new Journal(core)
+      } })
     }
     return { title, readout, tip, entries, actions }
   }
@@ -621,7 +630,7 @@ export class Operations {
       })
       if (ship.landed) actions.push({ text: 'Walk outside', dismiss: true, press: () => ship.walk(0) })
     }
-    actions.push({ text: 'Back to scanner', press: () => this.trips = false })
+    actions.push({ text: 'Back to scanner', press: () => this.sciencePage = undefined })
     return {
       title: 'Field trips', labels: ['Moon', 'Mars'], entries, actions,
       readout: preparing ? 'Surveying · ' + preparing.route.title : 'Field log · ' + finds.size + ' / ' + (fieldKeys.length + galleryFinds.length),
@@ -630,8 +639,30 @@ export class Operations {
   }
 
   private science(ship: Ship): Page {
-    if (this.journal) return this.journal.read(ship, () => this.journal = undefined)
-    if (this.trips) return this.fieldTrips(ship)
+    if (this.journal) return this.journal.read(ship, () => {
+      this.journal = undefined
+      this.sciencePage = undefined
+    })
+    if (this.sciencePage === 'trips') return this.fieldTrips(ship)
+    if (this.sciencePage === 'orbit') return orbitalPage(ship.orbital, () => this.sciencePage = undefined)
+    if (this.sciencePage === 'lab') {
+      const { title, readout, tip, actions } = ship.samples.page
+      const entries: Control[] = actions.map(text => ({ text, press: () => ship.samples.use(text) }))
+      if (!ship.mothership && !ship.jumpTime && !ship.missions.signal.approaching) entries.push({
+        text: 'Visit lab', dismiss: true, press: () => {
+          ship.changeSeat()
+          const room = ship.interior
+          if (!room) return
+          room.deck = 'Science lab'
+          room.position.set(0, .32, 1.06)
+          room.angles.set(this.app.stage.headset.on ? 0 : -.11, 0, 0)
+        },
+      })
+      return { title, readout, tip, entries, labels: ['Asteria', 'Science'], actions: [
+        { text: 'Journal', press: () => this.journal = new Journal() },
+        { text: 'Back to scanner', press: () => this.sciencePage = undefined },
+      ] }
+    }
     const { survey, target } = ship, { log, active } = survey
     const { name, id } = target.body
     const forecast = blastForecast(ship)
@@ -654,7 +685,9 @@ export class Operations {
     const scan = this.selected ?? log.get(id)
     const entries: Control[] = [], actions: Control[] = []
     actions.push({ text: 'Journal', press: () => this.journal = new Journal() },
-      { text: 'Field trips', press: () => this.trips = true })
+      { text: 'Field trips', press: () => this.sciencePage = 'trips' })
+    entries.push({ text: 'Orbital kit', press: () => this.sciencePage = 'orbit' },
+      { text: 'Science lab', press: () => this.sciencePage = 'lab' })
     const reason = survey.signal(ship)
     if (active) entries.push({ text: 'Cancel scan', press: () => survey.cancel() })
     else if (!reason) entries.push({ text: 'Scan ' + name, press: () => survey.start() })
@@ -671,7 +704,7 @@ export class Operations {
       text: 'Target ' + scan.name, press: () => { ship.target = ship.world.get(scan.id); this.selected = undefined },
     })
     if (forecast && !active) {
-      const row = entries.length < 3 ? entries : actions
+      const row = entries.length < actions.length ? entries : actions
       row.push({ text: 'Blast monitor', press: () => { this.monitor = true } })
     }
     const title = active ? 'Scanning ' + name + ' · ' + Math.floor(survey.progress * 100) + '%'

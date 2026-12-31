@@ -1,5 +1,8 @@
 import { Euler, MathUtils, Matrix4, Quaternion, Vector3 } from 'three'
 import type { BodyId } from '../data/bodies.ts'
+import { OrbitalKit } from './orbital-kit.ts'
+import { Scouting } from './scout.ts'
+import { Samples } from './samples.ts'
 import { Voyage } from './voyage.ts'
 import { Umbra } from './umbra.ts'
 import { LostExpedition } from './rift.ts'
@@ -266,6 +269,9 @@ export class Ship {
     this.arcade.leveling = true
   }
   readonly survey = new Survey()
+  orbital = new OrbitalKit(this)
+  samples = new Samples(this)
+  scouting = new Scouting()
   voyage = new Voyage()
   missions = new Missions()
   readonly carrier = new Systems()
@@ -665,6 +671,7 @@ export class Ship {
     this.velocity.copy(port.velocity)
     this.attitude.copy(port.attitude)
     this.mothership = undefined
+    this.samples.transfer()
     this.transfer(port.host)
   }
 
@@ -750,7 +757,7 @@ export class Ship {
 
   get roverAction() {
     const { ground, walker, lynx } = this
-    if (!ground?.parked || this.jumpTime || this.interior || walker?.map || walker?.gallery) return
+    if (!ground?.parked || this.jumpTime || this.interior || walker?.map || walker?.gallery || walker?.scout) return
     if (!ground.rover) {
       if (this.mothership || lynx.left) return
       if (!walker || walker.grounded && walker.distance >= 0.03 && walker.distance < 0.09) return 'Deploy rover'
@@ -790,7 +797,7 @@ export class Ship {
 
   toggleMap() {
     const walker = this.walker
-    if (!walker || walker.gallery) return
+    if (!walker || walker.gallery || walker.scout) return
     this.stop()
     walker.magnification = 1
     walker.map = walker.map ? undefined : new SurfaceMap(walker.log, walker.up, walker.ground)
@@ -818,6 +825,10 @@ export class Ship {
     const ground = this.ground
     if (!ground?.parked || this.jumpTime || this.interior) return
     if (this.driving) return this.useRover()
+    if (ground.walker?.scout) {
+      this.stop()
+      return ground.walker.recallScout()
+    }
     if (ground.walker?.dive?.submerged) {
       this.stop()
       ground.walker.dive.camp()
@@ -840,12 +851,13 @@ export class Ship {
     this.paused = false
     if (ground.walker) {
       this.lost.active = false
+      this.samples.transfer()
       ground.walker.log.park()
       ground.walker = null
     } else {
       const log = this.surfaceLog ?? new SurfaceLog(ground.host.body.id)
       this.logs.set(ground.host, log)
-      ground.walker = new Walker(ground, ground.parked, pitch, log, local => this.missions.plant(ground.host, local), this.finds, this.lost.active ? this.lost : undefined)
+      ground.walker = new Walker(ground, ground.parked, pitch, log, this)
     }
     this.centerView()
   }
@@ -959,6 +971,12 @@ export class Ship {
   /** A prepared encounter starts with a fresh ship and keeps the pilot's controls, rate and mode. */
   arrive(target: State, at?: Vector3, velocity?: Vector3, face = target.position) {
     this.walker?.log.park()
+    for (const log of this.logs.values()) {
+      for (const marker of log.marks.filter(m => m.source)) log.remove(marker)
+    }
+    this.orbital = new OrbitalKit(this)
+    this.samples = new Samples(this)
+    this.scouting = new Scouting()
     this.voyage = new Voyage()
     this.lab.endPass()
     this.traffic = network(this.world)
@@ -1173,6 +1191,7 @@ export class Ship {
       this.velocity.add(drift.sub(sim.originVelocity))
       this.lab.events(sim)
     }
+    this.orbital.step(seconds)
     mothership?.finish(world, seconds, origin, drift)
     this.missions.signal.wreck?.finish(world, seconds, origin, drift)
     for (const craft of this.traffic) craft.finish(world, seconds, origin, drift)
@@ -1208,6 +1227,7 @@ export class Ship {
     if (!dt || this.paused || this.planner || this.planning || this.walker?.map) return
     this.refresh -= dt
     this.lab.tick(dt)
+    this.samples.step(dt)
     if (this.jumpTime) {
       if (this.wormhole?.active) return this.crossWormhole(this.wormhole, dt)
       const elapsed = this.jumpTime + dt
@@ -1256,6 +1276,7 @@ export class Ship {
       } else if (ground) {
         if (!landable(ground.host)) {
           this.lost.active = false
+          this.samples.transfer()
           this.lynx.depart()
           this.ground = null
           this.pinned = null

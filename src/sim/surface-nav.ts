@@ -80,6 +80,7 @@ export interface Mark {
   readonly kind: 'landmark' | 'waypoint' | 'beacon' | 'rover'
   readonly local: Vector3
   name: string
+  source?: 'scan' | 'station'
 }
 
 /** One log per world for the duration of a flight. Asteria always has its own bearing. */
@@ -117,16 +118,38 @@ export class SurfaceLog {
     name = name.trim().slice(0, 24)
     if (!name || !this.target || !this.editable) return
     this.target.name = name
+    this.target.source = undefined
     this.revision++
   }
 
-  remove() {
-    if (!this.target || !this.editable) return
-    const index = this.marks.indexOf(this.target)
+  /** Only the instrument's own pin follows it. A renamed waypoint stays put. */
+  instrument(source: 'scan' | 'station', at: Vector3) {
+    const pin = this.marks.find(m => m.source === source)
+    if (pin) {
+      pin.local.copy(at)
+      this.revision++
+      return pin
+    }
+    const mark = this.add('waypoint', at)
+    mark.source = source
+    mark.name = source === 'scan' ? 'Scan site' : 'Field station'
+    return mark
+  }
+
+  keepScan() {
+    if (this.target?.source !== 'scan') return
+    let i = 1
+    while (this.marks.some(m => m.name === 'Scan ' + i)) i++
+    this.rename('Scan ' + i)
+  }
+
+  remove(marker = this.target) {
+    if (!marker || marker.kind !== 'waypoint' && marker.kind !== 'beacon') return
+    const index = this.marks.indexOf(marker)
     if (index < 0) return
     this.marks.splice(index, 1)
     this.revision++
-    this.target = undefined
+    if (this.target === marker) this.target = undefined
   }
 }
 

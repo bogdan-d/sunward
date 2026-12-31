@@ -1,6 +1,7 @@
 import { Euler, MathUtils, Vector3 } from 'three'
 import { breach, instrumentHit } from './boarding.ts'
 import { station as instrumentAt } from './investigation.ts'
+import { LAB_ACTIONS, type LabAction } from './samples.ts'
 import { hullDistance } from './plating.ts'
 import type { Ship } from './ship.ts'
 import { Airlock, BOW, HATCH, Spacewalk } from './spacewalk.ts'
@@ -10,7 +11,7 @@ import { Tools } from './tools.ts'
 const vertical = new Vector3(0, 1, 0), step = new Vector3()
 const { clamp, smoothstep } = MathUtils
 
-export const DECKS = ['Bridge', 'Observation', 'Engineering', 'Shuttle bay', 'Airlock'] as const
+export const DECKS = ['Bridge', 'Observation', 'Engineering', 'Shuttle bay', 'Airlock', 'Science lab'] as const
 export type Deck = typeof DECKS[number]
 export const POWER = ['Simulation', 'Shields', 'Active cooling'] as const
 export const BAY = ['Bay doors', 'Work lights', 'Launch Kestrel'] as const
@@ -18,13 +19,14 @@ export const LOCK_CONTROLS = ['Cycle out', 'Cycle in', 'Cancel cycle'] as const
 const SUIT = ['Return to hatch', 'Helmet light', 'Stabilize', 'Grab rail', 'Push off', 'Mag boots', 'Follow hull', 'Reel in', 'Pay out'] as const
 const INSPECTIONS = ['Scan panel', 'Open panel', 'Read log', 'Take recorder', 'Scan object'] as const
 const DIAGNOSTICS = ['Shield drill', 'Cooling drill', 'Scan panel', 'Open panel', 'Trace A', 'Trace B', 'Reconnect'] as const
-function fieldControl(key: string): key is typeof DIAGNOSTICS[number] | typeof INSPECTIONS[number] {
-  return DIAGNOSTICS.some(action => action === key) || INSPECTIONS.some(action => action === key)
+function fieldControl(key: string): key is LabAction | typeof DIAGNOSTICS[number] | typeof INSPECTIONS[number] {
+  return LAB_ACTIONS.some(action => action === key) || DIAGNOSTICS.some(action => action === key) || INSPECTIONS.some(action => action === key)
 }
-export type Control = typeof DIAGNOSTICS[number] | typeof INSPECTIONS[number] | Deck | typeof POWER[number] | typeof BAY[number] | typeof LOCK_CONTROLS[number] | typeof SUIT[number]
+export type Control = LabAction | typeof DIAGNOSTICS[number] | typeof INSPECTIONS[number] | Deck | typeof POWER[number] | typeof BAY[number] | typeof LOCK_CONTROLS[number] | typeof SUIT[number]
 export const DOOR = 2.62, LIFT = 6.4
-export const LIFT_PANEL = { x: 0, z: 8.82, y: 0.1, width: 1.24, height: 1.23, top: 0.22, row: 0.19 }
-export const CONSOLE = { ...LIFT_PANEL, height: 1.04, z: -1.7, y: -0.07 }
+export const LIFT_PANEL = { x: 0, z: 8.82, y: 0.1, width: 1.24, height: 1.23, top: 0.21, row: 0.164 }
+export const CONSOLE = { ...LIFT_PANEL, row: 0.19, height: 1.04, z: -1.7, y: -0.07 }
+export const ASSAY_PANEL = { ...CONSOLE, top: .808 }
 export const DIAGNOSTIC_PANEL = { ...CONSOLE, x: 1.52, top: .65, row: .18 }
 export const LOCK_PANEL = { x: 1.36, y: .07, z: -3.4, width: .57, height: 1.04, top: .22, row: .25 }
 export const HANGAR = { ...CONSOLE, x: -2.35 }
@@ -60,7 +62,10 @@ export class Interior {
     return hullDistance(point, normal, this.boarding)
   }
 
+  get atLab() { return this.deck === 'Science lab' && this.position.z < 1.5 }
+
   get field() {
+    if (this.atLab) return this.ship.samples.page
     if (this.station.aboard) return this.station.page
     if (this.boarding && !this.suit.returning && this.position.z < -17) {
       const p = this.local.subVectors(this.position, breach)
@@ -73,6 +78,7 @@ export class Interior {
 
   interact(key: string, hand?: Tools['hand']) {
     if (!this.field?.actions.includes(key)) return
+    if (this.atLab) return this.ship.samples.use(key)
     if (this.station.aboard) return this.station.use(key)
     if (this.boarding && this.position.z < -17 && key !== 'Stow tool') this.ship.missions.story.use(key, this.local)
     else this.tools.use(key, hand)
@@ -168,7 +174,7 @@ export class Interior {
 
   /** Rays in seated viewing coordinates, including the metre-scale controller offset in VR. */
   pick(at: Vector3, ahead: Vector3) {
-    const buttons = this.controls
+    const buttons = this.atLab ? this.ship.samples.page.actions : this.controls
     if (!buttons || this.destination) return
     origin.copy(at).applyEuler(this.angles).add(this.position)
     ray.copy(ahead).applyEuler(this.angles)
@@ -182,7 +188,7 @@ export class Interior {
       if (station) return { station, range: hit.range }
       return
     }
-    const b = this.inLift ? LIFT_PANEL : this.deck === 'Airlock' ? LOCK_PANEL : this.deck === 'Shuttle bay' ? HANGAR : CONSOLE
+    const b = this.inLift ? LIFT_PANEL : this.atLab ? ASSAY_PANEL : this.deck === 'Airlock' ? LOCK_PANEL : this.deck === 'Shuttle bay' ? HANGAR : CONSOLE
     if (this.inLift ? ray.z <= 0 : ray.z >= 0) return
     const range = (b.z - origin.z) / ray.z
     const p = origin.addScaledVector(ray, range)
@@ -224,7 +230,7 @@ export class Interior {
     if (Math.abs(z - LIFT) < 0.35) return this.gate * 0.86 - 0.2
     if (z > DOOR) return z > LIFT ? 1.16 : 0.93
     if (this.deck === 'Bridge') return 1.06
-    if (this.deck === 'Engineering') return 2.76
+    if (this.deck === 'Engineering' || this.deck === 'Science lab') return 2.76
     if (this.deck === 'Airlock') return z < HATCH + .55 ? .6 : 1.42
     if (this.deck === 'Shuttle bay') return 6.52
     return Math.min(3.5, 6.25 + z)
@@ -263,7 +269,7 @@ export class Interior {
     let front = -4.6
     if (bridge) front = Math.abs(p.x) < 0.625 ? 0.55 : -0.625
     if (bay) front = Math.abs(p.x) < 4.8 ? -0.98 : -13.1
-    if (this.deck === 'Engineering') front = -0.98
+    if (this.deck === 'Engineering' || this.deck === 'Science lab') front = -0.98
     if (lock) front = this.airlock.outer === 1 && this.airlock.departing
       ? this.airlock.unsafe ? Math.min(p.z, HATCH + .6) : HATCH : HATCH + .6
     const z = clamp(p.z + step.z, front, this.airlock.sealed ? 8.16 : 1.92)

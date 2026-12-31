@@ -8,7 +8,7 @@ import type { Orbiter } from '../sim/traffic.ts'
 import { day, distance } from './dom.ts'
 import type { Page } from './operations.ts'
 
-type Record = JournalEntry & { local?: Vector3; craft?: Orbiter; rover?: boolean }
+type Record = JournalEntry & { local?: Vector3; craft?: Orbiter; rover?: boolean; standoff?: boolean }
 const chapters = ['Places', 'Readings', 'Records', 'Fleet', 'Equipment'] as const
 const help = {
   Places: 'Visit a world to log its first approach. Landing adds a return point.',
@@ -37,6 +37,12 @@ function equipment(ship: Ship) {
         location(local) + ' · Battery ' + Math.round(100 * charge) + '% · Lights ' + (lights ? 'on' : 'off') +
         (range !== undefined && ship.landed ? ' · ' + distance(range) + ' away' : '') + '. ' + hint })
   }
+  const { cargo, field, local } = ship.samples
+  if (cargo) entries.push({ world: cargo.core.world, title: field ? 'Core drill' : 'Sample case', fiction: true,
+    local: field ? local : undefined, standoff: !!field, detail: ship.samples.status + ' · ' + (field ?
+      location(local) + ' · Collect the core on foot within 4 m.' : 'Open Science → Science lab to inspect the sample.') })
+  entries.push(...ship.orbital.equipment())
+  for (const e of ship.scouting.equipment()) entries.push({ ...e, retired: retired(ship, e.world, e.ut), standoff: true })
   for (const [i, p] of umbra.instruments.entries()) entries.push({
     title: 'Geophone ' + (i + 1), world: 'moon', fiction: true,
     detail: 'The Dark Side · ' + p.x.toFixed(1) + ' m east, ' + (-p.z).toFixed(1) + ' m north of centre. Open Signal to revisit the crater.',
@@ -47,7 +53,8 @@ function equipment(ship: Ship) {
       (europa.beacon ? ' · Buoy at ' + (-europa.beacon.y).toFixed(1) + ' m depth.' : '.') + ' Open Signal to return.',
   })
   for (const [host, log] of ship.logs) {
-    for (const { kind, local, name } of log.marks) {
+    for (const { kind, local, name, source } of log.marks) {
+      if (source === 'station') continue
       if (kind === 'beacon' || kind === 'waypoint') entries.push({
         title: name, world: host.body.id, local,
         detail: (kind === 'beacon' ? 'Beacon' : 'Waypoint') + ' · ' + location(local),
@@ -87,7 +94,7 @@ function navigation(ship: Ship, item: Record): Page['actions'] {
   if (item.local && ship.canPlan) return [{
     text: 'Plan landing', press: () => {
       ship.planLanding()
-      const pad = item.rover ? new LocalFrame(item.local!, host.body.radius).point(0, -.06) : item.local!
+      const pad = item.rover || item.standoff ? new LocalFrame(item.local!, host.body.radius).point(0, -.06) : item.local!
       ship.planner?.pick(pad, item.title)
     },
   }]
@@ -99,10 +106,20 @@ export class Journal {
   private chapter: typeof chapters[number] = 'Places'
   private index = 0
 
+  constructor(reading?: number) {
+    if (reading !== undefined) {
+      this.chapter = 'Readings'
+      this.index = reading
+    }
+  }
+
   read(ship: Ship, close: () => void): Page {
     const chapter = this.chapter
     const rows: Record[] = chapter === 'Fleet' ? fleet(ship) : chapter === 'Equipment' ? equipment(ship) :
-      chapter === 'Readings' ? readings(ship) : chapter === 'Records' ? ship.voyage.records(ship) :
+      chapter === 'Readings' ? [...ship.samples.readings(),
+        ...ship.scouting.readings(ship.world).map(e => ({ ...e, retired: retired(ship, e.world, e.ut) })),
+        ...ship.orbital.readings(), ...readings(ship)] :
+      chapter === 'Records' ? ship.voyage.records(ship) :
       ship.voyage.visits.map(({ world, name, ut, pad }) => {
         const local = pad && new Vector3().fromArray(pad)
         return { title: name, world, local, retired: retired(ship, world, ut),

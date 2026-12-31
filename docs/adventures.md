@@ -1,6 +1,6 @@
 # Sunward adventure plan
 
-**Phases 13, 14A, 14B, 14D, 14E, 14G, 15B, 16A and 16B are playable.** Tick each item here when it works in the game. The [project checklist](../FOLLOWUP.md) tracks the other work.
+**Phases 13, 14A, 14B, 14D, 14E, 14G, 15B, 15C, 16A and 16B are playable.** Tick each item here when it works in the game. The [project checklist](../FOLLOWUP.md) tracks the other work.
 
 The first adventure starts with a weak distress call above Saturn’s rings. A freighter is drifting with its lights flickering and a breach in its hull. Nobody answers. The pilot has to leave Asteria, board the wreck and discover why something in the cargo hold is still drawing power.
 
@@ -81,7 +81,7 @@ Build these as their locations and equipment become playable.
 
 - [ ] **15A — Events in flight.** Add passing distress calls, meteor showers, solar storms that disrupt navigation and communications, unidentified radar contacts, station failures, rescue and evacuation requests, and scientific anomalies that appear and fade. Let the pilot investigate, defer or ignore them.
 - [x] **15B — [Discovery journal](../README.md#discovery-journal).** Record places, readings, recovered logs and decisions. Preserve the fleet, stations, waypoints and deployed equipment between visits. Check that a return trip finds the same object in its updated location and condition.
-- [ ] **15C — Field science.** Deploy reconnaissance drones, instruments, satellites, probes and telescopes. Collect physical samples, carry them back and analyse them aboard Asteria. Link results to the original [field expedition](../README.md#field-expeditions).
+- [x] **15C — [Field science](../README.md#field-science).** Deploy reconnaissance drones, instruments, satellites, probes and telescopes. Collect physical samples, carry them back and analyse them aboard Asteria. Link results to the original [field expedition](../README.md#field-expeditions).
 - [ ] **15D — Outposts and fleet.** Establish research bases, build and expand stations, connect settlements and recover abandoned spacecraft for the fleet. Offer optional mining, cargo and supply missions between worlds.
 - [ ] **15E — Crew.** Give the science officer discoveries to report, the engineer faults to diagnose, the navigator routes to recommend and the copilot a course to fly while the captain walks the decks. Run crew behaviour and contextual dialogue locally, with routines the pilot can see aboard ship.
 

@@ -4,6 +4,7 @@ import { percent } from '../sim/systems.ts'
 import { Board } from '../ui/board.ts'
 import { airlock } from './airlock.ts'
 import { kestrel, parts, undercarriage } from './hull.ts'
+import { scienceLab } from './science-lab.ts'
 import { develops } from './paint.ts'
 
 const navy = 0x152338, ink = 0x0d1523, pad = 0x283646, slate = 0x394857, steel = 0x728396, pearl = 0xc3cbd2
@@ -339,6 +340,7 @@ export function decks(renderer: WebGLRenderer, material: ShaderMaterial) {
     return { hall, dome, lift, stop, display }
   }
   let rooms: ReturnType<typeof build> | undefined
+  let lab: ReturnType<typeof scienceLab> | undefined
   let hangar: ReturnType<typeof bay> | undefined
   let plant: Mesh | undefined, field: Mesh | undefined, diagnostic: Board | undefined
   let lock: ReturnType<typeof airlock> | undefined
@@ -352,6 +354,14 @@ export function decks(renderer: WebGLRenderer, material: ShaderMaterial) {
     dome.visible = shown === 'Observation'
     display.mesh.visible = shown === 'Engineering' || shown === 'Shuttle bay'
     if (display.mesh.visible && visitor) writeConsole(display, visitor)
+    if (shown === 'Science lab' && visitor) {
+      if (!lab) {
+        lab = scienceLab(serviceDeck(3.47, -4.3, 1.58), material, () => screen(renderer, 620, 520, CONSOLE.width))
+        root.add(lab.root)
+      }
+      lab.update(visitor.ship.samples)
+    }
+    if (lab) lab.root.visible = shown === 'Science lab'
     if (shown === 'Shuttle bay' && visitor) {
       if (!hangar) {
         hangar = bay(material)
@@ -403,7 +413,7 @@ export function decks(renderer: WebGLRenderer, material: ShaderMaterial) {
       DECKS.forEach((name, i) => {
         const y = LIFT_PANEL.top * 500 + i * LIFT_PANEL.row * 500, here = name === deck
         c.fillStyle = here ? '#185064' : '#112a40'
-        c.fillRect(23, y, 574, 85)
+        c.fillRect(23, y, 574, LIFT_PANEL.row * 500 - 8)
         stop.line('0' + (i + 1), 50, y + 39, 32, here ? '#8ee2ff' : '#a6bace')
         stop.line(name, 141, y + 39, 40, '#edfbff')
         stop.line(here ? 'Here' : '→', 505, y + 40, 30, here ? '#99f7c3' : '#ffb970')

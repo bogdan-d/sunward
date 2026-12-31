@@ -18,6 +18,8 @@ import { UNITS_PER_AU } from './scale.ts'
 import { stones } from './stones.ts'
 import { fieldSites } from '../sim/expeditions.ts'
 import { Expeditions } from './expeditions.ts'
+import { ScoutView } from './scout.ts'
+import { corer } from './corer.ts'
 import { beacons } from './beacons.ts'
 import { roverUniforms, roverView } from './rover.ts'
 import { Weather } from './weather.ts'
@@ -92,6 +94,8 @@ export class Landscape {
   private readonly stones = stones(this.grid.material.uniforms)
   private readonly expeditions = new Expeditions(this.grid.material.uniforms)
   private readonly beacons = beacons(this.grid.material.uniforms)
+  private scouts?: ScoutView
+  private drill?: ReturnType<typeof corer>
   private buggy?: ReturnType<typeof roverView>
   get steeringColumn() { return this.buggy?.column }
   private readonly dust = new Downwash(this.grid.material.uniforms)
@@ -278,8 +282,19 @@ export class Landscape {
     u.uLava!.value = body.id === 'io'
     u.uHeadlights!.value = ship.headlights && !ship.systems.lost && ground.height < 0.6
     u.uLandingLights!.value = ship.landingLights && ship.gear && !ship.systems.lost && ground.height < 0.6
+    if (!this.drill && ship.samples.field?.core.world === body.id) {
+      this.drill = corer(u)
+      this.root.add(this.drill.mesh)
+    }
+    this.drill?.update(ship.samples, ground, this.anchor)
     this.beacons.update(ground, ship.surfaceLog, this.anchor)
     this.expeditions.update(ground, this.anchor, fieldSites(body.id), ship.finds)
+    const station = ship.scouting.at(ship.world, host)
+    if (!this.scouts && (station || ship.walker?.scout)) {
+      this.scouts = new ScoutView(u)
+      this.root.add(this.scouts.root)
+    }
+    this.scouts?.update(ground, station, this.anchor)
     if (ground.rover && !this.buggy) {
       this.buggy = roverView(u, this.renderer)
       this.root.add(this.buggy.root)

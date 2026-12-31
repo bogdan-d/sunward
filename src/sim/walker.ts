@@ -1,6 +1,7 @@
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three'
-import { datum, groundKind } from './elevation.ts'
+import { datum } from './elevation.ts'
 import { fieldClear, fieldSites, slidePast, reach, type FieldSite } from './expeditions.ts'
+import { measure, reachable, scanReport, Scout, span, STATION_REACH, stationReport, survey, traction, type Station } from './scout.ts'
 import type { Umbra } from './umbra.ts'
 import type { Europa } from './europa.ts'
 import { Rift, type LostExpedition } from './rift.ts'
@@ -35,12 +36,20 @@ export class Walker {
   vehicle?: Rover
   magnification = 1
   gallery?: Gallery | Europa | Rift | Umbra
+  /** Set while the pilot flies the survey drone. Position, up and attitude then follow its camera. */
+  scout?: Scout
+  readonly lost?: LostExpedition
+  private time = 0
+  private message = ''
+  private until = 0
+  private checked = 0
   get polar() { return this.gallery?.kind === 'umbra' ? this.gallery : undefined }
   get alternate() { return this.dive?.alternate || this.polar?.alternate || '' }
   get rift() { return this.gallery?.kind === 'rift' ? this.gallery : undefined }
-  get flying() { return this.dive?.submerged || this.rift?.drone }
+  get flying() { return this.dive?.submerged || this.rift?.drone || !!this.scout }
   get dive() { return this.gallery?.kind === 'europa' ? this.gallery : undefined }
   get returnLabel() {
+    if (this.scout) return 'Recall drone'
     if (this.polar) return this.polar.inside ? 'Return outside' : 'Board ship'
     return this.rift?.drone ? 'Recall scout' : this.dive?.submerged ? 'Recall sub' : this.gallery && !this.dive ? 'Return outside' : 'Board ship'
   }
@@ -48,13 +57,14 @@ export class Walker {
   private inspected?: FieldSite
 
   constructor(readonly ground: Surface, pose: Quaternion, private pitch: number, readonly log: SurfaceLog,
-    private readonly onBeacon?: (local: Vector3) => void, private readonly found = new Set<string>(), readonly lost?: LostExpedition) {
+    private readonly ship: Ship) {
+    if (ship.lost.active) this.lost = ship.lost
     this.sites = fieldSites(ground.host.body.id)
     const { local, host } = ground
     log.park(ground.rover?.up)
     this.up.set(0.032, 0, 0.053).multiplyScalar(ground.scale).applyQuaternion(pose).addScaledVector(local, host.body.radius).normalize()
     this.forward.copy(local).projectOnPlane(this.up).normalize()
-    this.grip = groundKind(host.body.template ?? host.body.id) === 'ice' ? 0.42 : 0.85
+    this.grip = traction(host.body)
     this.floor = ground.radius(this.up)
     this.contact()
     this.place()
@@ -88,7 +98,7 @@ export class Walker {
     let best = 400, next: FieldSite | undefined
     for (const site of this.sites) {
       const d = this.range(site)
-      if (d < best && !this.found.has(site.key)) { best = d; next = site }
+      if (d < best && !this.ship.finds.has(site.key)) { best = d; next = site }
     }
     return next
   }
@@ -102,7 +112,11 @@ export class Walker {
     return this.lost && this.gallery?.kind === 'habitat' && this.gallery.nearby?.key === 'habitat-bunks'
   }
 
+  get inField() { return !this.gallery && !this.flying && !this.map && !this.lost && !this.vehicle && this.magnification === 1 }
+
   get action() {
+    if (this.inField && this.ship.samples.canCollect(this)) return 'Collect sample'
+    if (this.scout) return 'Scan ground'
     if (this.bunk && this.lost?.stage === 'bunks') return 'Lift pressed leaf'
     if (this.gallery) return this.gallery.action
     const site = this.nearby
@@ -119,6 +133,8 @@ export class Walker {
     if (this.bunk && this.lost?.stage === 'flight') return '“Fly the scout to both amber relays.” Return outside and head to the cave.'
     if (this.gallery?.kind === 'habitat' && this.lost?.stage === 'bunks' && !this.gallery.note) return 'Search the bunks. Look beneath the pressed leaf.'
     if (this.gallery) return this.gallery.note
+    if (this.time < this.until) return this.message
+    if (this.scout) return this.scout.status
     const site = this.nearby
     if (this.lost) {
       if (this.lost.stage === 'recovered' && site?.kind === 'cave') return 'Board Asteria and play the tape in Ops · Signal · The Lost Expedition.'
@@ -126,19 +142,129 @@ export class Walker {
       if (site?.kind === 'cave') return this.lost.log
       if (site?.kind === 'habitat' && this.lost.stage === 'bunks') return 'Search the bunks inside Saffron.'
     }
-    return site && (this.inspected === site || site.kind === 'tube' || site.kind === 'cave' || site.kind === 'habitat') ? site.note : ''
+    if (site && (this.inspected === site || site.kind === 'tube' || site.kind === 'cave' || site.kind === 'habitat')) return site.note
+    if (!this.inField) return ''
+    const station = this.grounded && this.station
+    if (station && this.near(station)) return 'Field station · ' + stationReport(station)
+    return this.ship.samples.hint(this)
+  }
+
+  say(message: string, duration = 8) {
+    this.message = message
+    this.until = this.time + duration
+  }
+
+  get ready() { return this.inField && this.grounded && !this.ship.paused }
+  private near({ local }: Station) { return arc(this.up, local, this.ground.host.body.radius) < STATION_REACH }
+
+  launchScout() {
+    if (!this.ready) return
+    const scout = new Scout(this.ground, this.up.clone(), this.forward.clone(), this.station)
+    if (scout.blocked) return this.say('Step into the open to launch.')
+    this.ship.stop()
+    this.impact = 0
+    this.sliding = this.grounded = false
+    this.until = 0
+    this.scout = scout
+    this.hover(scout)
+  }
+
+  /** Back to the suit, exactly where and how the pilot stood. */
+  recallScout() {
+    const { scout } = this
+    if (!scout) return
+    this.scout = undefined
+    this.until = 0
+    this.up.copy(scout.home)
+    this.forward.copy(scout.heading)
+    this.velocity.setScalar(0)
+    this.floor = this.ground.radius(this.up)
+    this.height = 0
+    this.grounded = true
+    this.contact()
+    this.place()
+  }
+
+  private hover(scout: Scout) {
+    this.up.copy(scout.up)
+    this.forward.copy(scout.forward)
+    this.velocity.copy(scout.velocity)
+    this.floor = scout.floor
+    this.height = scout.height
+    scout.view(this.position, this.attitude)
+  }
+
+  /** One waypoint follows the latest scan. Rename it on the map to keep it. */
+  private scan(scout: Scout) {
+    if (scout.obstructed) return this.say('Scan blocked · Steer the cyan ring onto open ground.')
+    const { ground } = this, { body } = ground.host
+    const scan = survey(ground, scout.spot, this.ship.world.ut)
+    scout.flash = 1
+    this.say(scanReport(scan, body, arc(scan.local, scout.home, body.radius)))
+    if (!reachable(scan)) return
+    this.ship.scouting.record(scan, body.radius)
+    this.log.target = this.log.instrument('scan', scan.local)
+  }
+
+  get station() { return this.ship.scouting.at(this.ship.world, this.ground.host) }
+
+  get instrumentAction() {
+    if (!this.inField || !this.grounded) return ''
+    const { station } = this
+    if (!station) return 'Deploy station'
+    if (this.near(station)) return 'Retrieve station'
+    return this.log.target?.local.equals(station.local) ? '' : 'Find station'
+  }
+
+  instrument() {
+    const { instrumentAction: action, station, ground, log } = this, { body } = ground.host
+    const { scouting, world, samples, paused } = this.ship
+    if (!action || paused) return
+    if (station && action === 'Find station') {
+      log.target = log.instrument('station', station.local)
+      return this.say('Station ' + span(arc(this.up, station.local, body.radius)) + ' away. Compass set.')
+    }
+    if (station) {
+      station.last = measure(world, ground, station.local)
+      scouting.retrieve(station)
+      const mark = log.marks.find(m => m.source === 'station')
+      if (mark) log.remove(mark)
+      return this.say('Station packed. Its record is in your Journal.')
+    }
+    // Set it down a step ahead, clear of the helmet.
+    const at = this.up.clone().addScaledVector(this.forward, 0.0017 / this.floor).normalize()
+    const { ground: kind, slope, elevation } = survey(ground, at, world.ut)
+    if (kind === 'water' || slope > 20) return this.say(kind === 'water' ? 'Open water ahead. Face solid ground.' : 'Too steep ahead. Face level ground.')
+    if (!fieldClear(this.sites, at, body.radius, 1) || ground.rover && arc(at, ground.rover.up, body.radius) < 0.0035 ||
+      samples.field?.core.world === body.id && arc(at, samples.local, body.radius) < .001) return this.say('No room ahead. Face open ground.')
+    const first = measure(world, ground, at)
+    const heading = this.forward.clone().projectOnPlane(at).normalize()
+    const placed: Station = { world: body.id, local: at, heading, slope, elevation, first, last: first }
+    scouting.stations.set(body.id, placed)
+    log.instrument('station', at)
+    this.say('Station running · ' + stationReport(placed))
+  }
+
+  /** Refresh the log while the pilot is beside the station. */
+  private consult() {
+    this.checked = this.time + 0.5
+    const { station } = this
+    if (station && this.near(station)) station.last = measure(this.ship.world, this.ground, station.local)
   }
 
   inspect() {
+    if (this.inField && this.ship.samples.canCollect(this)) return this.ship.samples.collect(this)
+    if (this.scout) return this.scan(this.scout)
     if (this.bunk && this.lost?.stage === 'bunks') this.lost.stage = 'flight'
     if (this.gallery) return this.gallery.use()
     const site = this.nearby
     if (!site || this.lost && site.kind === 'cave' && this.lost.goal !== 'shelter') return
-    this.found.add(site.key)
+    this.until = 0
+    this.ship.finds.add(site.key)
     if (site.kind === 'rover' && this.lost?.stage === 'trail') this.lost.stage = 'bunks'
     if (site.kind === 'tube' || site.kind === 'cave' || site.kind === 'habitat') {
       this.gallery = this.lost && site.kind === 'cave'
-        ? new Rift(this.lost) : new Gallery(site.kind, this.found)
+        ? new Rift(this.lost) : new Gallery(site.kind, this.ship.finds)
       this.velocity.setScalar(0)
       this.place()
     } else this.inspected = this.inspected === site ? undefined : site
@@ -155,12 +281,12 @@ export class Walker {
     const p = this.up.clone().addScaledVector(this.forward, (this.vehicle ? 0.0032 : 0.0016) / this.floor).normalize()
     const nearby = this.log.marks.find(m => m.kind === 'beacon' && m.local.distanceTo(p) * this.floor < 0.001)
     this.log.target = nearby ?? this.log.add('beacon', p)
-    this.onBeacon?.(this.log.target.local)
+    this.ship.missions.plant(this.ground.host, this.log.target.local)
     if (this.map) this.map.cursor = undefined
   }
 
   binoculars() {
-    if (!this.gallery && !this.map && !this.vehicle) this.magnification = this.magnification === 1 ? 4 : 1
+    if (!this.gallery && !this.map && !this.vehicle && !this.scout) this.magnification = this.magnification === 1 ? 4 : 1
   }
 
   zoom(change: number) {
@@ -177,6 +303,10 @@ export class Walker {
     if (this.vehicle) {
       this.vehicle.look(pitch, yaw)
       return this.vehicle.view(this.position, this.attitude)
+    }
+    if (this.scout) {
+      this.scout.look(pitch, yaw)
+      return this.hover(this.scout)
     }
     if (this.gallery) {
       this.gallery.look(pitch, yaw)
@@ -259,6 +389,13 @@ export class Walker {
 
   walk(ship: Ship, dt: number) {
     if (this.lost) this.lost.time += dt
+    this.time += dt
+    if (this.scout) {
+      this.scout.look(ship.turn.x * dt, ship.turn.y * dt * 1.4)
+      this.scout.step(dt, ship.thrust.x, -ship.thrust.z, ship.thrust.y, ship.boost)
+      return this.hover(this.scout)
+    }
+    if (this.time >= this.checked) this.consult()
     if (this.gallery) {
       this.gallery.look(ship.turn.x * dt, ship.turn.y * dt * 1.4)
       this.gallery.step(dt, ship.thrust.x, -ship.thrust.z, ship.boost, ship.thrust.y)

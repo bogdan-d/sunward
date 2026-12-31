@@ -22,6 +22,7 @@ import { freighter, type Freighter } from './freighter.ts'
 import { decks } from './decks.ts'
 import { DOOR } from '../sim/interior.ts'
 import { BOW } from '../sim/spacewalk.ts'
+import { OrbitalView } from './orbital-kit.ts'
 import { station } from './station.ts'
 import { ringAngle } from '../sim/station.ts'
 import { workshop } from './maintenance.ts'
@@ -225,6 +226,7 @@ function corridor() {
 export class Starship {
   readonly root = new Group()
   readonly landscape: Landscape
+  private readonly orbital = new OrbitalView()
   private readonly gallery = new GalleryCache()
   private europa?: EuropaView
   private jezero?: JezeroView
@@ -530,6 +532,7 @@ export class Starship {
       this.wreck.update(signal.locked ? visitor : undefined, this.time, story, headset)
     } else if (this.wreck) this.wreck.root.visible = false
 
+    this.orbital.update(pilot.orbital, root, rig, light, uniforms.tintSun!.value)
     for (const model of this.traffic.values()) model.root.visible = false
     if (this.capsule) this.capsule.visible = false
     for (const port of pilot.traffic) {
