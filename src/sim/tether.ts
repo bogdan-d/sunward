@@ -1,5 +1,6 @@
 import { Vector3 } from 'three'
-import { HATCH, hullDistance } from './plating.ts'
+import type { Interior } from './interior.ts'
+import { HATCH } from './plating.ts'
 
 export const collar = new Vector3(0, .32, HATCH)
 
@@ -12,14 +13,14 @@ function doorway(p: Vector3) {
   return p.z < HATCH + 1.5 && p.z > HATCH - 1.05 && centred(p)
 }
 
-function clear(a: Vector3, b: Vector3) {
+function clear(a: Vector3, b: Vector3, v: Interior) {
   const size = a.distanceTo(b)
   if (size < .24) return true
   along.subVectors(b, a).divideScalar(size)
   // Leave enough clearance for the returning pilot, not just the cable.
   for (let d = .12; d < size - .06;) {
     sample.copy(a).addScaledVector(along, d)
-    const gap = hullDistance(sample) - .51
+    const gap = v.clearance(sample) - .51
     if (gap < 0) return false
     d += Math.max(.12, gap * .8)
   }
@@ -29,6 +30,7 @@ function clear(a: Vector3, b: Vector3) {
 /** Bend the line at the last clear position. Remove a bend as soon as the
  * previous guide has line of sight again, including while winching home. */
 export class Tether {
+  constructor(private readonly cabin: Interior) {}
   readonly guide = new Vector3(0, .32, HATCH - 1.4)
   readonly path = [this.guide]
   private used = 1.4
@@ -51,19 +53,19 @@ export class Tether {
     if (doorway(p)) { this.reset(); return p.z >= HATCH - .001 && velocity.z > 0 }
 
     for (let i = 0; i < 4; i++) {
-      const gap = hullDistance(p, normal)
+      const gap = this.cabin.clearance(p, normal)
       if (gap >= radius - .0001) break
       p.addScaledVector(normal, radius - gap)
       velocity.addScaledVector(normal, -Math.min(0, normal.dot(velocity)))
     }
     while (this.path.length > 1) {
       const prev = this.path[this.path.length - 2]!
-      if (!clear(prev, p)) break
+      if (!clear(prev, p, this.cabin)) break
       this.used -= prev.distanceTo(this.path.pop()!)
     }
     // On recall the winch must make progress along the established route.
     // Replacing a bend at a grazing contact can otherwise pin the suit there.
-    if (!returning && !clear(this.last, p) && this.last.distanceTo(from) > .1 && !doorway(from)) {
+    if (!returning && !clear(this.last, p, this.cabin) && this.last.distanceTo(from) > .1 && !doorway(from)) {
       this.used += this.last.distanceTo(from)
       this.path.push(from.clone())
     }

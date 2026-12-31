@@ -578,7 +578,7 @@ export function hands(app: App, menu: Panel) {
       const { target: on, range, spot } = casting || held.get(hand.source)?.pulling
         ? { target: null, range: casting ? shot.range : REACH, spot: casting } : aim(hand)
       const contact = on && 'deck' in on ? on.deck : null
-      const station = app.ship?.interior?.controls && !app.ship.interior.eva
+      const station = app.ship?.interior?.controls && (!app.ship.interior.eva || app.ship.interior.boarding)
       group.visible = !contact?.direct && (!app.ship || menu.open || !!app.ship.walker?.map || !!station || !!contact)
       group.position.copy(hand.at)
       group.quaternion.setFromUnitVectors(AHEAD, hand.ahead)

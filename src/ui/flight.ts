@@ -236,7 +236,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
   const auto = action('Autopilot', 'Choose a flight plan', () => show(orders))
   const experiments = action('Lab', 'Experiment in flight', () => show(lab))
   const saved = action('Saves', 'Save or restore a flight on this device', () => show(files.element))
-  const operations = action('Ops', 'Traffic, science, missions, physics and combat', () => show(ops.element))
+  const operations = action('Ops', 'Traffic, science, missions, signals, physics and combat', () => show(ops.element))
   const engineering = action('Systems', 'Ship systems and environmental sensors', () => show(systems))
   const handbook = flightManual(app, () => show())
   handbook.help.addEventListener('beforetoggle', e => {
@@ -263,8 +263,10 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
   const hint = h('p', { class: 'eva-hint', hidden: true })
   let controls: readonly Control[] | undefined
   const stops = h('div', { hidden: true })
+  const fieldTitle = h('strong'), fieldNote = h('p'), fieldActions = h('div')
+  const fieldPanel = h('section', { class: 'field-console', hidden: true }, fieldTitle, fieldNote, fieldActions)
   const cabin = h('div', { class: 'suit-bar aboard-bar', hidden: true },
-    h('div', {}, room, cabinPause, takeSeat), readout, stops, hint)
+    h('div', {}, room, cabinPause, takeSeat), readout, stops, hint, fieldPanel)
   const element = h('section', { class: 'flight', hidden: true, tabIndex: -1, attr: { 'aria-label': 'Flight deck' } },
     bar, helm, orders, systems, lab, files.element, ops.element, handbook.help, handbook.intro, handbook.strip, status, surface, cabin, suit.bar, suit.drive, suit.map, guidance, picker.element, editor.element)
   let touch: HTMLButtonElement[] | undefined
@@ -367,7 +369,19 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
       const info = visitor.eva ? visitor.suit.status : lock ? airlockStatus(visitor) : ''
       if (readout.value !== info) readout.value = info
       if (readout.hidden === !!info) readout.hidden = !info
-      const tip = spacewalkHint(visitor)
+      const page = visitor.field
+      fieldPanel.hidden = !page
+      if (page) {
+        const heading = page.title + ' · ' + page.readout
+        if (fieldTitle.textContent !== heading) fieldTitle.textContent = heading
+        if (fieldNote.textContent !== page.tip) fieldNote.textContent = page.tip
+        const actions = page.actions.join('|')
+        if (actions !== fieldActions.dataset.actions) {
+          fieldActions.dataset.actions = actions
+          fieldActions.replaceChildren(...page.actions.map(key => action(key, key, () => app.ship?.interior?.interact(key))))
+        }
+      }
+      const tip = page ? '' : spacewalkHint(visitor)
       if (hint.textContent !== tip) hint.textContent = tip
       if (hint.hidden === !!tip) hint.hidden = !tip
       if (controls !== visitor.controls) {
@@ -442,6 +456,8 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
     const landing = ship.autopilot?.command === 'Land'
     const recovery = ship.rockets ? 'Reset flight in Lab' : 'Jump to return to orbit'
     const state = ship.paused ? (ship.interior ? '' : 'Flight paused') : ship.wormhole?.active ? ship.wormhole.status : ship.jumpTime ? 'Jump   /   ' + ship.jumpingTo : ship.impact ? 'Contact with ' + ship.impact.body.name + ' · ' + recovery : s.warning || s.offline ? s.status : ship.lab.message ||
+      (ship.missions.signal.approaching ? 'Matching drift · Steer to abort' : ship.missions.signal.locked && !ship.interior ?
+        'Holding near Vesper · Leave the helm to explore · Ops → Signal for evidence' : '') ||
       (ship.moored ? ship.missions.receipt || 'Docked · ' + ship.moored.name + ' · Ops for services' : '') ||
       (ship.docking?.manual ? portGuide(ship) : ship.docking ? ship.docking.phase + ' · ' + ship.docking.target.name + ' · ' + distance(ship.docking.target.range(ship)) : '') ||
       (ship.burn ? burnStatus(ship.burn) : '') ||
@@ -450,7 +466,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
     const warpLabel = drive.active ? 'Drop warp' : 'Warp'
     if (warp.textContent !== warpLabel) warp.textContent = warpLabel
     if (status.textContent !== state) status.textContent = state
-    status.classList.toggle('event', !!ship.moored || !!ship.docking || !!ship.burn || !!ship.lab.message && state === ship.lab.message || state.startsWith('Landing on') || !!state && state === flightConditions(ship))
+    status.classList.toggle('event', ship.missions.signal.locked || !!ship.moored || !!ship.docking || !!ship.burn || !!ship.lab.message && state === ship.lab.message || state.startsWith('Landing on') || !!state && state === flightConditions(ship))
     const camera = ship.external ? 'Cockpit' : 'Chase', time = ship.paused ? 'Resume' : 'Pause'
     if (view.textContent !== camera) view.textContent = camera
     if (pause.textContent !== time) pause.textContent = time

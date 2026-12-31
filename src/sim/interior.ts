@@ -1,4 +1,7 @@
 import { Euler, MathUtils, Vector3 } from 'three'
+import { breach, instrumentHit } from './boarding.ts'
+import { station as instrumentAt } from './investigation.ts'
+import { hullDistance } from './plating.ts'
 import type { Ship } from './ship.ts'
 import { Airlock, BOW, HATCH, Spacewalk } from './spacewalk.ts'
 
@@ -11,7 +14,11 @@ export const POWER = ['Simulation', 'Shields', 'Active cooling'] as const
 export const BAY = ['Bay doors', 'Work lights', 'Launch Kestrel'] as const
 export const LOCK_CONTROLS = ['Cycle out', 'Cycle in', 'Cancel cycle'] as const
 const SUIT = ['Return to hatch', 'Helmet light', 'Stabilize', 'Grab rail', 'Push off', 'Mag boots', 'Follow hull', 'Reel in', 'Pay out'] as const
-export type Control = Deck | typeof POWER[number] | typeof BAY[number] | typeof LOCK_CONTROLS[number] | typeof SUIT[number]
+const INSPECTIONS = ['Scan panel', 'Open panel', 'Read log', 'Take recorder', 'Scan object'] as const
+function inspection(key: string): key is typeof INSPECTIONS[number] {
+  return INSPECTIONS.some(action => action === key)
+}
+export type Control = typeof INSPECTIONS[number] | Deck | typeof POWER[number] | typeof BAY[number] | typeof LOCK_CONTROLS[number] | typeof SUIT[number]
 export const DOOR = 2.62, LIFT = 6.4
 export const LIFT_PANEL = { x: 0, z: 8.82, y: 0.1, width: 1.24, height: 1.23, top: 0.22, row: 0.19 }
 export const CONSOLE = { ...LIFT_PANEL, height: 1.04, z: -1.7, y: -0.07 }
@@ -37,8 +44,28 @@ export class Interior {
   eva = false
   destination?: Deck
   private transit = 0
+  private readonly local = new Vector3()
 
   constructor(readonly ship: Ship) {}
+
+  get boarding() { return this.eva && this.ship.missions.signal.locked }
+
+  clearance(point: Vector3, normal?: Vector3) {
+    return hullDistance(point, normal, this.boarding)
+  }
+
+  get field() {
+    if (this.boarding && !this.suit.returning && this.position.z < -17) {
+      const p = this.local.subVectors(this.position, breach)
+      const hold = p.z < -16
+      if (Math.abs(p.x) < (hold ? 5 : 2.4) && Math.abs(p.y) < (hold ? 3.4 : 2.2) && p.z > -27)
+        return this.ship.missions.story.page(p)
+    }
+  }
+
+  interact(key: string) {
+    if (this.field?.actions.includes(key)) this.ship.missions.story.use(key, this.local)
+  }
 
   get inLift() { return !this.eva && this.position.z >= LIFT + 0.4 }
   get location() { return this.eva ? 'Spacewalk' : this.inLift ? 'Lift' : this.position.z > DOOR ? 'Passage' : this.deck }
@@ -93,6 +120,7 @@ export class Interior {
   }
 
   use(control: Control) {
+    if (inspection(control)) return this.interact(control)
     if (!this.controls?.includes(control) || this.disabled(control)) return
     const s = this.ship.systems
     switch (control) {
@@ -127,9 +155,18 @@ export class Interior {
   /** Rays in seated viewing coordinates, including the metre-scale controller offset in VR. */
   pick(at: Vector3, ahead: Vector3) {
     const buttons = this.controls
-    if (!buttons || this.destination || this.eva) return
+    if (!buttons || this.destination) return
     origin.copy(at).applyEuler(this.angles).add(this.position)
     ray.copy(ahead).applyEuler(this.angles)
+    if (this.eva) {
+      if (!this.boarding) return
+      const hit = instrumentHit(origin, ray)
+      if (!hit || hit.station !== instrumentAt(this.local.subVectors(this.position, breach))) return
+      // Consequential choices require the labelled action, never a stray ray.
+      const station = this.field?.actions[0]
+      if (station && inspection(station)) return { station, range: hit.range }
+      return
+    }
     const b = this.inLift ? LIFT_PANEL : this.deck === 'Airlock' ? LOCK_PANEL : this.deck === 'Shuttle bay' ? HANGAR : CONSOLE
     if (this.inLift ? ray.z <= 0 : ray.z >= 0) return
     const range = (b.z - origin.z) / ray.z

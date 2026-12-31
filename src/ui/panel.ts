@@ -17,7 +17,7 @@ import { COMMANDS } from '../sim/autopilot.ts'
 import { AXES } from '../sim/burn.ts'
 import { burnStatus } from './burn.ts'
 import type { FlightSaves } from './flight-saves.ts'
-import { Operations, type Page } from './operations.ts'
+import { drawReceiver, Operations, type Page } from './operations.ts'
 import { G } from '../sim/propulsion.ts'
 import { warpSpeed } from '../sim/warp.ts'
 import { collapsedSun, guest, horizon, isHole, massLabel, openLongitude, orbitAround, PRESETS, relativeVelocity } from '../sim/experiment.ts'
@@ -163,12 +163,21 @@ export function panel(app: App, saves: FlightSaves) {
       } }
       if (ship.interior) {
         const visitor = ship.interior
+        const field = visitor.field
+        if (field) column(left, half, field.actions.map(text => ({ text, press: () => visitor.interact(text) })))
         if (visitor.controls) column(right, half, visitor.controls.map(key => ({
           text: key, on: visitor.active(key), disabled: visitor.disabled(key),
           hint: key === 'Launch Kestrel' ? ship.launchBlock || (visitor.aperture < 1 ? 'Open doors' : '') :
             (key === 'Shields' || key === 'Active cooling') && visitor.disabled(key) ? 'Simulation only' : '',
           press: () => { visitor.use(key); if (visitor.inLift || !ship.interior || key === 'Return to hatch' && !ship.paused) board.mesh.visible = false },
         })))
+        if (field) {
+          column(left, half, [null, null, null, null,
+            { text: ship.paused ? 'Resume flight' : 'Pause flight', press: () => ship.paused = !ship.paused },
+            { text: 'Recenter', press: () => headset.recenter() },
+            { text: 'Leave VR', press: () => headset.leave() }])
+          return list
+        }
         column(left, half, [
           visitor.seatBlocked ? null : seat,
           { text: 'Recenter', press: () => headset.recenter() },
@@ -760,9 +769,10 @@ export function panel(app: App, saves: FlightSaves) {
       + '     ' + Math.abs(site.longitude).toFixed(4) + (site.longitude < 0 ? '° W' : '° E') : ''
     const systems = app.ship && !app.ship.walker && !app.ship.interior && !site && shipPage === 'Systems' ? telemetry(app.ship) : null
     const launch = shipPage === 'Helm' && app.ship?.arcade.active && !app.ship.mothership ? app.ship.launchBlock : ''
+    const field = app.ship?.interior?.field
     const room = ops ? ops.title + ops.readout + ops.tip + ops.stats?.join() + ops.input?.value : app.ship?.interior?.location ?? (shipPage === 'Saves' && app.ship ? saves.current.time + saves.note : launch)
     const lock = app.ship?.interior?.location === 'Airlock' ? airlockStatus(app.ship.interior) : ''
-    board.write((precision?.key() ?? '') + (gallery?.key ?? '') + room + lock + location + (site?.status ?? '') + (app.ship?.lab.message ?? '') + (systems ? systems.join() + app.ship!.systems.status : '') + (app.ship?.reference.body.id ?? '') + (app.ship?.target.body.id ?? '') + (app.ship?.autopilot?.phase ?? '') + mass + '\n' + climate.join('\n') + '\n' + buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on} ${b.disabled} ${b.hint ?? ''} ${b.card ? b.card.caption + b.card.image.complete : ''}`).join('\n'), (ink) => {
+    board.write((precision?.key() ?? '') + (gallery?.key ?? '') + room + lock + (field ? field.title + field.readout + field.tip : '') + location + (site?.status ?? '') + (app.ship?.lab.message ?? '') + (systems ? systems.join() + app.ship!.systems.status : '') + (app.ship?.reference.body.id ?? '') + (app.ship?.target.body.id ?? '') + (app.ship?.autopilot?.phase ?? '') + mass + '\n' + climate.join('\n') + '\n' + buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on} ${b.disabled} ${b.hint ?? ''} ${b.card ? b.card.caption + b.card.image.complete : ''}`).join('\n'), (ink) => {
       if (app.ship?.planning) {
         ink.fillStyle = '#071523'
         ink.fillRect(0, 0, WIDTH, HEIGHT)
@@ -805,6 +815,12 @@ export function panel(app: App, saves: FlightSaves) {
           return board.ground()
         }
         if (app.ship.interior) {
+          if (field) {
+            board.line(field.title, PAD + 22, 52, 40, EMBER)
+            board.paragraph(field.readout, PAD + 22, 100 + 9.1 * ROW, 35, INK, 885)
+            board.paragraph(field.tip, PAD + 22, 100 + 10.5 * ROW, 33, SOFT, 885)
+            return board.ground()
+          }
           board.line('Asteria    /    ' + room, PAD + 22, 52, 40, EMBER)
           const v = app.ship.interior
           if (lock) board.paragraph(lock, PAD + 22, 100 + 10 * ROW, 40, INK)
@@ -838,6 +854,13 @@ export function panel(app: App, saves: FlightSaves) {
             const { value, placeholder, limit } = ops.input
             board.line(value ? value + '│' : placeholder, PAD + 22, 100 + 1.5 * ROW, 41, value ? EMBER : SOFT, 710)
             board.line(value.length + ' / ' + limit, WIDTH - 186, 100 + 1.5 * ROW, 33, SOFT)
+          }
+          if (ops.dial) {
+            ink.save()
+            ink.translate(PAD + 22, 100 + 6.05 * ROW)
+            ink.scale(1.25, 1.25)
+            drawReceiver(ink, ops.dial)
+            ink.restore()
           }
           const statsRow = Math.min(8.25, Math.max(3, ops.entries.length, ops.actions.length) + 1.8)
           ops.stats?.forEach(([key, value], i) => {

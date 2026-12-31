@@ -99,8 +99,9 @@ The [adventure checklist](docs/adventures.md) holds the tasks and playthrough ch
 ## Open verification and performance work
 
 - [ ] Use [VR diagnostics](README.md#in-a-headset) on Quest 3 to check when the frame rate drops below 72 fps and how render scale and frame times change. Record VR and mixed reality separately. Include close-ups, throws, fast-forward, debris, disks, climate effects and replay comparisons. See the [VR notes](docs/vr.md).
-- [ ] Check the physical cockpit, wrist menu and deck transitions on the headset. Repeat the recording outside Asteria once spacewalks and hull detail are available.
+- [ ] Check the physical cockpit, wrist menu and deck transitions on the headset. Repeat the recording outside Asteria.
 - [ ] On Quest 3, cycle Asteria’s airlock, check glove alignment and wrist text, test braking and winch return in both modes and record frame times during the spacewalk.
+- [ ] In The Silent Freighter, record frame times while taking the second bearing and approaching the wreck. Check flashlight shadows in both eyes, sign legibility, handrail reach and the return route.
 
 ## Completed follow-ups
 

@@ -16,6 +16,15 @@
 .eva-pad > div:last-child { grid-template-columns: repeat(2, clamp(54px, 19vw, 80px)); }
 .flight-touch.eva-pad button { text-align: center; min-height: 46px; padding: 6px 0; font-size: clamp(15px, 3.8vw, 18px); }
 .eva-pad > div:last-child button:last-child { color: var(--ember); border-color: #ffc287aa; }
+.field-console { width: min(91vw, 36em); max-height: 34dvh; overflow-y: auto; padding: 8px 10px 4px; white-space: normal; text-align: center; border-top: 1px solid #6facc044; }
+.field-console strong { color: #8deaff; font-size: .96em; font-weight: 550; }
+.field-console p { margin: 4px 0; color: #e0edf4; line-height: 1.26; }
+.field-console button { padding: 8px 12px; color: var(--ember); }
+.aboard-bar:has(.field-console:not([hidden])), .flight .aboard-bar:has(.field-console:not([hidden])) button { pointer-events: auto; touch-action: pan-y; }
+@media (max-height: 520px) {
+  .aboard-bar:has(.field-console:not([hidden])) { max-height: calc(100dvh - 134px); overflow-y: auto; }
+  .field-console { max-height: none; flex: none; }
+}
 .eva-pad button:active { background: #12658d; }
 @media (max-height: 500px) {
   .aboard-bar:has(.eva-readout:not([hidden])) { top: 5px; font-size: 15px; }

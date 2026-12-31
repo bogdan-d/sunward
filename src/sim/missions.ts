@@ -1,7 +1,9 @@
 import type { Vector3 } from 'three'
 import type { BodyId } from '../data/bodies.ts'
 import { landable } from './elevation.ts'
+import { Investigation } from './investigation.ts'
 import type { Ship } from './ship.ts'
+import { Signal } from './signal.ts'
 import { arc, coordinates, landmarks } from './surface-nav.ts'
 import type { State } from './world.ts'
 
@@ -29,6 +31,8 @@ type Stage = 'Scan' | 'Beacon' | 'Return' | 'Intercept' | 'Transfer' | 'Expired'
 
 /** One assignment follows the crew as they change craft. Only active flight advances the clock. */
 export class Missions {
+  readonly signal = new Signal()
+  readonly story = new Investigation()
   active?: Assignment
   stage: Stage = 'Scan'
   readonly completed = new Set<string>()

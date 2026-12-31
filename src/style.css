@@ -575,11 +575,17 @@ body[data-pilot] > :not(canvas, .flight, .curtain, .loading, .diagnostics), body
 .helm[aria-label="Operations"] fieldset { min-width: 0; }
 .helm[aria-label="Operations"] button { touch-action: pan-y; white-space: normal; overflow-wrap: anywhere; }
 .helm[aria-label="Operations"] output { overflow-wrap: anywhere; }
+.orders .ops-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 6px; }
+.orders .ops-tabs button { text-align: center; }
+@media (max-height: 650px) {
+  .orders:has(canvas:not([hidden])) fieldset { grid-template-columns: repeat(2, 1fr); gap: 4px; margin: 8px 0; }
+  .orders:has(canvas:not([hidden])) fieldset button { min-height: 34px; scroll-margin-block: 12px; }
+}
 .orders output { font-size: 19px; color: #86daf6; }
 .orders p { color: #adc8dc; font-size: 15px; margin-top: 12px; }
 .orders fieldset { gap: 9px; }
 .orders > button { color: var(--ember); }
-.ops-tabs { display: flex; justify-content: space-between; gap: 6px; margin-bottom: 16px; font-size: 15px; }
+.ops-tabs { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; margin-bottom: 16px; font-size: 15px; }
 .ops-tabs button { padding: 8px 0; border-bottom: 2px solid transparent; }
 .ops-tabs button[aria-current] { border-color: #86daf6; }
 .helm .ops-tabs button[aria-current]::after { content: none; }

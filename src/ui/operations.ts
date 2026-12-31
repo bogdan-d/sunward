@@ -26,6 +26,7 @@ export interface Page {
   actions: Control[]
   labels?: [string, string]
   input?: { value: string; placeholder: string; limit: number; change: (value: string) => void }
+  dial?: { bearing: number; dish: number; strength: number; previous?: number }
   stats?: [string, string][]
 }
 
@@ -344,12 +345,13 @@ function combat(ship: Ship, setup: BattleSetup): Page {
   }
 }
 
-const pages = ['Traffic', 'Science', 'Missions', 'Physics', 'Combat'] as const
+const pages = ['Traffic', 'Science', 'Missions', 'Signal', 'Physics', 'Combat'] as const
 
 export class Operations {
   private page: typeof pages[number] = 'Traffic'
   private selected?: Scan
   private monitor = false
+  private evidence = false
   private study?: Study
   private readonly setup = new BattleSetup()
 
@@ -357,11 +359,29 @@ export class Operations {
     const tabs = pages.map(text => ({ text, on: this.page === text, press: () => {
       this.page = text
       this.monitor = false
+      this.evidence = false
       this.setup.open = false
     } }))
-    const content = this.page === 'Science' ? this.science(ship) : this.page === 'Missions' ? this.missions(ship)
+    const content = this.page === 'Signal' ? this.adventure(ship) : this.page === 'Science' ? this.science(ship) : this.page === 'Missions' ? this.missions(ship)
       : this.page === 'Physics' ? this.physics(ship) : this.page === 'Combat' ? combat(ship, this.setup) : traffic(ship)
     return { ...content, tabs, page: this.page }
+  }
+
+  private adventure(ship: Ship): Page {
+    const { signal, story } = ship.missions
+    if (this.evidence) {
+      const file = story.page(null)
+      return {
+        ...file, labels: ['Evidence', 'Receiver'],
+        entries: file.actions.map(text => ({ text, press: () => story.use(text, null) })),
+        actions: [{ text: 'Back to signal', press: () => this.evidence = false }],
+      }
+    }
+    const radio = signal.page(ship)
+    return {
+      ...radio, title: 'The Silent Freighter · Fiction',
+      actions: [...radio.actions, { text: 'Evidence log', press: () => this.evidence = true }],
+    }
   }
 
   private physics(ship: Ship) {
@@ -383,7 +403,13 @@ export class Operations {
         if (ship.jumpTime || !missions.available(ship, job)) continue
         actions.push({ text: 'SOS · ' + job.name + ' · ' + ship.world.get(job.id).body.name, on: completed.has(job.name), press: () => missions.accept(ship, job) })
       }
-      return { title: missions.receipt || 'Flight assignments', readout: completed.size + ' of ' + (EXPEDITIONS.length + RESCUES.length) + ' completed',
+      if (ship.world.get('saturn').exists || missions.story.scanned) {
+        entries.push({ text: 'The Silent Freighter', on: missions.story.complete, press: () => {
+          this.page = 'Signal'
+          this.evidence = missions.story.complete
+        } })
+      }
+      return { title: missions.receipt || 'Flight assignments', readout: completed.size + Number(missions.story.complete) + ' of ' + (EXPEDITIONS.length + RESCUES.length + 1) + ' completed',
         tip: ship.jumpTime ? 'Arriving…' : 'Expeditions need a scan and a surface beacon. Choosing an SOS starts a three-hour rescue window in flight time.',
         entries, actions }
     }
@@ -488,12 +514,60 @@ export class Operations {
   }
 }
 
+/** The same instrument is printed on the wrist panel and the desktop receiver. */
+export function drawReceiver(c: CanvasRenderingContext2D, dial: NonNullable<Page['dial']>) {
+  c.save()
+  const { bearing, dish, strength, previous } = dial
+  const rad = Math.PI / 180
+  c.fillStyle = '#041523'
+  c.fillRect(0, 0, 520, 158)
+  c.translate(88, 79)
+  for (let i = 0; i < 36; i++) {
+    c.fillStyle = i % 3 ? '#32637b' : '#9dd2df'
+    c.fillRect(-1, -70, 2, i % 3 ? 5 : 10)
+    c.rotate(10 * rad)
+  }
+  c.rotate(dish * rad)
+  c.fillStyle = '#49d5ff38'
+  c.beginPath()
+  c.moveTo(0, 0)
+  c.arc(0, 0, 62, -104 * rad, -76 * rad)
+  c.fill()
+  c.fillStyle = '#68e2ff'
+  c.fillRect(-2, -69, 4, 69)
+  c.rotate((bearing - dish) * rad)
+  c.fillStyle = '#ffb971'
+  c.beginPath()
+  c.arc(0, -54, 7, 0, Math.PI * 2)
+  c.fill()
+  c.rotate(-bearing * rad)
+  c.font = '500 22px system-ui'
+  c.textBaseline = 'middle'
+  c.textAlign = 'left'
+  c.fillText('Carrier', 100, -42)
+  c.fillStyle = '#8edffd'
+  c.fillText('Dish', 228, -42)
+  c.fillStyle = '#cbdae4'
+  c.fillText(previous === undefined ? 'No fix' : 'Fix 1', 339, -42)
+  for (let i = 0; i < 30; i++) {
+    c.fillStyle = (i + 1) * 100 <= strength * 30 ? strength >= 90 ? '#87ebcd' : '#ffae65' : '#16364b'
+    c.fillRect(100 + i * 10.4, -11, 7, 28)
+  }
+  c.font = '500 25px system-ui'
+  for (const [i, angle] of [bearing, dish, previous].entries()) {
+    c.fillStyle = ['#ffb971', '#8edffd', '#cbdae4'][i]!
+    c.fillText(angle === undefined ? '—' : Math.round(angle) % 360 + '°', [100, 228, 339][i]!, 47)
+  }
+  c.restore()
+}
+
 export function operationsMenu(app: App, close: () => void) {
   const ops = new Operations(), tabs = h('nav', { class: 'ops-tabs' }), stats = h('dl', { class: 'ops-stats' })
+  const dial = h('canvas', { width: 520, height: 158, hidden: true, style: 'width:100%;margin-top:8px' })
   const heading = h('output'), readout = h('p'), tip = h('p')
   const entries = h('fieldset'), actions = h('fieldset')
   const name = h('input', { class: 'preset-name', type: 'text', hidden: true, autocomplete: 'off', attr: { 'aria-label': 'Preset name' } })
-  const element = h('aside', { class: 'helm orders', hidden: true, attr: { 'aria-label': 'Operations' } }, tabs, heading, readout, stats, name, entries, actions, tip)
+  const element = h('aside', { class: 'helm orders', hidden: true, attr: { 'aria-label': 'Operations' } }, tabs, heading, readout, dial, stats, name, entries, actions, tip)
   name.onkeydown = e => {
     e.stopPropagation()
     if (e.isComposing || e.repeat) return
@@ -535,6 +609,11 @@ export function operationsMenu(app: App, close: () => void) {
     if (element.hidden || !app.ship || performance.now() < next) return
     next = performance.now() + 120
     const menu = ops.read(app.ship)
+    dial.hidden = !menu.dial
+    if (menu.dial && dial.dataset.key !== menu.readout + menu.dial.previous) {
+      drawReceiver(dial.getContext('2d')!, menu.dial)
+      dial.dataset.key = menu.readout + menu.dial.previous
+    }
     if (heading.value !== menu.title) heading.value = menu.title
     if (readout.textContent !== menu.readout) readout.textContent = menu.readout
     if (tip.textContent !== menu.tip) tip.textContent = menu.tip
@@ -549,6 +628,7 @@ export function operationsMenu(app: App, close: () => void) {
       Traffic: ['Orbital traffic', app.ship.moored ? 'Station services' : 'Navigation'],
       Science: ['Instrument', 'Science log'],
       Missions: app.ship.missions.active ? ['Objective', 'Assignment'] : ['Expeditions', 'Rescues'],
+      Signal: ['Receiver', 'Expedition'],
       Physics: ['Current flight', 'New encounter'],
       Combat: [app.ship.weapons.drill ? 'Weapons & targeting' : 'Weapons & settings', 'Training'],
     } as const

@@ -30,6 +30,10 @@ export class Airlock {
   get unsafe() {
     const { ship } = this.cabin
     if (ship.weapons.drill || ship.docking || ship.planning) return 'Finish manoeuvre first'
+    const { signal } = ship.missions
+    // At tether range the two frames must stay aligned for a safe crossing.
+    if (signal.located && !signal.locked && signal.wreck && !signal.wreck.lost && signal.wreck.range(ship) < .13)
+      return 'Match drift first'
     // The pilot and winch operate in real seconds, even at 100× orbital speed.
     return ship.launchBlock || (ship.navigation.coastImpact < 60 * ship.rate ? 'Unsafe trajectory' : '')
   }
@@ -62,7 +66,7 @@ export class Airlock {
 
 /** Metres and m/s in Asteria's frame. Both bodies share orbital acceleration at tether distances. */
 export class Spacewalk {
-  readonly tether = new Tether()
+  readonly tether: Tether
   readonly boots: Boots
   readonly holds: Handholds
   readonly velocity = new Vector3()
@@ -80,6 +84,7 @@ export class Spacewalk {
   private entering = false
 
   constructor(private readonly cabin: Interior) {
+    this.tether = new Tether(cabin)
     this.boots = new Boots(cabin)
     this.holds = new Handholds(cabin)
   }
@@ -158,12 +163,13 @@ export class Spacewalk {
     else {
       wish.copy(v.move).clampLength(0, 1).applyEuler(a)
       const before = vel.length()
+      const cruise = v.boarding && this.stable && !v.fast && p.z < -13 ? 1.65 : 5
       if (this.brake || wish.lengthSq()) this.drifting = false
       if (this.brake || this.stable && !this.drifting && !wish.lengthSq()) {
         vel.setLength(Math.max(0, before - dt * (this.brake ? 6 : 2.8)))
       } else {
         const boost = v.fast ? 2 : 1
-        vel.addScaledVector(wish, dt * 1.6 * boost).clampLength(0, 5)
+        vel.addScaledVector(wish, dt * 1.6 * boost).clampLength(0, Math.max(cruise, before - dt * 2.8))
       }
       if (simulation) this.propellant = Math.max(0, this.propellant - (this.brake || !wish.lengthSq()
         ? Math.abs(before - vel.length()) : dt * 1.6 * wish.length() * (v.fast ? 2 : 1)) / 250)

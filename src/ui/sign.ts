@@ -83,7 +83,8 @@ export function sign(app: App) {
       else if (visitor?.eva) text = sticks ? [
         'A or X closes the menu. Fly and strafe with the left stick. Turn, rise and descend with the right.',
         'Click and hold the right stick, then tilt to pitch or roll. Click the left stick for light.',
-        'Grip a rail to pull. Away from rails, right grip boosts and left grip brakes. Mag boots attach to plating.',
+        visitor.boarding ? 'Grip a rail to stop. Point and trigger to inspect equipment. A or X opens the actions and Guide.' :
+          'Grip a rail to pull. Away from rails, right grip boosts and left grip brakes. Mag boots attach to plating.',
         'Reel in or pay out the tether from the menu. B or Y guides you back to the hatch.',
       ] : [
         'Use controllers for free flight. Pinch empty space to show or hide the menu.',

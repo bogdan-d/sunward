@@ -348,6 +348,14 @@ Choose **Dock with Asteria** under **Helm** or on the VR **Flight** panel. Start
 
 For the last 500 m, approach from astern at under 10 m/s and choose **Helm → Manual docking**. Guidance holds your heading. Use **W/S** to advance or back away, **A/D** to slide and **Q/E** to move down or up. In VR use the left stick for approach and slide, the right stick vertically or the triggers for lift. Touch has six direction buttons. Release to match velocity. Centre the port before advancing through the last 12 m. The guide turns green when aligned and the shuttle slows for capture. **Abort docking** returns full control.
 
+### The Silent Freighter
+
+Open **Ops → Signal** at the helm or on your VR wrist menu. Turn on **Listen** to hear the transmission. Jump to a listening point, sweep the dish until the signal reaches 90% and record the bearing. Repeat from another point. **Tune assist** aims the antenna for you. You can mute the receiver and return later.
+
+Once you have a fix, choose **Intercept** and **Match drift**. Wait for the hold, take the lift to the airlock and head out on the tether. Use your light to find the way in. Move close to interact with equipment using the on-screen controls or your wrist menu. **Guide** offers extra clues if you get stuck.
+
+Return to the helm to review the **Evidence log** under **Signal**, save a flight in progress or replay a completed investigation.
+
 ### Orbital traffic
 
 Open **Ops** to track **Aurora** at Earth, **Selene** at the Moon, **Meridian** at Mars or **Borealis** at Europa. These fictional stations start in inclined orbits and move under gravity throughout your flight, even while you’re on the ground. Each has a rotating habitat around a fixed docking spine. The amber marker points to the selected station. Ops shows distance and relative speed.

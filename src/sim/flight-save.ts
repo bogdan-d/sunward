@@ -31,6 +31,7 @@ export function saveBlock(ship: Ship) {
   if (ship.impact || ship.systems.lost) return 'Recover the craft before saving.'
   if (ship.jumpTime || ship.drive.active) return 'Finish the jump or exit warp first.'
   if (ship.interior || ship.walker || ship.planner || ship.planning) return 'Return to the helm first.'
+  if (ship.missions.signal.approaching) return 'Finish matching drift before saving.'
   if (ship.field) return 'Clear the practice field first.'
   if (ship.weapons.drill) return 'End combat training before saving.'
   return ''
@@ -70,6 +71,7 @@ export function saveFlight(ship: Ship) {
     contact: ship.contact?.name, port: docking?.target.name, moored: ship.moored?.name,
     survey: { log: [...ship.survey.log.values()], exposure: ship.survey.active ? ship.survey.progress : undefined },
     missions: ship.missions.save(),
+    adventure: { signal: ship.missions.signal.save(), story: ship.missions.story.save() },
     command: ship.autopilot?.command, docking: docking?.mode,
     burn: burn && { delay: burn.delay, remaining: burn.remaining.toArray(), acceleration: burn.acceleration },
     ground: ground && { id: ground.host.body.id, grid: !!ground.heights, parked: ground.parked?.toArray(), local: ground.local.toArray() },
@@ -285,6 +287,10 @@ export function resumeFlight(world: World, file: ReturnType<typeof readFlight>, 
     } else if (d.command) {
       check(d.command === 'Lift off' || COMMANDS.includes(d.command))
       ship.command(d.command)
+    }
+    if (d.adventure !== undefined) {
+      check(ship.missions.signal.restore(ship, d.adventure.signal))
+      check(ship.missions.story.restore(d.adventure.story))
     }
     ship.angular.fromArray(d.angular)
     if (d.arcade) ship.arcade.pitch = d.arcade.pitch

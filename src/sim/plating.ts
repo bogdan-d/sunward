@@ -1,3 +1,4 @@
+import { wreckDistance } from './boarding.ts'
 import { Vector3 } from 'three'
 import type { Interior } from './interior.ts'
 
@@ -104,8 +105,10 @@ function clearance(px: number, py: number, pz: number) {
 }
 
 /** Signed metres to Asteria's plating in airlock coordinates. The hatch is solid here. */
-export function hullDistance({ x, y, z }: Vector3, normal?: Vector3): number {
+export function hullDistance(p: Vector3, normal?: Vector3, boarding = false): number {
+  const { x, y, z } = p
   const d = clearance(x, y, z)
+  if (boarding && z < d - 24 && wreckDistance(p) < d) return wreckDistance(p, normal)
   if (normal) {
     const e = .01
     normal.set(
@@ -131,7 +134,7 @@ export class Boots {
   constructor(private readonly cabin: Interior) {}
 
   get available() {
-    const gap = hullDistance(this.cabin.position)
+    const gap = this.cabin.clearance(this.cabin.position)
     return gap >= 0 && gap <= 2
   }
 
@@ -139,7 +142,7 @@ export class Boots {
     const { position, suit } = this.cabin
     if (this.active) {
       this.active = false
-      hullDistance(position, normal)
+      this.cabin.clearance(position, normal)
       suit.velocity.addScaledVector(normal, .45)
       suit.drifting = true
     } else if (this.available) {
@@ -155,7 +158,7 @@ export class Boots {
     const { position, angles, move, fast, suit } = this.cabin
     const speed = suit.brake ? 0 : min(1, move.length()) * (fast ? 2.45 : 1.35)
     wish.copy(move).normalize().applyEuler(angles)
-    const gap = hullDistance(position, normal)
+    const gap = this.cabin.clearance(position, normal)
     if (this.follow && !this.cabin.turn.z) {
       // Roll only by request. Keep the look direction fixed and ignore the
       // ambiguous horizon when looking straight down at the surface.
@@ -188,7 +191,7 @@ export class Boots {
     // Settle into a standing position gradually, including after a close catch.
     const correction = stance - gap
     position.addScaledVector(normal, max(-2 * dt, min(2 * dt, correction)))
-    if (hullDistance(position) < 0) {
+    if (this.cabin.clearance(position) < 0) {
       position.copy(before)
       suit.velocity.setScalar(0)
     }

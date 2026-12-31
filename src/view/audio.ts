@@ -159,6 +159,22 @@ function armament(ctx: AudioContext) {
   return buffer
 }
 
+/** A broken radio carrier. The keyed pulse is also audible on the panel probe. */
+function transmission(ctx: AudioContext) {
+  const hz = ctx.sampleRate, buffer = ctx.createBuffer(1, hz * 2, hz), wave = buffer.getChannelData(0)
+  let noise = 0
+  for (let i = 0; i < hz; i++) {
+    const t = i / hz
+    noise += .24 * (Math.random() - .5 - noise)
+    const pulse = t < .13 ? t : t < .35 ? t - .22 : t - .46
+    const envelope = Math.max(0, Math.min(1, 150 * pulse, 90 * ((t < .4 ? .11 : .4) - pulse)))
+    const carrier = Math.sin(t * 4300 + 1.8 * Math.sin(t * 31))
+    wave[i] = envelope * (.33 * carrier + .8 * noise) + .29 * noise * Math.sin(Math.PI * t)
+    wave[i + hz] = Math.sin(Math.PI * t) * (noise + .2 * Math.sin((580 - 292 * t) * t)) * (1 - t)
+  }
+  return buffer
+}
+
 /** Place sources in the listener's frame so orbital speed does not affect the sound. */
 function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
   const main = ctx.createGain(), background = ctx.createGain()
@@ -184,6 +200,9 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
   let suit: ReturnType<typeof lifeSupport> | undefined
   let lamp = false, stableSuit = false, taut = false
   let latch = false, footfall = 0
+  let radio: AudioBuffer | undefined, carrier: AudioBufferSourceNode | undefined
+  let nextCall = 0, nextKnock = 0, lastEvidence = ''
+  let cargo: ReturnType<typeof speaker> | undefined
   let pumping = false, actuating = false
   let speaking: AudioBufferSourceNode | null = null, pending: Announcement | null = 'online'
   let alarm = 0, next = 0
@@ -230,6 +249,39 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
     if (t < next) return
     next = t + 0.03
     const visitor = ship.interior
+    const { signal, story } = ship.missions
+    const reception = !visitor?.eva && !story.complete && signal.reception(ship)
+    if (reception) {
+      if (t >= nextCall) {
+        carrier = play(radio ??= transmission(ctx), main, 0, 1, .24 * reception)
+        nextCall = t + (signal.located ? 5.3 : 1.6)
+      }
+    } else if (carrier) {
+      carrier.stop()
+      carrier = undefined
+      nextCall = 0
+    }
+    if (visitor?.boarding && visitor.position.z < -21) {
+      const state = [story.scanned, story.open, story.powered, story.log, story.recorder, story.choice].join()
+      if (state !== lastEvidence) {
+        if (lastEvidence) play(foley, ctx.destination, 0, .56, volume * .37)
+        if (story.scanned && !story.powered) play(radio ??= transmission(ctx), ctx.destination, 0, 1, volume * .2)
+        lastEvidence = state
+      }
+      if (story.choice !== 'isolate') {
+        cargo ??= speaker(ctx, ctx.destination, 0, 0, -48)
+        listener.copy(visitor.position)
+        direction.setFromEuler(visitor.angles)
+        if (headset.on) direction.multiply(headset.orientation)
+        direction.invert()
+        place(cargo)
+        if (t >= nextKnock) {
+          const near = visitor.position.z < -39
+          play(radio ??= transmission(ctx), cargo.node, 1, 1, volume * .72).playbackRate.value = near ? .54 : .78
+          nextKnock = t + (near ? 2.4 : 5.7)
+        }
+      }
+    } else lastEvidence = ''
     const lock = visitor?.deck === 'Airlock' && !visitor.eva ? visitor.airlock : null
     const moving = !!lock && lock.outer > 0 && lock.outer < 1
     const venting = !!lock && lock.pressure > 0 && lock.pressure < 1

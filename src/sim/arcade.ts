@@ -139,8 +139,9 @@ export class ArcadeFlight {
       }
     }
     // Reserve room for the hull and solar arrays. Docking controls handle the final approach.
-    for (let i = -1; i < ship.traffic.length; i++) {
-      const craft = i < 0 ? ship.mothership : ship.traffic[i]
+    const { signal } = ship.missions
+    for (let i = signal.located ? -2 : -1; i < ship.traffic.length; i++) {
+      const craft = i === -2 ? signal.wreck : i === -1 ? ship.mothership : ship.traffic[i]
       if (!craft || craft.lost) continue
       const d = craft.range(ship) - craft.clearance
       if (d < gap) {

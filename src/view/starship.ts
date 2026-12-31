@@ -18,6 +18,7 @@ import { lightsAt, starColor } from './lighting.ts'
 import { bridge, cruiser, exhaust, kestrel, undercarriage } from './hull.ts'
 import { Reentry } from './reentry.ts'
 import { lifeboat, trafficModel } from './outpost.ts'
+import { freighter, type Freighter } from './freighter.ts'
 import { decks } from './decks.ts'
 import { DOOR } from '../sim/interior.ts'
 import { BOW } from '../sim/spacewalk.ts'
@@ -219,6 +220,8 @@ export class Starship {
   private readonly ship = cruiser()
   private shuttle?: ReturnType<typeof kestrel>
   private readonly traffic = new Map<string, ReturnType<typeof trafficModel>>()
+  private fittingWreck?: ReturnType<typeof freighter>
+  private wreck?: Freighter
   private capsule?: ReturnType<typeof lifeboat>
   private readonly jets = exhaust()
   private readonly entry = new Reentry()
@@ -419,6 +422,33 @@ export class Starship {
         u.power!.value = 0
       }
     }
+    const { signal, story } = pilot.missions
+    const wreck = signal.wreck
+    const nearWreck = wreck && !wreck.lost && signal.located && wreck.range(pilot) < 3
+    if (!this.wreck && signal.located) {
+      // Start on the second bearing so the model and shaders are ready before the intercept.
+      this.fittingWreck ??= freighter(this.renderer)
+      let step = this.fittingWreck.next()
+      while (nearWreck && !step.done) step = this.fittingWreck.next()
+      if (step.done) {
+        this.wreck = step.value
+        this.fittingWreck = undefined
+        this.wreck.root.visible = false
+        root.add(this.wreck.root)
+      }
+    }
+    if (nearWreck && this.wreck) {
+      const model = this.wreck.root
+      model.visible = true
+      inverse.copy(root.quaternion).invert()
+      model.position.subVectors(wreck.position, rig.observer).applyQuaternion(inverse).divideScalar(rig.localKm)
+      model.scale.setScalar(.001 / rig.localKm)
+      model.quaternion.multiplyQuaternions(inverse, wreck.attitude)
+      this.wreck.sun.copy(light).applyQuaternion(inverse.copy(wreck.attitude).invert())
+      this.wreck.tintSun.copy(uniforms.tintSun!.value)
+      this.wreck.update(signal.locked ? visitor : undefined, this.time, story, headset)
+    } else if (this.wreck) this.wreck.root.visible = false
+
     for (const model of this.traffic.values()) model.root.visible = false
     if (this.capsule) this.capsule.visible = false
     for (const port of pilot.traffic) {

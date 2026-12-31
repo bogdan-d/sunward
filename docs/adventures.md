@@ -1,6 +1,6 @@
 # Sunward adventure plan
 
-**Next up — 14A, The Silent Freighter.** Tick each item here when it works in the game. The [project checklist](../FOLLOWUP.md) tracks the other work.
+**Next up — 13C, tools and repairs.** Tick each item here when it works in the game. The [project checklist](../FOLLOWUP.md) tracks the other work.
 
 The first adventure starts with a weak distress call above Saturn’s rings. A freighter is drifting with its lights flickering and a breach in its hull. Nobody answers. The pilot has to leave Asteria, board the wreck and discover why something in the cargo hold is still drawing power.
 
@@ -56,12 +56,12 @@ Let pilots stumble on a wreck, intercept a transmission, investigate a sensor an
 
 Build one complete investigation near Saturn. Start with the existing [mission log](../src/sim/missions.ts), [orbital traffic](../src/sim/traffic.ts) and [flight saves](../README.md#saving-a-flight). The pilot should be able to work out where to go from the environment, with extra guidance available on request.
 
-- [ ] **14A.1 — Catch the signal.** Hear a repeating distress call and see its bearing on the receiver. Sweep a directional antenna and compare readings from two positions to narrow the search. Let the pilot put the call aside and return to it.
-- [ ] **14A.2 — Intercept the wreck.** Find the freighter against Saturn’s rings, match its drift and inspect its flickering lights and torn hull. Identify a reachable handrail and an entrance by flashlight.
-- [ ] **14A.3 — Board.** Leave Asteria on a tether, catch the wreck and enter through the breach. Navigate dark, weightless corridors past floating equipment. Leave enough clues to find the way back in a blackout.
-- [ ] **14A.4 — Restore emergency power.** Trace a dead circuit with the scanner and reconnect it. Watch the corridor lights come on and a terminal boot. Read the captain’s log and recover the flight recorder to reconstruct the crew’s last actions.
-- [ ] **14A.5 — Follow the unexplained load.** The log describes an unidentified object recovered shortly before contact was lost. Follow the remaining power draw to the cargo hold. Give the pilot a choice, such as isolating the hold or keeping it powered to investigate further.
-- [ ] **14A.6 — Bring back evidence.** Return to Asteria, review the findings and see how the decision changed the wreck. Record what the pilot actually discovered. Support leaving early, resuming from a saved flight and replaying for another outcome.
+- [x] **14A.1 — Catch the signal.** Hear a repeating distress call and see its bearing on the receiver. Sweep a directional antenna and compare readings from two positions to narrow the search. Let the pilot put the call aside and return to it.
+- [x] **14A.2 — Intercept the wreck.** Find the freighter against Saturn’s rings, match its drift and inspect its flickering lights and torn hull. Identify a reachable handrail and an entrance by flashlight.
+- [x] **14A.3 — Board.** Leave Asteria on a tether, catch the wreck and enter through the breach. Navigate dark, weightless corridors past floating equipment. Leave enough clues to find the way back in a blackout.
+- [x] **14A.4 — Restore emergency power.** Trace a dead circuit with the scanner and reconnect it. Watch the corridor lights come on and a terminal boot. Read the captain’s log and recover the flight recorder to reconstruct the crew’s last actions.
+- [x] **14A.5 — Follow the unexplained load.** The log describes an unidentified object recovered shortly before contact was lost. Follow the remaining power draw to the cargo hold. Give the pilot a choice, such as isolating the hold or keeping it powered to investigate further.
+- [x] **14A.6 — Bring back evidence.** Return to Asteria, review the findings and see how the decision changed the wreck. Record what the pilot actually discovered. Support leaving early, resuming from a saved flight and replaying for another outcome.
 
 **Playthrough check.** Follow the signal without a precise destination marker, restore power, make a choice and get home. Try leaving before the repair, revisiting after the repair and choosing a different outcome on replay. Check that skipping the call leaves ordinary flight and existing rescues intact.
 

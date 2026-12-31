@@ -306,6 +306,8 @@ export class Ship {
 
   get trafficRange() {
     let range = this.mothership && !this.mothership.lost ? this.mothership.range(this) : Infinity
+    const { wreck } = this.missions.signal
+    if (wreck && !wreck.lost) range = Math.min(range, wreck.range(this))
     for (const craft of this.traffic) if (!craft.lost) range = Math.min(range, craft.range(this))
     return range
   }
@@ -475,6 +477,8 @@ export class Ship {
 
   setAssist(mode: Assist) {
     if (this.jumpTime || this.impact || this.secured || (mode !== 'coast' && this.systems.offline) || (mode === 'orbit' && !canOrbit(this.reference))) return
+    // A command can be saved while paused, before the next flight tick.
+    if (!this.interior) this.missions.signal.release(this)
     const hold = mode === 'coast' && this.arcadeMode &&
       (this.arcade.active || this.drive.active || this.assist === 'damp' || this.assist === 'hold')
     this.command(null)
@@ -541,7 +545,7 @@ export class Ship {
 
   /** Leaving the controls keeps the ship's trajectory, time rate, assists and flight plan active. */
   changeSeat() {
-    if (this.walker || this.jumpTime || this.planner || this.mothership || this.interior?.seatBlocked) return
+    if (this.walker || this.jumpTime || this.planner || this.mothership || this.interior?.seatBlocked || this.missions.signal.approaching) return
     this.weapons.safe()
     this.releaseControls()
     this.outside = false
@@ -566,6 +570,7 @@ export class Ship {
   launch() {
     this.refresh = 0
     if (this.launchBlock) return
+    this.missions.signal.release()
     const ship = new Vessel('Asteria', this.primary)
     ship.position.copy(this.position)
     ship.velocity.copy(this.velocity)
@@ -660,6 +665,7 @@ export class Ship {
     if (this.walker) return this.walker.look(pitch, yaw)
     if (this.secured) return this.look(yaw, pitch)
     if (!pitch && !yaw && !roll) return
+    if (!this.interior) this.missions.signal.release(this)
     if (this.preparing) this.cancelPass()
     this.weapons.tracking = false
     if (this.manualArcade && (this.arcade.facing || this.arcade.leveling || this.autopilot?.command === 'Face target')) {
@@ -858,6 +864,7 @@ export class Ship {
   /** A jump changes orbit at the midpoint. It never gives the ship a superluminal velocity. */
   jump(port?: Vessel) {
     if (!this.canJump || port?.lost) return
+    this.missions.signal.release()
     this.pass = undefined
     this.wormhole = undefined
     this.weapons.safe()
@@ -1063,6 +1070,7 @@ export class Ship {
   private advanceWorld(seconds: number, dt: number) {
     const { world, mothership } = this, sim = world.sandbox
     mothership?.drift(world, seconds)
+    this.missions.signal.wreck?.drift(world, seconds)
     for (const craft of this.traffic) craft.drift(world, seconds)
     origin.setScalar(0)
     drift.setScalar(0)
@@ -1078,6 +1086,7 @@ export class Ship {
       this.lab.events(sim)
     }
     mothership?.finish(world, seconds, origin, drift)
+    this.missions.signal.wreck?.finish(world, seconds, origin, drift)
     for (const craft of this.traffic) craft.finish(world, seconds, origin, drift)
     if (this.contact?.lost) this.contact = undefined
   }
@@ -1170,6 +1179,7 @@ export class Ship {
       this.turn.lengthSq() < 0.04) this.turn.setScalar(0)
     const accelerating = this.manualArcade && (this.boost || this.arcade.dodging)
     const manual = this.brake || this.turn.lengthSq() || this.thrust.lengthSq() || accelerating
+    if (manual && !this.interior) this.missions.signal.release(this)
     if (manual && this.preparing) this.cancelPass()
     if (this.burn && (manual || this.systems.offline)) this.command(null)
     if (this.docking && (!this.docking.manual && manual ||
@@ -1287,6 +1297,7 @@ export class Ship {
     if (this.docking?.captured(this)) this.capture(this.docking.target)
     this.weapons.step(dt, impulse, this.previous)
     if (!destination(this.target)) this.select(1)
+    this.missions.signal.step(this, dt)
     this.missions.lock(this, dt)
     if (this.secured) this.survey.cancel()
     else this.survey.step(this, dt)

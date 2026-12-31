@@ -1,15 +1,15 @@
 import { Vector3 } from 'three'
 import type { Interior } from './interior.ts'
-import { hullDistance } from './plating.ts'
+import { boardingRails } from './boarding.ts'
 import { rails } from './rails.ts'
 
 const axis = new Vector3(), point = new Vector3(), closest = new Vector3()
 const target = new Vector3(), delta = new Vector3(), outward = new Vector3()
 const reach = 1.05
 
-function nearest(from: Vector3, radius: number) {
+function nearest(from: Vector3, radius: number, boarding: boolean) {
   let best = radius * radius, found = false
-  for (const { a, b } of rails) {
+  for (const { a, b } of boarding ? boardingRails : rails) {
     axis.subVectors(b, a)
     const along = point.subVectors(from, a).dot(axis) / axis.lengthSq()
     point.copy(a).addScaledVector(axis, Math.max(0, Math.min(1, along)))
@@ -37,10 +37,10 @@ export class Handholds {
     const v = this.cabin
     if (!v.eva || v.suit.returning || v.ship.paused) return false
     const from = touch ? target.copy(touch).applyEuler(v.angles).add(v.position) : v.position
-    if (nearest(from, touch ? .15 : reach) && hullDistance(point.copy(v.position).lerp(closest, .5)) >= 0) return true
-    if (!touch || hullDistance(v.position) < 0) return false
+    if (nearest(from, touch ? .15 : reach, v.boarding) && this.cabin.clearance(point.copy(v.position).lerp(closest, .5)) >= 0) return true
+    if (!touch || this.cabin.clearance(v.position) < 0) return false
     // A real hand can push against flat plating too. Leave the open hatch clear.
-    const gap = hullDistance(from)
+    const gap = this.cabin.clearance(from)
     return gap <= .09 && gap >= -.16 && (from.z > 0 || Math.abs(from.x) > .84 || Math.abs(from.y) > 1)
   }
 
@@ -74,7 +74,7 @@ export class Handholds {
     const { move, angles, position, suit } = this.cabin
     const direction = delta.copy(move).applyEuler(angles)
     if (!direction.lengthSq()) direction.subVectors(position, this.anchor)
-    if (!direction.lengthSq()) hullDistance(position, direction)
+    if (!direction.lengthSq()) this.cabin.clearance(position, direction)
     suit.velocity.copy(direction).setLength(2.4)
     this.toggle()
   }
@@ -99,10 +99,10 @@ export class Handholds {
       // Project each movement onto the rails. Shared endpoints allow turning onto the next segment.
       delta.copy(move).clampLength(0, 1).applyEuler(angles).multiplyScalar(dt * (fast ? 1.8 : 1))
       target.addVectors(this.anchor, delta)
-      if (suit.brake || !delta.lengthSq() || !nearest(target, delta.length() + 1e-6)) return void suit.velocity.setScalar(0)
+      if (suit.brake || !delta.lengthSq() || !nearest(target, delta.length() + 1e-6, this.cabin.boarding)) return void suit.velocity.setScalar(0)
       // Round a convex corner before advancing the grip beyond arm's reach.
       if (closest.distanceToSquared(position) < reach ** 2) this.anchor.copy(closest)
-      const gap = hullDistance(this.anchor, outward)
+      const gap = this.cabin.clearance(this.anchor, outward)
       target.copy(this.anchor).addScaledVector(outward, Math.max(.22, .82 - gap))
       delta.subVectors(target, position).clampLength(0, dt * (fast ? 2.5 : 1.65))
       position.add(delta)
