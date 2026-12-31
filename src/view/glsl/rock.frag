@@ -11,6 +11,9 @@ uniform float uIceCover;     // change to the polar caps on Mars
 uniform float uRough;        // strength of invented detail once the map runs out of pixels
 uniform vec3 uShineDir;      // light reflected by the parent planet
 uniform vec3 uShine;
+#ifdef MINED
+uniform float uMined;        // share of the world that has been taken away
+#endif
 varying vec2 vUv;
 #ifdef VEILED
 varying vec4 vAir; // colour of the air in front, and how much it blocks
@@ -92,9 +95,26 @@ void surface() {
     albedo *= 1.0 + hill.x * 0.5 * close;
   }
 
+#ifdef MINED
+  // Mercury is dug away from pits that widen, deepen and in the end meet.
+  float heatBelow = 0.0;
+  if (uMined > 0.0) {
+    float px = length(fwidth(vLocal)), wide = 0.5 + 0.55 * noise(vLocal * 3.1) + 0.28 * noise(vLocal * 8.3 + 4.0);
+    float depth = wide - (1.0 - 1.15 * sqrt(uMined)), pit = smoothstep(0.0, 0.03 + px * 3.0, depth);
+    float bench = abs(fract(depth * 34.0) - 0.5) * 2.0, crisp = 1.0 - smoothstep(0.3, 1.0, px * 34.0 * 3.0);
+    vec3 ore = mix(vec3(0.16, 0.13, 0.12), vec3(0.34, 0.25, 0.19), 0.5 + 0.5 * noise(vLocal * 21.0));
+    albedo = mix(albedo, ore * (1.0 - 0.45 * crisp * smoothstep(0.55, 0.9, bench)), pit);
+    // Smelters along the benches, and towards the end the hot iron of the core
+    float broad = noise(vLocal * 5.0 + 2.0), seams = (1.0 - smoothstep(0.0, 0.05 + 60.0 * px, abs(noise(vLocal * 44.0) + 0.5 * noise(vLocal * 113.0)))) * smoothstep(-0.25, 0.45, broad);
+    heatBelow = pit * (0.10 * smoothstep(0.7, 1.0, bench) * crisp + 0.45 * seams * smoothstep(0.0, 0.5, depth) + pow(uMined, 4.0) * (0.10 + 0.22 * max(broad + 0.3, 0.0)));
+  }
+#endif
   vec3 light = uShine * max(dot(n, uShineDir), 0.0) + 0.0022;
   float mu = max(dot(n, view), 0.0);
   if (uStarCount == 0) light += max(uIceCover, 0.0) * vec3(0.083, 0.125, 0.19) * (0.46 + 0.54 * mu);
+#ifdef CITY
+  float night = 1.0;
+#endif
   for (int i = 0; i < uStarCount; i++) {
     vec3 sun = uDirection[i];
     float phase = acos(clamp(dot(sun, view), -1.0, 1.0));
@@ -107,8 +127,22 @@ void surface() {
     if (uAirScale > 0.0) direct *= mix(vec3(1.0), sunThroughAir(0.0, max(dot(up, sun), -0.02)) * 1.12, 0.85);
 #endif
     light += direct;
+#ifdef CITY
+    night *= 1.0 - smoothstep(-0.10, 0.05, dot(up, sun)) * clamp(uIntensity[i].r, 0.0, 1.0);
+#endif
   }
   gl_FragColor = vec4(albedo * light, 1.0);
+#ifdef CITY
+  if (uCity > 0.0 && night > 0.0) {
+    // First at the south pole, where there is ice, then at the dark plains, which are easy to build on.
+    float plains = smoothstep(0.16, 0.05, dot(texture2D(uMap, vUv).rgb, vec3(0.33)));
+    float reach = 0.85 * smoothstep(0.80, 0.99, -vLocal.y) + 0.55 * smoothstep(0.88, 0.99, vLocal.y) + 0.34 * plains + 0.16;
+    gl_FragColor.rgb += night * cities(vec2(vUv.x * 2.0, vUv.y), vLocal, reach, length(fwidth(vLocal))) * vec3(0.72, 0.80, 0.92) * 0.8;
+  }
+#endif
+#ifdef MINED
+  gl_FragColor.rgb += vec3(2.4, 0.62, 0.11) * max(heatBelow, 0.0);
+#endif
 #ifdef VEILED
   gl_FragColor.rgb = gl_FragColor.rgb * (1.0 - vAir.a) + vAir.rgb;
 #endif

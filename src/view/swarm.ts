@@ -1,15 +1,17 @@
 import { BackSide, BoxGeometry, BufferGeometry, CircleGeometry, CylinderGeometry, Float32BufferAttribute, FrontSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, CustomBlending, SphereGeometry, Vector2, Vector3, Vector4, type ShaderMaterial } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { AXES, BANDS, bandsAt, coverage, FULL, POLES, RADIUS, WINDOW } from '../sim/climb.ts'
+import { AXES, BANDS, FULL, POLES, RADIUS, WINDOW } from '../sim/climb.ts'
 import { CELL, REPEAT, ROW, type Collectors } from '../sim/collectors.ts'
 import { AU, SECONDS_PER_DAY, type World } from '../sim/world.ts'
 import { body } from '../data/bodies.ts'
 import { noiseGlsl } from './noise.ts'
+import { infrared } from './infrared.ts'
 import { additive, paint } from './paint.ts'
+import { Quarry } from './quarry.ts'
 import { UNITS_PER_AU } from './scale.ts'
 import type { Stage } from './stage.ts'
 
-const { clamp, damp, smoothstep, euclideanModulo } = MathUtils
+const { clamp, smoothstep, euclideanModulo } = MathUtils
 const UNIT = UNITS_PER_AU / AU
 const TURN = 2 * Math.PI
 /** Panels along one band. From afar each stands for a great many collectors. */
@@ -70,7 +72,7 @@ function shell(far: boolean, shared: Record<string, { value: unknown }>) {
       uniform vec3 uEye, uAcross[${BANDS}], uAlong[${BANDS}], uEast, uNorth;
       uniform vec4 uBands[${BANDS}], uWindow;
       uniform vec2 uArcs[${BANDS}], uPhase;
-      uniform float uGap, uCover, uStreak, uCells, uFill, uTime, uSun;
+      uniform float uGap, uCover, uHeat, uCells, uFill, uTime, uSun;
       varying vec3 vRay;
       const float TURN = 6.2831853, SIZE = TURN / ${PANELS}.;
       void main() {
@@ -109,7 +111,7 @@ function shell(far: boolean, shared: Record<string, { value: unknown }>) {
         // Panels, one row shifted against the next, sliding along the band.
         vec2 grid = vec2(around * ${PANELS}. + uArcs[k].y, dot(p, uBands[k].xyz) / SIZE);
         grid.x += .5 * mod(floor(grid.y), 2.);
-        float fine = (1. - smoothstep(.16, .55, px / SIZE)) * (1. - uStreak);
+        float fine = 1. - smoothstep(.16, .55, px / SIZE);
         vec2 at = abs(fract(grid) - .5);
         vec3 luck = .5 + .5 * random3(ivec3(int(mod(floor(grid.x), ${PANELS}.)), int(floor(grid.y)) + 2048, k));
         float frame = max(at.x, at.y), soft = px / SIZE;
@@ -172,6 +174,8 @@ function shell(far: boolean, shared: Record<string, { value: unknown }>) {
           // A few lamps, blinking slowly.
           light += vec3(.5, .8, 1.3) * solid * fine * step(.988, luck.z) * exp(-90. * dot(at, at)) * (.5 + .5 * sin(uTime * 1.3 + 40. * luck.y));
         #endif
+        // To a heat camera both faces of every collector shine alike, and nothing else about them shows.
+        light = mix(light, vec3(.55 + .5 * tone) * alpha, uHeat);
         light += vec3(1.5, 1.7, 2.1) * work + LEAK * lip * .8;
         alpha = clamp(alpha + .5 * work, 0., 1.);
         if (alpha < .004 && dot(light, vec3(1.)) < .002) discard;
@@ -327,12 +331,15 @@ export class SwarmView {
     uEye: { value: this.eye }, uGap: { value: 0 }, uInside: { value: 0 },
     uAcross: { value: AXES.map(([a]) => a) }, uAlong: { value: AXES.map(([, b]) => b) },
     uBands: { value: POLES.map((p) => new Vector4(p.x, p.y, p.z, 0)) }, uArcs: { value: POLES.map(() => new Vector2()) },
-    uWindow: { value: new Vector4(0, 0, 0, 1) }, uCover: { value: 0 }, uStreak: { value: 0 }, uTime: { value: 0 },
+    uWindow: { value: new Vector4(0, 0, 0, 1) }, uCover: { value: 0 }, uHeat: { value: 0 }, uTime: { value: 0 },
     uCells: { value: 0 }, uFill: { value: 1 }, uSun: { value: 0 }, uEast: { value: new Vector3() }, uNorth: { value: new Vector3() }, uPhase: { value: new Vector2() },
   }
   readonly field = field(this.uniforms)
   private readonly far = shell(true, this.uniforms)
   private readonly near = shell(false, this.uniforms)
+  readonly quarry = new Quarry()
+  private turn = 0
+  private last = 0
 
   constructor() {
     this.group.add(this.far, this.near, this.beam)
@@ -343,28 +350,31 @@ export class SwarmView {
     }
   }
 
-  hide() { this.group.visible = this.field.visible = false }
+  hide() { this.group.visible = this.field.visible = this.quarry.group.visible = false }
 
-  /** `days` is how much time passes in a second. */
-  update(stage: Stage, world: World, days: number, dt: number) {
+  update(stage: Stage, world: World, dots: number, dt: number) {
     const { uniforms: u, group } = this, { rig, headset } = stage, { ut, climb } = world, { ship } = rig
-    const sun = stage.get('sun'), earth = stage.get('earth'), bands = bandsAt(ut)
+    const sun = stage.get('sun'), earth = stage.get('earth'), bands = climb?.bands(ut) ?? []
     group.visible = !!climb && world.get('sun').exists && bands.some((b) => b.half)
     this.field.visible = false
+    this.quarry.group.visible = !!climb && world.get('sun').exists
+    if (this.quarry.group.visible) this.quarry.update(stage, world, climb!.coverage(ut) / FULL, dots, dt)
     if (!group.visible) return
     group.position.copy(sun.rel)
     const size = stage.scale.distance(body('sun'), RADIUS)
     group.scale.setScalar(size)
-    const share = u.uCover.value = coverage(ut) / FULL
+    const share = u.uCover.value = climb!.coverage(ut) / FULL
     u.uTime.value += dt
-    // Like a long exposure, fast years smear the panels along their bands.
-    u.uStreak.value = damp(u.uStreak.value, smoothstep(days / YEAR, 0.02, 0.2), 6, dt)
-    const turn = ut / YEAR
+    u.uHeat.value = infrared.value
+    // As fast as they really go round, but never so fast that the eye loses them.
+    this.turn += clamp((ut - this.last) / YEAR, -0.006 * dt, 0.006 * dt)
+    this.last = ut
+    const { turn } = this
     bands.forEach(({ arc, half }, k) => {
       u.uBands.value[k]!.w = half || -9
       u.uArcs.value[k]!.set(arc, euclideanModulo(-turn * PANELS, PANELS))
     })
-    const open = climb!.window && world.get('earth').exists
+    const open = climb!.choices.window && world.get('earth').exists
     v.subVectors(world.get('earth').position, world.get('sun').position).normalize()
     u.uWindow.value.set(v.x, v.y, v.z, open ? Math.cos(WINDOW) : 2)
 
@@ -383,7 +393,7 @@ export class SwarmView {
       const b = this.beam.material.uniforms, reach = earth.at.distanceTo(sun.at) / size
       this.beam.quaternion.setFromUnitVectors(up, v.subVectors(earth.at, sun.at).normalize())
       b.to!.value = reach * 1.7
-      b.strength!.value = 0.34 * smoothstep(share, 0.3, 1) * (1 - 0.8 * u.uStreak.value)
+      b.strength!.value = 0.34 * smoothstep(share, 0.3, 1)
     }
     const near = ship?.collectors
     u.uCells.value = 0

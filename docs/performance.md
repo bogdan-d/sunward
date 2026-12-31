@@ -109,7 +109,7 @@ Every beam, trail, spark and fireball is one instanced draw of up to 640 quads. 
 
 ## The Climb
 
-Measured like Nightforge above. **Without** hides the swarm and the collectors in the same frame. The heaviest flight view takes less time than plain Earth orbit.
+Measured like Nightforge above. **Without** hides the swarm and the collectors in the same frame. Of the flight views, only the one beside the ring takes longer than plain Earth orbit.
 
 | View, both eyes | Draws | Triangles | GPU | Without |
 | --- | ---: | ---: | ---: | ---: |
@@ -117,3 +117,8 @@ Measured like Nightforge above. **Without** hides the swarm and the collectors i
 | Half captured, 2086 | 122 | 131,988 | 1.52 ms | 1.32 ms |
 | Closed, 2088 | 118 | 131,888 | 1.56 ms | 1.24 ms |
 | Flying among the collectors | 32 | 156,188 | 1.17 ms | 0.61 ms |
+| Earth by night, 2047 | 112 | 138,396 | 1.48 ms | 1.43 ms |
+| The Moon, 2047 | 108 | 117,500 | 1.33 ms | 1.27 ms |
+| Mercury, 2085 | 84 | 133,732 | 1.20 ms | 1.12 ms |
+| Infrared, 2086 | 124 | 132,948 | 1.25 ms | 1.24 ms |
+| Flying beside the ring, 2048 | 54 | 370,568 | 1.66 ms | 1.38 ms |

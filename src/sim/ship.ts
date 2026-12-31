@@ -1352,6 +1352,8 @@ export class Ship {
     const { world } = this
     const sim = world.sandbox ??= new Sandbox(world)
     sim.change({ kind: 'remove', id: lost.body.id })
+    // The swarm builders could not have asked for more.
+    if (lost.body.id === 'mercury' && world.climb) world.climb = world.climb.with({ cracked: world.ut })
     world.update(world.ut, true)
     if (this.primary === lost) {
       let strongest = 0

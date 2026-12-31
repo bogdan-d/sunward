@@ -4,6 +4,7 @@ import type { State } from './world.ts'
 import type { Vessel } from './vessel.ts'
 import { LIGHT_SPEED } from './relativity.ts'
 import { airAltitude, densityAt, surfaceMotion } from './hazards.ts'
+import { ringGap } from './orbital-ring.ts'
 import { cloudRadius, oblateClouds, stormAt, variableWeather } from './weather.ts'
 
 export type Bearing = 'target' | 'wormhole' | 'event' | 'signal'
@@ -168,6 +169,9 @@ export class ArcadeFlight {
       gap = Math.min(gap, .055, ship.ice.nearest / 1000)
     }
     // Drift with the collectors around the Sun, slowly enough to see them go by.
+    // Slow down beside the ring around Earth, and turn with it.
+    const ring = ringGap(ship)
+    gap = Math.min(gap, Math.max(1.5, ring))
     const swarm = ship.collectors.gap(ship)
     if (ship.collectors.anchor && swarm < anchorGap && 'body' in this.frame) this.frame = ship.collectors.anchor
     gap = Math.min(gap, swarm)
@@ -180,6 +184,7 @@ export class ArcadeFlight {
       }
     }
     this.rotating = ground?.host === this.frame && ground.height < (ground.host.body.id === 'earth' ? 200 : 50) ||
+      ring < 200 && 'body' in this.frame && this.frame.body.id === 'earth' ||
       this.frame === ship.host && oblateClouds(ship.host) && anchorGap < ship.host.body.radius * .3
     return Math.max(0, Math.min(gap, ship.field?.nearest ?? Infinity, ship.weapons.pace))
   }

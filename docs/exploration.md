@@ -133,12 +133,15 @@ Favorites keep a list of IDs on this device. A bookmark keeps a camera pose, tim
 
 A fictional timeline in [climb.ts](../src/sim/climb.ts). Every figure follows from the date.
 
-- **Power.** 2 × 10¹³ W in 2027 and 10¹⁶ W, Sagan’s Type I, in 2047. That takes growth of 36% a year. The long-term trend is nearer 2%, which would take about 300 years. From there to the Sun’s 3.83 × 10²⁶ W by 2087 the power doubles every 14 months. Up to Type I the number shown is Sagan’s formula. Beyond it, the scale runs evenly in powers of ten to the Sun’s whole output, Kardashev’s Type II.
+- **Power.** 2 × 10¹³ W in 2027 and 10¹⁶ W, Sagan’s Type I, in 2047. That takes growth of 36% a year. The long-term trend is nearer 2%, which would take about 300 years. From there to the Sun’s 3.83 × 10²⁶ W by 2087 the power doubles every 14 months. With **Slower pace** every stage takes five times as long. Up to Type I the number shown is Sagan’s formula. Beyond it, the scale runs evenly in powers of ten to the Sun’s whole output, Kardashev’s Type II.
 - **Swarm.** Independent collectors orbit at 0.25 AU, inside Mercury’s orbit. A rigid shell would not stay centred on the Sun. Mercury’s mass is enough for about 19 kg per square metre. Giving the captured power back as heat takes 787 K on the outer face, just short of a visible glow. The faint red seen here is exaggerated.
 - **Bands.** Nine orbital bands widen until together they cover the share of the sky that is captured. New bands are drawn far wider than they would be. Neighbouring collectors move together here, while real bands would cross at high speed.
 - **Light.** Worlds beyond the swarm lose the captured share of their sunlight. The picture brightens dark scenes, as your eyes would. Earth’s gap is 10° wide, seen from the Sun, and costs 0.2% of the light. Other worlds that pass behind Earth share it.
 - **Heat.** Earth is a single reservoir with the ocean’s heat capacity, as in the experiments. It absorbs 70% of sunlight and an assumed 90% of the swarm’s infrared. Other worlds’ temperatures are not modelled.
-- **Not yet shown.** Type I on Earth, and Mercury being taken apart.
+- **Earth before Type I.** The [orbital ring](https://en.wikipedia.org/wiki/Orbital_ring) follows Paul Birch’s proposal of 1982: a cable spins inside it faster than an orbit and holds it up, so it can stand still over the ground and lifts can hang from it. Lifts, ring, power stations and beams are drawn far brighter and wider than they would be. New cities repeat the pattern of today’s night lights.
+- **Mercury.** Its mass and radius fall with the share of the swarm that is finished, down to an unused 3%. Its orbit stays as it is. Breaking it up makes the rest of the timeline 1.5 times faster. That factor is made up.
+- **Infrared.** The colours stand for brightness, not for a calibrated temperature. Collectors shine evenly on both faces, and planets are lit by the heat they receive.
+- **Fast years.** While years fly by, planets and moons that would circle or spin too fast to watch move at a calm pace. They return to their true places within seconds once time slows down or is paused.
 
 ### Timing and reconstruction limits
 

@@ -73,13 +73,19 @@ Follow Voyager 2 through all four giant-planet flybys or choose **Farewell to Pl
 
 Open **Discover → Moments → The Climb** to watch a civilisation climb the [Kardashev scale](https://en.wikipedia.org/wiki/Kardashev_scale) from today to Type II. This is an optimistic future, not a forecast.
 
-At six months per second the clock reaches Type I in 2047, when humanity uses 10¹⁶ watts. Collectors then spread around the Sun band by band until they capture almost all of its light in 2087. Their number doubles about every 14 months, so the swarm grows from 1% to complete in under eight years. Time slows down once it is finished.
+The story starts over Earth’s night in 2027, at six months per second. Cities grow together, power stations gather in orbit, and from 2033 lifts and a ring go up around the equator. In 2047 humanity uses 10¹⁶ watts, which is Type I. The view then moves out to the Sun, where collectors spread band by band until they capture almost all of its light in 2087. Their number doubles about every 14 months, so the swarm grows from 1% to complete in under eight years. Time slows down once it is finished.
 
 - **Pause, rewind or jump** to any stage. Everything follows from the date. Visit any world and the timeline goes on. **Show guide** brings you back and **Leave** returns the present-day Sun.
+- **The Moon** gains settlements too, first at its south pole. **Mercury** is dug away as the swarm grows. By the end 3% of it is left.
 - **Sun from Earth** looks at the swarm from home at its true size, 29° across in the sky.
-- **Take the helm** starts among the collectors, with mirrors 120 km apart below you and the Sun overhead. Fly along them, or through a gap to the dark side.
+- **Infrared** shows heat instead of light. Once the swarm is finished the Sun is hidden, but the swarm around it shines. Astronomers look for this glow around other stars.
 - **Daylight for Earth** keeps a gap in the swarm that follows Earth. Turn it off and Earth goes dark with the other planets.
 - **Steer heat past Earth** decides where the captured energy goes. All of it leaves the swarm again as infrared heat. Without steering, a dark Earth stays at about 34 °C and one that keeps its daylight heats to about 80 °C. With both the daylight and the heat gone, its oceans freeze within a few years.
+- **Slower pace** tells the same story over 300 years.
+
+**Take the helm** starts where you are looking. From the swarm you fly among the collectors, with mirrors 120 km apart below you and the Sun overhead. Fly along them, or through a gap to the dark side. From Earth you start beside the ring, 1,000 km up, once its first pieces are in place.
+
+Fly to Mercury and break it up with the lance or Nightforge, and the builders no longer need to dig. The swarm then grows half as fast again. The change stays when you leave the ship, and **Mend Mercury** undoes it.
 
 Throwing something in or changing a world ends the timeline and starts an ordinary experiment. See [what is modelled](docs/exploration.md#the-climb).
 

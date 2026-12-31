@@ -1,4 +1,5 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Camera, DepthTexture, FloatType, HalfFloatType, LinearFilter, Mesh, NoBlending, OrthographicCamera, Scene, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget, type WebGLRenderer } from 'three'
+import { infrared } from './infrared.ts'
 import { FILM } from './paint.ts'
 
 const VERTEX = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }'
@@ -34,7 +35,7 @@ const UP = `
 const FINISH = `
   uniform sampler2D uScene, uBloom; uniform float uGlow, uFrame; uniform vec2 uSize; uniform vec3 uLens; varying vec2 vUv;
   uniform sampler2D uDepth;
-  uniform float uDepthSign, uLensDepth, uGas;
+  uniform float uDepthSign, uLensDepth, uGas, uInfrared;
   uniform vec3 uPole;
   ${FILM}
   float bell(float x, float at, float width) { float d = (x - at) / width; return exp(-d * d); }
@@ -64,10 +65,11 @@ const FINISH = `
       }
     }
     vec3 c = (max(texture2D(uScene, uv).rgb, 0.0) + texture2D(uBloom, uv).rgb * uGlow) * (1.0 - inside) + ring;
+    vec3 warmth = heatCamera(c);
     c = film(c);
     vec2 p = (vUv - 0.5) * vec2(uSize.x / uSize.y, 1.0);
     c *= 1.0 - 0.22 * smoothstep(0.45, 1.15, length(p));
-    c = encode(c);
+    c = mix(encode(c), warmth, uInfrared);
     // a breath of grain hides banding in the dark gradients
     float grain = hash(gl_FragCoord.xy + uFrame * 7.13) + hash(gl_FragCoord.xy * 1.31 - uFrame * 3.7) - 1.0;
     gl_FragColor = vec4(c + grain * (1.1 / 255.0), 1.0);
@@ -87,7 +89,7 @@ export class Post {
   private readonly finish = material(FINISH, {
     uScene: { value: null }, uBloom: { value: null }, uGlow: { value: 0.055 }, uFrame: { value: 0 }, uSize: { value: new Vector2() },
     uLens: { value: new Vector3() }, uPole: { value: new Vector3() }, uGas: { value: 0 },
-    uDepth: { value: null }, uDepthSign: { value: 1 }, uLensDepth: { value: 0 },
+    uDepth: { value: null }, uDepthSign: { value: 1 }, uLensDepth: { value: 0 }, uInfrared: infrared,
   })
   /** a black hole, which bends the light around it: where it is, and the radius of its ring as a share of the height of the picture */
   hole: { at: Vector3; ring: number; pole: Vector3; gas: number } | null = null

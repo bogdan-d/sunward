@@ -9,6 +9,7 @@ import airGlsl from './glsl/air.glsl?raw'
 import bodyVert from './glsl/body.vert?raw'
 import cutGlsl from './glsl/cut.glsl?raw'
 import depthGlsl from './glsl/depth.glsl?raw'
+import citiesGlsl from './glsl/cities.glsl?raw'
 import earthFrag from './glsl/earth.frag?raw'
 import gasFrag from './glsl/gas.frag?raw'
 import lightGlsl from './glsl/light.glsl?raw'
@@ -65,6 +66,7 @@ export class PlanetView {
   readonly impact = new Vector4(0, 0, 0, 0)
   private readonly scar = new Vector4(0, 0, 0, 0)
   private stripped = false
+  private borrowed = false
   private readonly uniforms: Uniforms
   private first: Promise<unknown> | null = null
   private ball = ROUND
@@ -123,12 +125,16 @@ export class PlanetView {
       uClouds: { value: BLACK },
       uCloudTurn: { value: 0 },
       uCloudCover: { value: 1 },
+      uCity: { value: 0 },
+      uMined: { value: 0 },
     }
 
     const defines: Record<string, string> = {}
     if (look.reliefMap) defines.RELIEF = ''
     if (look.shape) defines.SHAPED = ''
     if (id === 'jupiter') defines.JUPITER = ''
+    if (id === 'moon') defines.CITY = ''
+    if (id === 'mercury') defines.MINED = ''
     if (air && look.shader === 'rock') defines.AIR = ''
     const veiled = QUEST && !!air
     if (veiled) defines.VEILED = ''
@@ -141,7 +147,7 @@ export class PlanetView {
     const surface = look.shader === 'earth' ? earthFrag : look.shader === 'gas' ? gasFrag : rockFrag
     const frag = surface + mantleFrag
     const needsAir = look.shader === 'earth' || 'AIR' in defines
-    this.surface = new Mesh(ROUND.at(1), paint({ uniforms: this.uniforms, defines, vertexShader: (veiled ? lightGlsl + airGlsl + scatterGlsl : '') + bodyVert, fragmentShader: noiseGlsl + lightGlsl + cutGlsl + (needsAir ? airGlsl : '') + frag }))
+    this.surface = new Mesh(ROUND.at(1), paint({ uniforms: this.uniforms, defines, vertexShader: (veiled ? lightGlsl + airGlsl + scatterGlsl : '') + bodyVert, fragmentShader: noiseGlsl + lightGlsl + cutGlsl + (needsAir ? airGlsl : '') + (id === 'earth' || id === 'moon' ? citiesGlsl : '') + frag }))
     this.surface.scale.copy(axes)
     this.group.add(this.surface)
     this.distant = new Mesh(this.surface.geometry, paint({
@@ -303,7 +309,7 @@ export class PlanetView {
   update(state: State, size: number, pixels: number, embers = 0, ring?: RingState, experiment = false, ut = 0, kelvin?: number) {
     if (!this.first) void this.load().catch(() => {})
     // At a few pixels keep the mapped colour and phase. Eclipses and experiments still need the full lighting model.
-    const simple = !experiment && pixels < 6 && !this.cut.value && !this.lighting.uniforms.uOccluderCount.value[0]
+    const simple = !experiment && pixels < 6 && !this.uniforms.uMined!.value && !this.cut.value && !this.lighting.uniforms.uOccluderCount.value[0]
     const { ice, dry, melt, steam, clouds, air } = terrain(state.body)
     const scar = state.body.scar
     if (scar) {
@@ -352,6 +358,16 @@ export class PlanetView {
       && (this.body.id !== 'earth' || (air > 0.1 && this.lighting.uniforms.uStarCount.value > 0))
   }
 
+  /** How far cities have spread, from 0 for today to 1 */
+  set city(v: number) {
+    this.uniforms.uCity!.value = v
+    // The Moon borrows Earth's towns, and only once it has any.
+    if (!v || this.body.id !== 'moon' || this.borrowed) return
+    this.borrowed = true
+    this.textures.lo('earth-night', 'grey').then((map) => { this.uniforms.uNight!.value = map }, () => { this.borrowed = false })
+  }
+  /** How much of it has been carried off, from 0 to 1 */
+  set mined(v: number) { this.uniforms.uMined!.value = v }
   set cloudCover(v: number) { this.uniforms.uCloudCover!.value = v }
   get cloudOpacity(): number { return this.uniforms.uCloudCover!.value * this.uniforms.uMoisture!.value }
   set cloudTurn(v: number) { this.uniforms.uCloudTurn!.value = v }

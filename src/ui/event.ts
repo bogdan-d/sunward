@@ -1,8 +1,8 @@
 import type { App, Viewpoint } from '../app.ts'
 import { body } from '../data/bodies.ts'
 import { MOMENTS, momentPeak } from '../data/moments.ts'
-import { coverage, kardashev, power, TODAY, TYPE_ONE, TYPE_TWO, whenCovered } from '../sim/climb.ts'
-import { dateToUt } from '../sim/clock.ts'
+import { TODAY, TYPE_ONE, TYPE_TWO, whenCovered } from '../sim/climb.ts'
+import { dateToUt, utToDate } from '../sim/clock.ts'
 import { eclipseComparison, moonChanges } from '../sim/eclipse-experiment.ts'
 import { telescopeReading } from '../sim/telescope-sky.ts'
 import { sector } from '../sim/alignment.ts'
@@ -191,15 +191,28 @@ function build(app: App, adjust?: (preset: Scenario) => void, edit?: () => void)
   }
   const { climb } = app.world
   if (moment?.scene === 'climb' && climb) {
-    actions.push(view('The swarm', 'arrival'), view('Earth', 'orbit'))
-    if (!app.stage.headset.on) actions.push(view('Sun from Earth', 'camera'))
-    actions.push(view('Solar system', 'system'), jump('Today', TODAY), jump('Type I', TYPE_ONE), jump('First bands', dateToUt(Date.UTC(2062, 0, 1))),
-      jump('1% captured', whenCovered(.01)), jump('Half captured', whenCovered(.5)), jump('Type II', TYPE_TWO),
-      { text: 'Daylight for Earth', on: climb.window, press: () => app.shelterEarth(!climb.window, climb.steered) },
-      { text: 'Steer heat past Earth', on: climb.steered, press: () => app.shelterEarth(climb.window, !climb.steered) })
-    if (app.viewpoint === 'orbit' || app.viewpoint === 'camera') description = 'What the swarm captures it must give off again as heat. '
-      + (climb.window ? 'Collectors part to let daylight through to Earth. ' : 'Collectors leave no gap for Earth, so it darkens with the other planets. ')
-      + (climb.steered ? 'They send their heat past it.' : 'Their heat reaches it like the glow of a second Sun.')
+    const { choices } = climb, { headset } = app.stage, late = climb.progress(app.world.ut) === 1, home = ['detail', 'orbit', 'partner'].includes(app.viewpoint)
+    const choice = (text: string, key: 'window' | 'steered' | 'patient'): Action => ({ text, on: choices[key], press: () => app.steerClimb({ [key]: !choices[key] }) })
+    // Go to a date, and to the place where something is going on at that time.
+    const stop = (text: string, stage: number, camera?: Viewpoint) => jump(text, climb.when(stage), true, camera)
+    actions.push(view('Earth by night', 'detail'), view('Earth by day', 'orbit'), view('The Moon', 'partner'), view('The swarm', 'arrival'))
+    if (late && !headset.on) actions.push(view('Sun from Earth', 'camera'))
+    const sun = home ? 'arrival' : undefined
+    actions.push(stop('Today', TODAY, 'detail'), stop('Type I', TYPE_ONE, 'detail'), stop('First bands', dateToUt(Date.UTC(2062, 0, 1)), sun),
+      stop('1% captured', whenCovered(.01), sun), stop('Half captured', whenCovered(.5), sun), stop('Type II', TYPE_TWO, sun))
+    if (late) actions.push(choice('Daylight for Earth', 'window'), choice('Steer heat past Earth', 'steered'),
+      { text: 'Infrared', on: app.infrared, press: () => { app.infrared = !app.infrared; app.onChange() } })
+    actions.push(choice('Slower pace', 'patient'))
+    if (choices.cracked !== undefined) actions.push({ text: 'Mend Mercury', press: () => app.steerClimb({ cracked: undefined }) })
+    const { ut } = app.world, share = climb.coverage(ut)
+    if (app.infrared && late) description = 'Heat instead of light. ' + (share > .9 ? 'The Sun is hidden, but the swarm around it shines at 510 °C.' : share ? 'Every collector shines at 510 °C, though the Sun still outshines them all.' : 'So far only the Sun and its planets show.')
+      + ' This is how astronomers look for such swarms around other stars.'
+    else if (app.viewpoint === 'partner') description = 'Settlements start at the south pole, where ice lies in craters that never see the Sun, and spread along the roads between the mines.'
+    else if (home && !late) description = 'Cities grow together and power stations gather sunlight in orbit. Lifts and then a ring go up around the equator, 1,000 km above the ground, held by a cable spinning inside it. Drawn brighter and wider than life.'
+    else if (home || app.viewpoint === 'camera') description = 'What the swarm captures it must give off again as heat. '
+      + (choices.window ? 'Collectors part to let daylight through to Earth. ' : 'Collectors leave no gap for Earth, so it darkens with the other planets. ')
+      + (choices.steered ? 'They send their heat past it.' : 'Their heat reaches it like the glow of a second Sun.')
+    else if (!climb.mercury(ut) && ut < climb.when(TYPE_TWO)) description = 'Mercury lies in pieces along its orbit, so the builders need not dig. The swarm grows half as fast again.'
   }
   if (moment?.flyby) {
     const target = body(moment.flyby).name
@@ -253,7 +266,7 @@ function build(app: App, adjust?: (preset: Scenario) => void, edit?: () => void)
   if (moment) actions.push({ text: 'Leave moment', press: () => app.dismiss() })
   return {
     title: moment?.title ?? app.scenario!.preset.name,
-    date: moment?.scene === 'climb' ? '2027–2087 · Imagined future' : moment?.scene === 'impact' ? '16–22 July 1994 UTC' : moment ? eventDate.format(new Date(moment.peak ?? moment.when)) + ' UTC' : 'Experiment',
+    date: moment?.scene === 'climb' ? '2027–' + utToDate((climb?.when(TYPE_TWO) ?? TYPE_TWO) + .1).getUTCFullYear() + ' · Imagined future' : moment?.scene === 'impact' ? '16–22 July 1994 UTC' : moment ? eventDate.format(new Date(moment.peak ?? moment.when)) + ' UTC' : 'Experiment',
     description: description ?? (blackout ? 'Try 1 minute per second. Repeat with a different offset and compare runs at the same time.' : alignment.description),
     reading: () => {
       if (app.gathering) {
@@ -294,9 +307,10 @@ function build(app: App, adjust?: (preset: Scenario) => void, edit?: () => void)
         return integer(range) + ' km from ' + planet.body.name + '’s centre'
       }
       if (moment?.scene === 'climb' && app.world.climb) {
-        const { ut } = app.world, share = 100 * coverage(ut), type = kardashev(ut)
-        return 'Type ' + (Math.floor(type * 100 + 1e-6) / 100).toFixed(2) + ' · ' + powers(power(ut)) + ' W\nSunlight captured · '
-          + (share < .001 ? 'under 0.001' : share < 1 ? share.toFixed(3) : share.toFixed(1)) + '%\nEarth · ' + Math.round(app.world.climb.earth(ut) - 273.15) + ' °C'
+        const { ut, climb } = app.world, share = 100 * climb.coverage(ut), type = climb.kardashev(ut), left = climb.mercury(ut) && climb.remains(ut)
+        return 'Type ' + (Math.floor(type * 100 + 1e-6) / 100).toFixed(2) + ' · ' + powers(climb.power(ut)) + ' W\nSunlight captured · '
+          + (!share ? 'none yet' : share < .001 ? 'under 0.001' : share < 1 ? share.toFixed(3) : share.toFixed(1)) + (share ? '%' : '') + '\nEarth · ' + Math.round(climb.earth(ut) - 273.15) + ' °C'
+          + (left === undefined ? '\nMercury · In pieces' : left < .995 ? '\nMercury · ' + Math.round(left * 100) + '% left' : '')
       }
       if (moment?.scene === 'parade') {
         const { planets, sun } = paradeAt(app.world.ut)

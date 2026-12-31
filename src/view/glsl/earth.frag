@@ -1,5 +1,4 @@
 uniform sampler2D uMap;     // land and sea, cloudless
-uniform sampler2D uNight;   // city lights
 uniform sampler2D uClouds;
 uniform sampler2D uRelief;  // slopes in red and green, open water in blue
 uniform vec2 uMapSize;
@@ -112,6 +111,17 @@ void surface() {
   float lamps = texture2D(uNight, vUv).r;
   float habitable = (1.0 - ice) * (1.0 - smoothstep(0.04, 0.48, uDry)) * smoothstep(0.1, 0.7, uAirScale) * (1.0 - uSteam);
   color += habitable * dusk * pow(lamps, 1.6) * vec3(1.0, 0.66, 0.32) * 1.9 * (1.0 - 0.85 * cloud);
+  if (uCity > 0.0) {
+    // They spread from where people live now, and only then out to sea.
+    float wide = log2(float(textureSize(uNight, 0).x) / 128.0), px = length(fwidth(vLocal));
+    float peopled = pow(textureLod(uNight, vUv, wide).r, 0.45) * 0.75 + pow(textureLod(uNight, vUv, wide - 2.5).r, 0.5) * 0.45;
+    float reach = peopled + 0.22 - 0.35 * smoothstep(0.80, 0.97, abs(vLocal.y));
+    vec3 towns = cities(vUv, vLocal, mix(reach, 0.35 * peopled + 0.06, water), px) * (1.0 - 0.5 * water);
+    // Where the lifts come down
+    float step_ = PI / 6.0, away = length(vec2(vLocal.y, mod(atan(-vLocal.z, vLocal.x) + 0.5 * step_, step_) - 0.5 * step_));
+    towns += vec3(1.1, 1.15, 1.3) * smoothstep(0.3, 0.5, uCity) * (exp(-away * 95.0) + 0.35 * exp(-away * 28.0));
+    color += habitable * dusk * towns * (1.0 - 0.8 * cloud);
+  }
   // Lift the dark-adapted view just enough to follow the ice after the last star disappears.
   if (uStarCount == 0) color += albedo * vec3(0.083, 0.125, 0.19) * (0.46 + 0.54 * mu);
   color = mix(color, white * vec3(1.0, 0.88, 0.74), uSteam * (0.16 + 0.36 * (1.0 - mu)) * uCloudCover);

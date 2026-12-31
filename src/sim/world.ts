@@ -41,6 +41,12 @@ export const TRACKS = trackData as unknown as Partial<Record<BodyId, {
   flybys: readonly { planet: BodyId; nodes: readonly Node[] }[]
 }>>
 
+/** Turns per second that are still comfortable to watch, and the pace that anything faster keeps to instead. */
+const SPIN = { most: 0.35, calm: 0.06 }, ORBIT = { most: 0.1, calm: 0.05 }
+
+/** Days that the inner planets take around the Sun. */
+const QUICK: Partial<Record<BodyId, number>> = { mercury: 87.969, venus: 224.701, earth: 365.256, mars: 686.98 }
+
 /** Pluto's small moons circle the point between Pluto and Charon, this far along the line between the two. */
 const CHARON_SHARE = body('charon').gm! / (body('pluto').gm! + body('charon').gm!)
 
@@ -66,6 +72,8 @@ export class World {
   sandbox: Sandbox | null = null
   /** when set, a civilisation surrounds the Sun as the years go by */
   climb: Climb | null = null
+  /** seconds since the last picture, to keep what is drawn calm while a civilisation climbs through the years */
+  beat = 0
   /** days since J2000, universal time */
   ut = 0
   private settled = false
@@ -92,21 +100,34 @@ export class World {
         s.exists = this.sandbox.position(id, s.position)
         if (!s.exists) continue
         s.body = this.sandbox.find(id)!
-      } else s.body = body(id)
+      } else s.body = id === 'mercury' && this.climb?.mercury(ut) || body(id)
       const { parent, kind, day } = s.body
       if (parent && !this.sandbox) {
-        s.lag = holdBack(s.lag, step, id === 'moon' ? day! : fixedOrbits.get(id)!.period)
+        const period = id === 'moon' ? day! : fixedOrbits.get(id)!.period
+        s.lag = holdBack(s.lag, step, period, this.most(step, period, ORBIT))
         moonPosition(id, before(s.lag), s.position).add(this.get(parent).position)
         s.exists = this.get(parent).exists
       } else if (!this.sandbox) {
         s.exists = kind !== 'guest' && (kind !== 'craft' || now.tt >= TRACKS[id]!.path[0]![0])
         s.passing = TRACKS[id] ? flyby(id, now.tt) : null
-        if (kind !== 'guest') truePosition(id, now, s.position)
+        const year = this.climb && QUICK[id]
+        s.lag = year ? holdBack(s.lag, step, year, this.most(step, year, ORBIT)) : 0
+        if (id === 'mercury' && this.climb) s.exists = !!this.climb.mercury(ut)
+        if (kind !== 'guest') truePosition(id, before(s.lag), s.position)
       }
-      s.turnLag = day ? holdBack(s.turnLag, step, Math.abs(day)) : 0
+      s.turnLag = day ? holdBack(s.turnLag, step, Math.abs(day), this.most(step, Math.abs(day), SPIN)) : 0
       if (s.lag || s.turnLag) this.settled = false
       World.orient(s, before(s.turnLag), this.sandbox?.spinSince(id), parent && this.get(parent).position)
     }
+  }
+
+  /**
+   * How much of a turn anything may make until the next picture. For someone watching decades go by, a planet that spins several
+   * times a second is as bad as one that flickers, so past that it turns at so many turns a second instead.
+   */
+  private most(step: number, period: number, { calm, most }: typeof SPIN) {
+    if (!this.climb || !this.beat) return MAX_TURN
+    return Math.min(MAX_TURN, (Math.abs(step) > most * this.beat * period ? calm : most * 1.2) * this.beat)
   }
 
   /** Also used at the physical instant of impact, independent of any display lag. */
@@ -371,10 +392,16 @@ const MAX_TURN = 1 / 48
  * position. Motions that would alias go at a watchable pace instead and fall behind. The debt is kept
  * modulo one turn and paid back as soon as time slows down.
  */
-function holdBack(lag: number, step: number, period: number): number {
+function holdBack(lag: number, step: number, period: number, share = MAX_TURN): number {
   if (step === Infinity) return 0
-  const most = period * MAX_TURN
-  if (Math.abs(step) > most) lag += step - Math.sign(step) * most
-  else lag -= Math.sign(lag) * Math.min(Math.abs(lag), most - Math.abs(step))
+  const most = period * share
+  if (Math.abs(step) > most) {
+    lag += step - Math.sign(step) * most
+    // The Moon never repeats a turn exactly, so taking off whole ones would shake it while someone watches decades go by.
+    if (share !== MAX_TURN) return lag
+  } else {
+    lag -= period * Math.round(lag / period)
+    lag -= Math.sign(lag) * Math.min(Math.abs(lag), most - Math.abs(step))
+  }
   return lag - period * Math.round(lag / period)
 }

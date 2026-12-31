@@ -1,5 +1,5 @@
 import { MathUtils, Vector3 } from 'three'
-import { body } from '../data/bodies.ts'
+import { body, type Body } from '../data/bodies.ts'
 import { SIGMA } from './accretion.ts'
 import { dateToUt } from './clock.ts'
 import { evolve, reservoir, type Heat } from './thermal.ts'
@@ -100,8 +100,8 @@ export function bandsAt(ut: number): Band[] {
 }
 
 /** Is there a band in this direction from the Sun, or within a small angle of it? A negative angle asks for that much more around it. */
-export function banded(ut: number, direction: Vector3, margin = 0) {
-  return bandsAt(ut).some(({ arc, half }, k) => {
+export function banded(bands: readonly Band[], direction: Vector3, margin = 0) {
+  return bands.some(({ arc, half }, k) => {
     if (!half || Math.abs(direction.dot(POLES[k]!)) >= half + margin) return false
     if (arc === 1) return true
     const turn = MathUtils.euclideanModulo(Math.atan2(direction.dot(AXES[k]![1]), direction.dot(AXES[k]![0])) / (2 * Math.PI), 1), more = margin / (2 * Math.PI)
@@ -115,22 +115,99 @@ export function banded(ut: number, direction: Vector3, margin = 0) {
 const INFRARED = 0.9 / 0.7
 const COOLING_FROM = newYear(2070), STEP = 0.05 * YEAR
 
-/** The timeline and the two choices about Earth. Everything follows from the date, so time can run either way. */
+/** How many times longer the climb takes at the slower pace, and how much faster it goes with Mercury already in pieces. */
+const PATIENCE = 5, HASTE = 1.5
+/** Share of Mercury that is of no use, or too deep in the end. */
+const DREGS = 0.03
+const MERCURY = body('mercury')
+
+export interface Choices {
+  /** leave a gap that follows Earth, so that daylight still reaches it */
+  window: boolean
+  /**
+   * What the swarm captures it must radiate again as infrared. Send that past Earth, or else Earth receives as much heat as ever,
+   * and twice as much with its daylight.
+   */
+  steered: boolean
+  /** take three centuries instead of sixty years */
+  patient: boolean
+  /** when a lance broke Mercury up, if one did */
+  cracked?: number
+}
+
+/** The timeline and the choices made about it. Everything follows from the date, so time can run either way. */
 export class Climb {
+  readonly choices: Readonly<Choices>
   /** kelvin of Earth every `STEP` days */
   private heat?: number[]
+  private mined?: Body
 
-  /**
-   * `window` leaves a gap that follows Earth, so that daylight still reaches it. What the swarm captures it must radiate again as
-   * infrared. `steered` sends that past Earth. Otherwise Earth receives as much heat as ever, or twice as much with its daylight.
-   */
-  constructor(readonly window = true, readonly steered = true) {}
+  constructor(choices: Partial<Choices> = {}) { this.choices = { window: true, steered: true, patient: false, ...choices } }
+
+  /** The same story with other choices. At another pace, Mercury still breaks at the same point in it. */
+  with(choices: Partial<Choices>) {
+    const { cracked } = this.choices, next = { ...this.choices, ...choices }
+    if (cracked !== undefined && !('cracked' in choices) && next.patient !== this.choices.patient)
+      next.cracked = new Climb({ ...next, cracked: undefined }).when(this.stage(cracked))
+    return new Climb(next)
+  }
+
+  /** The builders only gain from the pieces once there are any builders. */
+  private get relieved() {
+    const { cracked } = this.choices
+    return cracked === undefined ? undefined : Math.max(cracked, TODAY)
+  }
+
+  /** Where a date falls on the timeline of sixty years that the rest of this file describes. */
+  stage(ut: number) {
+    const { patient } = this.choices, { relieved: cracked } = this, pace = patient ? PATIENCE : 1
+    const at = (t: number) => t < TODAY ? t : TODAY + (t - TODAY) / pace
+    return cracked !== undefined && ut > cracked ? at(cracked) + HASTE * (at(ut) - at(cracked)) : at(ut)
+  }
+
+  /** The date at which a stage is reached. */
+  when(stage: number) {
+    const { patient } = this.choices, { relieved: cracked } = this, pace = patient ? PATIENCE : 1
+    const early = stage < TODAY ? stage : TODAY + (stage - TODAY) * pace
+    return cracked !== undefined && early > cracked ? cracked + (early - cracked) / HASTE : early
+  }
+
+  power(ut: number) { return power(this.stage(ut)) }
+  kardashev(ut: number) { return kardashev(this.stage(ut)) }
+  coverage(ut: number) { return coverage(this.stage(ut)) }
+  bands(ut: number) { return bandsAt(this.stage(ut)) }
+
+  /** How far Earth and the Moon have come towards Type I, from 0 to 1. */
+  progress(ut: number) {
+    const p = years(this.stage(ut), TODAY) / years(TYPE_ONE, TODAY)
+    return p > 1 - 1e-9 ? 1 : Math.max(0, p)
+  }
+
+  /** The ring around Earth: how much of the circle is laid, how far its lifts reach down, and how many power stations shine. */
+  orbital(ut: number) {
+    const p = this.progress(ut)
+    return { lifts: smoothstep(p, 0.28, 0.5), arc: clamp((p - 0.4) / 0.45, 0, 1), stations: smoothstep(p, 0.12, 1) }
+  }
+
+  /** Mercury with what is left of it, or nothing once it is in pieces. */
+  mercury(ut: number): Body | undefined {
+    const { cracked } = this.choices
+    if (cracked !== undefined && ut >= cracked) return
+    const left = this.remains(ut)
+    if (left > 0.9999) return MERCURY
+    // The same object as long as the change is too small to see, because the views compare them.
+    if (!this.mined || Math.abs(this.mined.gm! / MERCURY.gm! - left) > 2e-4) this.mined = { ...MERCURY, gm: MERCURY.gm! * left, radius: MERCURY.radius * Math.cbrt(left) }
+    return this.mined
+  }
+
+  /** Share of Mercury that has not been built into collectors yet. */
+  remains(ut: number) { return 1 - (1 - DREGS) * this.coverage(ut) / FULL }
 
   /** Are there collectors in this direction from the Sun, or within a small angle of it? See `banded`. */
   covers(world: World, direction: Vector3, margin = 0) {
-    if (!banded(world.ut, direction, margin)) return false
+    if (!banded(this.bands(world.ut), direction, margin)) return false
     const earth = world.get('earth')
-    if (!this.window || !earth.exists) return true
+    if (!this.choices.window || !earth.exists) return true
     return to.subVectors(earth.position, world.get('sun').position).angleTo(direction) > WINDOW - margin
   }
 
@@ -141,8 +218,8 @@ export class Climb {
   irradiance(world: World, position: Vector3) {
     const light = this.transmission(world, position), sun = world.get('sun'), earth = world.get('earth')
     if (!sun.exists || from.subVectors(position, sun.position).length() < RADIUS) return light
-    const spared = this.steered && earth.exists && to.subVectors(earth.position, sun.position).angleTo(from) < WINDOW
-    return light + (spared ? 0 : coverage(world.ut))
+    const spared = this.choices.steered && earth.exists && to.subVectors(earth.position, sun.position).angleTo(from) < WINDOW
+    return light + (spared ? 0 : this.coverage(world.ut))
   }
 
   /** Share of the sunlight that gets through to a place, km from the Sun. */
@@ -151,24 +228,25 @@ export class Climb {
     if (!sun.exists) return 1
     const range = from.subVectors(position, sun.position).length()
     if (range < RADIUS - DEPTH) return 1
-    let shade = coverage(world.ut) * smoothstep(range, RADIUS - DEPTH, RADIUS + DEPTH)
+    let shade = this.coverage(world.ut) * smoothstep(range, RADIUS - DEPTH, RADIUS + DEPTH)
     const earth = world.get('earth')
-    if (shade && this.window && earth.exists) shade *= 1 - smoothstep(from.dot(to.subVectors(earth.position, sun.position).normalize()) / range, OUTER, INNER)
+    if (shade && this.choices.window && earth.exists) shade *= 1 - smoothstep(from.dot(to.subVectors(earth.position, sun.position).normalize()) / range, OUTER, INNER)
     return 1 - shade
   }
 
   /** Mean temperature of Earth, kelvin. Its oceans take years to cool. */
   earth(ut: number) {
     this.heat ??= this.history()
-    const at = clamp((ut - COOLING_FROM) / STEP, 0, this.heat.length - 1), i = Math.floor(at)
+    const at = clamp((ut - this.when(COOLING_FROM)) / STEP, 0, this.heat.length - 1), i = Math.floor(at)
     return MathUtils.lerp(this.heat[i]!, this.heat[Math.min(i + 1, this.heat.length - 1)]!, at - i)
   }
 
   private history() {
     const earth: Heat = { ...reservoir(body('earth'))!, kelvin: 288.15 }, out = [earth.kelvin]
-    for (let ut = COOLING_FROM; ut < TYPE_TWO + 60 * YEAR; ut += STEP) {
-      const share = coverage(ut + STEP / 2)
-      evolve(earth, SOLAR_FLUX * ((this.window ? 1 : 1 - share) + (this.steered ? 0 : share * INFRARED)), STEP * 86400)
+    const { window, steered } = this.choices, end = this.when(TYPE_TWO) + 60 * YEAR
+    for (let ut = this.when(COOLING_FROM); ut < end; ut += STEP) {
+      const share = this.coverage(ut + STEP / 2)
+      evolve(earth, SOLAR_FLUX * ((window ? 1 : 1 - share) + (steered ? 0 : share * INFRARED)), STEP * 86400)
       out.push(earth.kelvin)
     }
     return out

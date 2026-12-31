@@ -190,13 +190,17 @@ export function label(app: App, configure: (preset: Scenario) => void, change: (
     // speeds are relative to whatever is at the centre
     if (b.id !== 'sun' && !b.parent) row('Speed', () => `${number(app.world.velocity(b.id).length())} km/s`)
     if (b.kind !== 'craft') {
-      const across = 2 * b.radius, earths = b.radius / body('earth').radius
-      row('Across', `${distance(across)}${b.id !== 'earth' && earths > 0.095 ? `, ${ofEarth(earths)}` : ''}`)
+      const across = () => {
+        const { radius } = state.body, earths = radius / body('earth').radius
+        return `${distance(2 * radius)}${b.id !== 'earth' && earths > 0.095 ? `, ${ofEarth(earths)}` : ''}`
+      }
+      row('Across', app.world.climb ? across : across())
     }
     if (f.day && !b.parent) row('One day', duration(f.day * 3600))
     const period = b.kind !== 'craft' && ((!app.world.sandbox && f.year) || app.world.orbit(b.id)?.period)
     if (period && Number.isFinite(period)) row(b.parent ? 'One orbit' : 'One year', duration(period * 86400))
-    if (f.gravity) row('Gravity', b.id === 'earth' ? '9.8 m/s²' : ofEarth(f.gravity / 9.8))
+    if (b.id === 'mercury' && app.world.climb) row('Gravity', () => ofEarth(1000 * state.body.gm! / state.body.radius ** 2 / 9.8))
+    else if (f.gravity) row('Gravity', b.id === 'earth' ? '9.8 m/s²' : ofEarth(f.gravity / 9.8))
     if (b.id === 'earth' && app.world.climb) row('Temperature', () => app.world.climb ? `${Math.round(app.world.climb.earth(app.world.ut) - 273.15)} °C on average` : '—')
     else if (f.temperature) row(b.id === 'sun' ? 'Surface' : 'Temperature', temperature(f.temperature))
     if (f.moons) row('Moons', f.moons === 1 ? '1' : `${f.moons} known`)

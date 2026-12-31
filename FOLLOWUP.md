@@ -70,9 +70,9 @@ Track field instruments and sample analysis in [Phase 15](docs/adventures.md#pha
 See [The Climb](README.md#the-climb).
 
 - [x] Run a timeline from today to Type II. Surround the Sun with a swarm to fly through, dim the planets and choose what happens to Earth.
-- [ ] On Quest 3, check that the closed swarm and a flight among the collectors hold 72 fps, and that the fast years are comfortable to watch.
-- [ ] Show Type I on Earth from 2027, with spreading lights, an orbital ring and lights on the Moon. Open the timeline in 2027 instead of 2046.
-- [ ] Take Mercury apart as the swarm grows. Add an infrared view, a slower pace over centuries and a link to Nightforge.
+- [ ] On Quest 3, check that the closed swarm and a flight among the collectors or beside Earth’s ring hold 72 fps, and that the fast years are comfortable to watch.
+- [x] Show Type I on Earth from 2027, with spreading lights, an orbital ring to fly beside and lights on the Moon.
+- [x] Take Mercury apart as the swarm grows. Add an infrared view, a slower pace over centuries, and let the lance or Nightforge break Mercury up to speed things along.
 - [ ] Show Type III as a wave of dimming stars across the galaxy encounter.
 
 ## Physics and missions

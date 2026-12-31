@@ -563,9 +563,9 @@ export class Rig {
   }
 
   /** Stand between the Sun and a body, a little to one side, where shadows falling on it can be seen. */
-  sunward(id: BodyId, radii = 4.1): Shot {
+  sunward(id: BodyId, radii = 4.1, aside = 0.16): Shot {
     const sun = this.world.get(id).position.clone().negate().normalize()
-    return { yaw: Math.atan2(sun.x, sun.z) + 0.16, pitch: clamp(Math.asin(sun.y) + 0.12, -MAX_PITCH, MAX_PITCH), reach: this.scale.radius(this.world.get(id).body) * radii * this.roomFor(id) }
+    return { yaw: Math.atan2(sun.x, sun.z) + aside, pitch: clamp(Math.asin(sun.y) + 0.12, -MAX_PITCH, MAX_PITCH), reach: this.scale.radius(this.world.get(id).body) * radii * this.roomFor(id) }
   }
 
   // --- every frame ---

@@ -128,7 +128,10 @@ export class Sandbox {
     this.solarNorth.applyQuaternion(world.get('sun').spin)
     // The picture can lag at high speed. Start every body at the same physical instant.
     const exact = world.states.some((s) => s.lag) ? new World() : world
-    if (exact !== world) exact.update(this.ut, true)
+    if (exact !== world) {
+      exact.climb = world.climb
+      exact.update(this.ut, true)
+    }
     if (planets) {
       this.masses.push(...planetSystems(exact, planets))
       this.model = 'Fine Newtonian'
@@ -136,7 +139,8 @@ export class Sandbox {
     } else for (const b of BODIES) {
       const state = exact.get(b.id)
       if (!state.exists || formation && b.id !== 'sun') continue
-      this.masses.push({ ...b, gm: b.gm ?? 0, p: state.position.clone(), v: exact.velocity(b.id) })
+      const mined = b.id === 'mercury' && world.climb?.mercury(this.ut)
+      this.masses.push({ ...(mined || b), gm: (mined || b).gm ?? 0, p: state.position.clone(), v: exact.velocity(b.id) })
     }
     if (formation) for (const m of embryos(formation)) {
       this.masses.push(m)

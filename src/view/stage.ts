@@ -3,7 +3,7 @@ import { AmbientLight, DirectionalLight, LinearSRGBColorSpace, LineSegments, Mat
 import { BODIES, body, type Body, type BodyId } from '../data/bodies.ts'
 import { LOOKS } from '../data/looks.ts'
 import { isHole, templateOf } from '../sim/experiment.ts'
-import { coverage, RADIUS } from '../sim/climb.ts'
+import { RADIUS } from '../sim/climb.ts'
 import { AU, TRACKS, type World } from '../sim/world.ts'
 import { shellCentre } from '../sim/supernova.ts'
 import { Accretion } from './accretion.ts'
@@ -22,6 +22,7 @@ import { Headset } from './headset.ts'
 import type { EncounterView } from './encounters/index.ts'
 import type { ForgeView } from './nightforge.ts'
 import type { SwarmView } from './swarm.ts'
+import type { OrbitalRing } from './orbital-ring.ts'
 import type { Starship } from './starship.ts'
 import { hole } from './hole.ts'
 import { LiveImpact } from './impact.ts'
@@ -73,8 +74,6 @@ export interface Show {
   clouds: boolean
 }
 
-/** Days the quick planets take around the Sun. */
-const YEARS: Partial<Record<BodyId, number>> = { mercury: 88, venus: 225, earth: 365, mars: 687 }
 /** How brightly the Sun lights a spacecraft. */
 const LAMP = 4.2
 const VIGOUR: Partial<Record<BodyId, number>> = { halley: 1, encke: 0.42, halebopp: 1.9, atlas: 0.7, straycomet: 1.3 }
@@ -161,8 +160,7 @@ export class Stage {
   private fitting = false
   private collectors?: SwarmView
   private building = false
-  /** how many days go by in a second, and at which date that was last counted */
-  private pace = { days: 0, ut: 0 }
+  private ring?: OrbitalRing
   private frame = 0
   private cover = 1
 
@@ -395,9 +393,6 @@ export class Stage {
   update(dt: number) {
     this.time.value += dt
     this.textures.tick()
-    // A jump to another date is no rush of years.
-    if (dt) this.pace.days = damp(this.pace.days, Math.min(400, Math.abs(this.world.ut - this.pace.ut) / dt), 8, dt)
-    this.pace.ut = this.world.ut
     const { rig, headset, encounter } = this, { ship } = rig
     if (!encounter) this.place()
     const seat = encounter ? 'survey' : ship?.driving ? ship.driving.chase ? 'chase' : 'driver'
@@ -571,7 +566,6 @@ export class Stage {
       if (d.body.kind === 'guest') this.syncGuest(d.body.id, state.exists ? d.body : undefined)
     }
     for (const d of this.drawn) place(d)
-    for (const d of this.drawn) d.size *= 1 - 0.9999 * this.blur(d.body)
     if (this.world.sandbox && this.scale.realism < 1) {
       // Changing the Moon's host in the middle of a pass must not move either body onscreen.
       // Use Earth's distance scale for the entire encounter, fading back to the solar view far away.
@@ -641,14 +635,6 @@ export class Stage {
       this.get(this.world.sandbox!.holeId!).at.copy(tide.radial).multiplyScalar(-this.get('sun').size * (1 - smoothstep(tide.hours, 0, 0.75)))
   }
 
-  /** As years rush by, planets that go around the Sun many times a second blur into their orbits, as in a long exposure. */
-  private blur(b: Body): number {
-    if (!this.world.climb || this.rig.ship || this.rig.roam || this.rig.telescope) return 0
-    const planet = b.parent ? body(b.parent) : b
-    if (planet.kind !== 'planet' || planet.id === (this.get(this.rig.focus).body.parent ?? this.rig.focus)) return 0
-    return smoothstep(this.pace.days / (YEARS[planet.id] ?? Infinity), 0.25, 0.6)
-  }
-
   private project() {
     const { camera, eye } = this, { target } = this.rig
     const perRadian = this.height / (2 * Math.tan((camera.fov * Math.PI) / 360))
@@ -658,7 +644,7 @@ export class Stage {
       const range = V.subVectors(d.rel, eye).length()
       d.pixels = (d.size / Math.sqrt(Math.max(range * range - d.size * d.size, 1e-30))) * perRadian
       V.copy(d.rel).applyMatrix4(camera.matrixWorldInverse)
-      d.visible = V.z < 0 && this.exists(d) && this.blur(d.body) < 0.5
+      d.visible = V.z < 0 && this.exists(d)
       V.applyMatrix4(camera.projectionMatrix)
       d.x = (V.x * 0.5 + 0.5) * this.width
       d.y = (0.5 - V.y * 0.5) * this.height
@@ -690,7 +676,7 @@ export class Stage {
       if (V.lengthSq() - along * along < o.size * o.size) return true
     }
     // A nearly finished swarm hides what is behind it, and inside it.
-    if (!this.world.climb || coverage(this.world.ut) < 0.7 || !this.world.get('sun').exists) return false
+    if (!this.world.climb || this.world.climb.coverage(this.world.ut) < 0.7 || !this.world.get('sun').exists) return false
     const size = this.scale.distance(body('sun'), RADIUS), centre = V.subVectors(this.get('sun').rel, eye), along = centre.dot(dir)
     if (centre.length() < size || along <= 0) return false
     const inside = size * size - (centre.lengthSq() - along * along)
@@ -786,6 +772,8 @@ export class Stage {
     this.updateForge(dt)
     this.updateSwarm(dt)
     const earth = this.planets.get('earth')!
+    earth.city = this.planets.get('moon')!.city = world.climb?.progress(world.ut) ?? 0
+    this.planets.get('mercury')!.mined = world.climb ? 1 - world.climb.remains(world.ut) : 0
     earth.cloudTurn = (this.time.value * 0.00006) % 1
     earth.cloudCover = this.cover = damp(this.cover, show.clouds ? 1 : 0, 4, dt)
     if (rig.ship) this.vessel?.landscape.update(rig, rig.ship.ground ? this.planets.get(rig.ship.ground.host.body.id) : undefined, dt, show.clouds)
@@ -853,8 +841,6 @@ export class Stage {
         // a line that passes its body by would only confuse; those of spacecraft go astray with them
         if (kind === 'craft' ? world.sandbox : d.astray) want = 0
         if (this.gathering && kind !== 'planet') want = 0
-        const blur = this.blur(d.body)
-        want *= kind === 'planet' ? 1 + blur : 1 - blur
       }
       if (!want && !p?.mesh.visible) continue
       p ??= this.addPath(id)
@@ -865,7 +851,7 @@ export class Stage {
       p.update(world, tt, this.scale, offset, d.rel, d.size, (id === this.hovered ? 2.4 : 1.5) * this.pixelScale.value, overview, companion?.body.id)
     }
 
-    const daylight = world.climb ? (1 - coverage(world.ut)) ** 0.22 : 1
+    const daylight = world.climb ? (1 - world.climb.coverage(world.ut)) ** 0.22 : 1
     this.belts.opacity.value = damp(this.belts.opacity.value, show.asteroids && !this.gathering ? (0.10 + 0.90 * smoothstep(width, 10, 110)) * daylight : 0, 5, dt)
     this.belts.update(tt, world.sandbox)
     if (obscured) {
@@ -896,7 +882,6 @@ export class Stage {
       s *= 1 - smoothstep(d.pixels, 0.9, 2.6)
       if (parent) s *= smoothstep(Math.hypot(d.x - this.get(parent).x, d.y - this.get(parent).y) - this.get(parent).pixels, 5, 22)
       if (!this.exists(d) || this.concealed === id) s = 0
-      s *= 1 - this.blur(d.body)
       this.markers.set(id, d.rel, id === this.hovered ? s * 1.5 : s)
     }
     this.markers.flush()
@@ -1019,18 +1004,24 @@ export class Stage {
 
   /** The swarm around the Sun, on its way as soon as the timeline is opened. */
   private updateSwarm(dt: number) {
-    if (!this.world.climb) return this.collectors?.hide()
-    if (this.collectors) return this.collectors.update(this, this.world, this.pace.days, dt)
+    if (!this.world.climb) {
+      this.collectors?.hide()
+      if (this.ring) this.ring.group.visible = false
+      return
+    }
+    this.ring?.update(this, this.world, dt)
+    if (this.collectors) return this.collectors.update(this, this.world, this.pixelScale.value, dt)
     if (this.building) return
     this.building = true
-    void import('./swarm.ts').then(async ({ SwarmView }) => {
-      const view = new SwarmView()
-      for (const part of [view.group, view.field]) this.blending(part, this.headset.on)
+    void Promise.all([import('./swarm.ts'), import('./orbital-ring.ts')]).then(async ([{ SwarmView }, { OrbitalRing }]) => {
+      const view = new SwarmView(), ring = new OrbitalRing(), parts = [view.group, view.field, view.quarry.group, ring.group]
+      for (const part of parts) this.blending(part, this.headset.on)
       this.headset.pace.excuse(4)
-      await Promise.all([this.prepareModel(view.group), this.prepareModel(view.field)])
-      for (const part of [view.group, view.field]) this.blending(part, this.headset.on)
+      await Promise.all(parts.map((part) => this.prepareModel(part)))
+      for (const part of parts) this.blending(part, this.headset.on) // the headset may have gone on in the meantime
       this.collectors = view
-      this.scene.add(view.group, view.field)
+      this.ring = ring
+      this.scene.add(...parts)
     }).catch(() => { this.building = false })
   }
 

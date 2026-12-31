@@ -1,4 +1,5 @@
 import { AdditiveBlending, InstancedMesh, Line, Mesh, Points, type Object3D, CustomBlending, OneFactor, OneMinusDstColorFactor, ShaderMaterial, type IUniform, type Material, type ShaderMaterialParameters } from 'three'
+import { infrared } from './infrared.ts'
 import { noiseUniforms } from './noise.ts'
 
 /**
@@ -15,6 +16,11 @@ export const FILM = `
     float peak = max(c.r, max(c.g, c.b));
     c = mix(c, vec3(peak), smoothstep(1.5, 14.0, peak) * 0.55) * 0.86;
     return clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0);
+  }
+  // The colours of a heat camera: black, violet, red, yellow and white.
+  vec3 heatCamera(vec3 c) {
+    float p = clamp(log2(1.0 + 9.0 * dot(c, vec3(0.35, 0.40, 0.25))) / 4.4, 0.0, 1.0);
+    return vec3(smoothstep(0.06, 0.60, p), smoothstep(0.42, 0.95, p), 0.62 * smoothstep(0.0, 0.26, p) * (1.0 - smoothstep(0.32, 0.62, p)) + smoothstep(0.80, 1.0, p));
   }
   vec3 encode(vec3 c) { return mix(c * 12.92, 1.055 * pow(max(c, 1e-5), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }`
 
@@ -38,7 +44,7 @@ const developed = (fragment: string, blending?: ShaderMaterialParameters['blendi
   #define main picture
   ${fragment}
   #undef main
-  uniform float uExposure;
+  uniform float uExposure, uInfrared;
   uniform bool uRoom;
   ${FILM}
   void main() {
@@ -47,7 +53,12 @@ const developed = (fragment: string, blending?: ShaderMaterialParameters['blendi
     // a breath of grain hides banding in the dark gradients
     float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
     vec3 light = gl_FragColor.rgb * uExposure, shown = encode(film(light));
+    float own = gl_FragColor.a;
     ${blending === CustomBlending ? VEIL : ''}
+    if (uInfrared > 0.0) {
+      shown = mix(shown, heatCamera(light), uInfrared);
+      gl_FragColor.a = mix(gl_FragColor.a, own, uInfrared);
+    }
     gl_FragColor.rgb = shown + grain / 255.0;
     ${blending === CustomBlending ? `if (uRoom) gl_FragColor.a = max(gl_FragColor.a, ${ALPHA});` : ''}
     ${blending === AdditiveBlending ? `gl_FragColor.a = ${ALPHA};` : ''}
@@ -56,12 +67,13 @@ const developed = (fragment: string, blending?: ShaderMaterialParameters['blendi
 /** The same for one of three's own materials. */
 export const develops: Material['onBeforeCompile'] = (shader) => {
   shader.uniforms.uExposure = exposure
+  shader.uniforms.uInfrared = infrared
   shader.fragmentShader = developed(shader.fragmentShader)
 }
 
 /** A material for something in the scene. */
 export const paint = ({ uniforms, fragmentShader, ...rest }: ShaderMaterialParameters & { fragmentShader: string }) =>
-  new ShaderMaterial({ ...rest, uniforms: { ...uniforms, ...noiseUniforms, uExposure: exposure, uRoom: room }, fragmentShader: developed(fragmentShader, rest.blending) })
+  new ShaderMaterial({ ...rest, uniforms: { ...uniforms, ...noiseUniforms, uExposure: exposure, uInfrared: infrared, uRoom: room }, fragmentShader: developed(fragmentShader, rest.blending) })
 
 /** For things that only add light. */
 export const additive = { blending: AdditiveBlending, depthWrite: false, transparent: true } as const

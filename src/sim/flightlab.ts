@@ -38,7 +38,9 @@ export class FlightLab {
   private readonly climb: World['climb']
 
   constructor(private readonly ship: Ship, readonly origin: { home: BodyId; start: number; frame?: Frame }) {
-    this.climb = ship.world.climb
+    const { climb } = ship.world, { cracked } = climb?.choices ?? {}
+    // A flight can be loaded after it broke Mercury up. Its departure was before that.
+    this.climb = climb && cracked !== undefined && cracked > origin.start ? climb.with({ cracked: undefined }) : climb
   }
 
   get solarMasses() { return masses[this.mass]! }

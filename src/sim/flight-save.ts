@@ -79,7 +79,7 @@ export function saveFlight(ship: Ship) {
     headlights, landingLights, rotationAssist, external, finiteFuel, rockets } = ship
   return {
     version: 1, saved: Date.now(), title: ship.name + ' · ' + ship.reference.body.name,
-    ut: world.ut, climb: world.climb && { window: world.climb.window, steered: world.climb.steered }, frame: world.sandbox?.snapshot(), origin: ship.lab.origin, exploration: exploration(ship),
+    ut: world.ut, climb: world.climb?.choices, frame: world.sandbox?.snapshot(), origin: ship.lab.origin, exploration: exploration(ship),
     wormhole: ship.wormhole?.snapshot(),
     ...pose(ship), target: ship.target.body.id, pinned: ship.pinned?.body.id,
     angular: ship.angular.toArray(), hold: ship.holdOffset.toArray(), clearance: ship.clearance,
@@ -193,7 +193,10 @@ export function readFlight(raw: unknown) {
   check(isBodyId(origin.home) && isBodyId(data.host) && isBodyId(data.target) && [1, 10, 100].includes(rate))
   check(['coast', 'damp', 'hold', 'orbit'].includes(assist) && bounded(power, 0, 100) && bounded(data.level, 0, 100))
   check(flags(gear, headlights, landingLights, rotationAssist, external, finiteFuel, rockets) && (!rockets || finiteFuel))
-  if (data.climb) check(flags(data.climb.window, data.climb.steered))
+  if (data.climb) {
+    const { window, steered, patient = false, cracked = EARLIEST } = data.climb
+    check(flags(window, steered, patient) && bounded(cracked, EARLIEST, LATEST))
+  }
   if (data.wormhole !== undefined) {
     const { from, near, far } = data.wormhole
     check(PORTS.includes(from) && vector(near) && unit(near) && vector(far) && unit(far))
@@ -228,7 +231,7 @@ export function resumeFlight(world: World, file: ReturnType<typeof readFlight>, 
   }
   try {
     world.sandbox = null
-    world.climb = d.climb ? new Climb(d.climb.window, d.climb.steered) : null
+    world.climb = d.climb ? new Climb(d.climb) : null
     world.update(d.ut, true)
     if (frame) {
       world.sandbox = new Sandbox(world)

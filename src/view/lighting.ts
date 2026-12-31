@@ -4,6 +4,7 @@ import { LOOKS, colorOf } from '../data/looks.ts'
 import { SOLAR_TEMPERATURE } from '../sim/thermal.ts'
 import type { World } from '../sim/world.ts'
 import { sourcesAt } from '../sim/light.ts'
+import { infrared } from './infrared.ts'
 
 const MAX_OCCLUDERS = 4
 
@@ -18,6 +19,8 @@ export function starColor(kelvin: number, out: Color) {
 // Exposure compresses the combined flux but preserves their relative brightness.
 export function lightsAt(world: World, position: Vector3) {
   const lights = sourcesAt(world, position)
+  // A swarm that hides the Sun still warms the planets, which is all a heat camera sees.
+  if (infrared.value && world.climb && !world.sandbox && lights.length) lights[0]!.intensity = MathUtils.lerp(lights[0]!.intensity, world.climb.irradiance(world, position), infrared.value ** 4)
   if ((world.sandbox || world.climb) && lights.length) {
     const total = lights[0]!.intensity + (lights[1]?.intensity ?? 0)
     const exposure = Math.min(5, total ** 0.22) / total

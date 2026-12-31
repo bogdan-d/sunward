@@ -5,7 +5,8 @@ import type { Encounter } from './data/encounters.ts'
 import { Library } from './discovery.ts'
 import { ease } from './ease.ts'
 import { Clock, dateToUt, EARLIEST, LATEST, utToDate } from './sim/clock.ts'
-import { AXES, bandsAt, Climb, POLES, RADIUS, TYPE_ONE, TYPE_TWO } from './sim/climb.ts'
+import { AXES, Climb, POLES, RADIUS, TYPE_ONE, TYPE_TWO, type Choices } from './sim/climb.ts'
+import { RING } from './sim/orbital-ring.ts'
 import { sampleAt } from './sim/history.ts'
 import { impactRecord, type ImpactRecord } from './sim/impact-record.ts'
 import { impactLaunch, type PlannedImpact, previousImpact } from './sim/impact-plan.ts'
@@ -23,6 +24,7 @@ import type { Recording } from './sim/history.ts'
 import { AU, SECONDS_PER_DAY, World } from './sim/world.ts'
 import { calm, type Rig, type Shot } from './view/camera.ts'
 import type { HeadsetMode } from './view/headset.ts'
+import { infrared } from './view/infrared.ts'
 import { Stage } from './view/stage.ts'
 import { EventViews } from './view/event-views.ts'
 import { shoemakerShot, TRAIN_EXTENT } from './view/shoemaker.ts'
@@ -34,7 +36,9 @@ export type Viewpoint = 'arrival' | 'overhead' | 'line' | 'free' | 'orbit' | 'mo
   | 'experiment' | 'detail' | 'partner'
 
 /** Years fly by until the swarm is finished. After that there are only planets to watch. */
-const climbGear = (ut: number) => ut < TYPE_TWO ? 8 : 4
+const climbGear = (climb: Climb, ut: number) => ut < climb.when(TYPE_TWO) ? 8 : 4
+/** What the guide has to say and to offer changes with these. */
+const chapter = (climb: Climb, ut: number) => (climb.progress(ut) === 1 ? 1 : 0) + (ut >= climb.when(TYPE_TWO) ? 2 : 0) + (climb.coverage(ut) > 0.9 ? 4 : 0) + (climb.mercury(ut) ? 8 : 0)
 const theClimb = MOMENTS.find((m) => m.scene === 'climb')!
 const crossing = { start: PHOBOS_TRANSIT.start - 6 / 86400, end: PHOBOS_TRANSIT.end + 4 / 86400 }
 
@@ -75,6 +79,8 @@ export class App {
   get aiming() { return this.draft?.id ?? null }
   editing = false
   slow = false
+  /** show the heat of things instead of their light, while the timeline runs */
+  infrared = false
   get history() { return this.world.sandbox?.recording ?? null }
   private lastPlan?: { history: Recording; version: number; retry: ReturnType<typeof previousImpact> }
   get impactRetry() {
@@ -298,9 +304,11 @@ export class App {
       const offset = (shadowAxis(world, moon) ?? moon.position.clone().sub(earth.position)).setLength(earth.body.radius * 2.45)
       rig.ship.arrive(earth, earth.position.clone().add(offset), world.motion('earth'))
       rig.ship.setAssist('hold')
-    } else if (moment?.scene === 'climb' && viewpoint !== 'orbit' && viewpoint !== 'camera' && bandsAt(world.ut)[0]!.half) {
+    } else if (moment?.scene === 'climb' && world.climb && (viewpoint === 'detail' || viewpoint === 'orbit') && world.climb.orbital(world.ut).arc) {
+      this.boardRing(rig.ship)
+    } else if (moment?.scene === 'climb' && ['arrival', 'free'].includes(viewpoint) && world.climb?.bands(world.ut)[0]!.half) {
       // Just on the sunny side of the first ring, drifting along with it.
-      const [across, along] = AXES[0]!, { arc } = bandsAt(world.ut)[0]!, sun = world.get('sun'), home = world.get('earth').position.clone().sub(sun.position)
+      const [across, along] = AXES[0]!, { arc } = world.climb.bands(world.ut)[0]!, sun = world.get('sun'), home = world.get('earth').position.clone().sub(sun.position)
       const place = (share: number) => across.clone().multiplyScalar(Math.cos(share * 2 * Math.PI)).addScaledVector(along, Math.sin(share * 2 * Math.PI))
       // Keep well away from the gap that follows Earth.
       const out = [0.05, 0.3, 0.55, 0.8].map((share) => place(share * arc)).sort((a, b) => b.angleTo(home) - a.angleTo(home))[0]!
@@ -353,12 +361,36 @@ export class App {
     return true
   }
 
+  /** Beside the ring around Earth, low over the night with the Sun about to rise. */
+  private boardRing(ship: NonNullable<Rig['ship']>) {
+    const { world } = this, earth = world.get('earth'), sun = earth.position.clone().negate().applyQuaternion(earth.spin.clone().invert())
+    const dawn = Math.atan2(-sun.z, sun.x) - 1.95
+    // Start where the ring is laid already, next to a lift.
+    const step = 2 * Math.PI / RING.lifts, turn = Math.round(dawn / step) * step + 0.01
+    const out = new Vector3(Math.cos(turn), 0, -Math.sin(turn)), ahead = new Vector3(-Math.sin(turn), 0, -Math.cos(turn)), north = new Vector3(0, 1, 0)
+    for (const v of [out, ahead, north]) v.applyQuaternion(earth.spin)
+    const at = earth.position.clone().addScaledVector(out, earth.body.radius + RING.altitude + 26).addScaledVector(north, 34)
+    // The ring turns once a day.
+    const velocity = world.motion('earth').addScaledVector(ahead, 2 * Math.PI / 86164 * (earth.body.radius + RING.altitude))
+    ship.arrive(earth, at, velocity, at.clone().add(ahead))
+    ship.attitude.setFromRotationMatrix(new Matrix4().lookAt(at, at.clone().addScaledVector(ahead, 10).addScaledVector(out, -2.2).addScaledVector(north, -1.6), out))
+    ship.arcade.hold()
+    ship.setAssist('hold') // for a pilot who flies without arcade controls
+  }
+
   private disembark() {
     if (!this.dock) return
     const { stage, world } = this, { rig } = stage
     world.sandbox?.dispose()
     world.sandbox = this.dock.sandbox
-    world.climb = this.dock.climb
+    // A world broken up in flight comes back, all but Mercury, which the timeline had plans for.
+    const { climb, ut, resumed } = this.dock, cracked = world.climb?.choices.cracked
+    const broken = !resumed && climb && cracked !== undefined && cracked !== climb.choices.cracked
+    world.climb = broken ? climb.with({ cracked: Math.min(cracked, ut) }) : climb
+    if (broken) {
+      const end = world.climb!.when(TYPE_TWO)
+      this.notice('Mercury lies in pieces.' + (end > ut ? ' The swarm will be finished in ' + utToDate(end).getUTCFullYear() + '.' : ''))
+    }
     world.update(this.dock.ut, true)
     stage.scale.realism = this.dock.realism
     this.moment = this.dock.moment
@@ -591,6 +623,7 @@ export class App {
     this.clock.gear = m.gear
     this.world.update(this.clock.ut, true)
     this.stage.place()
+    if (m.scene === 'climb') return this.frameEvent('detail')
     if (m.gathering) return this.frameEvent('overhead')
     if (m.eclipse || m.scene === 'sunsets') return this.frameEvent('orbit')
     if (m.scene === 'parade') return this.frameEvent('chart')
@@ -602,7 +635,7 @@ export class App {
   }
 
   /** All observers share the same clock, including while paused or reversing. */
-  frameEvent(view: Viewpoint): void {
+  frameEvent(view: Viewpoint, seconds = 0.01): void {
     const { stage, world } = this, { rig } = stage
     const moment = this.moment ?? this.origin?.moment
     if (this.ship || this.aiming || this.clock.travelling) return
@@ -690,7 +723,11 @@ export class App {
     } else if (moment?.scene === 'climb' && view === 'arrival') {
       this.wide = true
       const { on } = stage.headset, reach = stage.scale.distance(body('sun'), RADIUS)
-      rig.fly('sun', { yaw: 0.6, pitch: 0.34, reach: reach * (on ? 2.6 : 3.5 / Math.min(1, rig.camera.aspect)) }, 0.01)
+      rig.fly('sun', { yaw: 0.6, pitch: 0.34, reach: reach * (on ? 2.6 : 3.5 / Math.min(1, rig.camera.aspect)) }, seconds)
+    } else if (moment?.scene === 'climb' && (view === 'detail' || view === 'partner')) {
+      this.wide = false
+      const id = view === 'detail' ? 'earth' : 'moon'
+      rig.fly(id, { ...rig.sunward(id, view === 'detail' ? 4.3 : 3.8, 2.2), pitch: 0.24 }, seconds, true)
     } else if (view === 'orbit' || view === 'planet') {
       this.wide = false
       const focus = moment?.scene === 'climb' ? 'earth' : moment?.flyby ?? moment?.focus ?? 'earth'
@@ -719,7 +756,7 @@ export class App {
     ++this.trip
     this.clock.set(ut)
     this.clock.paused = pause
-    if (this.moment.scene === 'climb') this.clock.gear = climbGear(ut)
+    if (this.moment.scene === 'climb' && this.world.climb) this.clock.gear = climbGear(this.world.climb, ut)
     else if (!pause) this.clock.gear = this.moment.gear
     this.world.update(this.clock.ut, true)
     this.frameEvent(view)
@@ -803,7 +840,7 @@ export class App {
     const { encounter } = this
     return {
       ...this.savedView(), origin: this.origin?.view, originalShadow: this.originalShadow,
-      climb: this.world.climb && { window: this.world.climb.window, steered: this.world.climb.steered },
+      climb: this.world.climb?.choices,
       comparison: this.history?.comparison, slow: this.slow, gear: this.clock.gear, ut: this.world.ut,
       encounter: encounter && { view: encounter.view, seconds: encounter.clock.seconds, rate: encounter.clock.rate, helm: encounter.local.helm, choice: encounter.choice },
     }
@@ -838,7 +875,7 @@ export class App {
       this.originalShadow = saved.originalShadow
     } else {
       this.moment = moment ?? null
-      if (moment?.scene === 'climb') world.climb = new Climb(saved.climb?.window, saved.climb?.steered)
+      if (moment?.scene === 'climb') world.climb = new Climb(saved.climb)
       clock.set(saved.ut)
     }
     world.update(clock.ut, true)
@@ -866,14 +903,18 @@ export class App {
     this.setOut()
     this.clock.arrive()
     this.world.update(this.clock.ut, true)
-    this.clock.gear = climbGear(this.clock.ut)
+    this.clock.gear = climbGear(this.world.climb, this.clock.ut)
     this.moment = theClimb
-    this.frameEvent('arrival')
+    this.frameEvent(this.world.climb.progress(this.clock.ut) < 1 ? 'detail' : 'arrival')
   }
 
-  /** Same date, but the collectors treat Earth differently. */
-  shelterEarth(window: boolean, steered: boolean) {
-    this.world.climb = new Climb(window, steered)
+  /** Tell the same story with other choices, from the same point in it. */
+  steerClimb(choices: Partial<Choices>) {
+    const { world, clock } = this, before = world.climb
+    if (!before || clock.travelling) return
+    const next = world.climb = before.with(choices), ut = next.when(before.stage(clock.ut)), moved = Math.abs(ut - clock.ut) > 1e-6
+    if (moved) clock.set(ut)
+    world.update(clock.ut, moved || 'cracked' in choices)
     this.onChange()
   }
 
@@ -1138,6 +1179,7 @@ export class App {
     clock.set(world.ut)
     if (world.climb) {
       world.climb = null
+      world.update(world.ut, true) // with a whole Mercury
       this.notice('The Climb has ended. Experiments take place in the solar system as it is.')
     }
     this.unrealSince ??= world.ut
@@ -1228,7 +1270,7 @@ export class App {
     this.origin = undefined
     this.originalShadow = false
     this.stage.rig.twin = undefined
-    this.slow = false
+    this.slow = this.infrared = false
     this.world.climb = null
     this.world.sandbox?.dispose()
     this.world.sandbox = null
@@ -1339,6 +1381,9 @@ export class App {
   // --- every frame ---
 
   step(dt: number, beforeRender?: () => void) {
+    const { climb } = this.world, warm = this.infrared && !this.encounter && !this.ship && climb?.progress(this.world.ut) === 1
+    infrared.value = MathUtils.damp(infrared.value, warm ? 1 : 0, 9, dt)
+    if (infrared.value < 0.004) infrared.value = 0
     if (this.encounter) this.encounter.tick(dt)
     else this.stepSystem(dt)
     this.stage.update(dt)
@@ -1357,6 +1402,21 @@ export class App {
     this.stage.concealed = this.study === 'intruder' && this.viewpoint !== 'detail' ? 'blackhole' : undefined
     this.stage.moonFlyby = this.study === 'stolen' && this.viewpoint === 'experiment'
     this.events.update(this.stage, this.world, this.moment, this.viewpoint, this.study, this.trial?.eclipse, this.originalShadow)
+  }
+
+  /** Announce the great moments of the timeline, and keep the guide in step with it. */
+  private followClimb(climb: Climb, previous: number) {
+    const { clock } = this, passes = (stage: number) => previous < climb.when(stage) && clock.ut >= climb.when(stage)
+    const year = utToDate(clock.ut + 1).getUTCFullYear()
+    if (passes(TYPE_ONE)) this.notice(year + ' · Type I. Humanity uses 10¹⁶ watts, 500 times as much as in 2027.')
+    if (passes(TYPE_TWO)) {
+      // Let the worlds slow down to a pace at which they can be watched.
+      clock.gear = Math.min(clock.gear, climbGear(climb, clock.ut))
+      this.notice(year + ' · Type II. The swarm captures the whole output of the Sun.')
+    }
+    // From Type I on the story goes on around the Sun.
+    if (passes(TYPE_ONE) && this.moment?.scene === 'climb' && ['detail', 'orbit', 'partner'].includes(this.viewpoint)) this.frameEvent('arrival', calm.matches ? 0.01 : 4)
+    else if (chapter(climb, previous) !== chapter(climb, clock.ut)) this.onChange()
   }
 
   private advance(dt: number) {
@@ -1378,16 +1438,10 @@ export class App {
         clock.paused = true
       }
     }
-    if (world.climb && !clock.travelling && clock.ut > previous) {
-      if (previous < TYPE_ONE && clock.ut >= TYPE_ONE) this.notice('2047 · Type I. Humanity uses 10¹⁶ watts, 500 times as much as in 2027.')
-      if (previous < TYPE_TWO && clock.ut >= TYPE_TWO) {
-        // Let the worlds slow down to a pace at which they can be watched.
-        clock.gear = Math.min(clock.gear, climbGear(clock.ut))
-        this.notice('2087 · Type II. The swarm captures the whole output of the Sun.')
-      }
-    }
+    world.beat = world.climb ? dt : 0
     let successor = this.focus, replay = -1
     world.update(clock.ut, false, true, this.editing || clock.paused ? 0 : this.slow ? dt / 4 : dt, this.stopAt?.ut)
+    if (world.climb && !clock.travelling && clock.ut !== previous) this.followClimb(world.climb, previous)
     const collisions = world.sandbox?.takeCollisions()
     if (this.interception && this.history) {
       const { bodies, until, direction, flyby } = this.interception
