@@ -4,7 +4,8 @@
 .aboard-bar > div:not(.sheet) { max-width: 94vw; justify-content: center; flex-wrap: wrap; }
 .aboard-bar > div[hidden] { display: none; }
 .aboard-bar > div:not(:first-child) { border-top: 1px solid #6facc044; }
-.aboard-bar button:disabled { color: #82e3fd; }
+.aboard-bar button:disabled { color: #899cad; }
+.aboard-bar button[aria-current]:disabled { color: #82e3fd; }
 .eva-readout, .eva-hint { max-width: min(94vw, 58em); white-space: normal; text-align: center; text-wrap: balance; }
 .eva-readout { padding: 3px 6px 9px; color: #b7eeff; font-variant-numeric: tabular-nums; }
 .eva-hint { padding: 2px 6px 9px; font-size: 15px; color: #bad1de; }

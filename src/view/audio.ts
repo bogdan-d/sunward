@@ -100,8 +100,9 @@ function lifeSupport(ctx: AudioContext) {
     stop() { mask.stop(); pack.stop() },
     update(v: Interior, t: number, volume: number) {
       const { suit } = v
-      const braking = suit.brake || suit.stable && !v.move.lengthSq()
-      const thrust = suit.returning ? .45 : braking ? suit.velocity.lengthSq() > .001 ? .85 : 0 : Math.min(1, v.move.length() * (v.fast ? 1 : .65))
+      const braking = suit.brake || suit.stable && !suit.drifting && !v.move.lengthSq()
+      const thrust = suit.boots.active || suit.holds.active ? 0 : suit.returning ? .45 :
+        braking ? suit.velocity.lengthSq() > .001 ? .85 : 0 : Math.min(1, v.move.length() * (v.fast ? 1 : .65))
       const phase = breathingPhase()
       const inhale = phase < Math.PI ? Math.max(0, Math.sin(phase * 1.25)) : 0
       const exhale = Math.max(0, -Math.sin(phase))
@@ -182,6 +183,7 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
   let wheels: ReturnType<typeof traction> | undefined
   let suit: ReturnType<typeof lifeSupport> | undefined
   let lamp = false, stableSuit = false, taut = false
+  let latch = false, footfall = 0
   let pumping = false, actuating = false
   let speaking: AudioBufferSourceNode | null = null, pending: Announcement | null = 'online'
   let alarm = 0, next = 0
@@ -237,12 +239,19 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
     actuating = moving
     pumping = venting
     if (visitor?.eva) {
-      const s = visitor.suit, tension = s.distance >= s.cable - .01
+      const s = visitor.suit, tension = s.taut
+      const attached = s.boots.active || s.holds.active
       if (!suit) {
         smooth(main.gain, 0, t)
         suit = lifeSupport(ctx)
+      } else if (s.boots.active && s.velocity.lengthSq() > .01 && t >= footfall) {
+        play(foley, ctx.destination, 0, .32, volume * .24)
+        play(foley, ctx.destination, 1, .085, volume * .13)
+        footfall = t + .7 / s.velocity.length()
       } else if (tension && !taut) play(foley, ctx.destination, 0, .8, volume * .48)
+      else if (attached !== latch) play(foley, ctx.destination, 0, .35, volume * .4)
       else if (lamp !== s.lamp || stableSuit !== s.stable) play(foley, ctx.destination, 1, .09, volume * .31)
+      latch = attached
       lamp = s.lamp
       stableSuit = s.stable
       taut = tension

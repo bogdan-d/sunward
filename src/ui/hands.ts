@@ -86,6 +86,37 @@ export function hands(app: App, menu: Panel) {
     else app.ship?.stop()
   }
   const wheel = new Map<XRInputSource, { angle: number; steer: number }>()
+  let rail: XRInputSource | undefined
+  let menuWasOpen = false
+
+  function resetRail() {
+    app.ship?.interior?.suit.holds.reset()
+    rail = undefined
+  }
+
+  function releaseRail(source: XRInputSource, deliberate: boolean) {
+    if (source !== rail) return
+    const holds = app.ship?.interior?.suit.holds
+    if (holds?.tracked) {
+      if (deliberate && !menu.open && headset.visible && !app.ship?.paused) holds.toggle()
+      else holds.reset()
+    }
+    rail = undefined
+  }
+
+  function trackRail() {
+    const v = app.ship?.interior
+    // Drop a physical grip on opening the menu, but allow a subsequent Grab rail menu action.
+    const opening = menu.open && !menuWasOpen
+    menuWasOpen = menu.open
+    if (!v?.eva || opening && rail || v.ship.paused || !headset.visible) return resetRail()
+    if (rail) {
+      const hand = headset.hands.find(h => h.source === rail)
+      if (!hand || !v.suit.holds.tracked) releaseRail(rail, false)
+      else v.suit.holds.track(hand.wrist ?? hand.touch)
+    }
+  }
+
   function rim(hand: Hand) {
     const ship = app.ship, column = stage.vessel?.landscape.steeringColumn
     if (!ship?.grabWheel || !ship.driving || ship.driving.chase || ship.walker?.map || menu.open || !column) return
@@ -95,6 +126,13 @@ export function hands(app: App, menu: Panel) {
     return Math.atan2(-p.y, p.x)
   }
   function grab(hand: Hand) {
+    if (!menu.open && !neutral && app.ship?.interior?.suit.holds.grab(hand.touch, hand.wrist)) {
+      // The newest grip takes the load. Keep the old squeeze consumed until its button comes up.
+      rail = hand.source
+      if (!rail.hand) deck.consumed.set(rail, true)
+      pulse(rail, .4, 22)
+      return true
+    }
     const angle = rim(hand)
     if (angle === undefined) return false
     wheel.set(hand.source, { angle, steer: app.ship!.driving!.helm })
@@ -212,6 +250,7 @@ export function hands(app: App, menu: Panel) {
     })
     // a pinch counts once it is over, as it may yet turn into a pull; if the hand is lost, only its end is announced
     session.addEventListener('select', (e) => {
+      if (e.inputSource.hand) releaseRail(e.inputSource, true)
       if (e.inputSource.hand) deck.pinch(e.inputSource)
       if (throwing.source === e.inputSource) {
         pulse(e.inputSource, 0.6, 32)
@@ -228,6 +267,7 @@ export function hands(app: App, menu: Panel) {
       }
     })
     session.addEventListener('selectend', (e) => {
+      if (e.inputSource.hand) releaseRail(e.inputSource, false)
       if (e.inputSource.hand && e.inputSource.handedness === 'right') app.ship?.weapons.fire(false, 'pinch')
       if (e.inputSource.hand) wheel.delete(e.inputSource)
       deck.end(e.inputSource, false)
@@ -237,6 +277,7 @@ export function hands(app: App, menu: Panel) {
     session.addEventListener('squeezestart', (e) => {
       const hand = find(e)
       if (!hand || session.visibilityState !== 'visible') return
+      if (hand.source.hand && app.ship?.interior?.eva) return
       if (app.ship) {
         if (grab(hand)) return
         const handle = deck.hit(hand)
@@ -245,15 +286,18 @@ export function hands(app: App, menu: Panel) {
     })
     // A cancelled squeeze (e.g. lost tracking) sends only squeezeend.
     session.addEventListener('squeeze', (e) => {
+      if (!e.inputSource.hand) releaseRail(e.inputSource, true)
       if (rig.roam && held.size === 1 && held.delete(e.inputSource)) drag.release()
     })
     session.addEventListener('squeezeend', (e) => {
+      if (!e.inputSource.hand) releaseRail(e.inputSource, false)
       wheel.delete(e.inputSource)
       deck.end(e.inputSource, true)
       if (held.delete(e.inputSource)) drag.stop()
     })
     session.addEventListener('visibilitychange', () => {
       if (session.visibilityState === 'visible') return
+      resetRail()
       rig.roam?.stop()
       stop()
       stage.vessel?.audio.silence(true)
@@ -263,6 +307,7 @@ export function hands(app: App, menu: Panel) {
       if (throwing.source) throwing.end(throwing.source, false)
     })
     session.addEventListener('end', () => {
+      resetRail()
       resetPull()
       wheel.clear()
       stop()
@@ -521,10 +566,10 @@ export function hands(app: App, menu: Panel) {
       const { group, beam, dot } = ray, hand = headset.hands[i]
       group.visible = dot.visible = false
       if (!hand || (app.ship?.walker?.magnification ?? 1) > 1) return void (ray.on = null)
-      if (rim(hand) !== undefined) {
+      if (rim(hand) !== undefined || !menu.open && (rail === hand.source || app.ship?.interior?.suit.holds.near(hand.touch))) {
         dot.visible = true
         dot.position.copy(hand.touch)
-        dot.material.color.set(wheel.has(hand.source) ? '#ffad4d' : '#81e7ff')
+        dot.material.color.set(rail === hand.source || wheel.has(hand.source) ? '#ffad4d' : '#81e7ff')
         dot.scale.setScalar(0.012)
         ray.on = null
         return
@@ -590,6 +635,7 @@ export function hands(app: App, menu: Panel) {
   }
 
   function suspend() {
+    resetRail()
     deck.reset()
     wheel.clear()
     resetPull()
@@ -651,6 +697,7 @@ export function hands(app: App, menu: Panel) {
       }
       if (headset.aligning) return suspend()
       sticks(dt)
+      trackRail()
       feedback(dt)
       if (!throwing.source && !app.ship) pull(dt)
     },

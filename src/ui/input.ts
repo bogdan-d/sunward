@@ -376,6 +376,9 @@ export function keyboard(app: App, hooks: KeyHooks) {
         const v = ship.interior
         if (key === 'p') { ship.paused = !ship.paused; checkSeat() }
         else if (v.eva && key === 'r') { held.clear(); v.use('Return to hatch') }
+        else if (v.eva && key === 'g') v.use('Grab rail')
+        else if (v.eva && key === 'm') v.use('Mag boots')
+        else if (v.eva && key === ' ' && v.suit.holds.active) v.use('Push off')
         else if (v.eva && key === 'f') v.use('Helmet light')
         else if (/^(?:[wasd]|arrow(up|down|left|right)|shift)$/.test(key) || v.eva && /^[qezc ]$/.test(key)) {
           if (eva !== 'paused') { held.add(key); steer() }

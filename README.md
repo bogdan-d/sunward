@@ -330,6 +330,12 @@ On touch screens, drag to look and hold the direction buttons. **Stabilize** bra
 
 The suit moves in metres relative to the ship. It shares the ship’s orbit and neglects tidal differences over these short distances. The selected flight rate still advances the orbit while the suit responds in real seconds. **Exploration** starts with stabilization and unlimited reserves. **Simulation** starts with coasting and tracks oxygen, propellant and battery charge. The winch brings you back on low reserves. Repressurizing replenishes the suit.
 
+### Exploring the hull
+
+Fly clear of the hatch, turn toward Asteria and approach a gold rail. Use **Grab rail** (`G`) to catch or release one. Steer along it with the movement controls. **Push off** (Space) launches you in the direction you hold or away from the rail. In VR, squeeze a controller or pinch a tracked hand at a rail and pull yourself along it. Switch hands to reach the next rail. Push against the hull and release to drift. Cyan indicates reach and amber indicates contact.
+
+Select **Mag boots** (`M`) within two metres of the hull. Hold a direction to walk over the rim and underneath. Your view stays upright by default. Enable **Follow hull** to roll gently with the surface. Tap **Mag boots** again to lift off. After detaching or pushing off, you drift until you brake or use the thrusters. To level after following the hull, turn **Stabilize** back on. The gold tether bends around the ship and the winch follows it home. Use **Return to hatch** even if you can’t see the entrance.
+
 ### Flying Kestrel
 
 Start in orbit at least 30 km above the surface. Asteria coasts under gravity while you're away. If an Arcade hold would leave her on a collision course, use **Jump** to enter orbit first. In Orbital, choose **Coast** on the helm. Open the **Bay doors** and choose **Launch Kestrel** on the shuttle bay console. **Helm → Launch Kestrel** is a shortcut from the chair. You’ll be looking back at Asteria from 100 m astern and drifting apart at 1.5 m/s.

@@ -22,6 +22,11 @@ function spacewalkHint(v: Interior) {
     v.airlock.unsafe ? 'Back away from the hatch to let it close' : 'Walk through the hatch to start a spacewalk · Cycle in to stay aboard' : ''
   if (v.ship.paused) return 'Resume flight to continue your spacewalk'
   if (v.suit.returning) return 'Returning to Asteria · The airlock will pressurize automatically'
+  if (v.suit.holds.active) return FINGERS ? 'Move to pull along the rail · Push off to drift' : 'WASD pull along rail · G release · Space push off'
+  if (v.suit.boots.active) return FINGERS ? 'Walk along the hull · Tap Mag boots to detach' : 'WASD walk on plating · M detach · G grab rail · R return'
+  if (v.suit.drifting) return FINGERS ? 'Drifting · Brake to stop' : 'Drifting · Space to brake · G grab rail · M magnetic boots'
+  if (!v.disabled('Grab rail')) return FINGERS ? 'Rail in reach · Grab rail to hold on' : 'G grab rail · M magnetic boots · R return'
+  if (!v.disabled('Mag boots')) return FINGERS ? 'Mag boots can attach here' : 'M walk on hull · WASD move · Q/E down/up · R return'
   if (FINGERS) return v.suit.stable ? 'Drag to look · Turn off Stabilize to coast' : 'Drag to look · Release to coast'
   return 'WASD move · Q/E down/up · Drag or arrows to look · Z/C roll · Shift fast · Space brake · R return · F light'
 }
@@ -374,7 +379,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
         const b = stops.children[i] as HTMLButtonElement, blocked = visitor.disabled(key)
         if (b.disabled !== blocked) b.disabled = blocked
         const active = visitor.active(key)
-        if (key === 'Helmet light' || key === 'Stabilize') {
+        if (key === 'Helmet light' || key === 'Stabilize' || key === 'Mag boots' || key === 'Grab rail' || key === 'Follow hull') {
           if (b.getAttribute('aria-pressed') !== String(active)) b.setAttribute('aria-pressed', String(active))
         } else if (b.hasAttribute('aria-current') !== active) mark(b, active)
       })

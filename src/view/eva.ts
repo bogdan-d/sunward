@@ -155,8 +155,8 @@ function instrument(renderer: WebGLRenderer, material: ShaderMaterial) {
   function update(v: Interior) {
     const { suit: s } = v, limited = v.ship.systems.simulation
     const range = s.distance.toFixed(1), speed = s.velocity.length().toFixed(2)
-    const line = s.cable.toFixed(0), taut = s.distance >= s.cable - .01
-    const mode = s.returning ? 'RETURN' : s.brake ? 'BRAKE' : taut ? 'TAUT' : s.stable ? 'STABLE' : 'FREE'
+    const line = s.cable.toFixed(0), taut = s.taut
+    const mode = s.returning ? 'RETURN' : s.brake ? 'BRAKE' : taut ? 'TAUT' : s.holds.active ? 'GRIP' : s.boots.active ? 'BOOTS' : s.drifting ? 'DRIFT' : s.stable ? 'STABLE' : 'FREE'
     const oxygen = Math.ceil(100*s.oxygen), fuel = Math.ceil(100*s.propellant), cell = Math.ceil(100*s.battery)
     board.write([range, speed, line, mode, limited, oxygen, fuel, cell, s.lamp].join('|'), c => {
       const label = (text: string, x: number, y: number, size: number, color: string, width: number) => {
@@ -271,6 +271,7 @@ export function evaGear(renderer: WebGLRenderer) {
       right.mesh.position.set(.32 * span, -.317 - sway, -.444)
       right.mesh.rotation.set(-.08, .27*span, .89, 'YXZ')
       left.squeeze.value = right.squeeze.value = suit.brake ? .84 : .14 + sway * 20
+      if (suit.holds.active) right.squeeze.value = 1
     }
     if (time >= refreshed && time - refreshed < .1) return
     refreshed = time

@@ -1,6 +1,6 @@
 # Sunward adventure plan
 
-**Next up — 13B, hull exploration.** Tick each item here when it works in the game. The [project checklist](../FOLLOWUP.md) tracks the other work.
+**Next up — 14A, The Silent Freighter.** Tick each item here when it works in the game. The [project checklist](../FOLLOWUP.md) tracks the other work.
 
 The first adventure starts with a weak distress call above Saturn’s rings. A freighter is drifting with its lights flickering and a breach in its hull. Nobody answers. The pilot has to leave Asteria, board the wreck and discover why something in the cargo hold is still drawing power.
 
@@ -26,9 +26,9 @@ Keep adventures optional. A pilot can ignore a signal and keep flying. Preserve 
 
 ### 13B — Hull exploration
 
-- [ ] **13B.1 — Human scale.** Give the hull lights, handrails, maintenance panels, antennas, radiators and engines. Match the airlock and windows to the interior. Load fine detail only at close range.
-- [ ] **13B.2 — Handholds.** Grip a rail, pull along it, push off and catch another. Use tracked hands or controllers in VR and offer equivalent grab and release actions on screen.
-- [ ] **13B.3 — Magnetic boots.** Walk around the flank and underside, detach into a drift and reconnect. Offer a comfortable orientation change in VR and keep the return route visible.
+- [x] **13B.1 — Human scale.** Give the hull lights, handrails, maintenance panels, antennas, radiators and engines. Match the airlock and windows to the interior. Load fine detail only at close range.
+- [x] **13B.2 — Handholds.** Grip a rail, pull along it, push off and catch another. Use tracked hands or controllers in VR and offer equivalent grab and release actions on screen.
+- [x] **13B.3 — Magnetic boots.** Walk around the flank and underside, detach into a drift and reconnect. Offer a comfortable orientation change in VR and keep the return route visible.
 
 **Flight check.** Reach an antenna on the far side of the hull, look back through the observation dome, then return to the chair. Check that the ship stays solid, handholds stay within reach and the horizon never rolls unexpectedly in VR.
 

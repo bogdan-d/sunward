@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { Ship } from '../src/sim/ship.ts'
 import { World } from '../src/sim/world.ts'
 import { HATCH } from '../src/sim/spacewalk.ts'
+import { hullDistance } from '../src/sim/plating.ts'
 
 function atLock(simulation = false) {
   const world = new World()
@@ -100,8 +101,8 @@ test('coast relative to a moving ship, brake and recover from a taut tether', ()
   expect(v.suit.velocity.length()).toBe(0)
   v.stop()
   v.move.set(.7,.5,-1)
-  run(20)
-  expect(v.suit.distance).toBeCloseTo(v.suit.cable, 4)
+  run(26)
+  expect(v.suit.tether.span(v.position)).toBeCloseTo(v.suit.cable, 4)
   v.use('Reel in')
   run(1)
   expect(v.suit.velocity.length()).toBeCloseTo(2, 1)
@@ -109,7 +110,7 @@ test('coast relative to a moving ship, brake and recover from a taut tether', ()
   // The winch has stopped, but the suit still carries inward momentum.
   expect(v.suit.distance).toBeLessThan(v.suit.cable)
   v.use('Return to hatch')
-  run(24)
+  run(40)
   expect(v.eva).toBeFalse()
   expect(v.position.z).toBeGreaterThan(HATCH)
   expect(v.airlock.sealed).toBeTrue()
@@ -151,6 +152,30 @@ test('turns follow the rolled suit and recovery brakes a full-speed departure gr
   run(1/60)
   expect(v.suit.velocity.distanceTo(before)).toBeCloseTo(.1)
   run(20)
+  expect(v.airlock.sealed).toBeTrue()
+})
+
+test('a walk over the bow routes the cable around the hull and the winch follows it home', () => {
+  const { v, run } = atLock()
+  v.use('Cycle out')
+  run(5)
+  v.move.z = -1
+  run(4)
+  v.stop()
+  run(1)
+  v.use('Mag boots')
+  v.move.y = 1
+  run(25)
+  expect(v.position.z).toBeGreaterThan(20)
+  expect(v.suit.tether.path.length).toBeGreaterThan(1)
+  v.use('Return to hatch')
+  let gap = Infinity
+  for (let i = 0; i < 1800 && v.eva; i++) {
+    run(1/60)
+    if (v.position.z > 0) gap = Math.min(gap, hullDistance(v.position))
+  }
+  expect(gap).toBeGreaterThan(.5)
+  run(5)
   expect(v.airlock.sealed).toBeTrue()
 })
 

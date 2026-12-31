@@ -10,7 +10,7 @@ export type Deck = typeof DECKS[number]
 export const POWER = ['Simulation', 'Shields', 'Active cooling'] as const
 export const BAY = ['Bay doors', 'Work lights', 'Launch Kestrel'] as const
 export const LOCK_CONTROLS = ['Cycle out', 'Cycle in', 'Cancel cycle'] as const
-const SUIT = ['Return to hatch', 'Helmet light', 'Stabilize', 'Reel in', 'Pay out'] as const
+const SUIT = ['Return to hatch', 'Helmet light', 'Stabilize', 'Grab rail', 'Push off', 'Mag boots', 'Follow hull', 'Reel in', 'Pay out'] as const
 export type Control = Deck | typeof POWER[number] | typeof BAY[number] | typeof LOCK_CONTROLS[number] | typeof SUIT[number]
 export const DOOR = 2.62, LIFT = 6.4
 export const LIFT_PANEL = { x: 0, z: 8.82, y: 0.1, width: 1.24, height: 1.23, top: 0.22, row: 0.19 }
@@ -61,6 +61,9 @@ export class Interior {
       case 'Return to hatch': return this.suit.returning
       case 'Helmet light': return this.suit.lamp
       case 'Stabilize': return this.suit.stable
+      case 'Mag boots': return this.suit.boots.active
+      case 'Follow hull': return this.suit.boots.active && this.suit.boots.follow
+      case 'Grab rail': return this.suit.holds.active
       case 'Simulation': return s.simulation
       case 'Shields': return s.simulation && s.shields
       case 'Active cooling': return s.simulation && s.cooling
@@ -77,6 +80,10 @@ export class Interior {
       case 'Cycle in': return this.airlock.outer !== 1 || this.position.z < HATCH + .45
       case 'Cancel cycle': return !this.airlock.canCancel || !this.airlock.departing && !!this.airlock.block
       case 'Return to hatch': return this.suit.returning
+      case 'Grab rail': return this.ship.paused || this.suit.returning || !(this.suit.holds.active || this.suit.holds.available)
+      case 'Push off': return this.ship.paused || !this.suit.holds.active
+      case 'Follow hull': return !this.suit.boots.active
+      case 'Mag boots': return this.ship.paused || this.suit.returning || !(this.suit.boots.active || this.suit.boots.available)
       case 'Reel in': return this.suit.returning || this.suit.atLimit(false)
       case 'Pay out': return this.suit.returning || this.suit.atLimit(true)
     }
@@ -94,7 +101,17 @@ export class Interior {
       case 'Cancel cycle': this.airlock.cycle(!this.airlock.departing, true); break
       case 'Return to hatch': this.suit.recall(); break
       case 'Helmet light': this.suit.lamp = !this.suit.lamp; break
-      case 'Stabilize': this.suit.stable = !this.suit.stable; break
+      case 'Stabilize':
+        this.suit.stable = !this.suit.stable
+        if (this.suit.stable) this.suit.drifting = this.suit.boots.follow = false
+        break
+      case 'Grab rail': this.suit.holds.toggle(); break
+      case 'Push off': this.suit.holds.push(); break
+      case 'Follow hull': this.suit.boots.follow = !this.suit.boots.follow; break
+      case 'Mag boots':
+        this.suit.holds.reset()
+        this.suit.boots.toggle()
+        break
       case 'Reel in': this.suit.reel(false); break
       case 'Pay out': this.suit.reel(true); break
       case 'Simulation': s.mode(!s.simulation); break

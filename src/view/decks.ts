@@ -295,7 +295,7 @@ export function decks(renderer: WebGLRenderer, material: ShaderMaterial) {
     hatch.slide(visitor?.door ?? 0)
     if (!visitor && !rooms) return
     const { hall, dome, lift, stop, display } = rooms ??= build()
-    hall.visible = lift.root.visible = !!visitor && (visitor.position.z > DOOR || visitor.door > 0)
+    hall.visible = lift.root.visible = !!visitor && !visitor.eva && (visitor.position.z > DOOR || visitor.door > 0)
     stop.mesh.visible = hall.visible && (!!visitor?.gate || !!visitor?.inLift)
     const shown = visitor && (visitor.position.z < DOOR || visitor.door > 0) ? visitor.deck : null
     dome.visible = shown === 'Observation'
@@ -323,7 +323,7 @@ export function decks(renderer: WebGLRenderer, material: ShaderMaterial) {
       field.visible = plant.visible && !visitor?.ship.systems.offline
     }
     // Its shaders are its own. Draw it behind the closed lift doors first, where a pause while they link goes unnoticed.
-    const chamber = !!visitor && visitor.deck === 'Airlock' && (shown === 'Airlock' || visitor.inLift)
+    const chamber = !!visitor && visitor.deck === 'Airlock' && (visitor.eva || shown === 'Airlock' || visitor.inLift)
     if (chamber) {
       if (!lock) {
         lock = airlock(material, (w, h, size) => screen(renderer, w, h, size))

@@ -1,15 +1,16 @@
 import { Euler, MathUtils, Quaternion, Vector3 } from 'three'
+import { Boots, HATCH } from './plating.ts'
+import { Handholds } from './handholds.ts'
+import { collar, Tether } from './tether.ts'
 import type { Interior } from './interior.ts'
 
 const { clamp } = MathUtils
-export const HATCH = -3.6
-export const BOW = 30.4
-export const collar = new Vector3(0, .32, HATCH)
-const wish = new Vector3(), line = new Vector3()
+export { HATCH, BOW } from './plating.ts'
+export { collar }
+const wish = new Vector3(), previous = new Vector3()
 const orientation = new Quaternion(), delta = new Quaternion(), turn = new Euler(0, 0, 0, 'YXZ')
-const approach = new Vector3(0, .32, HATCH - 1.4)
 const threshold = new Vector3(0, .32, HATCH + .65)
-const length = 45
+const length = 90
 
 /** Two independent doors. Reversing a cycle closes the open one before changing pressure. */
 export class Airlock {
@@ -61,11 +62,15 @@ export class Airlock {
 
 /** Metres and m/s in Asteria's frame. Both bodies share orbital acceleration at tether distances. */
 export class Spacewalk {
+  readonly tether = new Tether()
+  readonly boots: Boots
+  readonly holds: Handholds
   readonly velocity = new Vector3()
   brake = false
   returning = false
   lamp = true
   stable = true
+  drifting = false
   oxygen = 1
   battery = 1
   propellant = 1
@@ -74,22 +79,31 @@ export class Spacewalk {
   private aligning = false
   private entering = false
 
-  constructor(private readonly cabin: Interior) {}
+  constructor(private readonly cabin: Interior) {
+    this.boots = new Boots(cabin)
+    this.holds = new Handholds(cabin)
+  }
 
+  get taut() { return this.tether.span(this.cabin.position) >= this.cable - .01 }
   get distance() { return this.cabin.position.distanceTo(collar) }
   get status() {
-    const home = this.returning ? 'Returning' : this.distance >= this.cable - .01 ? 'Tether taut' : 'Hatch'
+    const home = this.returning ? 'Returning' : this.taut ? 'Tether taut' :
+      this.boots.active ? 'Walking · Hatch' : this.holds.active ? 'Gripping · Hatch' : 'Hatch'
     const range = home + ' ' + this.distance.toFixed(1) + ' m · ' + this.velocity.length().toFixed(1) + ' m/s'
     const pct = (v: number) => Math.ceil(v * 100) + '%'
     return range + ' · Line ' + this.cable.toFixed(0) + ' m' + (this.cabin.ship.systems.simulation
       ? ' · O₂ ' + pct(this.oxygen) + ' · Fuel ' + pct(this.propellant) + ' · Cell ' + pct(this.battery) : '')
   }
 
-  reel(out: boolean) { this.limit = clamp(this.limit + (out ? 5 : -5), 3, length) }
+  reel(out: boolean) {
+    this.limit = clamp(this.limit + (out ? 5 : -5), 3, length)
+  }
   atLimit(out: boolean) { return out ? this.limit === length : this.limit === 3 }
 
   recall() {
     if (this.returning) return
+    this.holds.reset()
+    this.boots.active = false
     this.returning = true
     this.cabin.stop()
   }
@@ -103,7 +117,9 @@ export class Spacewalk {
 
   launch() {
     this.stable = !this.cabin.ship.systems.simulation
+    this.drifting = this.boots.follow = false
     this.cabin.eva = true
+    this.tether.reset()
     this.velocity.setScalar(0)
     this.cable = this.limit = length
     this.aligning = this.entering = false
@@ -119,22 +135,31 @@ export class Spacewalk {
       this.battery = Math.max(0, this.battery - dt / (this.lamp ? 900 : 1800))
       if (Math.min(this.oxygen, this.battery, this.propellant) <= .02) this.recall()
     }
+    previous.copy(p)
     const vel = this.velocity
-    if (this.returning || this.stable && !v.turn.z) {
+    if (this.limit < this.cable && this.taut) {
+      this.boots.active = false
+      this.holds.reset()
+    }
+    const attached = this.boots.active || this.holds.active
+    if (!this.returning) a.z += v.turn.z * dt * 1.25
+    if (this.returning || this.stable && !v.turn.z && !this.holds.active && !this.boots.follow) {
       const bank = Math.atan2(Math.sin(a.z), Math.cos(a.z))
-      a.z = MathUtils.damp(bank, 0, 2.8, dt)
+      a.z = bank + clamp(MathUtils.damp(bank, 0, 2.8, dt) - bank, -.65 * dt, .65 * dt)
     }
     if (this.returning) {
       // The winch brings us to the normal of the opening before drawing us through it.
-      if (p.distanceTo(approach) < .1) this.aligning = true
-      const goal = this.entering || this.aligning ? threshold : approach
+      if (p.distanceTo(this.tether.guide) < .1) this.aligning = true
+      const goal = this.entering || this.aligning ? threshold : this.tether.last
       wish.subVectors(goal, p).multiplyScalar(3).clampLength(0, 3)
       vel.add(wish.sub(vel).clampLength(0, 6 * dt))
-    } else {
-      a.z += v.turn.z * dt * 1.25
+    } else if (this.holds.active) this.holds.step(dt)
+    else if (this.boots.active) this.boots.step(dt)
+    else {
       wish.copy(v.move).clampLength(0, 1).applyEuler(a)
       const before = vel.length()
-      if (this.brake || this.stable && !wish.lengthSq()) {
+      if (this.brake || wish.lengthSq()) this.drifting = false
+      if (this.brake || this.stable && !this.drifting && !wish.lengthSq()) {
         vel.setLength(Math.max(0, before - dt * (this.brake ? 6 : 2.8)))
       } else {
         const boost = v.fast ? 2 : 1
@@ -148,26 +173,10 @@ export class Spacewalk {
       const stopping = Math.sqrt(10 * Math.max(0, threshold.z - p.z))
       if (vel.z > stopping) vel.z = Math.max(stopping, vel.z - 8 * dt)
     }
-    const inDoor = p.z > HATCH - .45
-    p.addScaledVector(vel, dt)
+    if (!attached) p.addScaledVector(vel, dt)
     const payout = clamp(this.limit - this.cable, -2 * dt, 2 * dt)
     this.cable += payout
-    line.subVectors(p, collar)
-    if (line.lengthSq() > this.cable ** 2) {
-      line.normalize()
-      p.copy(collar).addScaledVector(line, this.cable)
-      vel.addScaledVector(line, Math.min(0, payout / dt - vel.dot(line)))
-    }
-    if (inDoor && p.z > HATCH - .45) {
-      if (Math.abs(p.x) > .64) { p.x = Math.sign(p.x) * .64; vel.x = 0 }
-      if (Math.abs(p.y) > .81) { p.y = Math.sign(p.y) * .81; vel.y = 0 }
-    }
-    const centred = Math.abs(p.x) <= .64 && Math.abs(p.y) <= .81
-    if (p.z > HATCH - .45 && !centred) {
-      p.z = HATCH - .45
-      vel.z = Math.min(vel.z, 0)
-    }
-    if (p.z >= HATCH - .001 && centred && vel.z > 0) {
+    if (this.tether.resolve(p, previous, vel, this.cable, payout / dt, this.returning)) {
       this.entering = true
       this.recall()
     }

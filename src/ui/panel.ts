@@ -808,12 +808,13 @@ export function panel(app: App, saves: FlightSaves) {
           board.line('Asteria    /    ' + room, PAD + 22, 52, 40, EMBER)
           const v = app.ship.interior
           if (lock) board.paragraph(lock, PAD + 22, 100 + 10 * ROW, 40, INK)
-          const tip = v.eva ? app.ship.paused ? 'Resume flight to continue your spacewalk.' : 'Center the sticks to start flying. Return to hatch guides you back and restores cabin pressure.' :
+          const tip = v.eva ? app.ship.paused ? 'Resume flight to continue your spacewalk.' : 'Use Mag boots near the plating. Grip a rail and pull. B or Y brings you home.' :
             lock ? 'Cycle out opens the hatch. Cancel cycle reverses it while the doors are moving or pressure changes.' :
             v.inLift ? 'Choose a deck and turn around when the doors open.' :
             v.location === 'Shuttle bay' ? 'Walk around the rails to inspect Kestrel or use the control panel to your left.' :
             v.controls ? 'Simulation enables heat, damage and power limits. Switching modes restores reserves.' : 'Follow the blue floor lights through the aft doors to the lift.'
-          board.paragraph(tip, WIDTH / 2 + 22, 100 + 6 * ROW, 35, SOFT, 413)
+          if (v.eva) board.paragraph(tip, PAD + 22, 100 + 9.5 * ROW, 35, SOFT, 885)
+          else board.paragraph(tip, WIDTH / 2 + 22, 100 + 6 * ROW, 35, SOFT, 413)
           return board.ground()
         }
         if (site) {

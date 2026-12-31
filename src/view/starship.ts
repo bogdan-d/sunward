@@ -21,7 +21,7 @@ import { lifeboat, trafficModel } from './outpost.ts'
 import { decks } from './decks.ts'
 import { DOOR } from '../sim/interior.ts'
 import { BOW } from '../sim/spacewalk.ts'
-import { spacewalk } from './spacewalk.ts'
+import { type Exterior, spacewalk } from './spacewalk.ts'
 import { burnStatus } from '../ui/burn.ts'
 import { blastStatus, braking } from '../ui/systems.ts'
 import type { Stage } from './stage.ts'
@@ -213,7 +213,8 @@ export class Starship {
   private readonly last = new Quaternion()
   private readonly helm = bridge()
   private readonly cabin = new Group()
-  private exterior?: ReturnType<typeof spacewalk>
+  private fitting?: ReturnType<typeof spacewalk>
+  private exterior?: Exterior
   private readonly decks: ReturnType<typeof decks>
   private readonly ship = cruiser()
   private shuttle?: ReturnType<typeof kestrel>
@@ -310,11 +311,21 @@ export class Starship {
     if (pilot.interior) this.cabin.position.copy(pilot.interior.position).negate()
     else this.cabin.position.setScalar(0)
     if (this.cabin.visible) this.decks.update(visitor, this.time)
-    if (visitor?.eva) {
-      if (!this.exterior) {
-        this.exterior = spacewalk(this.renderer, this.ship)
+    // Spread the one-time build over the lift ride. A direct entry still works on the first frame.
+    if (!this.exterior && (visitor?.destination === 'Airlock' || visitor?.deck === 'Airlock')) {
+      this.fitting ??= spacewalk(this.renderer, this.ship)
+      let step = this.fitting.next()
+      while (visitor.eva && !step.done) step = this.fitting.next()
+      if (step.done) {
+        this.exterior = step.value
+        this.fitting = undefined
         this.cabin.add(this.exterior.root)
+        if (!visitor.eva && this.renderer.extensions.has('KHR_parallel_shader_compile')) {
+          void this.renderer.compileAsync(this.exterior.root, rig.camera)
+        }
       }
+    }
+    if (visitor?.eva && this.exterior) {
       this.exterior.root.visible = true
       this.exterior.update(visitor, headset, this.time)
     } else if (this.exterior) this.exterior.root.visible = false
