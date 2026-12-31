@@ -465,11 +465,15 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
     if (rate.disabled !== drive.active) rate.disabled = drive.active
     const landing = ship.autopilot?.command === 'Land'
     const recovery = ship.rockets ? 'Reset flight in Lab' : 'Jump to return to orbit'
-    const state = ship.paused ? (ship.interior ? '' : 'Flight paused') : ship.wormhole?.active ? ship.wormhole.status : ship.jumpTime ? 'Jump   /   ' + ship.jumpingTo : ship.impact ? 'Contact with ' + ship.impact.body.name + ' · ' + recovery : s.warning || s.offline ? s.status : ship.lab.message ||
+    const light = ship.missions.light, warning = light.departure(ship)
+    const state = ship.paused ? (ship.interior ? '' : warning || 'Flight paused') : ship.wormhole?.active ? ship.wormhole.status : ship.jumpTime ? 'Jump   /   ' + ship.jumpingTo : ship.impact ? 'Contact with ' + ship.impact.body.name + ' · ' + recovery : s.warning || s.offline ? s.status : ship.lab.message ||
       (ship.missions.signal.approaching ? 'Matching drift · Steer to abort' : ship.missions.signal.locked && !ship.interior ?
         'Holding near Vesper · Leave the helm to explore · Ops → Signal for evidence' : '') ||
+      (light.active && ship.moored === light.port && !ship.interior ? light.status + (light.evacuated ? ' · All aboard · Undock in Ops' : ' · Leave seat and take lift to Airlock') : '') ||
       (ship.moored && !ship.interior ? ship.missions.receipt || 'Docked · ' + ship.moored.name + (ship.mothership ? ' · Ops for services' : ' · Leave seat and take the lift to Airlock') : '') ||
       (ship.docking?.manual ? portGuide(ship) : ship.docking ? ship.docking.phase + ' · ' + ship.docking.target.name + ' · ' + distance(ship.docking.target.range(ship)) : '') ||
+      (warning && !ship.interior ? warning + ' · Ops → Signal → The Last Light' : '') ||
+      (light.active && ship.contact === light.port && !ship.interior ? light.status + ' · Ops → Signal → The Last Light' : '') ||
       (ship.burn ? burnStatus(ship.burn) : '') ||
       (ship.mothership?.lost ? 'Asteria lost · Reset flight in Lab' : '') ||
       (landing && ship.rate === 1 && (ship.ground?.height ?? Infinity) > 100 ? 'Landing on ' + ship.target.body.name + ' · Try 10× or 100×' : blastStatus(ship) || flightConditions(ship)) ||
@@ -477,7 +481,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
     const warpLabel = drive.active ? 'Drop warp' : 'Warp'
     if (warp.textContent !== warpLabel) warp.textContent = warpLabel
     if (status.textContent !== state) status.textContent = state
-    status.classList.toggle('event', !!s.maintenance.fault || ship.missions.signal.locked || !!ship.moored || !!ship.docking || !!ship.burn || !!ship.lab.message && state === ship.lab.message || state.startsWith('Landing on') || !!state && state === flightConditions(ship))
+    status.classList.toggle('event', light.screen > 0 && ship.host.body.id === 'jupiter' || !!s.maintenance.fault || ship.missions.signal.locked || !!ship.moored || !!ship.docking || !!ship.burn || !!ship.lab.message && state === ship.lab.message || state.startsWith('Landing on') || !!state && state === flightConditions(ship))
     const camera = ship.external ? 'Cockpit' : 'Chase', time = ship.paused ? 'Resume' : 'Pause'
     if (view.textContent !== camera) view.textContent = camera
     if (pause.textContent !== time) pause.textContent = time

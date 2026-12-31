@@ -380,6 +380,14 @@ Choose **Dock at station** within 15 km at less than 250 m/s relative speed, or 
 
 Three ships fly separate elliptical orbits under the same gravity as your ship. Look for **Osprey**, a survey ship with wide solar panels near Earth, **Tern**, a lunar courier, and **Kite**, a freighter hauling cargo at Mars. Track one in **Ops**, then use **Rendezvous** or **Jump to craft** to match its motion 120 m away. These ships have no docking ports.
 
+### The Last Light
+
+At Asteria’s helm, choose **Ops → Signal → The Last Light** and **Answer and jump**. This optional fictional adventure starts at 1×. Choose **Dock at Faraday**, leave your seat and take the aft lift to **Airlock**. Cycle out, approach the crew and follow the instructions at each post. In VR, A or X opens the wrist menu. Pinch empty space to open it if you lose a controller.
+
+You have seven minutes of flight time from arrival. **Pause flight** stops the clock while you read or explore. If time runs out while you’re nearby at 10× or 100×, flight pauses automatically. You can save at the helm, including while docked. Visit **The Last Light** again to check the outcome or replay after the call ends.
+
+In Simulation, the station’s fictional screen shields Asteria from radiation within 15 km and for 90 flight seconds after leaving its protection. Watch your trajectory too. **Jump to Callisto** on the emergency channel takes you out of the belts. The station follows the flight gravity model. Rescue maneuvers use an idealized emergency drive.
+
 ### Visiting a station
 
 For a first visit, open **Ops → Traffic** in Asteria, choose **Aurora** near Earth, then **Jump to station** and **Dock at station**. Once docked, choose **Leave seat**, take the aft lift to **Airlock** and select **Cycle out**. The sealed link stays pressurized. Walk through it to enter the docks. Kestrel can use station services from the cockpit. Board on foot from Asteria.

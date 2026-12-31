@@ -85,7 +85,7 @@ Track field instruments and sample analysis in [Phase 15](docs/adventures.md#pha
 
 ## Adventure roadmap
 
-The [adventure checklist](docs/adventures.md) holds the tasks and playthrough checks. Phase 13 and [The Silent Freighter](docs/adventures.md#14a--the-silent-freighter) are playable. Pair the remaining adventures with their required environments.
+The [adventure checklist](docs/adventures.md) holds the tasks and playthrough checks. Phase 13, [The Silent Freighter](docs/adventures.md#14a--the-silent-freighter) and [The Last Light](README.md#the-last-light) are playable. Pair the remaining adventures with their required environments.
 
 | Phase | Focus |
 | --- | --- |
@@ -97,6 +97,8 @@ The [adventure checklist](docs/adventures.md) holds the tasks and playthrough ch
 | [18 — Large-scale space adventures](docs/adventures.md#phase-18--large-scale-space-adventures) | Fleet missions, planetary defense and cooperative multiplayer |
 
 ## Open verification and performance work
+
+- [ ] Play The Last Light on Quest 3. Check spatial audio, readability during emergency lighting, comfort in the habitat and frame times on approach and in the docks.
 
 - [ ] Use [VR diagnostics](README.md#in-a-headset) on Quest 3 to check when the frame rate drops below 72 fps and how render scale and frame times change. Record VR and mixed reality separately. Include close-ups, throws, fast-forward, debris, disks, climate effects and replay comparisons. See the [VR notes](docs/vr.md).
 - [ ] Check the physical cockpit, wrist menu and deck transitions on the headset. Repeat the recording outside Asteria.

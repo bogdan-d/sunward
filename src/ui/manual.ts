@@ -160,6 +160,7 @@ export function flightManual(app: App, closePanels: () => void) {
       ['P', 'Pause flight'], ['Esc', 'Exit ship'], ['Enter', 'Leave seat / return to helm'], ['H', 'Headlights'],
       ['Ops → Signal', 'Sweep the dish and record bearings from two listening points. Use the Evidence log to review your investigation.'],
       ['Airlock', 'Take the aft lift, choose Cycle out and walk through the open hatch. Cycle in to stay aboard.'],
+      ['The Last Light', 'Choose Ops → Signal → The Last Light in Asteria. The timer follows flight time. Dock, leave your seat and cycle out to board.'],
       ['Station', 'Dock Asteria and cycle out to the docking spine. Approach the crew for services or take the transfer lift to the rotating habitat.'],
       ['Hull', 'G grabs or releases a nearby rail. Move to pull along it. Space pushes off. M attaches or releases magnetic boots. Follow the gold tether home.'],
       ['Spacewalk', 'WASD to move, Q/E to descend or rise, Shift for speed. Drag or use arrows to look, Z/C to roll. Turn off Stabilize to coast.'],

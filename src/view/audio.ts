@@ -2,6 +2,7 @@ import { Quaternion, Vector3 } from 'three'
 import { IMPULSE } from '../sim/propulsion.ts'
 import { groundKind } from '../sim/elevation.ts'
 import type { Interior } from '../sim/interior.ts'
+import { HATCH } from '../sim/plating.ts'
 import type { Rover } from '../sim/rover.ts'
 import type { Ship } from '../sim/ship.ts'
 import type { FlightControls } from '../ui/flight-controls.ts'
@@ -175,6 +176,30 @@ function transmission(ctx: AudioContext) {
   return buffer
 }
 
+/** Faraday's blower, leaking seal, buckling metal, bad ballast and muffled annunciator. */
+function faradaySounds(ctx: AudioContext) {
+  const hz = 24000, buffer = ctx.createBuffer(1, hz * 5, hz), wave = buffer.getChannelData(0)
+  let low = 0, mid = 0, air = 0
+  for (let i = 0; i < hz; i++) {
+    const t = i / hz, a = t * 2 * Math.PI, noise = Math.random() - .5
+    air += .62 * (noise - air)
+    mid += .21 * (air - mid)
+    low += .038 * (mid - low)
+    const fade = Math.min(1, t * 120, (1 - t) * 120)
+    wave[i] = 3 * low * fade + .14 * Math.sin(83 * a + .2 * Math.sin(7 * a)) + .05 * Math.sin(251 * a)
+    wave[i + hz] = (air - mid) * fade
+    const strain = Math.sin(115 * a - 91 * t * t + .8 * Math.sin(8 * a)) + .42 * Math.sin(183 * a - 109 * t * t)
+    wave[i + 2 * hz] = Math.sin(Math.PI * t) * (1 - t) * (4 * low + .48 * strain)
+    const spark = t < .17 ? t : t - .17
+    wave[i + 3 * hz] = Math.min(1, spark * 500) * Math.exp(-spark * (t < .17 ? 58 : 17)) *
+      (air + .24 * Math.sin(121 * a + 1.8 * Math.sin(359 * a)))
+    const pulse = t < .31 ? t : t - .31
+    const horn = Math.sin(367 * a + .32 * Math.sin(86 * a)) + .24 * Math.sin(749 * a)
+    wave[i + 4 * hz] = Math.max(0, Math.min(1, pulse * 30, (.19 - pulse) * 14)) * (.34 * horn + mid)
+  }
+  return buffer
+}
+
 /** Place sources in the listener's frame so orbital speed does not affect the sound. */
 function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
   const main = ctx.createGain(), background = ctx.createGain()
@@ -204,6 +229,7 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
   let radio: AudioBuffer | undefined, carrier: AudioBufferSourceNode | undefined
   let nextCall = 0, nextKnock = 0, lastEvidence = ''
   let cargo: ReturnType<typeof speaker> | undefined
+  let faradayBuffer: AudioBuffer | undefined, stationSound: ReturnType<typeof faraday> | undefined
   let pumping = false, actuating = false
   let speaking: AudioBufferSourceNode | null = null, pending: Announcement | null = 'online'
   let alarm = 0, next = 0
@@ -242,6 +268,72 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
       node.positionY.value = position.y
       node.positionZ.value = position.z
     } else node.setPosition(position.x, position.y, position.z)
+  }
+
+  function faraday(visitor: Interior, start: number) {
+    const buffer = faradayBuffer ??= faradaySounds(ctx)
+    const bus = ctx.createGain()
+    bus.gain.value = 0
+    bus.connect(background)
+    const pipe = speaker(ctx, bus, 0, 0, 0, 'equalpower'), lamp = speaker(ctx, bus, 0, 0, 0, 'equalpower')
+    const motor = bed(ctx, buffer, bus, 0, 1), leak = bed(ctx, buffer, pipe.node, 1, 1)
+    const { station } = visitor, { light } = visitor.ship.missions
+    let { power, safe, evacuating, saved, leaking, burning, blackout } = light
+    let spark = Math.floor(light.sparkCycle), groan = start + 7, warning = start + 3.5
+    return {
+      visitor,
+      stop() {
+        motor.stop()
+        leak.stop()
+        pipe.node.disconnect()
+        lamp.node.disconnect()
+        bus.disconnect()
+      },
+      update(t: number, door: boolean) {
+        const { habitat, transit } = station
+        if (habitat) {
+          pipe.at.set(-8.72, .95, -34.33)
+          lamp.at.set(-3.3, 2.3, -29)
+        } else {
+          pipe.at.set(-4.35, .9, -13)
+          lamp.at.set(1.75, 2.46, -9.5)
+        }
+        place(pipe)
+        place(lamp)
+        smooth(bus.gain, Math.min(1, HATCH - visitor.position.z), t)
+        const urgent = light.remaining < 90
+        const steady = light.power && !light.blackout
+        const sag = steady ? 0 : Math.max(0, Math.sin(t * .81) + .42 * Math.sin(t * 2.3) - .55)
+        const lift = transit ? Math.sin(Math.PI * station.gravity) : 0
+        motor(t, (steady ? .085 : .065) + .09 * lift - .04 * sag, (steady ? 1.18 : .86) + .52 * lift - .25 * sag)
+        const hiss = habitat ? (light.leaking ? .15 : 0) : (light.power ? .018 : .064)
+        leak(t, transit ? 0 : hiss * (1 + .35 * Math.sin(t * 1.7)), .67 + .06 * Math.sin(t * .52))
+        if (door) play(foley, bus, 1.12, .59, .18).playbackRate.value = .56
+        if (light.blackout && !blackout) {
+          play(buffer, bus, 2, 1, .2).playbackRate.value = .53
+          groan = t + 10
+          warning = t + 6
+        } else if (spark !== Math.floor(light.sparkCycle) && !light.safe && (habitat || !light.power) && !transit) {
+          play(buffer, lamp.node, 3, .65, light.burning ? .23 : .12).playbackRate.value = .8 + Math.random() * .45
+        } else if (t >= groan && !light.safe && !transit) {
+          play(buffer, pipe.node, 2, 1, .24).playbackRate.value = .54 + Math.random() * .3
+          groan = t + (urgent ? 8 : 15) + Math.random() * 12
+        }
+        spark = Math.floor(light.sparkCycle)
+        if (burning && !light.burning) play(foley, lamp.node, 1.12, .59, .44).playbackRate.value = .48
+        if (leaking && !light.leaking) play(foley, pipe.node, 0, .6, .32)
+        if (light.safe !== safe || light.power !== power || light.evacuating !== evacuating || light.saved !== saved) {
+          if (light.evacuating !== evacuating || light.evacuated) play(foley, bus, 1, 1, .24)
+          else play(foley, bus, 0, .6, light.safe || light.power !== power ? .32 : .16)
+          play(buffer, bus, 4, .21, .12).playbackRate.value = light.safe ? .72 : 1.35
+          warning = t + 12
+        } else if (t >= warning && !light.safe && !transit) {
+          play(buffer, lamp.node, 4, .52, station.near ? .1 : .15)
+          warning = t + (urgent ? 12 : 24)
+        }
+        ;({ power, safe, evacuating, saved, leaking, burning, blackout } = light)
+      },
+    }
   }
 
   const listener = new Vector3()
@@ -285,10 +377,16 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
     } else lastEvidence = ''
     const lock = visitor?.deck === 'Airlock' && !visitor.eva ? visitor.airlock : null
     const station = visitor?.station
+    const aboard = visitor && !visitor.eva && ship.moored?.name === 'Faraday' && station?.aboard
+    if (stationSound && (!aboard || stationSound.visitor !== visitor)) {
+      stationSound.stop()
+      stationSound = undefined
+    }
     const moving = !!lock && lock.outer > 0 && lock.outer < 1 || !!station?.aboard &&
       (station.door > 0 && station.door < 1 || station.gate > 0 && station.gate < 1 || station.rim > 0 && station.rim < 1)
     const venting = !!lock && lock.pressure > 0 && lock.pressure < 1
-    if (moving && !actuating) play(foley, main, 1, 1, .48)
+    const door = moving && !actuating
+    if (door) play(foley, main, 1, 1, .48)
     if (venting && !pumping) play(foley, main, 1.12, .59, .25).playbackRate.value = .35
     if (lock && !venting && pumping) play(foley, main, 0, .35, .29)
     actuating = moving
@@ -327,6 +425,10 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
     listener.setScalar(0)
     if (ship.interior) listener.copy(ship.interior.position)
     if (headset.on) listener.add(headset.face)
+    if (aboard) {
+      stationSound ??= faraday(visitor, t)
+      stationSound.update(t, door)
+    }
     const w = ship.weapons
     if (!w.threat) nextChirp = 0
     if (w.selected) {

@@ -30,9 +30,60 @@ export interface Page {
   stats?: [string, string][]
 }
 
+function lastLight(ship: Ship): Page {
+  const light = ship.missions.light, { port } = light
+  const entries: Control[] = [], actions: Control[] = []
+  let readout = 'Jupiter · Emergency channel 09'
+  let tip = '“Faraday calling any ship in range. We’re losing altitude.” Seven minutes of flight time from arrival. Pause flight to stop the clock.'
+  if (port) {
+    readout = light.status
+    tip = port.lost ? 'The carrier went silent over Jupiter. Replay the call to try a different course.' : light.objective
+    if (ship.moored === port) {
+      entries.push({ text: 'Leave seat', press: () => ship.changeSeat(), dismiss: true })
+      actions.push({ text: 'Undock', press: () => ship.undock() })
+      tip = light.safe || light.evacuated ? light.objective : 'Take the aft lift to Airlock, cycle out and enter the station. ' + light.objective
+      if (ship.systems.simulation && !light.safe && ship.rate !== 1) {
+        tip = `Belt warning · At ${ship.rate}× you have ${90 / ship.rate} real seconds of shielding after separation. Set flight to 1× before undocking.`
+      }
+    } else if (light.evacuated) {
+      tip = ship.host.body.id === 'jupiter' ? 'All five crew members are aboard. Leave the radiation belts for Callisto.' : 'The crew is clear of Jupiter. Replay the call for a new attempt.'
+    } else if (light.active) {
+      if (ship.jumpTime) tip = 'Approaching Jupiter. Dock at Faraday as soon as the jump ends.'
+      else if (ship.docking?.target === port) {
+        const { meet, manual, phase } = ship.docking
+        tip = manual ? 'Centre the port on the docking scope, then advance slowly to engage the collar.' :
+          meet ? phase + ' · Rendezvous holds position. Select Dock at Faraday when in range.' : phase + ' · Stand by for capture.'
+        if (meet && ship.canDock(port)) actions.push({ text: 'Dock at Faraday', press: () => ship.dock(port) })
+        actions.push({ text: meet ? 'Abort rendezvous' : 'Abort docking', press: () => ship.takeControl() })
+      } else if (ship.canDock(port)) {
+        actions.push({ text: 'Dock at Faraday', press: () => ship.dock(port) })
+        tip = 'Match the station’s fall. Leave your seat once docking is complete.'
+      } else if (ship.canJump && !ship.mothership) {
+        actions.push({ text: 'Jump to Faraday', press: () => { ship.track(port); ship.jump(port) } })
+        tip = 'Return to the station before it breaks up.'
+      } else tip = 'Return to Asteria and undock to reach Faraday.'
+    }
+  }
+  if ((!light.active || light.evacuated) && (!ship.moored || ship.moored !== port)) {
+    const reason = light.block(ship)
+    if (reason) tip = reason
+    else if (!ship.jumpTime && ship.rate === 1) actions.push({ text: port ? 'Replay and jump' : 'Answer and jump', press: () => light.start(ship) })
+  }
+  if (light.screen > 0 && !ship.moored && !ship.jumpTime && ship.host.body.id === 'jupiter') {
+    if (!ship.mothership && ship.canJump && (!light.active || light.evacuated || light.screen < 90)) entries.push({ text: 'Jump to Callisto', press: () => { ship.target = ship.world.get('callisto'); ship.jump() } })
+    const warning = light.departure(ship)
+    if (warning) readout = warning
+    else if (ship.systems.simulation && light.screen === 90) tip += ' Radiation screen active within 15 km.'
+  }
+  if (ship.rate !== 1 && !ship.drive.active) actions.push({ text: 'Set flight to 1×', press: () => ship.rate = 1 })
+  if (ship.paused) actions.push({ text: 'Resume flight', press: () => ship.paused = false })
+  return { title: 'The Last Light · Fiction', entries, actions, readout, tip, labels: ['Emergency channel', 'Response'] }
+}
+
 function traffic(ship: Ship): Page {
   const { contact, docking, moored } = ship
   if (moored) {
+    if (moored === ship.missions.light.port && !ship.missions.light.safe) return lastLight(ship)
     const s = ship.systems
     const actions: Control[] = [
       { text: 'Refuel', press: () => ship.refuel() },
@@ -354,6 +405,7 @@ export class Operations {
   private selected?: Scan
   private monitor = false
   private evidence = false
+  private light = false
   private repair = false
   private study?: Study
   private readonly setup = new BattleSetup()
@@ -363,6 +415,7 @@ export class Operations {
       this.page = text
       this.monitor = false
       this.evidence = false
+      this.light = false
       this.repair = false
       this.setup.open = false
     } }))
@@ -373,6 +426,11 @@ export class Operations {
 
   private adventure(ship: Ship): Page {
     const { signal, story } = ship.missions
+    if (this.light) {
+      const page = lastLight(ship)
+      page.entries.push({ text: 'Back to signal', press: () => this.light = false })
+      return page
+    }
     if (this.evidence) {
       const file = story.page(null)
       return {
@@ -384,7 +442,8 @@ export class Operations {
     const radio = signal.page(ship)
     return {
       ...radio, title: 'The Silent Freighter · Fiction',
-      actions: [...radio.actions, { text: 'Evidence log', press: () => this.evidence = true }],
+      actions: [...radio.actions, { text: 'Evidence log', press: () => this.evidence = true },
+        { text: 'The Last Light', on: ship.missions.light.active, press: () => this.light = true }],
     }
   }
 

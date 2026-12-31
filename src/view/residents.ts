@@ -2,6 +2,7 @@ import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, Cyl
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Interior } from '../sim/interior.ts'
 import { CREW } from '../sim/station.ts'
+import type { Crisis } from './faraday.ts'
 import { paint } from './paint.ts'
 
 type Resident = typeof CREW[number]
@@ -305,15 +306,15 @@ function arms({ rod, oval, box, joint }: Kit, id: Job) {
 }
 
 /** The forearm turns at the elbow, the head at the neck. Boots stay planted through the turn. */
-function resident(renderer: WebGLRenderer, person: Resident, kit: Kit, phase: number) {
+function resident(renderer: WebGLRenderer, person: Resident, kit: Kit, phase: number, crisis: Crisis) {
   const { id, x, z } = person, scale = uniforms[id].scale
   kit.add(new PlaneGeometry(820, 192).translate(0, 2050, 0), milk, 4)
-  const pose = { value: new Vector3() }, gaze = { value: new Vector3() }, sign = { value: 0 }
+  const pose = { value: new Vector3() }, gaze = { value: new Vector3() }, sign = { value: 0 }, shade = { value: new Color(1, 1, 1) }
   const material = paint({
-    uniforms: { atlas: { value: atlas(renderer, person) }, pose, gaze, signYaw: sign },
+    uniforms: { atlas: { value: atlas(renderer, person) }, pose, gaze, signYaw: sign, shade },
     vertexShader: `
       attribute vec4 tint;
-      uniform vec3 pose, gaze;
+      uniform vec3 pose, gaze, shade;
       uniform float signYaw;
       varying vec3 dye;
       varying vec2 printUV;
@@ -354,7 +355,7 @@ function resident(renderer: WebGLRenderer, person: Resident, kit: Kit, phase: nu
         float key = max(dot(n, vec3(-.44, .68, .58)), 0.);
         float rim = max(dot(n, vec3(.79, .37, -.48)), 0.);
         vec3 light = vec3(.35,.39,.47) + vec3(.85,.76,.61) * key + vec3(.18,.38,.56) * rim;
-        dye = light * (part == 3. ? vec3(1.) : tint.rgb) * (.6 + .4 * smoothstep(0., 1180., p.y));
+        dye = light * shade * (part == 3. ? vec3(1.) : tint.rgb) * (.6 + .4 * smoothstep(0., 1180., p.y));
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
       }`,
     fragmentShader: `
@@ -375,11 +376,12 @@ function resident(renderer: WebGLRenderer, person: Resident, kit: Kit, phase: nu
   mesh.rotation.y = facing * Math.PI / 2
   let greeted = -Infinity, close = false, last = 0
   return { mesh, update(v: Interior, time: number, near: Resident | undefined) {
-    mesh.visible = v.station.habitat === person.habitat
+    mesh.visible = v.station.habitat === person.habitat && !(crisis.active && v.ship.missions.light.departed(id))
     const here = near === person
     if (here && !close) greeted = time
     close = here
     if (!mesh.visible) return
+    crisis.shade(id, shade.value)
     const dt = MathUtils.clamp(time - last, 0, .1), t = time + phase, age = time - greeted
     last = time
     const dx = (v.position.x - x) * facing, dz = v.position.z - z
@@ -397,7 +399,7 @@ function resident(renderer: WebGLRenderer, person: Resident, kit: Kit, phase: nu
   } }
 }
 
-export function* residents(renderer: WebGLRenderer) {
+export function* residents(renderer: WebGLRenderer, crisis: Crisis) {
   const root = new Group(), crew: ReturnType<typeof resident>[] = []
   for (const [i, person] of CREW.entries()) {
     const kit = tailor()
@@ -406,7 +408,7 @@ export function* residents(renderer: WebGLRenderer) {
     arms(kit, person.id)
     head(kit, person.id)
     yield
-    const member = resident(renderer, person, kit, i * 1.83)
+    const member = resident(renderer, person, kit, i * 1.83, crisis)
     root.add(member.mesh)
     crew.push(member)
     yield

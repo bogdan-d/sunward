@@ -94,8 +94,11 @@ function instruments(board: Board, ship: Ship, throttle: number) {
   const issue = ship.alert?.toUpperCase() ?? 'DRIVES OFFLINE'
   const blast = blastStatus(ship)
   const power = Math.round(throttle * 16)
+  const departure = ship.missions.light.departure(ship)
   const message = gate?.active ? gate.status : ship.impact ? ship.rockets ? 'Reset flight in Lab' : 'Jump to recover' : ship.jumpTime ? target.body.gm ? 'Orbit insertion' : 'Rendezvous'
     : ship.systems.warning || ship.systems.offline ? ship.systems.status
+    : departure ? departure
+    : ship.missions.light.active && ship.contact === ship.missions.light.port && !ship.docking ? ship.missions.light.status
     : ship.moored ? ship.missions.receipt || blast || 'Station services · Ops'
     : ship.landed ? ship.missions.objective || blast || 'Touchdown · Engines idle'
     : ship.burn ? burnStatus(ship.burn)
@@ -350,7 +353,7 @@ export class Starship {
     const hub = this.station.model, exterior = this.hull.model, service = this.tools.model
     if (hub) {
       hub.root.visible = !!linked
-      if (linked) hub.update(visitor, headset, this.time)
+      if (visitor && (linked || visitor.station.light)) hub.update(visitor, headset, this.time)
     }
     if (exterior) {
       exterior.root.visible = !!visitor?.eva
@@ -496,7 +499,7 @@ export class Starship {
       model.position.subVectors(port.position, rig.observer).applyQuaternion(inverse).divideScalar(rig.localKm)
       model.scale.setScalar(0.001 / rig.localKm)
       model.quaternion.multiplyQuaternions(inverse, port.attitude)
-      if (ring) ring.rotation.z = ringAngle(pilot.world.ut)
+      if (ring) ring.rotation.z = ringAngle(pilot.world.ut, port === pilot.missions.light.port ? pilot.missions.light.stoppedSeconds : 0)
       for (const part of pieces) {
         const u = part.material.uniforms
         u.sun!.value.copy(light).applyQuaternion(inverse.copy(port.attitude).invert()).applyQuaternion(inverse.copy(part.quaternion).invert())

@@ -21,8 +21,8 @@ function page(title: string, readout: string, tip: string, ...actions: string[])
   return { title, readout, tip, actions }
 }
 
-export function ringAngle(ut: number) {
-  return (ut * 86400 % 72) * Math.PI / 36
+export function ringAngle(ut: number, stoppedSeconds = 0) {
+  return ((ut * 86400 - stoppedSeconds) % 72) * Math.PI / 36
 }
 
 /** A continuous passage in airlock metres. Only the closed transfer car changes reference frames. */
@@ -44,7 +44,12 @@ export class Station {
 
   get linked() { return this.v.deck === 'Airlock' && !!this.v.ship.moored }
   get aboard() { return this.linked && this.v.position.z <= HATCH }
-  get floating() { return this.aboard && !this.habitat && !this.transit }
+  get light() {
+    const { ship } = this.v
+    return ship.moored && ship.moored === ship.missions.light.port ? ship.missions.light : undefined
+  }
+
+  get floating() { return this.aboard && (!this.habitat || !!this.light?.blackout) && !this.transit }
   get inCar() { return this.v.position.z <= DOCK - CLEARANCE && this.v.position.z >= RIM + CLEARANCE }
 
   get attitude() {
@@ -53,10 +58,12 @@ export class Station {
     // The panoramic display tracks the limb, sweeping around it with the wheel at 1×.
     // Stabilize the sweep at high time compression to avoid strobing in the headset.
     const { host, position } = ship.moored!
-    const angle = Math.asin(Math.min(1, host.body.radius / position.distanceTo(host.position)))
+    const radius = position.distanceTo(host.position)
+    // The failed tracker holds its original pitch as the planet grows in the window.
+    const angle = this.light?.windowAngle ?? Math.asin(Math.min(1, host.body.radius / radius))
     north.copy(up).applyQuaternion(ship.attitude)
     bearing.lookAt(position, host.position, north)
-    if (ship.rate === 1) bearing.multiply(tiltMatrix.makeRotationZ(ringAngle(ship.world.ut)))
+    if (ship.rate === 1) bearing.multiply(tiltMatrix.makeRotationZ(ringAngle(ship.world.ut, this.light?.stoppedSeconds)))
     return this.frame.setFromRotationMatrix(bearing).multiply(tilt.setFromAxisAngle(right, angle))
   }
 
@@ -66,7 +73,7 @@ export class Station {
       // The window occupies a segment of the 47 m wheel. Put its floor outwards.
       out.y -= 47
       out.z += 30.5 - ship.moored!.captureRange(ship) * 1000
-      return out.applyAxisAngle(axis, ringAngle(ship.world.ut))
+      return out.applyAxisAngle(axis, ringAngle(ship.world.ut, this.light?.stoppedSeconds))
     }
     out.z -= this.v.originZ
     return out
@@ -95,6 +102,22 @@ export class Station {
     const { ship, position: p } = this.v
     const port = ship.moored!, { missions, systems, shuttle } = ship
     const title = port.name + ' · ' + this.room
+    const light = this.light
+    if (light) {
+      const crew = this.near
+      const clock = light.clock + ' · '
+      if (crew) {
+        const panel = light.page(crew.id)
+        return { ...panel, readout: clock + panel.readout }
+      }
+      if (this.transit) return page(title, clock + 'Transfer lift', light.objective)
+      if (this.inCar) return this.habitat ?
+        page(title, clock + 'Habitat level', light.objective, 'Ride to docks') :
+        page(title, clock + 'Dock level', light.objective, 'Ride to habitat')
+      const level = this.habitat ? this.floating ? 'Spin failure · Zero g' : 'Habitat' :
+        light.power ? 'Lift online' : 'Lift offline'
+      return page(title, clock + level, light.objective)
+    }
     if (this.transit) return page(title, (this.habitat ? 'Habitat' : 'Docking spine') + ' · ' + Math.round(47 * this.gravity) + ' m from axis',
       'Transferring between the fixed spine and the rotating wheel.')
     if (this.inCar) return this.habitat ?
@@ -147,6 +170,7 @@ export class Station {
   use(key: string) {
     if (!this.aboard || !this.page.actions.includes(key)) return
     const { ship } = this.v
+    if (this.light && this.near) return this.light.act(ship, this.near.id, key)
     switch (key) {
       case 'Ride to habitat':
       case 'Ride to docks':
@@ -215,7 +239,7 @@ export class Station {
     const { position: p, move, angles, fast, suit } = this.v
     const slide = (open: number, near: boolean) => clamp(open + dt * (near && !this.transit ? 2 : -2), 0, 1)
     this.door = slide(this.door, Math.abs(p.z + 7.5) < 2.5)
-    this.gate = slide(this.gate, !this.habitat && p.z < DOCK + 2.5)
+    this.gate = slide(this.gate, !this.habitat && (!this.light || this.light.power) && p.z < DOCK + 2.5)
     this.rim = slide(this.rim, this.habitat && p.z > RIM - 2.5)
     if (this.transit) {
       this.transit = Math.max(0, this.transit - dt)
@@ -225,7 +249,7 @@ export class Station {
       return
     }
     wish.copy(move).clampLength(0, 1).applyAxisAngle(up, angles.y).multiplyScalar(fast ? 3.6 : 1.95)
-    if (!this.habitat) {
+    if (this.floating) {
       if (suit.brake) this.stop()
       else this.speed.lerp(wish, 1 - Math.exp(-dt * (wish.lengthSq() ? 5 : 3)))
       wish.copy(this.speed)
@@ -235,9 +259,10 @@ export class Station {
     else this.speed.x = 0
     if (this.clear(p.x, p.z + wish.z)) p.z += wish.z
     else this.speed.z = 0
-    const span = Math.min(1, Math.max(0, (HATCH - p.z) * .6), Math.max(0, (p.z - DOCK) * .65))
+    const span = this.habitat ? clamp((RIM - p.z) * .65, 0, .48) :
+      Math.min(1, Math.max(0, (HATCH - p.z) * .6), Math.max(0, (p.z - DOCK) * .65))
     const y = p.y + wish.y
-    p.y = this.habitat ? .32 : clamp(y, .32 - .95 * span, .32 + .7 * span)
+    p.y = this.floating ? clamp(y, .32 - .95 * span, .32 + .7 * span) : MathUtils.damp(p.y, .32, 4, dt)
     if (p.y !== y) this.speed.y = 0
     if (p.z > HATCH) this.stop()
     const near = this.near

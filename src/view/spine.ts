@@ -2,6 +2,7 @@ import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CatmullRom
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Interior } from '../sim/interior.ts'
 import { Board } from '../ui/board.ts'
+import { BATTERIES, dockDamage, FIRE, foam, type Crisis } from './faraday.ts'
 import { additive, blend, exposure, paint } from './paint.ts'
 
 const { clamp, damp, smoothstep, smootherstep } = MathUtils
@@ -25,7 +26,7 @@ const WELD = vec(4.62, .1, -11.28), ARM = vec(5.2, 0, -10.3), CRANE = vec(-4.78,
 /** Below zero a surface has a pattern. Above zero it shines by itself. */
 const FINISH = {
   hazard: -1, quilt: -2, deck: -3, ribbed: -4, glass: -5, plate: -6,
-  lamp: 1, glow: 2, hatch: 3, gate: 4, rim: 5, runway: 6, screen: 7, arc: 8, beacon: 9, level: 10, progress: 11, shaft: 12,
+  lamp: 1, glow: 2, hatch: 3, gate: 4, rim: 5, runway: 6, screen: 7, arc: 8, beacon: 9, level: 10, progress: 11, shaft: 12, battery: 13,
 } as const
 type Finish = keyof typeof FINISH
 /** Moving parts share the draw of the room they are in. The vertex shader places them. */
@@ -94,6 +95,7 @@ function kit() {
   return { add, box, rod, ring, ball, hose, surround, arch, jointed, placed, geometry }
 }
 type Kit = ReturnType<typeof kit>
+export type { Kit as DockKit }
 
 // ——— Signs ———
 
@@ -485,7 +487,7 @@ function mite({ box, rod, ring, ball, add }: Kit) {
   add(new SphereGeometry(1, 26, 10, 0, 2 * Math.PI, 0, 1.02).rotateX(1.08).scale(.625, .585, .69).translate(0, .02, .42), ink, 'glass')
   ring(orange, vec(0, .02, .3), AFT, .585, .035)
   box(slate, 0, 0, -.42, .92, .84, .96)
-  box(pearl, 0, .3, -.45, .98, .3, .9)
+  box(pearl, 0, .3, -.45, .98, .3, .91)
   box(orange, 0, .3, -.7, 1, .31, .14)
   box(ink, 0, .47, -.45, .5, .05, .6)
   for (const s of SIDES) {
@@ -807,6 +809,12 @@ const LIGHT = `
   uniform bool still;
 
   float hash(vec2 p) { return fract(sin(dot(p,vec2(43.7,67.3)))*934.83); }
+  #ifdef FARADAY
+  uniform vec3 arcTint;
+  ${BATTERIES}
+  #else
+  const vec3 arcTint = vec3(.5,.74,1.);
+  #endif
   /** A row of lamps along Z, as far from the surface as \`d\`. */
   float lamps(vec2 d, vec3 N, float soft) {
     float q = dot(d,d);
@@ -821,10 +829,19 @@ const LIGHT = `
     vec3 light = vec3(.46,.66,1.)*(.2+.3*up), tint = vec3(.8,.91,1.);
     // Each room has two rows of lamps: how far from the middle, how high and half as wide.
     vec3 row;
-    float power, soft;
+    float power, soft, on = 1.;
     shine = vec3(0.);
+    #ifdef FARADAY
+    on = mains(p.z);
+    light = mix(vec3(.05,.1,.235)*(.45+.75*up),light,on);
+    vec3 spare = p.z < ${num(GATE)} ? vec3(0.) : (1.-on)*battery(p,N,R,edge);
+    #endif
     if (p.z < ${num(RIM)}) {
+      #ifdef FARADAY
+      light = mix(vec3(.13,.1,.13)+TEA*.16*mood.z*max(0.,-N.z)+RED*.2*mood.x,vec3(1.,.88,.72)*(.62+.4*up),on);
+      #else
       light = vec3(1.,.88,.72)*(.62+.4*up);
+      #endif
       return light + signals[2]*.3*exp(-1.4*max(0.,length(vec2(p.x,p.y*.8))-1.));
     }
     if (p.z > ${num(HATCH)}) {
@@ -837,10 +854,10 @@ const LIGHT = `
       soft = 1.5;
       // Work lights to starboard, cold blue over the tanks
       vec3 M = vec3(N.x*sign(p.x),N.yz);
-      light += (p.x > 0. ? vec3(1.,.6,.28)*6.5 : vec3(.26,.74,1.)*3.6) * lamps(vec2(4.9,2.4)-vec2(abs(p.x),p.y),M,1.)*smoothstep(.6,4.2,abs(p.x));
+      light += (p.x > 0. ? vec3(1.,.6,.28)*6.5 : vec3(.26,.74,1.)*3.6) * lamps(vec2(4.9,2.4)-vec2(abs(p.x),p.y),M,1.)*smoothstep(.6,4.2,abs(p.x))*on;
       vec3 to = arcAt-p;
       float d2 = dot(to,to);
-      light += vec3(.5,.74,1.)*arc*2.4*(.1+max(0.,dot(N,to)/sqrt(d2+.002)))/(.35+d2);
+      light += arcTint*arc*2.4*(.1+max(0.,dot(N,to)/sqrt(d2+.002)))/(.35+d2);
       // The lit frame of the lift, mirrored in the deck
       if (R.z < -.05) {
         vec2 q = p.xy+R.xy*(-20.24-p.z)/R.z;
@@ -854,6 +871,12 @@ const LIGHT = `
       soft = .45;
       light += vec3(.3,.7,1.)*.28*sin(3.1416*gravity)*passing(p.y)*(1.-abs(N.y));
     }
+    #ifdef FARADAY
+    // The car carries cells of its own.
+    if (p.z < ${num(GATE)}) on = max(on,.5);
+    tint *= on*mix(vec3(1.,.74,.48),vec3(1.),smoothstep(.42,1.,on));
+    light += spare;
+    #endif
     for (int i = 0; i < 2; i++) light += tint*power*lamps(vec2(i == 0 ? -row.x : row.x,row.y)-p.xy,N,soft);
     light += (signals[0]*exp(-2.2*abs(p.z-${num(HATCH)})) + signals[1]*exp(-1.7*abs(p.z-${num(GATE)})) + signals[2]*exp(-2.4*abs(p.z-${num(RIM)})))*.26;
     if (R.y > .03) {
@@ -868,9 +891,12 @@ const SIGHT = `
   mat4 m = modelViewMatrix;
   eye = -(m[3].xyz*mat3(m)) / dot(m[0].xyz,m[0].xyz);`
 
+/** Compiled in only for Faraday, so every other station keeps its own program. */
+const variant = (faulty: boolean) => faulty && { defines: { FARADAY: '' } }
+
 /** Every solid surface. The three rooms share the program. */
-const solid = (uniforms: Uniforms) => paint({
-  uniforms,
+const solid = (uniforms: Uniforms, faulty = false) => paint({
+  uniforms, ...variant(faulty),
   vertexShader: MOTION + `
     attribute vec4 tint, rig;
     varying vec4 coat;
@@ -907,6 +933,17 @@ const solid = (uniforms: Uniforms) => paint({
     vec3 glowing(int f) {
       vec3 c = coat.rgb;
       float t = still ? 0. : time;
+      #ifdef FARADAY
+      // Accents, tank gauges and instruments run on the battery until the mains return. Doors keep their full signal.
+      float on = mains(at.z);
+      if (f == ${FINISH.battery}) return c*(.04+2.4*mood.x*(1.-on));
+      if (f == ${FINISH.lamp}) return at.z < ${num(GATE)} ? car()*2.3*max(on,.5) : c*mix(vec3(1.,.74,.48),vec3(1.),smoothstep(.42,1.,on))*2.3*max(on,.012);
+      if (f == ${FINISH.glow}) return c*1.25*mix(.26,1.,on);
+      if (f == ${FINISH.runway}) return mix(mix(c,vec3(1.,.42,.1),.75*(1.-on)),GO,supply.w)*(still ? .9 : .32+1.35*pow(.5+.5*sin(at.z*1.9+(supply.w > .5 ? -3.8 : 3.8)*t),4.))*abs(1.-2.*supply.w);
+      if (f == ${FINISH.arc}) return vec3(.3,.12,.05)*supply.z+vec3(5.,7.,9.)*arc*supply.z;
+      if (f == ${FINISH.level}) c *= mix(.5,1.,on);
+      if (f == ${FINISH.screen}) c *= mix(.13,1.,on);
+      #endif
       if (f == ${FINISH.lamp}) return (at.z < ${num(GATE)} ? car() : c)*2.3;
       if (f == ${FINISH.glow}) return c*1.25;
       if (f <= ${FINISH.rim}) return signals[f-${FINISH.hatch}]*1.8;
@@ -1001,8 +1038,8 @@ const solid = (uniforms: Uniforms) => paint({
 })
 
 /** Signs over the same rooms. Every map uses this one program. */
-const print = (uniforms: Uniforms, map: CanvasTexture) => paint({
-  uniforms: { ...uniforms, map: { value: map } },
+const print = (uniforms: Uniforms, map: CanvasTexture, faulty = false, worn = 0) => paint({
+  uniforms: { ...uniforms, map: { value: map }, worn: { value: worn } }, ...variant(faulty),
   transparent: true, depthWrite: false,
   vertexShader: `
     attribute float level;
@@ -1019,14 +1056,23 @@ const print = (uniforms: Uniforms, map: CanvasTexture) => paint({
     }`,
   fragmentShader: LIGHT + `
     uniform sampler2D map;
+    #ifdef FARADAY
+    uniform float worn;
+    #endif
     varying vec3 at, n, eye;
     varying vec2 trim;
     varying float glow;
     void main() {
       vec4 mark = texture2D(map,trim);
       if (mark.a < .004) discard;
-      if (glow > .01) mark.rgb *= glow;
-      else {
+      if (glow > .01) {
+        mark.rgb *= glow;
+        #ifdef FARADAY
+        // Signs live on the battery, less a few cells that have failed.
+        float on = mains(at.z);
+        mark.rgb *= mix(.62,1.,on)*(1.-.8*worn*(1.-supply.z)*step(.9,hash(floor(trim*vec2(64.,38.)))));
+        #endif
+      } else {
         vec3 shine, N = normalize(n), V = normalize(eye-at);
         mark.rgb *= illuminate(at,N,reflect(-V,N),0.,shine)*.9;
       }
@@ -1034,10 +1080,13 @@ const print = (uniforms: Uniforms, map: CanvasTexture) => paint({
     }`,
 })
 
-const haze = (uniforms: Uniforms) => paint({
+const haze = (uniforms: Uniforms, faulty = false) => paint({
   ...additive,
-  uniforms,
+  uniforms, ...variant(faulty),
   vertexShader: MOTION + `
+    #ifdef FARADAY
+    ${BATTERIES}
+    #endif
     uniform float arc, beacon;
     attribute vec4 tint;
     attribute float span;
@@ -1059,6 +1108,13 @@ const haze = (uniforms: Uniforms) => paint({
       // Dust never drifts into the eye.
       if (kind == ${GLOW.dust}) level = .5*smoothstep(.5,1.4,far)*(1.-smoothstep(6.,11.,far));
       c = tint.rgb*level;
+      #ifdef FARADAY
+      // The welder and the crane wait for the orbit, and the dust catches the red.
+      float on = mains(at.z);
+      if (kind == ${GLOW.dust}) c *= mix(vec3(.8,.3,.32),vec3(1.),on);
+      else if (kind == ${GLOW.weld}) c *= supply.z;
+      else c *= on;
+      #endif
       p = uv*2.-1.;
       v.xy += p*.5*span*metre;
       gl_Position = projectionMatrix*v;
@@ -1075,7 +1131,9 @@ const haze = (uniforms: Uniforms) => paint({
 
 // ——— Together ———
 
-const IDLE = new Color(.2, .62, 1), MOVING = new Color(1, .42, .07), OPEN = new Color(.14, .95, .46)
+const IDLE = new Color(.2, .62, 1), MOVING = new Color(1, .42, .07), OPEN = new Color(.14, .95, .46), LOCKED = new Color(1, .05, .03)
+/** What the point light in the docks burns with: the welder, or Faraday's cabinet. */
+const WELDING = new Color(.5, .74, 1), BURNING = new Color(1, .4, .1)
 /** In the wheel, 47 m from an axis that turns once every 72 s. */
 const RADIUS = 47, WEIGHT = .0365
 
@@ -1086,11 +1144,12 @@ function board(renderer: WebGLRenderer, width: number, height: number) {
 }
 
 /** The docking tube, the spaceport and the lift, in airlock coordinates. The habitat begins past the far doors. */
-export function* spine(renderer: WebGLRenderer) {
+export function* spine(renderer: WebGLRenderer, crisis: Crisis) {
   const doors = vec(0, 0, 0), signals = [IDLE.clone(), IDLE.clone(), IDLE.clone()]
   const uniforms = {
     doors: { value: doors }, signals: { value: signals }, arcAt: { value: WELD.clone() }, still: { value: false },
     time: { value: 0 }, gravity: { value: 0 }, arc: { value: 0 }, beacon: { value: 0 }, crane: { value: 0 }, swing: { value: 0 },
+    ...crisis.uniforms, arcTint: { value: WELDING.clone() },
   }
   const text = yield* lettering()
   const signs = text.printer()
@@ -1136,10 +1195,36 @@ export function* spine(renderer: WebGLRenderer) {
   root.add(tube, port, car, labels, plates, screens, air)
 
   let last = -1, outward = true, riding = false
+  let refit: ((faulty: boolean) => void) | undefined, suds: Mesh | undefined
+
+  /** Faraday's damage and its darker copies of the materials. */
+  function* damage() {
+    const ordinary = [material, labels.material, plates.material, screens.material, air.material] as const
+    const faulty = [solid(uniforms, true), print(uniforms, text.map, true, 1), print(uniforms, names.map, true, 1), print(uniforms, status.map, true), haze(uniforms, true)] as const
+    let k = kit()
+    dockDamage(k)
+    const wreckage = new Mesh(k.geometry(), faulty[0])
+    yield
+    k = kit()
+    foam(k)
+    suds = new Mesh(k.geometry(), faulty[0])
+    wreckage.visible = false
+    root.add(wreckage)
+    port.add(suds)
+    refit = on => {
+      const [walls, ...rest] = on ? faulty : ordinary
+      tube.material = port.material = car.material = walls
+      ;[labels, plates, screens, air].forEach((mesh, i) => { mesh.material = rest[i]! })
+      wreckage.visible = crisis.active && tube.visible
+    }
+    return [...faulty]
+  }
 
   function write(v: Interior) {
     const { station: s, ship } = v, { face } = status, moving = s.transit > 0
-    const name = ship.moored?.name
+    const name = ship.moored?.name, dead = crisis.active && !ship.missions.light.power
+    // Faraday's wheel runs down before the end.
+    const spin = crisis.active && ship.missions.light.blackout ? 0 : WEIGHT
     if (name) names.face.write(name, c => {
       c.fillStyle = '#eefaff'
       c.font = "750 124px 'Ysabeau Office Variable', sans-serif"
@@ -1149,14 +1234,14 @@ export function* spine(renderer: WebGLRenderer) {
     })
     // Steps of five per cent spare the display a texture upload every frame. The lights along the wall move smoothly.
     const trip = Math.round(s.gravity * 20) / 20, seconds = Math.ceil(s.transit)
-    face.write([moving, outward, trip, seconds].join(), c => {
-      const tint = moving ? '#ffb970' : '#8df3c1', y = 190, from = 212, to = 774, at = from + (to - from) * trip
+    face.write([moving, outward, trip, seconds, dead, spin].join(), c => {
+      const tint = dead ? '#ff7058' : moving ? '#ffb970' : '#8df3c1', y = 190, from = 212, to = 774, at = from + (to - from) * trip
       c.fillStyle = '#071523'
       c.fillRect(0, 0, face.width, face.height)
       c.fillStyle = tint
       c.fillRect(0, 0, 14, face.height)
-      face.line(moving ? outward ? 'To habitat' : 'To docks' : trip < .5 ? 'At docks' : 'At habitat', 46, 74, 94, tint, 480)
-      face.line((WEIGHT * trip).toFixed(3) + ' g', 560, 60, 68, '#f2fbff', 220)
+      face.line(moving ? outward ? 'To habitat' : 'To docks' : dead ? 'No power' : trip < .5 ? 'At docks' : 'At habitat', 46, 74, 94, tint, 480)
+      face.line((spin * trip).toFixed(3) + ' g', 560, 60, 68, '#f2fbff', 220)
       face.line(Math.round(RADIUS * trip) + ' m from axis', 560, 118, 38, '#9fb9cb', 250)
       c.textAlign = 'right'
       face.line(moving ? seconds + ' s' : 'Lift', 984, 74, 82, moving ? tint : '#8ee2ff', 150)
@@ -1198,22 +1283,34 @@ export function* spine(renderer: WebGLRenderer) {
     const still = lessMotion.matches, u = uniforms
     ;[s.door, s.gate, s.rim].forEach((open, i) => {
       doors.setComponent(i, smootherstep(open, 0, 1))
-      const goal = open === 1 ? OPEN : open || i && riding ? MOVING : IDLE
+      const goal = i === 1 && crisis.active && !v.ship.missions.light.power ? LOCKED : open === 1 ? OPEN : open || i && riding ? MOVING : IDLE
       if (first) signals[i]!.copy(goal)
       else signals[i]!.lerp(goal, 1 - Math.exp(-8 * dt))
     })
+    // Machinery on Faraday stands idle until its orbit is safe.
+    const { active, uniforms: { supply, harm } } = crisis, work = active ? supply.value.z : 1
+    refit?.(active && !crisis.settled)
+    if (suds) suds.visible = active && !v.ship.missions.light.burning
     u.time.value = time
     u.still.value = still
     u.gravity.value = s.gravity
-    u.crane.value = still ? 0 : 1.2 * Math.sin(time * .11)
-    u.swing.value = still ? 0 : .22 * Math.sin(time * .23)
-    u.beacon.value = still ? .5 : Math.pow(.5 + .5 * Math.sin(time * 2.6), 3)
+    u.crane.value = still ? 0 : work * 1.2 * Math.sin(time * .11)
+    u.swing.value = still ? 0 : work * .22 * Math.sin(time * .23)
+    u.beacon.value = work * (still ? .5 : Math.pow(.5 + .5 * Math.sin(time * 2.6), 3))
     // Long beads with a rest between them, and only a faint shimmer on top.
     const bead = time % 6.4, burning = still ? 0 : smoothstep(bead, .3, .5) * (1 - smoothstep(bead, 3.6, 3.8))
     u.arc.value = damp(u.arc.value, burning * (.9 + .1 * Math.sin(time * 11) * Math.sin(time * 7.3)), 30, dt)
     u.arcAt.value.copy(WELD).sub(ARM).applyAxisAngle(UP, u.swing.value).add(ARM)
+    u.arcTint.value.copy(WELDING)
+    if (active && !crisis.settled) {
+      // The cabinet fire takes over the point light. It wavers slowly and never flashes.
+      const waver = still ? 1 : 1 + .1 * Math.sin(time * 5.1) * Math.sin(time * 3.7 + 1) + .07 * Math.sin(time * 2.3)
+      u.arc.value = harm.value.x * 1.35 * waver
+      u.arcAt.value.copy(FIRE)
+      u.arcTint.value.copy(BURNING)
+    }
     blend(air.material, exposure.value >= 0)
     if (screens.visible || plates.visible) write(v)
   }
-  return { root, update }
+  return { root, damage, update }
 }

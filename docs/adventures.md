@@ -1,6 +1,6 @@
 # Sunward adventure plan
 
-**Phase 13 and 14A are playable.** Tick each item here when it works in the game. The [project checklist](../FOLLOWUP.md) tracks the other work.
+**Phase 13, 14A and 14E are playable.** Tick each item here when it works in the game. The [project checklist](../FOLLOWUP.md) tracks the other work.
 
 The first adventure starts with a weak distress call above Saturn’s rings. A freighter is drifting with its lights flickering and a breach in its hull. Nobody answers. The pilot has to leave Asteria, board the wreck and discover why something in the cargo hold is still drawing power.
 
@@ -72,7 +72,7 @@ Build these as their locations and equipment become playable.
 - [ ] **14B — Beneath Europa.** Drill through shifting ice, deploy a submarine and follow a moving sonar contact beyond the reach of the floodlights. Pair with 16A.
 - [ ] **14C — Echoes of Saturn.** Decode a transmission from inside the rings. Navigate moving ice, locate the source and decide whether to answer. Pair with 16D.
 - [ ] **14D — The Lost Expedition.** Follow rover tracks to an abandoned Martian base. Send a reconnaissance drone into a cave, then descend to recover evidence of the missing crew. Pair with 16B.
-- [ ] **14E — The Last Light.** Board a station falling toward Jupiter. Restore power in time to correct its orbit or use the remaining time to evacuate. Build on 13D.
+- [x] **14E — [The Last Light](../README.md#the-last-light).** Board a station falling toward Jupiter. Restore power in time to correct its orbit or use the remaining time to evacuate. Build on 13D.
 - [ ] **14F — The Visitor.** Track an interstellar object on an unusual trajectory, match its rotation, anchor to its surface and retrieve a sample for analysis aboard Asteria.
 - [ ] **14G — The Dark Side.** Search a permanently shadowed lunar crater by headlight. Place instruments around an artificial structure and use their readings to investigate it. Pair with 16B.
 - [ ] **14H — The Other Side.** Discover a second wormhole, enter an unfamiliar system and piece together the history of an ancient civilization from its ruins. Pair with Phase 17 and keep the [Earth–Saturn route](../README.md#wormhole-travel) available.

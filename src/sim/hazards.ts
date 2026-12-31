@@ -154,7 +154,11 @@ export class Exposure {
       const d = radial.subVectors(position, s.position).length()
       // Differential acceleration in g over a 60 m hull, even while freely falling.
       this.tides = Math.max(this.tides, 2 * body.gm * 0.06 / (Math.max(d, body.radius) ** 3 * G))
-      if (templateOf(body) === 'jupiter') this.belts += (3 * body.radius / Math.max(d, body.radius)) ** 3
+      if (templateOf(body) === 'jupiter') {
+        // Exposure is sampled before either craft drifts, including the first frame after a jump.
+        const { light } = ship.missions
+        if (body.id !== 'jupiter' || !(light.screen || light.inRange(ship))) this.belts += (3 * body.radius / Math.max(d, body.radius)) ** 3
+      }
       if (d > body.radius + 1000 || ship.drive.active || ship.jumpTime) continue
       const altitude = airAltitude(s, radial)
       const density = densityAt(body, altitude)

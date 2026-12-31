@@ -616,6 +616,7 @@ export class Ship {
 
   canDock(port: Vessel) {
     if (port instanceof Orbiter && port.role !== 'Station') return false
+    if (this.mothership && port === this.missions.light.port) return false
     return this.canMeet(port) && port.range(this) <= 15 && port.speed(this) < 0.25
   }
 
@@ -658,6 +659,7 @@ export class Ship {
     this.moored = undefined
     this.missions.receipt = ''
     port.place(this, port.captureRange(this), 0.0015)
+    if (port === this.missions.light.port) this.missions.light.separate(this)
     this.centerView()
   }
 
@@ -1089,7 +1091,9 @@ export class Ship {
     mothership?.finish(world, seconds, origin, drift)
     this.missions.signal.wreck?.finish(world, seconds, origin, drift)
     for (const craft of this.traffic) craft.finish(world, seconds, origin, drift)
+    this.missions.light.advance(this, seconds)
     if (this.contact?.lost) this.contact = undefined
+    if (this.docking?.target.lost) this.command(null)
   }
 
   step(dt: number, headset = false) {
@@ -1153,7 +1157,12 @@ export class Ship {
         moored.place(this, moored.captureRange(this))
         this.primary = moored.host
         if (moored.lost) {
-          if (this.interior?.station.linked) this.interior = undefined
+          if (moored === this.missions.light.port) {
+            this.interior = undefined
+            this.stop()
+            this.centerView()
+            this.missions.light.separate(this)
+          } else if (this.interior?.station.linked) this.interior = undefined
           this.moored = undefined
         }
         this.bodyClearance = this.altitude

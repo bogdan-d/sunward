@@ -987,7 +987,7 @@ export function panel(app: App, saves: FlightSaves) {
       const { name } = GEARS[Math.abs(clock.gear)]!
       const speed = app.findingEvent ? 'seeking event' : clock.travelling ? 'travelling' : clock.paused ? 'paused' : clock.gear < 0 ? `${name}, backwards` : name.toLowerCase()
       const dateText = page === 'Replay' && app.history ? elapsed(clock.ut - app.history.start) : day(utToDate(clock.ut))
-      const when = performance.now() < until ? note : app.encounter ? app.encounter.clock.status : app.ship ? app.ship.paused ? 'Paused' : app.ship.walker ? distance(app.ship.walker.distance) + ' from ' + app.ship.name
+      const when = performance.now() < until ? note : app.encounter ? app.encounter.clock.status : app.ship ? app.ship.paused ? 'Paused' : app.ship.missions.light.active && app.ship.contact === app.ship.missions.light.port ? app.ship.missions.light.status : app.ship.walker ? distance(app.ship.walker.distance) + ' from ' + app.ship.name
         : app.ship.planner || app.ship.planning ? 'Flight on hold' : app.ship.landed ? 'Landed on ' + app.ship.reference.body.name : app.ship.systems.offline ? 'Drives offline' : app.ship.drive.active ? 'Warp   ' + warpSpeed(app.ship.drive.speed)
         : 'Flight   ' + app.ship.rate + '×  ·  ' + braking(app.ship) : `${dateText}, ${speed}${app.slow ? ' · ¼×' : ''}`
       const how = `${headset.rate} fps, ${Math.round(headset.share * 100)}%, ${Math.round(headset.work)} ms`

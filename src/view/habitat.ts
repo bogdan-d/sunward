@@ -1,6 +1,7 @@
 import { BoxGeometry, CanvasTexture, CylinderGeometry, Group, Mesh, PlaneGeometry, SRGBColorSpace, TorusGeometry, type WebGLRenderer } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Interior } from '../sim/interior.ts'
+import { belongings, cover, SUPPLY, wheelDamage, type Crisis } from './faraday.ts'
 import { parts } from './hull.ts'
 import { additive, paint } from './paint.ts'
 
@@ -262,7 +263,7 @@ function lab(kit: Kit) {
 const ports = ['Aurora', 'Selene', 'Meridian', 'Borealis']
 
 /** One sheet for the whole wheel. The station name changes by selecting a row, with no texture upload on arrival. */
-function directory(renderer: WebGLRenderer, { box }: Kit) {
+function artwork(renderer: WebGLRenderer, faraday = false) {
   const page = document.createElement('canvas')
   page.width = page.height = 1024
   const c = page.getContext('2d')!
@@ -280,11 +281,12 @@ function directory(renderer: WebGLRenderer, { box }: Kit) {
     c.fillRect(9, y + 18, 6, 92)
     c.fillRect(497, y + 18, 6, 92)
   }
-  ports.forEach((name, i) => title(i, name.toUpperCase(), ['EARTH', 'MOON', 'MARS', 'EUROPA'][i]! + '   /   ORBITAL STATION', '#ffe6ad'))
-  title(4, 'Crew quarters', 'RESUPPLY', '#ffb361')
-  title(5, 'Research lab', 'EXPEDITIONS', '#59edee')
+  if (faraday) title(0, 'FARADAY', 'JUPITER   /   ORBITAL STATION', '#ffe6ad')
+  else ports.forEach((name, i) => title(i, name.toUpperCase(), ['EARTH', 'MOON', 'MARS', 'EUROPA'][i]! + '   /   ORBITAL STATION', '#ffe6ad'))
+  title(4, 'Crew quarters', faraday ? 'MUSTER A' : 'RESUPPLY', '#ffb361')
+  title(5, 'Research lab', faraday ? 'MUSTER B' : 'EXPEDITIONS', '#59edee')
   title(6, 'Docking spine', 'TRANSFER LIFT', '#ffcf7e')
-  title(7, 'Observation', 'LOUNGE', '#59edee')
+  title(7, 'Observation', faraday ? 'CONTROL' : 'LOUNGE', '#59edee')
 
   // Sunset print by the bunks and a polar plot behind the research lead.
   c.translate(512, 0)
@@ -331,11 +333,28 @@ function directory(renderer: WebGLRenderer, { box }: Kit) {
     c.arc(182 * s, 111, 11, 0, Math.PI * 2)
     c.fill()
   }
+  if (faraday) {
+    // Cracked faces: a few dead strips and splintered corners, clear of the words that show the way
+    c.setTransform(1, 0, 0, 1, 0, 0)
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 3; j++) {
+      const side = (i + j) % 2, x = side ? 505 : 7, y = i * 128 + 14 + 42 * j, reach = (side ? -1 : 1) * (26 + 19 * ((i * 5 + j * 3) % 4))
+      c.fillStyle = '#04080d'
+      c.beginPath()
+      c.moveTo(x, y)
+      c.lineTo(x + reach, y + 7 + 5 * j)
+      c.lineTo(x + reach * .4, y + 13)
+      c.lineTo(x, y + 27)
+      c.fill()
+    }
+  }
   const map = new CanvasTexture(page)
   map.colorSpace = SRGBColorSpace
   map.anisotropy = 4
   renderer.initTexture(map)
+  return map
+}
 
+function directory(map: CanvasTexture, { box }: Kit) {
   const panels: PlaneGeometry[] = []
   function sign(row: number, x: number, y: number, z: number, w: number, h: number, yaw: number) {
     const g = new PlaneGeometry(w, h).rotateY(yaw).translate(x, y, z)
@@ -369,7 +388,7 @@ function directory(renderer: WebGLRenderer, { box }: Kit) {
   for (let i = 0; i < 7; i++) box(i < 4 ? cool : amber, 4.96, -.272, -34.42 + i * .14, .048, .036, .081)
 
   return new Mesh(mergeGeometries(panels), paint({
-    uniforms: { sheet: { value: map }, row: { value: 0 } },
+    uniforms: { sheet: { value: map }, row: { value: 0 }, level: { value: 1 } },
     vertexShader: `
       uniform float row;
       varying vec2 st;
@@ -380,9 +399,10 @@ function directory(renderer: WebGLRenderer, { box }: Kit) {
       }`,
     fragmentShader: `
       uniform sampler2D sheet;
+      uniform float level;
       varying vec2 st;
       void main() {
-        gl_FragColor = vec4(texture2D(sheet,st).rgb * (st.x < .5 ? 1.65 : .79),1.);
+        gl_FragColor = vec4(texture2D(sheet,st).rgb * (st.x < .5 ? 1.65 : .79) * level,1.);
       }`,
   }))
 }
@@ -393,10 +413,15 @@ const eye = `
   ray = at - eye;
   gl_Position = projectionMatrix * m * vec4(at,1.);`
 
-function finish() {
+/** Faraday compiles its emergency lighting into copies of these. Every other station keeps the plain program. */
+function finish(crisis?: Crisis) {
   return paint({
-    uniforms: { time: { value: 0 } },
+    uniforms: { time: { value: 0 }, ...crisis?.uniforms }, ...(crisis && { defines: { FARADAY: '' } }),
     vertexShader: `
+      #ifdef FARADAY
+      uniform vec4 harm;
+      attribute vec3 pivot;
+      #endif
       attribute vec4 tint;
       varying vec4 coat;
       varying vec3 at, n, ray;
@@ -410,6 +435,19 @@ function finish() {
         // The six optical heads run in sequence.
         if (tint.w == 5. && position.x > 7. && abs(position.y-.41) < .02)
           at.y += .182 * sin(time * 1.7 + floor(position.x - .4));
+        #ifdef FARADAY
+        if (tint.w < -2.5 && harm.w > 0.) {
+          // Loose things leave the furniture as the spin runs down.
+          float t = time * .3 + pivot.x * 5., a = harm.w * 1.3 * sin(t), b = harm.w * .8 * sin(t * .7 + pivot.z);
+          mat2 yaw = mat2(cos(a),sin(a),-sin(a),cos(a)), roll = mat2(cos(b),sin(b),-sin(b),cos(b));
+          vec3 q = position - pivot;
+          q.xz = yaw * q.xz;
+          q.xy = roll * q.xy;
+          n.xz = yaw * n.xz;
+          n.xy = roll * n.xy;
+          at = pivot + q + harm.w * vec3(.1*sin(t*.8),.5+.22*sin(t*.6+pivot.z),.1*cos(t*.9));
+        }
+        #endif
         ${eye}
       }`,
     fragmentShader: `
@@ -417,6 +455,22 @@ function finish() {
       varying vec3 at, n, ray;
       varying vec2 st;
 
+      #ifdef FARADAY
+      ${SUPPLY}
+      float beam(vec3 to, vec3 N, float soft) {
+        float d = dot(to,to);
+        return (.14+max(0.,dot(N,to))/sqrt(d+.01))/(soft+d);
+      }
+      /** The ring over the junction, the two passages and the muster points run on batteries. Jupiter does the rest. */
+      vec3 emergency(vec3 p, vec3 N, float wing) {
+        vec3 light = vec3(.045,.09,.2)*(.5+.6*N.y*N.y+.3*N.y), q = vec3(abs(p.x),p.y,p.z), M = vec3(N.x*sign(p.x),N.yz);
+        light += RED*mood.x*((1.-wing)*3.6*beam(vec3(0.,2.1,0.)-p,N,1.6) + 1.3*beam(vec3(6.4,1.25,0.)-q,M,.5));
+        light += GO*.95*wing*beam(vec3(11.7,1.75,0.)-q,M,.9);
+        float d = p.z+5.9;
+        light += TEA*mood.z*(1.-wing)*(.11+1.2*max(0.,dot(N,vec3(0.,-.42,-.907))))/(1.+.05*d*d);
+        return light;
+      }
+      #endif
       float stripe(float d, float halfWidth, float aa) {
         return 1. - smoothstep(halfWidth-aa,halfWidth+aa,abs(d));
       }
@@ -441,13 +495,29 @@ function finish() {
         base = mix(base,vec3(.034,.061,.084),stripe(r-2.17,.23,aa));
         base = mix(base,rail,.81 * max(lane,stripe(r-2.31,.024,aa)));
         base += vec3(.41,.25,.114) * stripe(r-2.04,.015,aa);
+        vec3 ring = vec3(1.,.79,.52), pane = vec3(.08,.14,.18);
+        #ifdef FARADAY
+        float on = wheel(vec2(p.x,p.y-30.5)), wing = smoothstep(5.8,7.2,a.x);
+        base = mix(base*emergency(vec3(p.x,-1.28,p.y),vec3(0.,1.,0.),wing)*1.7,base,on);
+        // Chevrons glow in the floor. They lead out to the posts, and back to the lift once the order is given.
+        bool wide = a.x > 2.55 && a.y < .6;
+        if (supply.z < 1. && (wide || a.y > 2.55 && a.x < .6)) {
+          float way = supply.w > .5 ? -1. : 1., s = (wide ? a.x : -p.y)*way, side = wide ? a.y : a.x;
+          float mark = (s+side*.8)/.78, soft = .004+.7*fwidth(mark);
+          float chevron = stripe(fract(mark)-.5,.13,soft)*(1.-smoothstep(.34,.36,side))*(1.-smoothstep(.12,.5,soft));
+          chevron *= abs(1.-2.*supply.w)*(1.-supply.z)*(.22+.78*pow(.5+.5*sin(s*1.5-mood.y),3.));
+          base += mix(vec3(.62,.27,.06),GO*.8,supply.w)*chevron*(wide ? 1.-smoothstep(11.6,12.1,a.x) : 1.);
+        }
+        ring = mix(RED*1.5*mood.x,ring,on);
+        pane = mix(TEA*.27*mood.z,pane,on);
+        #endif
         // Blurred reflection of the diffuser and the illuminated window on the satin floor.
         vec2 reflected = p - view.xz * (3.53 / max(.06,view.y));
         float d = length(reflected);
         float light = .12/(1.+8.*(d-2.2)*(d-2.2)) + .065/(1.+.65*d*d);
-        base += light * vec3(1.,.79,.52);
+        base += light * ring;
         float window = 1. - smoothstep(4.5,6.6,abs(reflected.x));
-        base += vec3(.08,.14,.18) * window * (1.-smoothstep(-8.,-4.,reflected.y));
+        base += pane * window * (1.-smoothstep(-8.,-4.,reflected.y));
         return base;
       }
       void main() {
@@ -456,8 +526,22 @@ function finish() {
           gl_FragColor = vec4(floorLight(at.xz + vec2(0.,30.5),V),1.);
           return;
         }
+        #ifdef FARADAY
+        float on = wheel(at.xz);
+        #else
+        const float on = 1.;
+        #endif
         if (coat.w > .5) {
-          gl_FragColor = vec4(coat.rgb,1.);
+          vec3 lamp = coat.rgb;
+          #ifdef FARADAY
+          // White lamps go out, except the ring and the strips in the passages. Accents stay on the battery.
+          vec2 q = vec2(abs(at.x),at.z+30.5);
+          bool white = min(lamp.r,min(lamp.g,lamp.b)) > .4, spare = q.x < 2.4 && abs(q.y) < 2.4 && at.y > 2.2 || q.x > 6.1 && q.x < 6.7 && at.y > 1.3;
+          // The middle of the ring only smoulders.
+          float heart = q.x < 2.4 ? mix(.1,1.,smoothstep(.75,1.5,length(q))) : 1.;
+          lamp = mix(white ? spare ? RED*1.25*mood.x*heart : lamp*.012 : lamp*.3,lamp,spare ? smoothstep(.14,1.,on) : on);
+          #endif
+          gl_FragColor = vec4(lamp,1.);
           return;
         }
         vec3 N = normalize(n);
@@ -474,49 +558,86 @@ function finish() {
         float wall = mix(smoothstep(4.4,5.55,x),smoothstep(2.37,3.8,z),wing);
         float dy = at.y - 1.48;
         light += hue * wall * (.12+.82/(1.+8.*dy*dy));
+        #ifdef FARADAY
+        light = mix(emergency(vec3(at.x,at.y,at.z+30.5),N,wing),light,on);
+        #endif
         float falloff = .58+.42*smoothstep(-1.32,-.27,at.y);
         vec3 color = coat.rgb * light * falloff;
         vec2 edge = min(st,1.-st)/max(fwidth(st),vec2(.0001));
         float bevel = 1.-smoothstep(.0,1.33,min(edge.x,edge.y));
-        color += (.009+.052*coat.rgb)*bevel*(.3+up);
+        color += (.009+.052*coat.rgb)*bevel*(.3+up)*(.3+.7*on);
         float grazing = 1.-abs(dot(V,N));
-        color += vec3(.038,.054,.064) * grazing*grazing * (.44+up);
+        color += vec3(.038,.054,.064) * grazing*grazing * (.44+up)*(.22+.78*on);
         gl_FragColor = vec4(color,1.);
       }`,
   })
 }
 
 /** Only the reflected light is drawn here. The view through the pane belongs to the sky. */
-function glazing() {
-  const panel = new PlaneGeometry(10.52, 2.98).translate(0, .65, -36.49)
-  return new Mesh(panel, paint({
-    ...additive,
-    vertexShader: `
-      varying vec3 ray, at;
-      void main() {
-        at = position;
-        ${eye}
-      }`,
-    fragmentShader: `
-      varying vec3 ray, at;
-      void main() {
-        vec3 r = normalize(ray);
-        float edge = 1.-smoothstep(1.05,1.51,abs(at.y-.65));
-        float silver = (1.-edge)*.034+.046*pow(1.-abs(r.z),3.);
-        vec3 glass = vec3(.57,.84,1.)*silver;
-        if (r.y > .025) {
-          vec2 light = at.xz + vec2(r.x,-r.z) * ((2.42-at.y)/r.y);
-          float lamp = abs(abs(light.x)-3.51);
-          float span = smoothstep(-36.5,-36.1,light.y)*(1.-smoothstep(-25.,-24.5,light.y));
-          glass += vec3(.043,.033,.019) * span * (1.-smoothstep(.05,.24,lamp));
-        }
-        gl_FragColor = vec4(glass,1.);
-      }`,
-  }))
-}
+const glass = (crisis?: Crisis) => paint({
+  ...additive,
+  uniforms: { time: { value: 0 }, ...crisis?.uniforms }, ...(crisis && { defines: { FARADAY: '' } }),
+  vertexShader: `
+    varying vec3 ray, at;
+    void main() {
+      at = position;
+      ${eye}
+    }`,
+  fragmentShader: `
+    varying vec3 ray, at;
+    #ifdef FARADAY
+    uniform float time;
+    ${SUPPLY}
+    float hash(vec2 q) { return fract(sin(dot(q,vec2(43.7,67.3)))*934.83); }
+    float grain(vec2 q) {
+      vec2 i = floor(q), f = fract(q);
+      f *= f*(3.-2.*f);
+      return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);
+    }
+    /** Hairlines run out from a strike in the corner of the outer pane. */
+    float cracks(vec2 q) {
+      float r = length(q);
+      if (r > 1.15) return 0.;
+      float a = atan(q.y,q.x)*1.7507+.05*sin(r*9.)+.03*sin(r*37.), id = floor(a), reach = .35+.8*hash(vec2(id,3.));
+      float soft = fwidth(r)+.0015, across = abs(fract(a)-.5)*r/1.7507;
+      float line = (1.-smoothstep(.0012,.0012+soft,across))*(1.-smoothstep(reach*.75,reach,r))*smoothstep(.012,.05,r);
+      float band = abs(r-.13-.2*hash(vec2(id,8.))-.03*fract(a));
+      line = max(line,.6*(1.-smoothstep(.001,.001+soft,band)));
+      return min(line,.0045/soft)+.35*exp(-30.*r);
+    }
+    #endif
+    void main() {
+      vec3 r = normalize(ray);
+      float edge = 1.-smoothstep(1.05,1.51,abs(at.y-.65));
+      float silver = (1.-edge)*.034+.046*pow(1.-abs(r.z),3.);
+      vec3 glass = vec3(.57,.84,1.)*silver;
+      if (r.y > .025) {
+        vec2 light = at.xz + vec2(r.x,-r.z) * ((2.42-at.y)/r.y);
+        float lamp = abs(abs(light.x)-3.51);
+        float span = smoothstep(-36.5,-36.1,light.y)*(1.-smoothstep(-25.,-24.5,light.y));
+        #ifdef FARADAY
+        float on = wheel(vec2(0.,-34.));
+        span *= on;
+        float ring = abs(length(light+vec2(0.,30.5))-2.2);
+        glass += RED*.05*mood.x*(1.-on)*(1.-smoothstep(.04,.3,ring));
+        #endif
+        glass += vec3(.043,.033,.019) * span * (1.-smoothstep(.05,.24,lamp));
+      }
+      #ifdef FARADAY
+      glass += vec3(.75,.68,.55)*cracks(at.xy-vec2(-4.15,1.42))*(.12+.3*mood.z);
+      if (mood.w > .001) {
+        // The first thin air glows as it sweeps up past the window.
+        vec2 q = vec2(at.x*.8,at.y*.34-time*.75);
+        float n = .62*grain(q)+.38*grain(q*vec2(2.7,1.9)+4.), low = 1.-clamp((at.y+.84)/2.98,0.,1.);
+        glass += mix(vec3(1.,.27,.09),vec3(.85,.42,.62),n)*mood.w*mood.w*edge*(.05+.36*n*n*(.35+.65*low));
+      }
+      #endif
+      gl_FragColor = vec4(glass,1.);
+    }`,
+})
 
 /** The lift, crew and sky are separate. All coordinates here stay fixed in the wheel. */
-export function* habitat(renderer: WebGLRenderer) {
+export function* habitat(renderer: WebGLRenderer, crisis: Crisis) {
   const root = new Group(), kit = parts()
   lounge(kit)
   yield
@@ -535,12 +656,47 @@ export function* habitat(renderer: WebGLRenderer) {
   yield
   lab(kit)
   yield
-  const signs = directory(renderer, kit)
+  const page = artwork(renderer), signs = directory(page, kit)
   yield
-  const material = finish()
-  root.add(new Mesh(kit.geometry(), material), signs, glazing())
-  return { root, update(v: Interior, time: number) {
+  const material = finish(), clear = glass()
+  const rooms = new Mesh(kit.geometry(), material), pane = new Mesh(new PlaneGeometry(10.52, 2.98).translate(0, .65, -36.49), clear)
+  root.add(rooms, signs, pane)
+  let refit: ((v: Interior, time: number) => void) | undefined
+
+  /** Faraday's damage, its own signs and its darker copies of the materials. */
+  function* damage() {
+    const walls = finish(crisis), cracked = glass(crisis), sheet = artwork(renderer, true)
+    yield
+    const kit = parts()
+    wheelDamage(kit)
+    const wreckage = new Mesh(kit.geometry(), walls), loose = new Mesh(belongings(parts), walls)
+    yield
+    const shield = parts()
+    cover(shield)
+    const patch = parts()
+    cover(patch, true)
+    const plate = shield.geometry(), tape = patch.geometry()
+    const lid = new Mesh(plate, walls), extra = new Group()
+    loose.frustumCulled = false
+    extra.add(wreckage, loose, lid)
+    root.add(extra)
+    refit = (v, time) => {
+      const { active, settled, uniforms: { supply: { value: supply } } } = crisis, { light } = v.ship.missions
+      extra.visible = active
+      signs.material.uniforms.sheet!.value = active ? sheet : page
+      signs.material.uniforms.level!.value = active ? .62 + .38 * Math.max(.3 * supply.y, supply.z) : 1
+      rooms.material = active && !settled ? walls : material
+      pane.material = active ? cracked : clear
+      lid.visible = light.power && !light.leaking
+      lid.geometry = light.patched ? tape : plate
+      walls.uniforms.time!.value = cracked.uniforms.time!.value = time
+    }
+    return [walls, cracked]
+  }
+
+  return { root, damage, update(v: Interior, time: number) {
     signs.material.uniforms.row!.value = Math.max(0, ports.indexOf(v.ship.moored!.name))
     material.uniforms.time!.value = time
+    refit?.(v, time)
   } }
 }

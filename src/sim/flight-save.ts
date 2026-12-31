@@ -70,7 +70,7 @@ export function saveFlight(ship: Ship) {
     traffic: ship.traffic.map(craft => ({ name: craft.name, ...pose(craft), lost: craft.lost })),
     contact: ship.contact?.name, port: docking?.target.name, moored: ship.moored?.name,
     survey: { log: [...ship.survey.log.values()], exposure: ship.survey.active ? ship.survey.progress : undefined },
-    missions: ship.missions.save(),
+    missions: ship.missions.save(), lastLight: ship.missions.light.snapshot(),
     adventure: { signal: ship.missions.signal.save(), story: ship.missions.story.save() },
     command: ship.autopilot?.command, docking: docking?.mode,
     burn: burn && { delay: burn.delay, remaining: burn.remaining.toArray(), acceleration: burn.acceleration },
@@ -197,6 +197,13 @@ export function resumeFlight(world: World, file: ReturnType<typeof readFlight>, 
       position(ship.mothership, d.mother)
     }
     ship.target = at(d.target)
+    if (d.lastLight !== undefined) {
+      check(d.lastLight && Array.isArray(d.traffic))
+      const ports = d.traffic.filter(p => p.name === 'Faraday')
+      check(ports.length === 1 && ports[0]!.host === 'jupiter')
+      if (!ports[0]!.lost) check(at('jupiter').body.gm)
+      check(ship.missions.light.load(ship, d.lastLight, ports[0]!.lost))
+    }
     if (d.traffic) {
       check(Array.isArray(d.traffic))
       for (const item of d.traffic) {
