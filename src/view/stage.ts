@@ -19,6 +19,7 @@ import { Dust } from './debris.ts'
 import { drawWaypoint, waypoint } from './flyby.ts'
 import { Headset } from './headset.ts'
 import type { EncounterView } from './encounters/index.ts'
+import type { ForgeView } from './nightforge.ts'
 import type { Starship } from './starship.ts'
 import { hole } from './hole.ts'
 import { LiveImpact } from './impact.ts'
@@ -152,6 +153,8 @@ export class Stage {
   readonly textures: Textures
   private readonly sight = new Sight()
   private readonly collision = new LiveImpact()
+  private forge?: ForgeView
+  private fitting = false
   private frame = 0
   private cover = 1
 
@@ -356,7 +359,7 @@ export class Stage {
     if (on) this.post.resize(1, 1) // it needs the memory
   }
 
-  private blending(scene: Scene, on: boolean) {
+  private blending(scene: Object3D, on: boolean) {
     scene.traverse((o) => { if (o instanceof Mesh || o instanceof Points || o instanceof LineSegments) blend(o.material, on) })
   }
 
@@ -755,6 +758,7 @@ export class Stage {
       view.update(world.get(id), d.size, d.pixels, embers, ring, !!world.sandbox, world.ut)
     }
     this.collision.update(this, world, this.scene)
+    this.updateForge(dt)
     const earth = this.planets.get('earth')!
     earth.cloudTurn = (this.time.value * 0.00006) % 1
     earth.cloudCover = this.cover = damp(this.cover, show.clouds ? 1 : 0, 4, dt)
@@ -962,12 +966,32 @@ export class Stage {
     }
   }
 
+  /** The station and the end of a world. Built and compiled as soon as either is on its way. */
+  private updateForge(dt: number) {
+    const forge = this.rig.ship?.forge
+    if (!forge?.active) return this.forge?.hide()
+    if (this.forge) return this.forge.update(this, this.world, forge, this.pixelScale.value, dt)
+    if (this.fitting) return
+    this.fitting = true
+    void import('./nightforge.ts').then(({ ForgeView }) => ForgeView.make()).then((view) => {
+      this.blending(view.group, this.headset.on)
+      this.headset.pace.excuse(4)
+      void Promise.resolve(this.prepareModel(view.group)).then(() => {
+        this.forge = view
+        this.blending(view.group, this.headset.on) // the headset may have gone on in the meantime
+        this.scene.add(view.group)
+      })
+    }).catch(() => { this.fitting = false })
+  }
+
   /** Keep full-size maps for the body in focus and anything large on screen. */
   private streamTextures() {
     if (this.frame % 12) return
     const focus = this.rig.ship || this.rig.roam ? null : this.rig.focus
+    const wreck = this.rig.ship?.forge.wreck, lost = wreck && wreck.age < 90 ? wreck.body.id : undefined
     /** size on screen of whatever is on screen */
     const size = (id: BodyId) => {
+      if (id === lost) return 1000 // its pieces still wear the map
       const d = this.get(id)
       const behind = V.copy(d.rel).applyMatrix4(this.camera.matrixWorldInverse).z > d.size
       const outside = Math.max(Math.abs(d.x - this.width / 2) - this.width / 2, Math.abs(d.y - this.height / 2) - this.height / 2)

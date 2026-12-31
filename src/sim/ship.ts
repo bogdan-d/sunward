@@ -8,6 +8,8 @@ import { Echoes } from './echoes.ts'
 import { Samples } from './samples.ts'
 import { Voyage } from './voyage.ts'
 import { Umbra } from './umbra.ts'
+import { Nightforge } from './nightforge.ts'
+import { Sandbox } from './sandbox.ts'
 import { LostExpedition } from './rift.ts'
 import { Titan } from './titan.ts'
 import { Europa } from './europa.ts'
@@ -288,6 +290,7 @@ export class Ship {
   voyage = new Voyage()
   visitor = new Visitor()
   echoes = new Echoes()
+  forge = new Nightforge(this)
   missions = new Missions()
   readonly carrier = new Systems()
   readonly shuttle = new Systems(12)
@@ -347,6 +350,7 @@ export class Ship {
     let range = this.mothership && !this.mothership.lost ? this.mothership.range(this) : Infinity
     const { body } = this.visitor
     if (body && !body.lost) range = Math.min(range, body.range(this))
+    if (this.forge.station) range = Math.min(range, this.forge.station.gap(this))
     const { wreck } = this.missions.signal
     if (wreck && !wreck.lost) range = Math.min(range, wreck.range(this))
     for (const craft of this.traffic) if (!craft.lost) range = Math.min(range, craft.range(this))
@@ -970,7 +974,9 @@ export class Ship {
     if (this.wormhole?.guided) {
       this.wormhole.time = 0
       this.jumpTime = .001
-    } else if (this.wormhole && this.arcadeMode) this.arcade.hold()
+    } else if (this.arcadeMode && (this.wormhole || this.forge.arriving)) this.arcade.hold()
+    else if (this.forge.arriving) this.setAssist('hold')
+    this.forge.arriving = false
     if (this.pass && 'site' in this.pass.route) {
       if (this.pass.route.title === 'The Lost Expedition') {
         if (this.lost.finished) {
@@ -1023,6 +1029,7 @@ export class Ship {
     this.ice = undefined
     this.leavingIce = false
     this.jumpPort = port
+    this.forge.arriving = false
     if (port !== this.visitor.body || !port) this.visitor.active = false
     this.systems.space.clearAir()
     this.assist = 'coast'
@@ -1057,6 +1064,7 @@ export class Ship {
     this.umbra = new Umbra()
     this.visitor = new Visitor()
     this.echoes = new Echoes()
+    this.forge = new Nightforge(this)
     this.missions = new Missions()
     this.moored = undefined
     this.planning = undefined
@@ -1253,6 +1261,8 @@ export class Ship {
     this.missions.signal.wreck?.drift(world, seconds)
     this.ice?.drift(world, seconds)
     this.visitor.body?.drift(world, seconds)
+    this.forge.station?.drift(world, seconds)
+    this.forge.wreck?.drift(world, seconds)
     for (const craft of this.traffic) craft.drift(world, seconds)
     origin.setScalar(0)
     drift.setScalar(0)
@@ -1272,6 +1282,8 @@ export class Ship {
     this.missions.signal.wreck?.finish(world, seconds, origin, drift)
     this.ice?.finish(world, seconds, origin, drift)
     this.visitor.body?.finish(world, seconds, origin, drift)
+    this.forge.station?.finish(world, seconds, origin, drift)
+    this.forge.wreck?.finish(world, seconds, origin, drift)
     for (const craft of this.traffic) craft.finish(world, seconds, origin, drift)
     this.missions.light.advance(this, seconds)
     if (this.contact?.lost) this.contact = undefined
@@ -1279,6 +1291,7 @@ export class Ship {
   }
 
   step(dt: number, headset = false) {
+    const elapsed = dt
     // Resolve tight passes without changing the pilot's speed setting. Bound the work
     // on very small holes, whose horizon crossing time can be shorter than a frame.
     if (dt && !this.paused && !this.secured && !this.jumpTime && !this.drive.active && !this.arcade.active &&
@@ -1294,7 +1307,44 @@ export class Ship {
       }
     }
     this.tick(dt, headset)
+    // The lance runs on the pilot's clock, also while they watch from the ground or through a jump.
+    if (elapsed && !this.paused && !this.planner && !this.planning && !this.walker?.map && !this.holdingBattle(headset)) this.forge.step(elapsed)
     this.voyage.observe(this)
+  }
+
+  /** Take a world out of this flight and let go of everything that referred to it. */
+  shatter(lost: State) {
+    const { world } = this
+    const sim = world.sandbox ??= new Sandbox(world)
+    sim.change({ kind: 'remove', id: lost.body.id })
+    world.update(world.ut, true)
+    if (this.primary === lost) {
+      let strongest = 0
+      for (const s of world.states) {
+        const pull = s.exists ? influence(s, this.position.distanceTo(s.position)) : 0
+        if (pull > strongest) { strongest = pull; this.primary = s }
+      }
+    }
+    for (const craft of [...this.traffic, this.mothership, this.visitor.body, this.missions.signal.wreck, this.forge.station]) {
+      if (craft?.host === lost) craft.host = this.primary
+    }
+    if (this.autopilot?.goal === lost) this.command(null)
+    if (this.ground?.host === lost) this.ground = null
+    if (this.impact === lost) this.impact = null
+    if (this.pinned === lost) this.setReference(null)
+    if (this.target === lost) this.target = this.primary
+    const gate = this.wormhole
+    if (gate && (gate.near.host === lost || gate.far.host === lost)) {
+      this.wormhole = undefined
+      if (gate.active) {
+        // The route collapses around the ship. Drop it beside the mouth that is left.
+        const { host } = gate.near.host === lost ? gate.far : gate.near
+        this.target = host.exists ? host : this.primary
+        this.orbit()
+        this.jumpTime = 0
+      }
+    }
+    this.refresh = 0
   }
 
   private tick(dt: number, headset: boolean) {

@@ -190,6 +190,20 @@ Shrike dodges incoming fire and retreats when its shield is low. If it gets clea
 
 After a win or loss, the cockpit and **Ops → Combat** show elapsed combat time, damage dealt to enemy shields and hull, damage taken by your practice defenses, and usage and accuracy for each weapon you fired. The timer starts when combat begins and stops during flight pauses. Phaser accuracy measures the share of beam time on target. Each laser bolt and torpedo counts once, even if a blast hits several enemies.
 
+#### Nightforge
+
+Nightforge is a fictional station built around a captive star. Its lance melts a world’s core until the crust breaks apart from the inside. Asteria carries a smaller lance that does the same job more slowly.
+
+1. Pick any world, moon, spacecraft or the Sun as your navigation target.
+2. Open **Ops → Combat → Nightforge** and choose **Summon to …**. The station takes up a post with a clear shot and you jump in alongside.
+3. Choose **Fire Nightforge**. The lance charges for about four seconds and burns for five. **Fire ship lance** needs no station, but takes 18 seconds of steady burning. Keep the target within about 24° of the bow.
+
+**Line of sight.** Any body between the lance and its target blocks the beam. The page shows whether each lance has a clear line. If something drifts into the way or you turn too far, the beam stops and the core slowly cools. The shot resumes once the line is clear. After the core reaches 100%, nothing can stop the meltdown.
+
+The station can also fire on distant targets from its current post. A black hole swallows the beam, and you cannot fire on a world you are standing on or docked above. Once a world is gone, its moons and the ships around it fly on under the gravity that remains. Destroy the Sun and the system goes dark. The debris stays where the world was until you leave or destroy another one. You can fly among the pieces.
+
+**Restore worlds** resets the flight to its departure. Your original timeline is never touched. A saved flight remembers the station and the missing worlds, but not the debris. The final flash is softer in a headset and with reduced motion turned on.
+
 #### Custom battle
 
 Open **Ops → Combat → Custom battle** on the flight panel or VR wrist menu. Press a setting to cycle its value, then choose **Start battle**.

@@ -30,6 +30,12 @@ export class Orbiter extends Vessel {
   override get standoff() { return this.role === 'Station' ? super.standoff : 0.12 }
 }
 
+/** A craft whose own world is gone, now near another host. The caller sets where it is. */
+export function stray(name: string, world: World, host: State) {
+  const entry = fleet.find(f => f[0] === name)
+  return entry && new Orbiter(name, entry[1], host, world, entry[3], entry[4], entry[5], entry[6])
+}
+
 export function network(world: World) {
   const list: Orbiter[] = []
   for (const [name, role, id, altitude, phase, tilt, e] of fleet) {

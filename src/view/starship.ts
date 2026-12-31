@@ -105,6 +105,7 @@ function instruments(board: Board, ship: Ship, throttle: number) {
   const power = Math.round(throttle * 16)
   const departure = ship.missions.light.departure(ship)
   const message = gate?.active ? gate.status : ship.impact ? ship.rockets ? 'Reset flight in Lab' : 'Jump to recover' : ship.jumpTime ? target.body.gm ? 'Orbit insertion' : 'Rendezvous'
+    : ship.forge.status ? ship.forge.status
     : ship.systems.warning || ship.systems.offline ? ship.systems.status
     : departure ? departure
     : ship.missions.light.active && ship.contact === ship.missions.light.port && !ship.docking ? ship.missions.light.status

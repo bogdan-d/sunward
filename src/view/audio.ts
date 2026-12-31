@@ -269,6 +269,7 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
   let guns: AudioBuffer | undefined, beam: ReturnType<typeof bed> | undefined
   let tactical: ReturnType<typeof speaker> | undefined, nextChirp = 0
   let listening: Ship | undefined
+  let rumble: ReturnType<typeof bed> | undefined, breakups = 0
   let launches = 0, lasers = 0, hits = 0, explosions = 0, countdown = 0
   let hydro: ReturnType<typeof hydrophone> | undefined
   let wheels: ReturnType<typeof traction> | undefined
@@ -587,6 +588,22 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
       beam.stop()
       beam = undefined
     }
+    const { forge } = ship
+    if (forge.busy || forge.wreck) {
+      guns ??= armament(ctx)
+      rumble ??= bed(ctx, guns, aft.node, 0, 1)
+      const heat = forge.wound?.heat ?? 0, melt = forge.wound?.collapse ?? 0
+      rumble(t, forge.busy ? (forge.firing ? .3 : .1) + .07 * melt : 0, forge.firing ? .24 + .16 * heat + .05 * melt : .16)
+      // One long, low blow, slowed down from the hull impact.
+      if (ship === listening && forge.breakups > breakups) {
+        play(guns, aft.node, 3, 0.96, 1).playbackRate.value = .22
+        play(guns, gearBay.node, 3, 0.96, .7).playbackRate.value = .4
+      }
+    } else if (rumble) {
+      rumble.stop()
+      rumble = undefined
+    }
+    breakups = forge.breakups
     listening = ship
     launches = w.launches
     lasers = w.lasers

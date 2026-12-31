@@ -74,3 +74,20 @@ With the same stereo setup, choose **Systems → Wormholes → Earth to Saturn**
 | Saturn orbit | 50 | 38,672 | 170,460 |
 
 Each eye sees the opposite planet through a shell that reuses the loaded maps. The headset draws one layer of filaments. When the shell is opaque, the renderer skips the local sky, distant planets and asteroid belts. Full-screen shading still costs GPU time. Check frame pacing on a physical headset at the rim and when the destination reappears.
+
+## Nightforge
+
+These figures use the Quest 3 profile at fixed full resolution, both eyes, paused at each stage. GPU time is from a desktop GPU, so compare the columns with each other rather than with a headset’s 13.9 ms. **Without** hides the station, beam and debris in the same frame, measured back to back because the GPU clock drifts between scenes.
+
+| Destroying Earth, forward cockpit view | Draws | Triangles | GPU | Without |
+| --- | ---: | ---: | ---: | ---: |
+| Earth orbit, for comparison | 44 | 74,992 | 1.33 ms | 1.33 ms |
+| Station on post | 48 | 66,648 | 1.21 ms | 1.15 ms |
+| Core heating | 54 | 76,996 | 1.97 ms | 1.86 ms |
+| Breakup at 2.5 s | 52 | 55,600 | 1.99 ms | 1.68 ms |
+| Debris at 6 s | 52 | 55,600 | 2.13 ms | 1.64 ms |
+| Debris at 30 s | 48 | 51,436 | 1.79 ms | 1.64 ms |
+
+The heaviest view found is the chase camera 2.2 radii from the breakup, at 1.75 ms against 1.63 ms for the Great Red Spot flight in the same run. The fire thins out as you fly into it, so it never fills both eyes.
+
+The headset marches five steps through the fire instead of 18 and uses 96 pieces instead of 170. A worker cuts the crust. The gravity solver starts at the meltdown, not at the breakup, which keeps the longest flight step at the breakup near 2.6 ms on the desktop. Check frame pacing on a physical headset during the breakup and while flying through the debris.

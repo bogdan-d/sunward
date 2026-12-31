@@ -420,6 +420,7 @@ export class Operations {
   private light = false
   private expedition?: 'visitor' | 'ice' | 'lost' | 'dark' | 'echoes'
   private repair = false
+  private forge = false
   private study?: Study
   private readonly setup = new BattleSetup()
 
@@ -433,11 +434,24 @@ export class Operations {
       this.journal = undefined
       this.sciencePage = undefined
       this.repair = false
+      this.forge = false
       this.setup.open = false
     } }))
     const content = this.page === 'Events' ? this.events(ship) : this.page === 'Signal' ? this.adventure(ship) : this.page === 'Science' ? this.science(ship) : this.page === 'Missions' ? this.missions(ship)
-      : this.page === 'Physics' ? this.physics(ship) : this.page === 'Combat' ? combat(ship, this.setup) : traffic(ship)
+      : this.page === 'Physics' ? this.physics(ship) : this.page === 'Combat' ? this.combat(ship) : traffic(ship)
     return { ...content, tabs, page: this.page }
+  }
+
+  private combat(ship: Ship): Page {
+    if (this.forge) {
+      const page = ship.forge.page()
+      return { ...page, actions: [...page.actions, { text: 'Back to combat', press: () => this.forge = false }] }
+    }
+    const page = combat(ship, this.setup)
+    if (!this.setup.open && !ship.weapons.drill) page.actions.push({
+      text: 'Nightforge', on: ship.forge.active, press: () => { this.forge = true },
+    })
+    return page
   }
 
   private events(ship: Ship): Page {

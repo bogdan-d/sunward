@@ -473,7 +473,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
     const recovery = ship.rockets ? 'Reset flight in Lab' : 'Jump to return to orbit'
     const light = ship.missions.light, warning = light.departure(ship)
     const incoming = !walking && ship.events.alert
-    const state = ship.paused ? (ship.interior ? '' : warning || 'Flight paused') : ship.wormhole?.active ? ship.wormhole.status : ship.jumpTime ? 'Jump   /   ' + ship.jumpingTo : ship.impact ? 'Contact with ' + ship.impact.body.name + ' · ' + recovery : s.warning || s.offline ? s.status : ship.lab.message ||
+    const state = ship.paused ? (ship.interior ? '' : warning || 'Flight paused') : ship.wormhole?.active ? ship.wormhole.status : ship.jumpTime ? 'Jump   /   ' + ship.jumpingTo : ship.impact ? 'Contact with ' + ship.impact.body.name + ' · ' + recovery : ship.forge.status || s.warning || s.offline ? s.status : ship.lab.message ||
       (!ship.interior && ship.ice && (ship.ice.tracking ? ship.ice.guidance(ship) + ' · ' + ship.ice.status : ship.ice.status)) ||
       (ship.visitor.approaching ? 'Matching the visitor · Steer to abort' : ship.visitor.locked && !ship.interior ?
         ship.samples.cargo ? 'Holding · Ops → Science → Science lab' : 'Holding · Leave seat and take lift to Airlock' : '') ||
@@ -493,7 +493,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
     const warpLabel = drive.active ? 'Drop warp' : 'Warp'
     if (warp.textContent !== warpLabel) warp.textContent = warpLabel
     if (status.textContent !== state) status.textContent = state
-    status.classList.toggle('event', !!incoming && incoming === state || light.screen > 0 && ship.host.body.id === 'jupiter' || !!s.maintenance.fault || ship.holding || !!ship.moored || !!ship.docking || !!ship.burn || !!ship.lab.message && state === ship.lab.message || state.startsWith('Landing on') || !!state && state === flightConditions(ship))
+    status.classList.toggle('event', !!incoming && incoming === state || !!ship.forge.status && state === ship.forge.status || light.screen > 0 && ship.host.body.id === 'jupiter' || !!s.maintenance.fault || ship.holding || !!ship.moored || !!ship.docking || !!ship.burn || !!ship.lab.message && state === ship.lab.message || state.startsWith('Landing on') || !!state && state === flightConditions(ship))
     const camera = ship.external ? 'Cockpit' : 'Chase', time = ship.paused ? 'Resume' : 'Pause'
     if (view.textContent !== camera) view.textContent = camera
     if (pause.textContent !== time) pause.textContent = time

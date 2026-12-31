@@ -251,6 +251,11 @@ export class PlanetView {
     return this.uniforms[this.body.id === 'earth' ? 'uClouds' : 'uMap']!.value
   }
 
+  /** The surface as it is drawn now, for something laid closely over it. */
+  get skin() { return this.surface.geometry }
+  /** Shared with the pieces of a broken world. The map can still change between its small and full size. */
+  get coat() { return { map: this.uniforms.uMap!, tint: this.uniforms.uTint! as IUniform<Color> } }
+
   get ringMap(): Texture | undefined { return this.uniforms.uRingMap?.value }
 
   private beneath?: Texture | null

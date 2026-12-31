@@ -17,6 +17,8 @@ import { hasGrid, Site } from './site.ts'
 import { Surface } from './surface.ts'
 import { SurfaceLog } from './surface-nav.ts'
 import type { Systems } from './systems.ts'
+import { canOrbit } from './propulsion.ts'
+import { stray } from './traffic.ts'
 import { Vessel } from './vessel.ts'
 import { World } from './world.ts'
 import { WEATHER } from './weather.ts'
@@ -38,6 +40,7 @@ export function saveBlock(ship: Ship) {
   if (ship.interior || ship.walker || ship.planner || ship.planning) return 'Return to the helm first.'
   if (ship.visitor.approaching) return 'Finish matching the visitor before saving.'
   if (ship.missions.signal.approaching) return 'Finish matching drift before saving.'
+  if (ship.forge.busy) return 'Wait for the lance to finish.'
   if (ship.field) return 'Clear the practice field first.'
   if (ship.weapons.drill) return 'End combat training before saving.'
   return ''
@@ -92,6 +95,7 @@ export function saveFlight(ship: Ship) {
     echoes: ship.echoes.save(),
     ice: ship.ice && { ...pose(ship.ice), tracking: ship.ice.tracking, time: ship.ice.time, broken: ship.ice.rocks.flatMap((r, i) => r.broken ? [i] : []) },
     visitor: ship.visitor.save(),
+    forge: ship.forge.save(),
     adventure: { signal: ship.missions.signal.save(), story: ship.missions.story.save() },
     command: ship.autopilot?.command, docking: docking?.mode,
     burn: burn && { delay: burn.delay, remaining: burn.remaining.toArray(), acceleration: burn.acceleration },
@@ -247,16 +251,22 @@ export function resumeFlight(world: World, file: ReturnType<typeof readFlight>, 
     if (d.lastLight !== undefined) {
       check(d.lastLight && Array.isArray(d.traffic))
       const ports = d.traffic.filter(p => p.name === 'Faraday')
-      check(ports.length === 1 && ports[0]!.host === 'jupiter')
-      if (!ports[0]!.lost) check(at('jupiter').body.gm)
+      check(ports.length === 1)
+      // Without Jupiter, Faraday drifts on beside whichever world pulls hardest.
+      if (world.get('jupiter').exists) check(ports[0]!.host === 'jupiter' && (ports[0]!.lost || at('jupiter').body.gm))
       check(ship.missions.light.load(ship, d.lastLight, ports[0]!.lost))
     }
     if (d.traffic) {
       check(Array.isArray(d.traffic))
       for (const item of d.traffic) {
-        const craft = ship.traffic.find(c => c.name === item.name)
-        if (!craft) continue
         check(flags(item.lost))
+        let craft = ship.traffic.find(c => c.name === item.name)
+        if (!craft && !item.lost) {
+          check(canOrbit(at(item.host)))
+          craft = stray(item.name, world, at(item.host))
+          if (craft) ship.traffic.push(craft)
+        }
+        if (!craft) continue
         craft.lost = item.lost
         if (!item.lost) craft.host = at(item.host)
         position(craft, item)
@@ -371,6 +381,7 @@ export function resumeFlight(world: World, file: ReturnType<typeof readFlight>, 
       ship.ice = field
     }
     if (d.visitor !== undefined) check(ship.visitor.restore(ship, d.visitor))
+    if (d.forge !== undefined) check(ship.forge.load(d.forge))
     if (d.orbital !== undefined) check(ship.orbital.load(d.orbital))
     if (d.scouting !== undefined) check(ship.scouting.load(d.scouting))
     if (d.samples !== undefined) check(ship.samples.load(d.samples))

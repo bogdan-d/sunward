@@ -98,6 +98,7 @@ The [adventure checklist](docs/adventures.md) holds the tasks and playthrough ch
 
 ## Open verification and performance work
 
+- [ ] Fire [Nightforge](README.md#nightforge) on Quest 3. Record frame times during the breakup, inside the debris and with the Sun as the target. Check the brightness of the flash, the scale of the station in both eyes and the page on the wrist panel.
 - [ ] Check [Echoes of Saturn](README.md#echoes-of-saturn) on Quest 3. Check pulse readability, assisted approach comfort and close-range pointing on the tether.
 - [ ] Check [Saturn and Titan](README.md#saturn-and-titan) on Quest 3. Measure frame rate and render scale during a close ice pass, a spacewalk, methane rain and a dive. Check depth controls and readability.
 - [ ] Check [The Visitor](README.md#the-visitor) on Quest 3. Check close-approach comfort, anchor placement, visibility with the helmet light and wrist controls during sampling.

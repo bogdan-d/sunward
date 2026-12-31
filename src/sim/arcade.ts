@@ -157,12 +157,22 @@ export class ArcadeFlight {
     }
     const { signal } = ship.missions
     consider(ship.visitor.body)
+    const { station, wreck } = ship.forge
+    if (station) gap = Math.min(gap, station.gap(ship))
     if (signal.located) consider(signal.wreck)
     consider(ship.mothership)
     for (const craft of ship.traffic) consider(craft)
     if (ship.ice) {
       this.frame = ship.ice
       gap = Math.min(gap, .055, ship.ice.nearest / 1000)
+    }
+    // Stay with a cloud of debris, and slow down to fly among the pieces.
+    if (wreck) {
+      const { radius } = wreck.body, range = wreck.range(ship)
+      if (range < 25 * radius && range - radius < anchorGap) {
+        this.frame = wreck
+        gap = Math.min(gap, Math.max(.2 * radius, range - 3 * radius))
+      }
     }
     this.rotating = ground?.host === this.frame && ground.height < (ground.host.body.id === 'earth' ? 200 : 50) ||
       this.frame === ship.host && oblateClouds(ship.host) && anchorGap < ship.host.body.radius * .3
