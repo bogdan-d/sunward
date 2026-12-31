@@ -197,7 +197,8 @@ export function label(app: App, configure: (preset: Scenario) => void, change: (
     const period = b.kind !== 'craft' && ((!app.world.sandbox && f.year) || app.world.orbit(b.id)?.period)
     if (period && Number.isFinite(period)) row(b.parent ? 'One orbit' : 'One year', duration(period * 86400))
     if (f.gravity) row('Gravity', b.id === 'earth' ? '9.8 m/s²' : ofEarth(f.gravity / 9.8))
-    if (f.temperature) row(b.id === 'sun' ? 'Surface' : 'Temperature', temperature(f.temperature))
+    if (b.id === 'earth' && app.world.climb) row('Temperature', () => app.world.climb ? `${Math.round(app.world.climb.earth(app.world.ut) - 273.15)} °C on average` : '—')
+    else if (f.temperature) row(b.id === 'sun' ? 'Surface' : 'Temperature', temperature(f.temperature))
     if (f.moons) row('Moons', f.moons === 1 ? '1' : `${f.moons} known`)
     if (f.discovered) row('Found by', f.discovered)
     return list

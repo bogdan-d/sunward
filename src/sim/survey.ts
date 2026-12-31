@@ -16,9 +16,9 @@ function measure(ship: Ship) {
   const latitude = Math.asin(MathUtils.clamp(local.y, -1, 1)) * MathUtils.RAD2DEG
   const longitude = Math.atan2(-local.z, local.x) * MathUtils.RAD2DEG
   const sim = world.sandbox
-  const flux = sim ? sim.irradiance(target.position.clone().add(sim.origin), sim.find(id))
-    : SOLAR_FLUX * (AU / target.position.length()) ** 2
-  const kelvin = initialTemperature(body) ?? equilibrium(reservoir(body)!, flux)
+  const flux = (world.climb?.irradiance(world, target.position) ?? 1) * (sim ? sim.irradiance(target.position.clone().add(sim.origin), sim.find(id))
+    : SOLAR_FLUX * (AU / target.position.length()) ** 2)
+  const kelvin = (id === 'earth' ? world.climb?.earth(world.ut) : undefined) ?? initialTemperature(body) ?? equilibrium(reservoir(body)!, flux)
   return { id, name, ut: world.ut, latitude, longitude, radius, flux, kelvin, bar: pressureAt(body, 0),
     gravity: gm && 1000 * gm / radius ** 2, escape: gm && Math.sqrt(2 * gm / radius) }
 }

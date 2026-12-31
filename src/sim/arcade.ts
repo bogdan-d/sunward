@@ -167,6 +167,10 @@ export class ArcadeFlight {
       this.frame = ship.ice
       gap = Math.min(gap, .055, ship.ice.nearest / 1000)
     }
+    // Drift with the collectors around the Sun, slowly enough to see them go by.
+    const swarm = ship.collectors.gap(ship)
+    if (ship.collectors.anchor && swarm < anchorGap && 'body' in this.frame) this.frame = ship.collectors.anchor
+    gap = Math.min(gap, swarm)
     // Stay with a cloud of debris, and slow down to fly among the pieces.
     if (wreck) {
       const { radius } = wreck.world, range = wreck.range(ship)

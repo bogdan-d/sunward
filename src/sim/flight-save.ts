@@ -4,6 +4,7 @@ import { readFrame } from './archive.ts'
 import { COMMANDS } from './autopilot.ts'
 import { Burn } from './burn.ts'
 import { speeds } from './arcade.ts'
+import { Climb } from './climb.ts'
 import { EARLIEST, LATEST } from './clock.ts'
 import { type Heights, landable } from './elevation.ts'
 import { fieldKeys } from './expeditions.ts'
@@ -78,7 +79,7 @@ export function saveFlight(ship: Ship) {
     headlights, landingLights, rotationAssist, external, finiteFuel, rockets } = ship
   return {
     version: 1, saved: Date.now(), title: ship.name + ' · ' + ship.reference.body.name,
-    ut: world.ut, frame: world.sandbox?.snapshot(), origin: ship.lab.origin, exploration: exploration(ship),
+    ut: world.ut, climb: world.climb && { window: world.climb.window, steered: world.climb.steered }, frame: world.sandbox?.snapshot(), origin: ship.lab.origin, exploration: exploration(ship),
     wormhole: ship.wormhole?.snapshot(),
     ...pose(ship), target: ship.target.body.id, pinned: ship.pinned?.body.id,
     angular: ship.angular.toArray(), hold: ship.holdOffset.toArray(), clearance: ship.clearance,
@@ -192,6 +193,7 @@ export function readFlight(raw: unknown) {
   check(isBodyId(origin.home) && isBodyId(data.host) && isBodyId(data.target) && [1, 10, 100].includes(rate))
   check(['coast', 'damp', 'hold', 'orbit'].includes(assist) && bounded(power, 0, 100) && bounded(data.level, 0, 100))
   check(flags(gear, headlights, landingLights, rotationAssist, external, finiteFuel, rockets) && (!rockets || finiteFuel))
+  if (data.climb) check(flags(data.climb.window, data.climb.steered))
   if (data.wormhole !== undefined) {
     const { from, near, far } = data.wormhole
     check(PORTS.includes(from) && vector(near) && unit(near) && vector(far) && unit(far))
@@ -219,13 +221,14 @@ export function readFlight(raw: unknown) {
 export function resumeFlight(world: World, file: ReturnType<typeof readFlight>, maps = new Map<BodyId, Heights>()) {
   const { data: d, grids, frame, departure } = file
   for (const id of grids) check(maps.has(id))
-  const previous = world.sandbox, ut = world.ut
+  const previous = world.sandbox, ut = world.ut, { climb } = world
   const at = (id: BodyId) => {
     check(isBodyId(id) && world.get(id).exists)
     return world.get(id)
   }
   try {
     world.sandbox = null
+    world.climb = d.climb ? new Climb(d.climb.window, d.climb.steered) : null
     world.update(d.ut, true)
     if (frame) {
       world.sandbox = new Sandbox(world)
@@ -396,6 +399,7 @@ export function resumeFlight(world: World, file: ReturnType<typeof readFlight>, 
   } catch (e) {
     world.sandbox?.dispose()
     world.sandbox = previous
+    world.climb = climb
     world.update(ut, true)
     throw e
   }

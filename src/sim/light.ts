@@ -9,13 +9,14 @@ const SUN = body('sun')
 /** The two brightest sources here, in order. A central mass can be dark while a companion lights the ground. */
 export function sourcesAt(world: World, position: Vector3) {
   const sim = world.sandbox, sun = world.get('sun')
-  if (!sim) return [{ source: sun, intensity: 1, kelvin: SOLAR_TEMPERATURE, radius: SUN.radius }]
+  const through = world.climb?.transmission(world, position) ?? 1
+  if (!sim) return [{ source: sun, intensity: through, kelvin: SOLAR_TEMPERATURE, radius: SUN.radius }]
   const lights: { source: State; intensity: number; kelvin: number; radius: number }[] = []
   for (const star of sim.stars) {
     const source = world.get(star.id), kelvin = starTemperature(star)!, radius = star.radius
     const r2 = source.position.distanceToSquared(position)
     if (!r2 || !kelvin) continue
-    const intensity = radiation(radius, kelvin) / (Math.max(r2, radius ** 2) * SOLAR_FLUX)
+    const intensity = radiation(radius, kelvin) / (Math.max(r2, radius ** 2) * SOLAR_FLUX) * (source === sun ? through : 1)
     lights.push({ source, intensity, kelvin, radius })
   }
   for (const d of sim.accretion) {

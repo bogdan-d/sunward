@@ -783,6 +783,8 @@ export function panel(app: App, saves: FlightSaves) {
         !app.wide && !app.stage.panorama && INSIDES[focus] && !app.world.get(focus).body.stellar ? { text: 'Look inside', on: app.opened, press: () => app.lookInside(!app.opened) } : null,
         !app.wide && under && planets.has(focus) && !app.opened ? { text: under.label, on: app.unveiled, press: () => app.unveil(!app.unveiled) } : null,
         app.world.sandbox ? { text: 'Back to the real courses', press: () => app.restore() } : null,
+        app.world.climb && !app.moment ? { text: 'Guide to The Climb', press: () => { app.showClimb(); page = 'Discover'; discover.openGuide() } } : null,
+        app.world.climb && !app.moment ? { text: 'Leave The Climb', press: () => app.restore() } : null,
         follow,
         ...[0.5, 1, 2].map((speed) => {
           const roam = app.stage.rig.roam

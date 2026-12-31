@@ -478,7 +478,7 @@ export class ForgeView {
       const key = lightsAt(world, station.position)[0]
       if (key) {
         u.sun!.value.subVectors(key.source.position, station.position).normalize().applyQuaternion(inverse.copy(station.attitude).invert())
-        starColor(key.kelvin, lamp).multiplyScalar(world.sandbox ? key.intensity : 1.6)
+        starColor(key.kelvin, lamp).multiplyScalar(world.sandbox ? key.intensity : 1.6 * key.intensity)
         u.light!.value.set(lamp.r, lamp.g, lamp.b)
       } else u.light!.value.setScalar(0)
       u.time!.value = this.time

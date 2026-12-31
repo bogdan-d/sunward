@@ -226,6 +226,8 @@ export function thrower(app: App, nameAt: (x: number, y: number) => BodyId | nul
   const watch = h('button', { hidden: true, on: { click: () => app.impactAction()?.press() } })
   const again = h('button', { hidden: true, on: { click: repeat } }, 'Repeat impact')
   const banner = h('div', { class: 'banner', hidden: true }, h('p', {}, since), drift, watch, again, replay.toggle, guide, h('button', { on: { click: () => app.restore() } }, 'Put everything back'), news)
+  const climb = h('div', { class: 'banner', hidden: true }, h('p', {}, 'The Climb · Imagined future'),
+    h('button', { on: { click: () => app.showClimb() } }, 'Show guide'), h('button', { on: { click: () => app.restore() } }, 'Leave'))
   let quiet = 0, torn = false
   let run = app.history
   let runId = run?.run
@@ -256,7 +258,7 @@ export function thrower(app: App, nameAt: (x: number, y: number) => BodyId | nul
       }
     },
     get news() { return news.textContent },
-    element: h('div', {}, aim, banner, replay.panel),
+    element: h('div', {}, aim, climb, banner, replay.panel),
     update() {
       replay.update()
       if (run !== app.history || runId !== run?.run) { run = app.history; runId = run?.run; news.textContent = ''; torn = false }
@@ -282,6 +284,7 @@ export function thrower(app: App, nameAt: (x: number, y: number) => BodyId | nul
       watch.textContent = action?.text ?? ''
       again.hidden = app.findingEvent || !app.impactRetry
       banner.hidden = app.unrealSince === null || !!app.aiming
+      climb.hidden = !app.world.climb || !!app.moment || !!app.ship || !!app.encounter || !!app.aiming || !banner.hidden
       guide.hidden = !(app.scenario || app.origin) || app.guided
       if (app.unrealSince !== null) {
         const scenario = app.scenario

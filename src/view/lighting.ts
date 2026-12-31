@@ -18,7 +18,7 @@ export function starColor(kelvin: number, out: Color) {
 // Exposure compresses the combined flux but preserves their relative brightness.
 export function lightsAt(world: World, position: Vector3) {
   const lights = sourcesAt(world, position)
-  if (world.sandbox && lights.length) {
+  if ((world.sandbox || world.climb) && lights.length) {
     const total = lights[0]!.intensity + (lights[1]?.intensity ?? 0)
     const exposure = Math.min(5, total ** 0.22) / total
     for (const l of lights) l.intensity *= exposure

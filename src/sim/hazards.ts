@@ -144,8 +144,8 @@ export class Exposure {
   sample(ship: Ship, seconds: number) {
     const { world, position, velocity, arcade } = ship, sim = world.sandbox
     const air = this.flow
-    this.flux = sim ? sim.irradiance(radial.addVectors(position, sim.origin))
-      : SOLAR_FLUX * AU ** 2 / Math.max(world.get('sun').body.radius ** 2, position.lengthSq())
+    this.flux = (world.climb?.irradiance(world, position) ?? 1) * (sim ? sim.irradiance(radial.addVectors(position, sim.origin))
+      : SOLAR_FLUX * AU ** 2 / Math.max(world.get('sun').body.radius ** 2, position.lengthSq()))
     this.tides = this.belts = this.particles = this.ejecta = 0
     this.clearAir()
     for (const s of world.states) {

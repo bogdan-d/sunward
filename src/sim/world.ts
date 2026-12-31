@@ -4,6 +4,7 @@ import { BODIES, body, type Body, type BodyId } from '../data/bodies.ts'
 import trackData from '../data/craft.json'
 import orbitData from '../data/orbits.json'
 import { eclipticToScene, Orbit, type Elements } from './kepler.ts'
+import type { Climb } from './climb.ts'
 import type { Sandbox } from './sandbox.ts'
 import { radiation, SOLAR_TEMPERATURE } from './thermal.ts'
 import { luminosity } from './stellar.ts'
@@ -63,6 +64,8 @@ export class World {
   private readonly index = new Map(this.states.map((s) => [s.body.id, s]))
   /** when set, planets move under gravity alone instead of following the ephemeris */
   sandbox: Sandbox | null = null
+  /** when set, a civilisation surrounds the Sun as the years go by */
+  climb: Climb | null = null
   /** days since J2000, universal time */
   ut = 0
   private settled = false
@@ -171,9 +174,10 @@ export class World {
 
   /** Distance from the Sun giving the same irradiance as all the stars and disks combined, in AU. */
   solarDistance(id: BodyId) {
-    if (!this.sandbox) return this.get(id).position.length() / AU
+    const { position } = this.get(id), through = Math.sqrt(this.climb?.transmission(this, position) ?? 1)
+    if (!this.sandbox) return position.length() / AU / through
     const flux = this.sandbox.climate(id)?.flux
-    return flux ? Math.sqrt(SOLAR_FLUX / flux) : Infinity
+    return flux ? Math.sqrt(SOLAR_FLUX / flux) / through : Infinity
   }
 
   glows(id: BodyId): boolean {

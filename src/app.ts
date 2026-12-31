@@ -1,10 +1,11 @@
-import { MathUtils, Vector3 } from 'three'
+import { MathUtils, Matrix4, Vector3 } from 'three'
 import { BODIES, body, type Body, type BodyId } from './data/bodies.ts'
-import type { Moment } from './data/moments.ts'
+import { MOMENTS, type Moment } from './data/moments.ts'
 import type { Encounter } from './data/encounters.ts'
 import { Library } from './discovery.ts'
 import { ease } from './ease.ts'
 import { Clock, dateToUt, EARLIEST, LATEST, utToDate } from './sim/clock.ts'
+import { AXES, bandsAt, Climb, POLES, RADIUS, TYPE_ONE, TYPE_TWO } from './sim/climb.ts'
 import { sampleAt } from './sim/history.ts'
 import { impactRecord, type ImpactRecord } from './sim/impact-record.ts'
 import { impactLaunch, type PlannedImpact, previousImpact } from './sim/impact-plan.ts'
@@ -32,6 +33,9 @@ export type Viewpoint = 'arrival' | 'overhead' | 'line' | 'free' | 'orbit' | 'mo
   | 'chart' | 'system' | 'uranus' | 'neptune' | 'camera' | 'planet' | 'charon' | 'haze' | 'train'
   | 'experiment' | 'detail' | 'partner'
 
+/** Years fly by until the swarm is finished. After that there are only planets to watch. */
+const climbGear = (ut: number) => ut < TYPE_TWO ? 8 : 4
+const theClimb = MOMENTS.find((m) => m.scene === 'climb')!
 const crossing = { start: PHOBOS_TRANSIT.start - 6 / 86400, end: PHOBOS_TRANSIT.end + 4 / 86400 }
 
 function localWindow(scene?: Moment['scene']) {
@@ -126,7 +130,7 @@ export class App {
   /** What to restore on leaving the telescope or finishing a throw. */
   private before = { realism: 0, paused: false }
   private returnView?: { view: Viewpoint; camera: ReturnType<Rig['bookmark']>; wide: boolean; display: string; scale: number }
-  private dock: { realism: number; ut: number; sandbox: Sandbox | null; moment: Moment | null; viewpoint: Viewpoint; telescope: Rig['telescope']; headset: boolean; resumed?: boolean } | null = null
+  private dock: { realism: number; ut: number; sandbox: Sandbox | null; climb: Climb | null; moment: Moment | null; viewpoint: Viewpoint; telescope: Rig['telescope']; headset: boolean; resumed?: boolean } | null = null
   /** changes whenever something comes into being or goes */
   private present = 0
   private readonly events = new EventViews()
@@ -260,7 +264,7 @@ export class App {
     })
     if (trip !== this.trip) return
     if (clock.travelling) clock.set(world.ut)
-    this.dock = { realism: stage.scale.realism, ut: world.ut, sandbox: world.sandbox, moment, viewpoint, telescope: moment && telescope, headset: stage.headset.on }
+    this.dock = { realism: stage.scale.realism, ut: world.ut, sandbox: world.sandbox, climb: world.climb, moment, viewpoint, telescope: moment && telescope, headset: stage.headset.on }
     this.moment = null
     rig.telescope = null
     stage.lookInside(false)
@@ -276,7 +280,7 @@ export class App {
     stage.scale.realism = 1
     stage.hovered = null
     const home = world.sandbox?.formation && world.get(firstSeed).exists ? firstSeed : 'earth'
-    const from = rig.roam?.nearest ?? moment?.flyby ?? (viewpoint === 'camera' ? moment?.from : undefined) ?? (this.wide ? home : this.focus)
+    const from = rig.roam?.nearest ?? (moment?.scene === 'climb' && viewpoint === 'camera' ? 'earth' : undefined) ?? moment?.flyby ?? (viewpoint === 'camera' ? moment?.from : undefined) ?? (this.wide ? home : this.focus)
     rig.release(0, 0)
     rig.ship = new Ship(world, from)
     const moon = world.get(study === 'second' ? 'guest11' : 'moon')
@@ -294,6 +298,17 @@ export class App {
       const offset = (shadowAxis(world, moon) ?? moon.position.clone().sub(earth.position)).setLength(earth.body.radius * 2.45)
       rig.ship.arrive(earth, earth.position.clone().add(offset), world.motion('earth'))
       rig.ship.setAssist('hold')
+    } else if (moment?.scene === 'climb' && viewpoint !== 'orbit' && viewpoint !== 'camera' && bandsAt(world.ut)[0]!.half) {
+      // Just on the sunny side of the first ring, drifting along with it.
+      const [across, along] = AXES[0]!, { arc } = bandsAt(world.ut)[0]!, sun = world.get('sun'), home = world.get('earth').position.clone().sub(sun.position)
+      const place = (share: number) => across.clone().multiplyScalar(Math.cos(share * 2 * Math.PI)).addScaledVector(along, Math.sin(share * 2 * Math.PI))
+      // Keep well away from the gap that follows Earth.
+      const out = [0.05, 0.3, 0.55, 0.8].map((share) => place(share * arc)).sort((a, b) => b.angleTo(home) - a.angleTo(home))[0]!
+      const ahead = POLES[0]!.clone().cross(out)
+      const at = out.multiplyScalar(RADIUS - 420).add(sun.position)
+      rig.ship.arrive(sun, at, world.motion('sun').addScaledVector(ahead, Math.sqrt(sun.body.gm! / RADIUS)), at.clone().addScaledVector(ahead, 1000))
+      // The mirrors stretch out below like a landscape, with the Sun overhead.
+      rig.ship.attitude.setFromRotationMatrix(new Matrix4().lookAt(at, at.clone().addScaledVector(ahead, 1000).addScaledVector(out, 60 / RADIUS), out.clone().negate()))
     } else if (moment?.scene === 'impact') {
       const { at, face } = shoemakerObserver(world)
       rig.ship.arrive(world.get('jupiter'), at, world.motion('jupiter'), face)
@@ -343,6 +358,7 @@ export class App {
     const { stage, world } = this, { rig } = stage
     world.sandbox?.dispose()
     world.sandbox = this.dock.sandbox
+    world.climb = this.dock.climb
     world.update(this.dock.ut, true)
     stage.scale.realism = this.dock.realism
     this.moment = this.dock.moment
@@ -543,6 +559,7 @@ export class App {
     this.disembark()
     this.forget()
     const trip = this.setOut()
+    if (m.scene === 'climb') this.world.climb = new Climb()
     const ut = dateToUt(new Date(m.when))
     this.clock.paused = false
     // pull back for a long journey, or when what we were looking at went with the experiment
@@ -609,6 +626,11 @@ export class App {
       }
       if (!rig.roam) rig.detach(this.wide ? null : this.focus, stage.drawn)
       this.wide = true
+    } else if (view === 'camera' && moment?.scene === 'climb' && !stage.headset.on) {
+      this.wide = false
+      this.before.realism = stage.scale.realism
+      this.setRealism(1)
+      rig.lookFrom('earth', 'sun', 46)
     } else if (view === 'camera' && moment?.from) {
       this.wide = false
       if (stage.headset.on) rig.fly(moment.focus, { yaw: 0, pitch: 0 }, 0.01, true)
@@ -665,9 +687,13 @@ export class App {
     } else if (moment?.scene === 'impact' && (view === 'arrival' || view === 'train')) {
       this.wide = false
       rig.fly('jupiter', shoemakerShot(stage, view === 'train'), 0.01, true)
+    } else if (moment?.scene === 'climb' && view === 'arrival') {
+      this.wide = true
+      const { on } = stage.headset, reach = stage.scale.distance(body('sun'), RADIUS)
+      rig.fly('sun', { yaw: 0.6, pitch: 0.34, reach: reach * (on ? 2.6 : 3.5 / Math.min(1, rig.camera.aspect)) }, 0.01)
     } else if (view === 'orbit' || view === 'planet') {
       this.wide = false
-      const focus = moment?.flyby ?? moment?.focus ?? 'earth'
+      const focus = moment?.scene === 'climb' ? 'earth' : moment?.flyby ?? moment?.focus ?? 'earth'
       const shot = view === 'planet' ? rig.compose(focus, { beside: focus === 'pluto' ? 'charon' : undefined }) : rig.sunward(focus, 4.2)
       const axis = moment?.eclipse && world.get('moon').exists && shadowAxis(world)
       if (axis) {
@@ -693,7 +719,8 @@ export class App {
     ++this.trip
     this.clock.set(ut)
     this.clock.paused = pause
-    if (!pause) this.clock.gear = this.moment.gear
+    if (this.moment.scene === 'climb') this.clock.gear = climbGear(ut)
+    else if (!pause) this.clock.gear = this.moment.gear
     this.world.update(this.clock.ut, true)
     this.frameEvent(view)
   }
@@ -758,6 +785,7 @@ export class App {
     this.forget()
     this.clock.set(ut)
     this.clock.paused = true
+    if (moment.scene === 'climb') this.world.climb = new Climb()
     this.world.update(this.clock.ut, true)
     this.moment = moment
     this.frameEvent(view)
@@ -775,6 +803,7 @@ export class App {
     const { encounter } = this
     return {
       ...this.savedView(), origin: this.origin?.view, originalShadow: this.originalShadow,
+      climb: this.world.climb && { window: this.world.climb.window, steered: this.world.climb.steered },
       comparison: this.history?.comparison, slow: this.slow, gear: this.clock.gear, ut: this.world.ut,
       encounter: encounter && { view: encounter.view, seconds: encounter.clock.seconds, rate: encounter.clock.rate, helm: encounter.local.helm, choice: encounter.choice },
     }
@@ -809,6 +838,7 @@ export class App {
       this.originalShadow = saved.originalShadow
     } else {
       this.moment = moment ?? null
+      if (moment?.scene === 'climb') world.climb = new Climb(saved.climb?.window, saved.climb?.steered)
       clock.set(saved.ut)
     }
     world.update(clock.ut, true)
@@ -829,10 +859,29 @@ export class App {
     this.stage.rig.fly('sun', this.stage.wideShot('planets'), 1.8)
   }
 
+  /** Come back to the guide after visiting a world. */
+  showClimb() {
+    if (!this.world.climb || this.ship || this.aiming) return
+    this.touring = false
+    this.setOut()
+    this.clock.arrive()
+    this.world.update(this.clock.ut, true)
+    this.clock.gear = climbGear(this.clock.ut)
+    this.moment = theClimb
+    this.frameEvent('arrival')
+  }
+
+  /** Same date, but the collectors treat Earth differently. */
+  shelterEarth(window: boolean, steered: boolean) {
+    this.world.climb = new Climb(window, steered)
+    this.onChange()
+  }
+
   /** Stop talking about the moment and describe the world instead. */
   dismiss() {
     ++this.trip
     this.stopAt = undefined
+    this.world.climb = null
     if (this.viewpoint === 'ground' || this.viewpoint === 'chart') this.frameEvent('orbit')
     this.moment = null
     this.viewpoint = 'arrival'
@@ -1087,6 +1136,10 @@ export class App {
     this.holdSample()
     const { world, clock } = this
     clock.set(world.ut)
+    if (world.climb) {
+      world.climb = null
+      this.notice('The Climb has ended. Experiments take place in the solar system as it is.')
+    }
     this.unrealSince ??= world.ut
     if (!world.sandbox) {
       world.sandbox = new Sandbox(world)
@@ -1176,6 +1229,7 @@ export class App {
     this.originalShadow = false
     this.stage.rig.twin = undefined
     this.slow = false
+    this.world.climb = null
     this.world.sandbox?.dispose()
     this.world.sandbox = null
     this.unrealSince = null
@@ -1213,7 +1267,9 @@ export class App {
     this.stage.returnHome()
     if (this.viewpoint === 'ground' || this.viewpoint === 'chart') this.frameEvent('orbit')
     const trip = ++this.trip // a moment still on its way must not take us off to its own date
+    const { climb } = this.world
     this.forget()
+    this.world.climb = climb // it knows every date
     this.moment = null
     this.changed()
     await this.clock.travel(dateToUt(date), calm.matches ? 0 : 2)
@@ -1223,6 +1279,7 @@ export class App {
   }
 
   backToNow() {
+    this.world.climb = null
     this.clock.gear = 0
     this.clock.paused = false
     void this.goTo(new Date(Date.now() + 2000))
@@ -1237,7 +1294,7 @@ export class App {
   }
 
   private rescale(x: number) {
-    this.stage.rescale(x, this.viewpoint === 'train' ? TRAIN_EXTENT : this.study ? this.studySpan : undefined)
+    this.stage.rescale(x, this.viewpoint === 'train' ? TRAIN_EXTENT : this.moment?.scene === 'climb' && this.viewpoint === 'arrival' ? RADIUS : this.study ? this.studySpan : undefined)
   }
 
   morphTo(x: number) {
@@ -1319,6 +1376,14 @@ export class App {
       if ((previous < clip.end && clock.ut >= clip.end) || (previous > clip.start && clock.ut <= clip.start)) {
         clock.set(clock.ut >= clip.end ? clip.end : clip.start)
         clock.paused = true
+      }
+    }
+    if (world.climb && !clock.travelling && clock.ut > previous) {
+      if (previous < TYPE_ONE && clock.ut >= TYPE_ONE) this.notice('2047 · Type I. Humanity uses 10¹⁶ watts, 500 times as much as in 2027.')
+      if (previous < TYPE_TWO && clock.ut >= TYPE_TWO) {
+        // Let the worlds slow down to a pace at which they can be watched.
+        clock.gear = Math.min(clock.gear, climbGear(clock.ut))
+        this.notice('2087 · Type II. The swarm captures the whole output of the Sun.')
       }
     }
     let successor = this.focus, replay = -1

@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Color, CustomBlending, DataTexture, FrontSide, DoubleSide, Group, LinearFilter, LinearMipmapLinearFilter, Matrix3, Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, RGBAFormat, type ShaderMaterial, Texture, Vector2, Vector3, Vector4, type IUniform } from 'three'
+import { BufferAttribute, BufferGeometry, Color, CustomBlending, DataTexture, FrontSide, DoubleSide, Group, LinearFilter, LinearMipmapLinearFilter, Matrix3, Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, RGBAFormat, type ShaderMaterial, Texture, Vector2, Vector3, Vector4, type IUniform, MathUtils } from 'three'
 import { body, type Body, type BodyId } from '../data/bodies.ts'
 import { LOOKS, type Air, type Look, type RingBand, type Rings } from '../data/looks.ts'
 import type { State } from '../sim/world.ts'
@@ -300,7 +300,7 @@ export class PlanetView {
   }
 
   /** `size` is its drawn radius, `pixels` its radius on screen. */
-  update(state: State, size: number, pixels: number, embers = 0, ring?: RingState, experiment = false, ut = 0) {
+  update(state: State, size: number, pixels: number, embers = 0, ring?: RingState, experiment = false, ut = 0, kelvin?: number) {
     if (!this.first) void this.load().catch(() => {})
     // At a few pixels keep the mapped colour and phase. Eclipses and experiments still need the full lighting model.
     const simple = !experiment && pixels < 6 && !this.cut.value && !this.lighting.uniforms.uOccluderCount.value[0]
@@ -318,7 +318,8 @@ export class PlanetView {
     this.uniforms.uSteam!.value = steam
     this.uniforms.uMoisture!.value = clouds
     this.stripped = this.body.id === 'venus' && air < 0.10
-    this.uniforms.uIceCover!.value = ice
+    // Outside experiments the maps already show Earth's ice at its usual temperature.
+    this.uniforms.uIceCover!.value = kelvin === undefined ? ice : 1 - MathUtils.smoothstep(kelvin, 238, 284) - MathUtils.smoothstep(kelvin, 293, 316)
     this.uniforms.uDry!.value = dry
     this.uniforms.uMelt!.value = melt
     this.uniforms.uEmbers!.value = embers

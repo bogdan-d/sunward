@@ -19,7 +19,7 @@ export interface Moment {
   track?: readonly [string, string][]
   /** Planet passed by the spacecraft in focus. */
   flyby?: 'jupiter' | 'saturn' | 'uranus' | 'neptune' | 'pluto'
-  scene?: 'parade' | 'phobos' | 'earthrise' | 'sunsets' | 'impact'
+  scene?: 'parade' | 'phobos' | 'earthrise' | 'sunsets' | 'impact' | 'climb'
   /** look at the focus from this body, at true scale */
   from?: BodyId
   /** field of view for looking from somewhere, degrees */
@@ -65,5 +65,6 @@ export const MOMENTS: readonly Moment[] = [
   { title: 'Every sunset on Earth', when: '2028-12-31T14:24:00Z', peak: '2028-12-31T16:51:58Z', focus: 'moon', scene: 'sunsets', sunward: true, gear: 2, text: 'The Moon slides into Earth’s shadow and turns copper, lit only by every sunrise and sunset on Earth at once.' },
   { title: 'Apophis skims past Earth', when: '2029-04-13T20:20:00Z', peak: '2029-04-13T21:45:31Z', peakLabel: 'Closest to Earth', focus: 'apophis', gear: 2, radii: 7, text: 'An asteroid 340 m wide passes closer than our television satellites. It will miss.' },
   { title: 'Halley’s Comet returns', when: '2061-07-20T00:00:00Z', peak: '2061-07-28T17:14:51Z', peakLabel: 'Closest to Sun', focus: 'halley', beside: 'earth', gear: 3, text: 'Back for the first time since 1986, and this time on the same side of the Sun as Earth.' },
+  { title: 'The Climb', when: '2046-01-01T00:00:00Z', peak: '2087-01-01T00:00:00Z', peakLabel: 'Type II', focus: 'sun', scene: 'climb', gear: 8, text: 'An optimistic future, not a forecast. Mercury is taken apart to build collectors in orbit around the Sun, and their number doubles every 14 months. New bands are drawn wider than they are.' },
   { title: 'The Great Gathering', when: '2161-05-19T00:00:00Z', peak: '2161-05-19T10:50:26Z', focus: 'sun', gathering: true, gear: 3, text: 'Seen from above the Sun, all eight planets fit inside a 69° slice of the sky. Watch the two edges shift as Mercury races around the Sun.' },
 ]

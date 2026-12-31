@@ -48,6 +48,7 @@ const cards: Record<string, [id: string, theme: Theme, related: readonly BodyId[
   'Every sunset on Earth': ['every-sunset', 'Eclipses', ['moon', 'earth', 'sun'], 'See a lunar eclipse from the Moon as a red ring of air outlines Earth.'],
   'Apophis skims past Earth': ['apophis', 'Small bodies', ['apophis', 'earth'], 'Follow a 340-metre asteroid as it slips safely inside the orbits of television satellites.'],
   'Halley’s Comet returns': ['halley', 'Small bodies', ['halley', 'earth', 'sun'], 'Catch Halley on its first return since 1986, this time on Earth’s side of the Sun.'],
+  'The Climb': ['the-climb', 'Stars', ['sun', 'earth', 'mercury'], 'Watch a civilisation surround the Sun with collectors and climb the Kardashev scale to Type II.'],
   'The Great Gathering': ['gathering-2161', 'Alignments', ['sun', 'saturn', 'neptune', 'mercury'], 'Watch Mercury race around the Sun as all eight planets fit inside a 69° arc.'],
 
   'Perfect Alignment': ['perfect-alignment', 'Alignments', ['sun', 'mercury', 'neptune'], 'Line up all eight planets, then start the clock and see how fast Mercury pulls ahead.'],

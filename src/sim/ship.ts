@@ -8,6 +8,7 @@ import { Echoes } from './echoes.ts'
 import { Samples } from './samples.ts'
 import { Voyage } from './voyage.ts'
 import { Umbra } from './umbra.ts'
+import { Collectors } from './collectors.ts'
 import { Nightforge } from './nightforge.ts'
 import { Sandbox } from './sandbox.ts'
 import { LostExpedition } from './rift.ts'
@@ -309,6 +310,7 @@ export class Ship {
   visitor = new Visitor()
   echoes = new Echoes()
   forge = new Nightforge(this)
+  collectors = new Collectors()
   missions = new Missions()
   readonly carrier = new Systems()
   readonly shuttle = new Systems(12)
@@ -1087,6 +1089,7 @@ export class Ship {
     this.visitor = new Visitor()
     this.echoes = new Echoes()
     this.forge = new Nightforge(this)
+    this.collectors = new Collectors()
     this.missions = new Missions()
     this.moored = undefined
     this.planning = undefined
@@ -1287,6 +1290,7 @@ export class Ship {
     this.forge.station?.drift(world, seconds)
     this.forge.wreck?.drift(world, seconds)
     for (const craft of this.traffic) craft.drift(world, seconds)
+    this.collectors.drift(this, seconds)
     origin.setScalar(0)
     drift.setScalar(0)
     if (sim) {
@@ -1308,6 +1312,7 @@ export class Ship {
     this.forge.station?.finish(world, seconds, origin, drift)
     this.forge.wreck?.finish(world, seconds, origin, drift)
     for (const craft of this.traffic) craft.finish(world, seconds, origin, drift)
+    this.collectors.finish(this, seconds, origin, drift)
     this.missions.light.advance(this, seconds)
     if (this.contact?.lost) this.contact = undefined
     if (this.docking?.target.lost) this.command(null)
@@ -1334,6 +1339,7 @@ export class Ship {
         dt -= h
       }
     }
+    this.collectors.update(this)
     this.tick(dt, headset)
     if (!this.paused && !this.planning && !this.holdingBattle(headset)) this.chase?.follow(this, elapsed)
     // The lance runs on the pilot's clock, also while they watch from the ground or through a jump.

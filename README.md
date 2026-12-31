@@ -45,7 +45,7 @@ You slow down near a world and speed up in open space. Use `−` and `+` to adju
 
 ### Discover
 
-Open **Discover** on screen or on your wrist. Browse 27 dated Moments, 31 editable scenarios and eight encounters. On screen, search by name, world or year and filter by topic. **Timeline** sorts dated events by their highlights. **Nearby** suggests visits connected to the selected world and its moons. **Surprise me** picks from the current list and takes you straight to the highlight of a dated event.
+Open **Discover** on screen or on your wrist. Browse 28 dated Moments, 31 editable scenarios and eight encounters. On screen, search by name, world or year and filter by topic. **Timeline** sorts dated events by their highlights. **Nearby** suggests visits connected to the selected world and its moons. **Surprise me** picks from the current list and takes you straight to the highlight of a dated event.
 
 Use **Free flight** to look around and **F** to return on desktop. In a headset use **Discover → Leave free flight** or B/Y. **Take the helm** gives the ship its own clock. Leave the ship to return to the view and time you left behind. The headset has a magnified view for the three telescope Moments, including **Pale Blue Dot**.
 
@@ -68,6 +68,20 @@ In **Earthrise**, match the view at three Apollo 8 exposures. In **Every sunset 
 Follow Voyager 2 through all four giant-planet flybys or choose **Farewell to Pluto** and **Look back** for the crescent seen from New Horizons. **Take the helm** places you alongside the probe during the encounter. See [sources and reconstruction limits](docs/exploration.md#sources-and-limits-of-the-reconstructions) for the observation sites, local times and approximate views.
 
 **Experiment → Scenarios → Planetary blackout** sends a gas giant between Earth and the Sun. Try 1 minute per second. The default puts the whole dayside in shadow for roughly 28 minutes. Start a new run at the same date with a 70,000 km offset to see a partial eclipse. **Compare runs** shows how much light is lost, how much of the projected dayside is in total shadow, the accumulated time in complete darkness, Earth's bulk temperature and the change in its velocity relative to the unchanged sky. Temperature changes are in millikelvin, a thousandth of a degree each.
+
+### The Climb
+
+Open **Discover → Moments → The Climb** to watch a civilisation climb the [Kardashev scale](https://en.wikipedia.org/wiki/Kardashev_scale) from today to Type II. This is an optimistic future, not a forecast.
+
+At six months per second the clock reaches Type I in 2047, when humanity uses 10¹⁶ watts. Collectors then spread around the Sun band by band until they capture almost all of its light in 2087. Their number doubles about every 14 months, so the swarm grows from 1% to complete in under eight years. Time slows down once it is finished.
+
+- **Pause, rewind or jump** to any stage. Everything follows from the date. Visit any world and the timeline goes on. **Show guide** brings you back and **Leave** returns the present-day Sun.
+- **Sun from Earth** looks at the swarm from home at its true size, 29° across in the sky.
+- **Take the helm** starts among the collectors, with mirrors 120 km apart below you and the Sun overhead. Fly along them, or through a gap to the dark side.
+- **Daylight for Earth** keeps a gap in the swarm that follows Earth. Turn it off and Earth goes dark with the other planets.
+- **Steer heat past Earth** decides where the captured energy goes. All of it leaves the swarm again as infrared heat. Without steering, a dark Earth stays at about 34 °C and one that keeps its daylight heats to about 80 °C. With both the daylight and the heat gone, its oceans freeze within a few years.
+
+Throwing something in or changing a world ends the timeline and starts an ordinary experiment. See [what is modelled](docs/exploration.md#the-climb).
 
 ### Close encounters between planets
 

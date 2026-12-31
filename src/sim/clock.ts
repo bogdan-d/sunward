@@ -68,6 +68,11 @@ export class Clock {
     return new Promise((done) => (this.jump = { from: this.ut, to, t: 0, seconds: Math.max(seconds, 0.01), done }))
   }
 
+  /** Finish the trip that is on its way at once. */
+  arrive() {
+    if (this.jump) this.set(this.jump.to)
+  }
+
   /** Be at a date at once. */
   set(ut: number) {
     this.jump?.done()

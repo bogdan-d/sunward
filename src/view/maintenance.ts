@@ -724,7 +724,7 @@ export function* workshop(renderer: WebGLRenderer) {
     const star = lightsAt(ship.world, ship.position)[0], direction: Vector3 = sun!.value
     if (!star) return void tintSun!.value.setScalar(0)
     direction.subVectors(star.source.position, ship.position)
-    starColor(star.kelvin, tintSun!.value).multiplyScalar(ship.world.sandbox ? star.intensity : Math.min(4, (AU / Math.max(1, direction.length())) ** .44))
+    starColor(star.kelvin, tintSun!.value).multiplyScalar(ship.world.sandbox ? star.intensity : star.intensity * Math.min(4, (AU / Math.max(1, direction.length())) ** .44))
     direction.normalize()
   }
   return { root, update }

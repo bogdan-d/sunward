@@ -34,7 +34,12 @@ export class FlightLab {
   readonly setup = new FlybySetup()
   pass?: Flyby
 
-  constructor(private readonly ship: Ship, readonly origin: { home: BodyId; start: number; frame?: Frame }) {}
+  /** the timeline the flight set out in */
+  private readonly climb: World['climb']
+
+  constructor(private readonly ship: Ship, readonly origin: { home: BodyId; start: number; frame?: Frame }) {
+    this.climb = ship.world.climb
+  }
 
   get solarMasses() { return masses[this.mass]! }
   get sideSpeed() { return momentum[this.approach]! / 12 }
@@ -168,7 +173,7 @@ export class FlightLab {
       const id = launch.get(selected)?.body.gm ? selected : 'jupiter'
       const { position, velocity } = this.setup.start(launch, launch.get(id))
       world.sandbox?.dispose()
-      world.sandbox = null
+      world.sandbox = world.climb = null
       world.update(this.start, true)
       const host = world.get(id)
       ship.arrive(host, position, velocity)
@@ -269,6 +274,7 @@ export class FlightLab {
     sim.takeCollisions()
     world.sandbox?.dispose()
     world.sandbox = voyager || (reset && !this.departure) ? null : sim
+    world.climb = reset ? this.climb : null
     world.update(this.start, true)
     if (reset) {
       ship.arrive(world.get(this.origin.home))

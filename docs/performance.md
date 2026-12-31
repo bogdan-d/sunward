@@ -106,3 +106,14 @@ Measured like Nightforge above: Quest 3 profile, fixed full resolution, both eye
 | Three ships breaking up 1.4 km ahead | 52 | 1.71 ms | 1.51 ms |
 
 Every beam, trail, spark and fireball is one instanced draw of up to 640 quads. A wreck reuses the ship’s own mesh, and the vertex shader moves each part, so a breakup needs no extra geometry on the processor. The shaders are compiled when a weapon is armed.
+
+## The Climb
+
+Measured like Nightforge above. **Without** hides the swarm and the collectors in the same frame. The heaviest flight view takes less time than plain Earth orbit.
+
+| View, both eyes | Draws | Triangles | GPU | Without |
+| --- | ---: | ---: | ---: | ---: |
+| First rings, 2062 | 130 | 134,232 | 1.44 ms | 1.30 ms |
+| Half captured, 2086 | 122 | 131,988 | 1.52 ms | 1.32 ms |
+| Closed, 2088 | 118 | 131,888 | 1.56 ms | 1.24 ms |
+| Flying among the collectors | 32 | 156,188 | 1.17 ms | 0.61 ms |

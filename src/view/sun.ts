@@ -37,6 +37,8 @@ export class SunView {
   readonly group = new Group()
   /** 0 to 1: how much of the disc the camera can see past other bodies */
   exposed = 1
+  /** how much light a swarm around it lets out to the camera */
+  unveiled = 1
   /** where its light seems to come from when something covers part of it, in radii from the centre */
   readonly showing = new Vector3()
   private readonly eye = new Vector3()
@@ -47,6 +49,7 @@ export class SunView {
   private readonly compact = { value: 0 }
   private readonly dim = { value: 0 }
   private readonly strength = { value: 1 }
+  private readonly halo = new Color()
   private readonly surface: Mesh
   private readonly corona: Mesh
   private readonly loops: Mesh
@@ -67,10 +70,10 @@ export class SunView {
 
     this.surface = new Mesh(ROUND.at(1), paint({ uniforms: { ...shared, uAcross: { value: this.across }, uCore: this.core, uRegions: { value: regions } }, vertexShader: sunVert, fragmentShader: noiseGlsl + cutGlsl + sunFrag }))
 
-    this.corona = new Mesh(new PlaneGeometry(2, 2), paint({ uniforms: { ...shared, uExtent: { value: EXTENT } }, vertexShader: (QUEST ? '#define LEAN\n' : '') + coronaVert, fragmentShader: noiseGlsl + coronaFrag, ...additive }))
+    this.corona = new Mesh(new PlaneGeometry(2, 2), paint({ uniforms: { ...shared, uStar: { value: this.halo }, uExtent: { value: EXTENT } }, vertexShader: (QUEST ? '#define LEAN\n' : '') + coronaVert, fragmentShader: noiseGlsl + coronaFrag, ...additive }))
     this.corona.renderOrder = 4
 
-    const loops = (this.loops = new Mesh(archGeometry(regions, random), paint({ uniforms: shared, vertexShader: loopVert, fragmentShader: noiseGlsl + loopFrag, ...additive, side: 2 })))
+    const loops = (this.loops = new Mesh(archGeometry(regions, random), paint({ uniforms: { ...shared, uStar: { value: this.halo } }, vertexShader: loopVert, fragmentShader: noiseGlsl + loopFrag, ...additive, side: 2 })))
     loops.renderOrder = 5
 
     this.glare = new Mesh(
@@ -98,6 +101,7 @@ export class SunView {
     const kelvin = starTemperature(state.body) ?? SOLAR_TEMPERATURE
     this.compact.value = 1 - MathUtils.smoothstep(state.body.radius, 20000, 70000)
     starColor(kelvin, this.tint).multiplyScalar(Math.min(2, kelvin / SOLAR_TEMPERATURE))
+    this.halo.copy(this.tint).multiplyScalar(this.unveiled)
     this.core.value = tide?.core ?? 1
     this.group.scale.setScalar(size * (0.55 + 0.45 * this.core.value))
     this.spin.setFromMatrix4(M.makeRotationFromQuaternion(state.spin))
@@ -109,10 +113,10 @@ export class SunView {
     // the larger it appears, the darker the filter: a small disc is only a blinding point of light
     this.dim.value = 1 - MathUtils.smoothstep(Math.log(pixels), Math.log(14), Math.log(230))
     this.dim.value *= 1 - MathUtils.smoothstep(this.tide.w, 0, 0.5)
-    this.corona.visible = this.tide.w < 0.45
+    this.corona.visible = this.tide.w < 0.45 && this.unveiled > 0.01
     this.loops.visible = this.compact.value < 0.1 && this.dim.value < 1 && this.tide.w < 0.08
     // up close the glare would drown the surface
-    this.strength.value = this.exposed * this.dim.value * (1 - this.tide.w) ** 3
+    this.strength.value = this.unveiled * this.exposed * this.dim.value * (1 - this.tide.w) ** 3
     this.glare.visible = this.strength.value > 0
     this.glare.scale.setScalar((range / size) * GLARE)
     this.glare.position.copy(this.showing)

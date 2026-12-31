@@ -528,7 +528,7 @@ export class Starship {
     const light: Vector3 = uniforms.sun!.value
     if (lamp) {
       light.subVectors(lamp.source.position, pilot.position)
-      const flux = pilot.world.sandbox ? lamp.intensity : Math.min(4, (AU / Math.max(1, light.length())) ** 0.44)
+      const flux = pilot.world.sandbox ? lamp.intensity : lamp.intensity * Math.min(4, (AU / Math.max(1, light.length())) ** 0.44)
       starColor(lamp.kelvin, uniforms.tintSun!.value).multiplyScalar(flux)
       light.normalize()
     } else {
