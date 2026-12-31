@@ -74,6 +74,7 @@ export class LastLight extends LastWatch {
 
   start(ship: Ship) {
     if (ship.missions.light !== this || this.active && !this.evacuated || this.block(ship) || ship.rate !== 1) return
+    if (this.port) ship.voyage.preserve(ship, 'jupiter')
     const light = ship.missions.light = new LastLight()
     light.port = station(ship.world)
     ship.traffic = ship.traffic.filter(p => p !== this.port)

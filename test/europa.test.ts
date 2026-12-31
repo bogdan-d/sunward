@@ -60,6 +60,7 @@ test('the drill waits out ice motion and retains its progress after a flight sav
   const restored = enter(copy)
   expect(restored.progress).toBe(atRest)
   expect(restored.scans).toBe(3)
+  expect(restored.flex).toEqual(d.flex)
   file.europa.scans = 1
   expect(() => resumeFlight(new World(), readFlight(file))).toThrow()
 })
@@ -123,6 +124,7 @@ test('the pilot can follow successive returns, head home and bring a dive log ba
 test('an early recall keeps the shaft accessible without granting an unearned recording', () => {
   const ship = flight(), d = survey(ship)
   run(ship, 12)
+  d.beacon = new Vector3(15, -12, 4)
   ship.interact()
   run(ship, 5.2)
   ship.thrust.z = -1
@@ -134,4 +136,8 @@ test('an early recall keeps the shaft accessible without granting an unearned re
   ship.interact()
   expect(d.submerged).toBeTrue()
   expect(d.fix).toBeFalse()
+  ship.walk()
+  ship.walk()
+  const copy = resumeFlight(new World(), readFlight(JSON.parse(JSON.stringify(saveFlight(ship)))))
+  expect(enter(copy).beacon?.toArray()).toEqual([15, -12, 4])
 })

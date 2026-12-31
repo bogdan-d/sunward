@@ -565,7 +565,7 @@ body[data-pilot] > :not(canvas, .flight, .curtain, .loading, .diagnostics), body
 @keyframes brief { 80% { opacity: 1; } 100% { opacity: 0; } }
 .flight-status { position: absolute; top: 28%; width: 100%; color: var(--ember); font-size: 23px; }
 .flight-status.event { top: 14%; left: 50%; width: max-content; max-width: 85vw; transform: translateX(-50%); font-size: 17px; color: #b7eeff; border-radius: 6px; background: #041423cc; padding: 6px 12px; }
-.flight-site:not([hidden]) { position: absolute; top: 12%; left: 50%; transform: translateX(-50%); display: flex; align-items: center; justify-content: center; gap: 18px; font-size: 17px; width: max-content; max-width: 94vw; padding: 9px 16px; background: #051321e6; border-radius: 7px; color: #b7eeff; }
+.flight-site:not([hidden]) { position: absolute; top: 12%; left: 50%; transform: translateX(-50%); display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 18px; font-size: 17px; width: max-content; max-width: 94vw; padding: 9px 16px; background: #051321e6; border-radius: 7px; color: #b7eeff; }
 .flight-site button { color: var(--ember); white-space: nowrap; }
 .flight-site:not([hidden]) ~ .flight-touch { display: none; }
 .helm:not([hidden]) ~ .flight-site { visibility: hidden; }
@@ -584,6 +584,11 @@ body[data-pilot] > :not(canvas, .flight, .curtain, .loading, .diagnostics), body
 .orders output { font-size: 19px; color: #86daf6; }
 .orders p { color: #adc8dc; font-size: 15px; margin-top: 12px; }
 .orders fieldset { gap: 9px; }
+.orders.journal { width: min(390px, 94vw); }
+.journal fieldset { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 12px; }
+.journal fieldset button { min-height: 34px; }
+.journal p + p { color: #e6f4ff; line-height: 1.4; }
+.journal fieldset button[aria-current] { color: var(--ember); }
 .orders > button { color: var(--ember); }
 .ops-tabs { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; margin-bottom: 16px; font-size: 15px; }
 .ops-tabs button { padding: 8px 0; border-bottom: 2px solid transparent; }

@@ -36,7 +36,7 @@ const plans = {
   ],
 }
 
-const records = {
+export const records = {
   tube: [
     ['tube-ledge', 'Scan ledge', 'Two shelves of basalt trace the high stands of a lava stream. The lower one still carries a lip of black glass.'],
     ['tube-drops', 'Scan drips', 'Stone droplets hang from the overhang. The tips cooled in place as the last of the lava drained away.'],

@@ -395,6 +395,14 @@ At the helm (`J`), choose **Ops → Signal → The Lost Expedition → Follow cr
 - Fly the scout with WASD, drag or use the arrow keys to turn, and use E and Q to rise and lower. On touch, drag to steer and use **Ahead**, **Rise** and **Lower**. In VR, fly with the left stick and turn and change altitude with the right. Approach a relay and scan it.
 - B or Esc, B or Y in VR, or the on-screen return button recalls the scout or brings you outside. Board Asteria to save progress at the helm. Reopen the adventure under **Signal** to continue or review your findings.
 
+### Discovery journal
+
+Open **Ops → Science → Journal** at the helm or on your wrist. The journal belongs to the current flight. [Save at the helm](#saving-a-flight) to keep it between sessions. Reset flight and prepared flight lab encounters start a fresh voyage. Your named waypoints and beacons stay on the surface maps.
+
+- **Places** records your first approach and latest landing on each world. **Readings** holds completed scans and field measurements. **Records** collects the evidence you found and the decisions you made. When you replay a case, earlier records that differ carry the label **Prior**.
+- **Fleet** shows current contacts and stations. Choose **Track contact** to point the navigation instruments at one. **Equipment** lists surface markers, deployed instruments and Lynx. For a return flight, select a site, target its world and choose **Plan landing** while airborne. Check the pad before committing. For adventure sites, reopen the case under **Signal**.
+- To leave Lynx behind, park it, board Asteria and choose **Leave Lynx here** before takeoff. The option is also under **Equipment → Lynx**. The rover keeps its location, charge and lights. Either craft can bring you back to drive it. Land Asteria within 250 m to retrieve it.
+
 ### The Dark Side
 
 At the helm (`J`), choose **Ops → Signal → The Dark Side → Visit crater**. This adventure takes place in a fictional pocket of permanent shadow near the Moon’s south pole. The terrain above the landing site uses the lunar map. The basin, instruments and signal model are illustrative. Look north for Earth when it clears the rim.
@@ -496,7 +504,7 @@ Each wheel has independent suspension. Braking and cornering depend on gravity, 
 
 The dashboard shows your speed, tilt, heading, battery and the six tyre contacts. Amber wheels are off the ground. The arrow behind the wheel follows the destination selected on the map, or Asteria by default. **Lights** (`F`) switches the headlights. **Sound** uses the ship’s audio setting for motor, suspension and tyre noise transmitted through the chassis. The energy estimate assumes a 540 kg rover with a 6 kWh battery and regenerative braking.
 
-Brake to a stop and press `G` to park and step outside. The compass and map mark Lynx in green and Asteria in cyan. Wheel prints stay on the ground during the landing, up to 32,768 tread marks. `B` or `Esc` exits the rover, then boards the ship on the next press. Choose **Retrieve rover** from the bridge to stow Lynx, even if you ran out of charge. Redeploy it with a fresh pack. Lift-off stows it automatically.
+Brake to a stop and press `G` to park and step outside. The compass and map mark Lynx in green and Asteria in cyan. Wheel prints stay on the ground during the landing, up to 32,768 tread marks. `B` or `Esc` exits the rover, then boards the ship on the next press. Choose **Retrieve rover** from the bridge to stow Lynx, even if you ran out of charge. Redeploy it with a fresh pack. Lift-off stows it automatically unless you choose [Leave Lynx here](#discovery-journal).
 
 Regional elevations come from [lunar laser altimetry](https://svs.gsfc.nasa.gov/4720), [Mars Orbiter Laser Altimeter data](https://pds-geosciences.wustl.edu/missions/mgs/megdr.html), [MESSENGER's Mercury model](https://astrogeology.usgs.gov/search/map/mercury_messenger_global_dem_665m) and [GEBCO land relief for Earth](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/topography-bathymetry-maps/). Maps load during the survey or on approach. Other worlds and offline flights without those maps use generated terrain. Earth’s sea-level mask is approximate. If it’s missing, the planner allows manual guidance only.
 

@@ -437,7 +437,9 @@ export function panel(app: App, saves: FlightSaves) {
           follow,
         ])
         return list
-      } else if (shipPage === 'Autopilot') column(left, half, ship.landed ? [walk, rover, lift] : [
+      } else if (shipPage === 'Autopilot') column(left, half, ship.landed ? [walk, rover,
+        ship.lynx.canStay ? { text: ship.lynx.staying ? 'Stow on departure' : 'Leave Lynx here', press: () => ship.lynx.stay() } : null,
+        lift] : [
         ship.burn ? { text: 'Cancel burn', press: () => ship.takeControl() } :
           ship.canBurn ? { text: 'Plan burn', press: () => ship.planBurn() } : null,
         ship.canPlan ? { text: 'Landing site', on: !!ship.site, press: () => ship.planLanding() } : null,
@@ -890,13 +892,15 @@ export function panel(app: App, saves: FlightSaves) {
             drawReceiver(ink, ops.dial)
             ink.restore()
           }
-          const statsRow = Math.min(8.25, Math.max(3, ops.entries.length, ops.actions.length) + 1.8)
+          // Fit the scan report between the last control and the fixed title on row nine.
+          const last = Math.max(3, ops.entries.length, ops.actions.length) + .5
+          const spacing = Math.min(1, (9 - last) / (Math.ceil((ops.stats?.length ?? 0) / 2) + 1))
           ops.stats?.forEach(([key, value], i) => {
-            const x = PAD + 22 + (i % 2) * (WIDTH / 2 - PAD), y = 100 + (statsRow + Math.floor(i / 2)) * ROW
+            const x = PAD + 22 + (i % 2) * (WIDTH / 2 - PAD), y = 100 + (last + (1 + Math.floor(i / 2)) * spacing) * ROW
             board.line(key, x, y, 34, SOFT, 178)
             board.line(value, x + 191, y, 36, INK, 236)
           })
-          board.line(ops.title, PAD + 22, 100 + 9 * ROW, 41, EMBER)
+          board.line(ops.title, PAD + 22, 100 + 9 * ROW, 41, EMBER, 864)
           board.line(ops.readout, PAD + 22, 100 + 10 * ROW, 38, INK, 864)
           board.paragraph(ops.tip, PAD + 22, 100 + 10.8 * ROW, 35, SOFT, 875)
           return board.ground()

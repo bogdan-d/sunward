@@ -252,8 +252,9 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
   const site = h('span')
   const walk = action('Walk outside', 'Go outside · B', () => app.ship?.walk())
   const rover = action('Deploy rover', 'Deploy or retrieve the rover · G', () => app.ship?.useRover())
+  const stay = action('Leave Lynx here', 'Choose whether Lynx stays here on departure', () => app.ship?.lynx.stay())
   const lift = action('Lift off', 'Lift off into a hover · U', () => app.ship?.liftOff())
-  const surface = h('div', { class: 'flight-site', hidden: true }, site, walk, rover, lift)
+  const surface = h('div', { class: 'flight-site', hidden: true }, site, walk, rover, stay, lift)
   const suit = suitControls(app)
   const room = h('span', {}, 'Bridge')
   const cabinPause = action('Pause flight', 'Pause or resume the flight · P', () => { if (app.ship) app.ship.paused = !app.ship.paused })
@@ -439,6 +440,9 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
       if (site.textContent !== text) site.textContent = text
       if (rover.textContent !== ship.roverAction) rover.textContent = ship.roverAction ?? ''
       rover.hidden = !ship.roverAction
+      stay.hidden = !ship.lynx.canStay
+      const policy = ship.lynx.staying ? 'Stow on departure' : 'Leave Lynx here'
+      if (stay.textContent !== policy) stay.textContent = policy
       if (lift.disabled !== ship.systems.offline) lift.disabled = ship.systems.offline
     }
     if (current !== app.world.sandbox || revision !== (current?.revision ?? 0)) listTargets()

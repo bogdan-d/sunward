@@ -12,7 +12,8 @@ const station = (s: number, x: number, h: number) => new Vector3(centre(s) + x, 
 export const targets = [station(25, -2.95, 4.9), station(62, 2.95, 4.9), station(91, -2.55, 1.25)] as const
 
 const stages = ['trail', 'bunks', 'flight', 'descent', 'recovered', 'relay', 'seal'] as const
-const logs = {
+export const relays = ['“We hear our own voices below us.”', '“The crawler is driving itself.”'] as const
+export const logs = {
   trail: 'A crawler reached Jezero without its driver. Read its memory and follow the wheel tracks before the dust covers them.',
   bunks: 'Crawler 04 · No driver since sol 91. A recording repeats “Find my bunk at Saffron. Look under the leaf.”',
   flight: 'Saffron · “Three suits left. Four of us. We rigged two relays in the shaft. Fly the scout up to each amber light.”',
@@ -118,7 +119,7 @@ export class Rift {
     else {
       const relay = this.station
       this.trip.scans |= 1 << relay
-      this.message = relay === 0 ? 'Relay 1 · “We hear our own voices below us.”' : 'Relay 2 · “The crawler is driving itself.”'
+      this.message = 'Relay ' + (relay + 1) + ' · ' + relays[relay]
       this.until = this.time + 4
       if (this.scans === 3) this.trip.stage = 'descent'
     }

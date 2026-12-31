@@ -121,10 +121,16 @@ export class Investigation {
     return records
   }
 
+  get records() {
+    const pages = this.evidence()
+    if (this.complete && this.choice) pages.push(ending[this.choice])
+    return pages
+  }
+
   private helm() {
     const records = this.evidence()
     if (this.confirming) return view('Replay investigation', 'Clear this case and reset VESPER?',
-      'This replaces the current evidence and outcome. Your flight continues.', 'Cancel', 'Restart')
+      'Your current findings stay in the journal. The investigation starts over.', 'Cancel', 'Restart')
     if (this.review >= 0) return { ...records[this.review]!, actions: this.review + 1 < records.length ? ['Next', 'Close'] : ['Close'] }
     if (this.complete && this.choice) return { ...ending[this.choice], actions: ['Review', 'Replay'] }
     if (!records.length) return view('The Silent Freighter', 'Fiction · VESPER · No evidence aboard',

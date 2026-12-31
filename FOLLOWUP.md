@@ -85,7 +85,7 @@ Track field instruments and sample analysis in [Phase 15](docs/adventures.md#pha
 
 ## Adventure roadmap
 
-The [adventure checklist](docs/adventures.md) holds the tasks and playthrough checks. Phase 13, [The Silent Freighter](docs/adventures.md#14a--the-silent-freighter), [The Last Light](README.md#the-last-light), [Beneath Europa](README.md#beneath-europa), [The Lost Expedition](README.md#the-lost-expedition), [The Dark Side](README.md#the-dark-side) and [Moon and Mars field trips](README.md#moon-and-mars-field-trips) are playable. Pair the remaining adventures with their required environments.
+The [adventure checklist](docs/adventures.md) holds the tasks and playthrough checks. Phase 13, [The Silent Freighter](docs/adventures.md#14a--the-silent-freighter), [The Last Light](README.md#the-last-light), [Beneath Europa](README.md#beneath-europa), [The Lost Expedition](README.md#the-lost-expedition), [The Dark Side](README.md#the-dark-side), the [discovery journal](README.md#discovery-journal) and [Moon and Mars field trips](README.md#moon-and-mars-field-trips) are playable. Pair the remaining adventures with their required environments.
 
 | Phase | Focus |
 | --- | --- |
@@ -98,6 +98,7 @@ The [adventure checklist](docs/adventures.md) holds the tasks and playthrough ch
 
 ## Open verification and performance work
 
+- [ ] On Quest 3, read long [journal](README.md#discovery-journal) entries, page through contacts and return to a parked Lynx from a saved flight. Check wrist readability and pointing accuracy.
 - [ ] Check [The Dark Side](README.md#the-dark-side) on Quest 3. Check shadow detail, comfort crossing the threshold, wrist and visor readability, and frame time with all instruments deployed.
 - [ ] Check [The Lost Expedition](README.md#the-lost-expedition) on Quest 3. Watch frame time in blowing dust and in the shaft. Check steering, altitude, interaction prompts and the transition between scout and suit.
 - [ ] Try [Beneath Europa](README.md#beneath-europa) on Quest 3. Check the sonar bearing while turning your head, depth controls, the winch transition, frame time and readability in both eyes.

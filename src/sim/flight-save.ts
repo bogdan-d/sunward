@@ -8,7 +8,8 @@ import { EARLIEST, LATEST } from './clock.ts'
 import { type Heights, landable } from './elevation.ts'
 import { fieldKeys } from './expeditions.ts'
 import { galleryFinds } from './gallery.ts'
-import { Rover } from './rover.ts'
+import { placeRover } from './parked-rover.ts'
+import type { Rover } from './rover.ts'
 import { Sandbox } from './sandbox.ts'
 import { Ship } from './ship.ts'
 import { hasGrid, Site } from './site.ts'
@@ -31,6 +32,7 @@ function pose(s: Ship | Vessel) {
 
 export function saveBlock(ship: Ship) {
   if (ship.impact || ship.systems.lost) return 'Recover the craft before saving.'
+  if (!ship.host.exists || !ship.target.exists) return 'Wait for the flight computer to update the navigation reference.'
   if (ship.jumpTime || ship.drive.active) return 'Finish the jump or exit warp first.'
   if (ship.interior || ship.walker || ship.planner || ship.planning) return 'Return to the helm first.'
   if (ship.missions.signal.approaching) return 'Finish matching drift before saving.'
@@ -39,19 +41,28 @@ export function saveBlock(ship: Ship) {
   return ''
 }
 
+function vehicle({ centre, attitude, charge, lights, chase }: Rover) {
+  return { centre: centre.toArray(), attitude: attitude.toArray(), charge, lights, chase }
+}
+
 function exploration(ship: Ship) {
   const { suit, weather, steadyRover, grabWheel, snapTurns, vignette, sensitivity } = ship
-  const rover = ship.ground?.rover
+  const { left, staying } = ship.lynx
+  const rover = left ? undefined : ship.ground?.rover
   return {
     suit: { ...suit }, marsDust: weather.mars, earth: weather.earth, titan: weather.titan, steadyRover, grabWheel, snapTurns, vignette, sensitivity,
-    rover: rover && { centre: rover.centre.toArray(), attitude: rover.attitude.toArray(), charge: rover.charge, lights: rover.lights, chase: rover.chase },
+    rover: rover && { ...vehicle(rover), staying },
+    left: left && { ...vehicle(left), id: left.ground.host.body.id },
     finds: [...ship.finds],
-    logs: [...ship.logs].filter(([s]) => s.exists).map(([s, log]) => ({
-      id: s.body.id,
-      target: log.target && log.marks.indexOf(log.target),
-      marks: log.marks.filter(m => m.kind === 'beacon' || m.kind === 'waypoint')
-        .map(m => ({ kind: m.kind, name: m.name, local: m.local.toArray() })),
-    })),
+    logs: [...ship.logs].filter(([s]) => s.exists).map(([s, log]) => {
+      // Losing a world or resetting on foot leaves Lynx on the chart. A resumed log starts without it.
+      const marks = log.marks.filter(m => m.kind !== 'rover'), target = marks.findIndex(m => m === log.target)
+      return {
+        id: s.body.id,
+        target: target < 0 ? undefined : target,
+        marks: marks.filter(m => m.kind !== 'landmark').map(m => ({ kind: m.kind, name: m.name, local: m.local.toArray() })),
+      }
+    }),
   }
 }
 
@@ -74,7 +85,7 @@ export function saveFlight(ship: Ship) {
     contact: ship.contact?.name, port: docking?.target.name, moored: ship.moored?.name,
     survey: { log: [...ship.survey.log.values()], exposure: ship.survey.active ? ship.survey.progress : undefined },
     missions: ship.missions.save(), lastLight: ship.missions.light.snapshot(), europa: ship.europa.snapshot(), lost: ship.lost.snapshot(),
-    umbra: ship.umbra.snapshot(),
+    umbra: ship.umbra.snapshot(), voyage: ship.voyage.snapshot(),
     adventure: { signal: ship.missions.signal.save(), story: ship.missions.story.save() },
     command: ship.autopilot?.command, docking: docking?.mode,
     burn: burn && { delay: burn.delay, remaining: burn.remaining.toArray(), acceleration: burn.acceleration },
@@ -108,8 +119,16 @@ function replenish(s: Systems, data: ReturnType<typeof reserves>) {
   s.tank.fuel = fuel
 }
 
+function restoreVehicle(ground: Surface, { centre, attitude, lights, charge, chase }: ReturnType<typeof vehicle>) {
+  check(flags(lights, chase) && bounded(charge, 0, 1))
+  check(vector(centre) && Math.hypot(...centre) > 0 && attitude.length === 4 && unit(attitude))
+  return placeRover(ground, {
+    centre: new Vector3().fromArray(centre), attitude: new Quaternion().fromArray(attitude), lights, charge, chase,
+  })
+}
+
 function restoreExploration(ship: Ship, data: ReturnType<typeof exploration>) {
-  const { suit, marsDust, steadyRover, grabWheel, snapTurns, vignette, sensitivity, rover, logs } = data
+  const { suit, marsDust, steadyRover, grabWheel, snapTurns, vignette, sensitivity, rover, left, logs } = data
   const { visor, reflections, lamp, steady, reserve = false } = suit
   check(flags(visor, reflections, lamp, steady, reserve, steadyRover, grabWheel, snapTurns, vignette))
   const { earth = 'Local', titan = 'Local' } = data
@@ -125,12 +144,15 @@ function restoreExploration(ship: Ship, data: ReturnType<typeof exploration>) {
   Object.assign(ship, { steadyRover, grabWheel, snapTurns, vignette, sensitivity })
   Object.assign(ship.weather, { mars: marsDust, earth, titan })
   if (rover) {
-    const { centre, attitude, lights, charge, chase } = rover
-    check(ship.ground?.parked && !ship.mothership && flags(lights, chase) && bounded(charge, 0, 1))
-    check(vector(centre) && Math.hypot(...centre) > 0 && attitude.length === 4 && unit(attitude))
-    const buggy = new Rover(ship.ground, { centre: new Vector3().fromArray(centre), attitude: new Quaternion().fromArray(attitude) })
-    Object.assign(buggy, { lights, charge, chase })
-    ship.ground.rover = buggy
+    const { staying = false } = rover
+    check(ship.ground?.parked && !ship.mothership && !left && flags(staying))
+    ship.ground.rover = restoreVehicle(ship.ground, rover)
+    ship.lynx.staying = staying
+  }
+  if (left) {
+    check(isBodyId(left.id))
+    ship.lynx.left = restoreVehicle(new Surface(ship.world.get(left.id)), left)
+    ship.lynx.meet()
   }
   check(Array.isArray(logs) && logs.length <= ship.world.states.length)
   for (const { id, target, marks } of logs) {
@@ -321,6 +343,8 @@ export function resumeFlight(world: World, file: ReturnType<typeof readFlight>, 
       check(ship.missions.signal.restore(ship, d.adventure.signal))
       check(ship.missions.story.restore(d.adventure.story))
     }
+    if (d.voyage !== undefined) check(ship.voyage.load(d.voyage))
+    ship.voyage.observe(ship)
     ship.angular.fromArray(d.angular)
     if (d.arcade) ship.arcade.pitch = d.arcade.pitch
     ship.paused = true

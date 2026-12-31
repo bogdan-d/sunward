@@ -6,7 +6,7 @@ const shaft = new Vector3(0, -5, 0)
 export const PULSE_SPEED = 160
 const horizontal = (a: Vector3, b: Vector3) => Math.hypot(a.x - b.x, a.z - b.z)
 type Outcome = 'relay' | 'silent'
-type Log = { scans: number; progress: number; record?: Outcome }
+type Log = { scans: number; progress: number; record?: Outcome; beacon?: number[]; flex?: (number | null)[] }
 
 /** The ice camp stays between visits. A dive is a sortie, with its recording secured at the winch. */
 export class Europa {
@@ -16,6 +16,7 @@ export class Europa {
   private readonly angles = new Euler(0, 0, 0, 'YXZ')
   time = 0
   scans = 0
+  readonly flex: (number | null)[] = [null, null]
   progress = 0
   private boring = false
   get stress() { return .5 + .5 * Math.sin(this.time * .86) }
@@ -53,13 +54,24 @@ export class Europa {
   get yaw() { return this.angles.y }
 
   snapshot(): Log | undefined {
-    if (this.scans) return { scans: this.scans, progress: this.progress, record: this.record }
+    if (this.scans) return { scans: this.scans, progress: this.progress, record: this.record, beacon: this.beacon?.toArray(), flex: [...this.flex] }
   }
 
   load(data: Log) {
     if (!data || ![0, 1, 2, 3].includes(data.scans) || !Number.isFinite(data.progress) ||
       data.progress < 0 || data.progress > 1 || data.progress && data.scans !== 3 ||
       data.record !== undefined && (data.progress !== 1 || !['relay', 'silent'].includes(data.record))) return false
+    if (data.flex !== undefined) {
+      if (!Array.isArray(data.flex) || data.flex.length !== 2 || !data.flex.every((n, i) =>
+        n === null || (data.scans & (1 << i)) && Number.isInteger(n) && n >= 0 && n <= 100)) return false
+      this.flex.splice(0, 2, ...data.flex)
+    }
+    if (data.beacon !== undefined) {
+      const b = data.beacon
+      if (data.progress !== 1 || !Array.isArray(b) || b.length !== 3 || !b.every(Number.isFinite) ||
+        Math.hypot(b[0]!, b[2]!) > 139 || b[1]! > 0 || b[1]! < -70) return false
+      this.beacon = new Vector3().fromArray(b)
+    }
     this.scans = data.scans
     this.progress = data.progress
     this.record = data.record
@@ -69,7 +81,7 @@ export class Europa {
   camp() {
     this.submerged = this.boring = this.returned = false
     this.winch = undefined
-    this.beacon = this.decision = undefined
+    this.decision = undefined
     this.chooseAt = Infinity
     this.position.set(0, 1.68, this.ready ? 4.5 : 13)
     this.angles.set(0, 0, 0)
@@ -140,8 +152,11 @@ export class Europa {
   use(second = false) {
     if (!(second ? this.alternate : this.action)) return
     if (!this.submerged) {
-      if (this.scans !== 3) this.scans |= 1 << this.post
-      else if (this.ready) this.launch()
+      if (this.scans !== 3) {
+        const post = this.post
+        this.flex[post] = Math.round(this.stress * 100)
+        this.scans |= 1 << post
+      } else if (this.ready) this.launch()
       else this.boring = true
     } else if (this.choosing) {
       this.decision = second ? 'silent' : 'relay'
@@ -214,7 +229,7 @@ export class Europa {
     this.pingAge += dt
     const q = this.contact
     if (!this.witnessed) this.drift()
-    else if (this.beacon) {
+    else if (this.beacon && this.answered) {
       const t = this.time * .35
       const delta = this.orbit.set(this.beacon.x + 5 * Math.cos(t), this.beacon.y, this.beacon.z + 5 * Math.sin(t)).sub(q)
       q.addScaledVector(delta.clampLength(0, 3), 1 - Math.exp(-dt))

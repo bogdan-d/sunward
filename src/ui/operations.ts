@@ -13,6 +13,7 @@ import type { Ship } from '../sim/ship.ts'
 import type { Scan } from '../sim/survey.ts'
 import { percent } from '../sim/systems.ts'
 import { WEAPONS } from '../sim/weapons.ts'
+import { Journal } from './journal.ts'
 import { BattleSetup } from './battle-setup.ts'
 import { debrief } from './debrief.ts'
 import { records } from './survival-records.ts'
@@ -22,6 +23,7 @@ import { recoilReport } from './stellar.ts'
 
 interface Control { text: string; value?: string; press: () => void; on?: boolean; dismiss?: boolean }
 export interface Page {
+  journal?: boolean
   title: string
   readout: string
   tip: string
@@ -405,6 +407,7 @@ const pages = ['Traffic', 'Science', 'Missions', 'Signal', 'Physics', 'Combat'] 
 
 export class Operations {
   constructor(private readonly app: App) {}
+  private journal?: Journal
   private trips = false
   private page: typeof pages[number] = 'Traffic'
   private selected?: Scan
@@ -423,6 +426,7 @@ export class Operations {
       this.evidence = false
       this.light = false
       this.expedition = undefined
+      this.journal = undefined
       this.trips = false
       this.repair = false
       this.setup.open = false
@@ -487,7 +491,10 @@ export class Operations {
       const file = story.page(null)
       return {
         ...file, labels: ['Evidence', 'Receiver'],
-        entries: file.actions.map(text => ({ text, press: () => story.use(text, null) })),
+        entries: file.actions.map(text => ({ text, press: () => {
+          if (text === 'Restart') ship.voyage.preserve(ship, 'saturn')
+          story.use(text, null)
+        } })),
         actions: [{ text: 'Back to signal', press: () => this.evidence = false }],
       }
     }
@@ -623,6 +630,7 @@ export class Operations {
   }
 
   private science(ship: Ship): Page {
+    if (this.journal) return this.journal.read(ship, () => this.journal = undefined)
     if (this.trips) return this.fieldTrips(ship)
     const { survey, target } = ship, { log, active } = survey
     const { name, id } = target.body
@@ -645,7 +653,8 @@ export class Operations {
     if (active || this.selected && log.get(this.selected.id) !== this.selected) this.selected = undefined
     const scan = this.selected ?? log.get(id)
     const entries: Control[] = [], actions: Control[] = []
-    actions.push({ text: 'Field trips', press: () => this.trips = true })
+    actions.push({ text: 'Journal', press: () => this.journal = new Journal() },
+      { text: 'Field trips', press: () => this.trips = true })
     const reason = survey.signal(ship)
     if (active) entries.push({ text: 'Cancel scan', press: () => survey.cancel() })
     else if (!reason) entries.push({ text: 'Scan ' + name, press: () => survey.start() })
@@ -759,6 +768,7 @@ export function operationsMenu(app: App, close: () => void) {
         if (b.dismiss || app.ship?.docking?.manual || app.ship?.planner) close()
         // A second click may come before the next telemetry refresh. Retarget the controls now.
         refresh()
+        if (element.classList.contains('journal')) element.scrollTop = 0
       }
       mark(row, !!b.on)
     })
@@ -771,6 +781,9 @@ export function operationsMenu(app: App, close: () => void) {
     if (element.hidden || !app.ship || performance.now() < next) return
     next = performance.now() + 120
     const menu = ops.read(app.ship)
+    if (element.classList.toggle('journal', !!menu.journal)) {
+      if (readout.nextSibling !== tip) readout.after(tip)
+    } else if (element.lastChild !== tip) element.append(tip)
     dial.hidden = !menu.dial
     if (menu.dial && dial.dataset.key !== menu.readout + menu.dial.previous) {
       drawReceiver(dial.getContext('2d')!, menu.dial)

@@ -1,5 +1,6 @@
 import { Euler, MathUtils, Matrix4, Quaternion, Vector3 } from 'three'
 import type { BodyId } from '../data/bodies.ts'
+import { Voyage } from './voyage.ts'
 import { Umbra } from './umbra.ts'
 import { LostExpedition } from './rift.ts'
 import { Europa } from './europa.ts'
@@ -13,6 +14,7 @@ import { Site } from './site.ts'
 import { Surface } from './surface.ts'
 import { SurfaceLog, SurfaceMap } from './surface-nav.ts'
 import { Walker } from './walker.ts'
+import { Lynx } from './parked-rover.ts'
 import { Interior } from './interior.ts'
 import { accelerationAt, type Assist, canOrbit, circularVelocity, gravityAt, IMPULSE, influence } from './propulsion.ts'
 import { orbitSpeed } from './relativity.ts'
@@ -119,6 +121,7 @@ export class Ship {
   headlights = true
   landingLights = true
   readonly suit = { visor: true, reflections: true, lamp: false, steady: false, reserve: false }
+  readonly lynx = new Lynx(this)
   steadyRover = true
   grabWheel = false
   readonly weather: Record<'earth' | 'mars' | 'titan', WeatherMode> = { earth: 'Local', mars: 'Local', titan: 'Local' }
@@ -263,6 +266,7 @@ export class Ship {
     this.arcade.leveling = true
   }
   readonly survey = new Survey()
+  voyage = new Voyage()
   missions = new Missions()
   readonly carrier = new Systems()
   readonly shuttle = new Systems(12)
@@ -465,6 +469,7 @@ export class Ship {
     this.lab = new FlightLab(this, departure ?? { home: home.body.id, start: world.ut, frame: world.sandbox?.snapshot() })
     for (const s of world.states) this.previous.set(s, new Vector3())
     this.orbit()
+    if (!departure) this.voyage.observe(this)
   }
 
   get destinations() {
@@ -729,7 +734,8 @@ export class Ship {
   liftOff() {
     const ground = this.ground
     if (!ground?.parked || ground.walker || this.interior || this.systems.offline || this.jumpTime) return
-    ground.rover = undefined
+    this.lynx.depart()
+    if (ground.rover !== this.lynx.left) ground.rover = undefined
     ground.parked = null
     this.paused = false
     this.target = ground.host
@@ -743,13 +749,14 @@ export class Ship {
   }
 
   get roverAction() {
-    const { ground, walker } = this
-    if (!ground?.parked || this.jumpTime || this.interior || walker?.map || walker?.gallery || this.mothership) return
+    const { ground, walker, lynx } = this
+    if (!ground?.parked || this.jumpTime || this.interior || walker?.map || walker?.gallery) return
     if (!ground.rover) {
+      if (this.mothership || lynx.left) return
       if (!walker || walker.grounded && walker.distance >= 0.03 && walker.distance < 0.09) return 'Deploy rover'
       return
     }
-    if (!walker) return 'Retrieve rover'
+    if (!walker) return lynx.canRetrieve ? 'Retrieve rover' : undefined
     if (walker.vehicle) return walker.vehicle.canExit ? 'Exit rover' : undefined
     if (walker.grounded && walker.up.distanceTo(ground.rover.up) * ground.host.body.radius < 0.006) return 'Enter rover'
   }
@@ -758,7 +765,7 @@ export class Ship {
     const action = this.roverAction, { ground } = this
     if (!action || !ground) return
     this.stop()
-    if (action === 'Retrieve rover') ground.rover = undefined
+    if (action === 'Retrieve rover') this.lynx.stow()
     else if (action === 'Deploy rover') {
       if (!this.walker) this.walk()
       this.walker!.deploy()
@@ -799,6 +806,7 @@ export class Ship {
     }
     if (!w.dive) return w.inspect()
     const before = w.dive.submerged
+    if (!before && w.dive.record && w.action === 'Launch submarine') this.voyage.preserve(this, 'europa')
     w.dive.use(second)
     if (before !== w.dive.submerged) {
       this.stop()
@@ -893,7 +901,10 @@ export class Ship {
     } else if (this.wormhole && this.arcadeMode) this.arcade.hold()
     if (this.pass && 'site' in this.pass.route) {
       if (this.pass.route.title === 'The Lost Expedition') {
-        if (this.lost.finished) this.lost = new LostExpedition()
+        if (this.lost.finished) {
+          this.voyage.preserve(this, 'mars')
+          this.lost = new LostExpedition()
+        }
         this.lost.start()
         this.suit.lamp = true
       }
@@ -926,6 +937,7 @@ export class Ship {
   /** A jump changes orbit at the midpoint. It never gives the ship a superluminal velocity. */
   jump(port?: Vessel) {
     if (!this.canJump || port?.lost) return
+    this.lynx.depart()
     this.missions.signal.release()
     this.pass = undefined
     this.wormhole = undefined
@@ -946,11 +958,14 @@ export class Ship {
 
   /** A prepared encounter starts with a fresh ship and keeps the pilot's controls, rate and mode. */
   arrive(target: State, at?: Vector3, velocity?: Vector3, face = target.position) {
+    this.walker?.log.park()
+    this.voyage = new Voyage()
     this.lab.endPass()
     this.traffic = network(this.world)
     this.survey.cancel()
     this.survey.log.clear()
     this.finds.clear()
+    this.lynx.stow()
     this.europa = new Europa()
     this.lost = new LostExpedition()
     this.umbra = new Umbra()
@@ -979,6 +994,7 @@ export class Ship {
       this.bodyClearance = this.altitude
       this.ground?.sample(this)
     }
+    this.voyage.observe(this)
   }
 
   private orbit() {
@@ -1021,6 +1037,7 @@ export class Ship {
       if ('site' in route) landTrip(this, route, heights)
       else startPass(this, route, heights)
     }
+    this.lynx.meet()
   }
 
   /** Return a bounded change of velocity. Thrust takes over from position and orbit holds. */
@@ -1180,6 +1197,7 @@ export class Ship {
       }
     }
     this.tick(dt, headset)
+    this.voyage.observe(this)
   }
 
   private tick(dt: number, headset: boolean) {
@@ -1238,6 +1256,7 @@ export class Ship {
       } else if (ground) {
         if (!landable(ground.host)) {
           this.lost.active = false
+          this.lynx.depart()
           this.ground = null
           this.pinned = null
           if (!this.target.exists) this.select(1)
@@ -1375,6 +1394,7 @@ export class Ship {
         this.bodyClearance = Math.min(this.bodyClearance, this.ground.height + this.ground.stand)
       }
     }
+    if (!this.impact) this.lynx.meet()
     if (this.pinned && !this.pinned.exists) this.setReference(null)
     if (this.docking?.captured(this)) this.capture(this.docking.target)
     this.weapons.step(dt, impulse, this.previous)

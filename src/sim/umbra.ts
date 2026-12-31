@@ -32,7 +32,7 @@ function fix([a, b, c]: Vector3[], ranges: number[]) {
 }
 
 type Trace = { probes: number[][], open: boolean, tuned: number, choice?: 'wake' | 'rest' }
-const captions = [
+export const captions = [
   'A voice under the static. “We put our first sky here.”',
   '“We carried the stars with us when our sky went dark.”',
   '“Is there still someone up there to see them?”',
