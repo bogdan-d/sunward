@@ -158,7 +158,8 @@ export class ArcadeFlight {
     const { signal } = ship.missions
     consider(ship.visitor.body)
     const { station, wreck } = ship.forge
-    if (station) gap = Math.min(gap, station.gap(ship))
+    // The station is dwarfed by its targets. Slow down enough to look around it, without holding the pilot back from them.
+    if (station) gap = Math.min(gap, 6 * station.gap(ship))
     if (signal.located) consider(signal.wreck)
     consider(ship.mothership)
     for (const craft of ship.traffic) consider(craft)
@@ -168,7 +169,7 @@ export class ArcadeFlight {
     }
     // Stay with a cloud of debris, and slow down to fly among the pieces.
     if (wreck) {
-      const { radius } = wreck.body, range = wreck.range(ship)
+      const { radius } = wreck.world, range = wreck.range(ship)
       if (range < 25 * radius && range - radius < anchorGap) {
         this.frame = wreck
         gap = Math.min(gap, Math.max(.2 * radius, range - 3 * radius))

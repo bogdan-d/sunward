@@ -552,7 +552,7 @@ export class ForgeView {
   /** Put the lost world's own map on its pieces. An added world takes its view along, so borrow from what it was modelled on. */
   private dress(stage: Stage, wreck: Wreck) {
     this.dressed = wreck
-    const { body } = wreck, id = templateOf(body), u = this.pieces.mesh.material.uniforms
+    const { world: body } = wreck, id = templateOf(body), u = this.pieces.mesh.material.uniforms
     const view = stage.planets.get(body.id) ?? stage.planets.get(id)
     if (view) {
       void view.load().catch(() => {})
@@ -576,7 +576,7 @@ export class ForgeView {
   }
 
   private shatter(stage: Stage, world: World, wreck: Wreck, pixel: number, place: (km: Vector3, out: Vector3) => Vector3) {
-    const { body, age, site, spin } = wreck
+    const { world: body, age, site, spin } = wreck
     const look = LOOKS[templateOf(body)], star = starTemperature(body) == null ? 0 : 1, gas = star || look?.shader === 'gas' ? 1 : 0
     const size = body.radius * UNIT, centre = place(wreck.position, local)
     const range = local.distanceTo(this.eye) / size

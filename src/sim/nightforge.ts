@@ -102,8 +102,9 @@ export class Wreck extends Vessel {
   age = 0
   readonly spin: Quaternion
 
-  constructor(readonly body: Body, { position, spin }: State, velocity: Vector3, readonly site: Vector3, host: State) {
-    super(body.name + ' debris', host)
+  /** `world` is the body as it was. A field called `body` would pass for a living world in the flight code. */
+  constructor(readonly world: Body, { position, spin }: State, velocity: Vector3, readonly site: Vector3, host: State) {
+    super(world.name + ' debris', host)
     this.position.copy(position)
     this.velocity.copy(velocity)
     this.spin = spin.clone()

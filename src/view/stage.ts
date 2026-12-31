@@ -988,7 +988,7 @@ export class Stage {
   private streamTextures() {
     if (this.frame % 12) return
     const focus = this.rig.ship || this.rig.roam ? null : this.rig.focus
-    const wreck = this.rig.ship?.forge.wreck, lost = wreck && wreck.age < 90 ? wreck.body.id : undefined
+    const wreck = this.rig.ship?.forge.wreck, lost = wreck && wreck.age < 90 ? wreck.world.id : undefined
     /** size on screen of whatever is on screen */
     const size = (id: BodyId) => {
       if (id === lost) return 1000 // its pieces still wear the map

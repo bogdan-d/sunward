@@ -51,11 +51,17 @@ test('the station takes a clear post, breaks the world and leaves the pilot besi
     fly(20)
     // Coasting or in Arcade, the pilot keeps station with the cloud rather than with the Sun.
     expect(Math.abs(forge.wreck!.range(ship) - near)).toBeLessThan(500)
+    // The engines still answer. Arcade crosses the debris in seconds, then stops beside it.
+    const from = ship.position.clone().sub(forge.wreck!.position)
     ship.thrust.z = -1
-    fly(.5)
+    fly(4)
     ship.thrust.z = 0
+    fly(4)
+    const moved = ship.position.clone().sub(forge.wreck!.position).distanceTo(from)
+    expect(moved).toBeGreaterThan(arcade ? 6378 : .05)
+    const stopped = forge.wreck!.range(ship)
     fly(5)
-    expect(forge.wreck!.range(ship)).toBeLessThan(2 * near)
+    if (arcade) expect(Math.abs(forge.wreck!.range(ship) - stopped)).toBeLessThan(500)
   }
 })
 
