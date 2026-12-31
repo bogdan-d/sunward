@@ -1,6 +1,7 @@
 import { Quaternion, Vector3 } from 'three'
 import { IMPULSE } from '../sim/propulsion.ts'
 import { groundKind } from '../sim/elevation.ts'
+import type { Interior } from '../sim/interior.ts'
 import type { Rover } from '../sim/rover.ts'
 import type { Ship } from '../sim/ship.ts'
 import type { FlightControls } from '../ui/flight-controls.ts'
@@ -74,6 +75,42 @@ function traction(ctx: AudioContext) {
   }
 }
 
+/** Keep the mask and the faint fog on the glass in phase even when the audio context starts late. */
+export function breathingPhase() {
+  const t = performance.now() * .001
+  return (t * 1.45 + .22 * Math.sin(t * .53)) % (2 * Math.PI)
+}
+
+/** Filtered air in the mask and vibrations conducted through the suit frame. */
+function lifeSupport(ctx: AudioContext) {
+  const hz = ctx.sampleRate, buffer = ctx.createBuffer(1, hz * 2, hz), wave = buffer.getChannelData(0)
+  let low = 0, mid = 0, air = 0
+  for (let i = 0; i < hz; i++) {
+    const a = i * Math.PI * 2 / hz, noise = Math.random() - .5
+    air += .34 * (noise - air)
+    mid += .15 * (air - mid)
+    low += .027 * (mid - low)
+    const fade = Math.min(1, i / 180, (hz - i) / 180)
+    wave[i] = (2.1 * (mid - low) + .32 * air) * fade
+    wave[i + hz] = (4 * low + .45 * mid) * fade + .11 * Math.sin(121 * a) + .035 * Math.sin(363 * a)
+  }
+  const mask = bed(ctx, buffer, ctx.destination, 0, 1)
+  const pack = bed(ctx, buffer, ctx.destination, 1, 1)
+  return {
+    stop() { mask.stop(); pack.stop() },
+    update(v: Interior, t: number, volume: number) {
+      const { suit } = v
+      const braking = suit.brake || suit.stable && !v.move.lengthSq()
+      const thrust = suit.returning ? .45 : braking ? suit.velocity.lengthSq() > .001 ? .85 : 0 : Math.min(1, v.move.length() * (v.fast ? 1 : .65))
+      const phase = breathingPhase()
+      const inhale = phase < Math.PI ? Math.max(0, Math.sin(phase * 1.25)) : 0
+      const exhale = Math.max(0, -Math.sin(phase))
+      mask(t, volume * (.025 + .21 * inhale + .3 * exhale), .65 + .49 * inhale - .12 * exhale)
+      pack(t, volume * (.047 + .41 * thrust), suit.returning ? 1.65 : .69 + .17 * thrust)
+    },
+  }
+}
+
 /** A rocker click, a hydraulic stroke with a mechanical stop, and a low contact thud. */
 function hardware(ctx: AudioContext) {
   const hz = ctx.sampleRate, buffer = ctx.createBuffer(1, hz * 2, hz), wave = buffer.getChannelData(0)
@@ -143,6 +180,9 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
   let listening: Ship | undefined
   let launches = 0, lasers = 0, hits = 0, explosions = 0, countdown = 0
   let wheels: ReturnType<typeof traction> | undefined
+  let suit: ReturnType<typeof lifeSupport> | undefined
+  let lamp = false, stableSuit = false, taut = false
+  let pumping = false, actuating = false
   let speaking: AudioBufferSourceNode | null = null, pending: Announcement | null = 'online'
   let alarm = 0, next = 0
   let gear: boolean | undefined, landed = false, lastClick = -1
@@ -187,6 +227,28 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
     const t = ctx.currentTime
     if (t < next) return
     next = t + 0.03
+    const visitor = ship.interior
+    const lock = visitor?.deck === 'Airlock' && !visitor.eva ? visitor.airlock : null
+    const moving = !!lock && lock.outer > 0 && lock.outer < 1
+    const venting = !!lock && lock.pressure > 0 && lock.pressure < 1
+    if (moving && !actuating) play(foley, main, 1, 1, .48)
+    if (venting && !pumping) play(foley, main, 1.12, .59, .25).playbackRate.value = .35
+    if (lock && !venting && pumping) play(foley, main, 0, .35, .29)
+    actuating = moving
+    pumping = venting
+    if (visitor?.eva) {
+      const s = visitor.suit, tension = s.distance >= s.cable - .01
+      if (!suit) {
+        smooth(main.gain, 0, t)
+        suit = lifeSupport(ctx)
+      } else if (tension && !taut) play(foley, ctx.destination, 0, .8, volume * .48)
+      else if (lamp !== s.lamp || stableSuit !== s.stable) play(foley, ctx.destination, 1, .09, volume * .31)
+      lamp = s.lamp
+      stableSuit = s.stable
+      taut = tension
+      return suit.update(visitor, t, volume)
+    }
+    if (suit) { suit.stop(); suit = undefined }
     if (headset.on) direction.multiplyQuaternions(ship.view, headset.orientation).invert().multiply(ship.attitude)
     else direction.copy(ship.view).invert().multiply(ship.attitude)
     listener.setScalar(0)
@@ -314,7 +376,7 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
   return { update, click }
 }
 
-/** The bridge and rover share one sound preference. Leaving the ship only closes playback. */
+/** The bridge, rover and EVA suit share one sound preference. */
 export class BridgeAudio {
   private context?: AudioContext
   private mix?: ReturnType<typeof cabin>

@@ -1,17 +1,21 @@
 import { Euler, MathUtils, Vector3 } from 'three'
 import type { Ship } from './ship.ts'
+import { Airlock, BOW, HATCH, Spacewalk } from './spacewalk.ts'
 
 const vertical = new Vector3(0, 1, 0), step = new Vector3()
 const { clamp, smoothstep } = MathUtils
 
-export const DECKS = ['Bridge', 'Observation', 'Engineering', 'Shuttle bay'] as const
+export const DECKS = ['Bridge', 'Observation', 'Engineering', 'Shuttle bay', 'Airlock'] as const
 export type Deck = typeof DECKS[number]
 export const POWER = ['Simulation', 'Shields', 'Active cooling'] as const
 export const BAY = ['Bay doors', 'Work lights', 'Launch Kestrel'] as const
-export type Control = Deck | typeof POWER[number] | typeof BAY[number]
+export const LOCK_CONTROLS = ['Cycle out', 'Cycle in', 'Cancel cycle'] as const
+const SUIT = ['Return to hatch', 'Helmet light', 'Stabilize', 'Reel in', 'Pay out'] as const
+export type Control = Deck | typeof POWER[number] | typeof BAY[number] | typeof LOCK_CONTROLS[number] | typeof SUIT[number]
 export const DOOR = 2.62, LIFT = 6.4
-export const LIFT_PANEL = { x: 0, z: 8.82, y: 0.1, width: 1.24, height: 1.04, top: 0.22, row: 0.19 }
-export const CONSOLE = { ...LIFT_PANEL, z: -1.7, y: -0.07 }
+export const LIFT_PANEL = { x: 0, z: 8.82, y: 0.1, width: 1.24, height: 1.23, top: 0.22, row: 0.19 }
+export const CONSOLE = { ...LIFT_PANEL, height: 1.04, z: -1.7, y: -0.07 }
+export const LOCK_PANEL = { x: 1.36, y: .07, z: -3.4, width: .57, height: 1.04, top: .22, row: .25 }
 export const HANGAR = { ...CONSOLE, x: -2.35 }
 const origin = new Vector3(), ray = new Vector3()
 
@@ -28,15 +32,22 @@ export class Interior {
   lights = true
   open = false
   aperture = 0
+  readonly airlock = new Airlock(this)
+  readonly suit = new Spacewalk(this)
+  eva = false
   destination?: Deck
   private transit = 0
 
   constructor(readonly ship: Ship) {}
 
-  get inLift() { return this.position.z >= LIFT + 0.4 }
-  get location() { return this.inLift ? 'Lift' : this.position.z > DOOR ? 'Passage' : this.deck }
+  get inLift() { return !this.eva && this.position.z >= LIFT + 0.4 }
+  get location() { return this.eva ? 'Spacewalk' : this.inLift ? 'Lift' : this.position.z > DOOR ? 'Passage' : this.deck }
+  get seatBlocked() { return this.eva || !this.airlock.sealed }
+  get originZ() { return this.deck === 'Airlock' ? BOW : 0 }
 
   get controls(): readonly Control[] | undefined {
+    if (this.eva) return SUIT
+    if (this.location === 'Airlock') return LOCK_CONTROLS
     if (this.inLift) return DECKS
     if (this.position.z < 1.5 && this.deck === 'Engineering') return POWER
     if (this.location === 'Shuttle bay') return BAY
@@ -45,6 +56,11 @@ export class Interior {
   active(control: Control) {
     const s = this.ship.systems
     switch (control) {
+      case 'Cycle out': return this.airlock.departing
+      case 'Cycle in': return !this.airlock.departing && this.airlock.cycling
+      case 'Return to hatch': return this.suit.returning
+      case 'Helmet light': return this.suit.lamp
+      case 'Stabilize': return this.suit.stable
       case 'Simulation': return s.simulation
       case 'Shields': return s.simulation && s.shields
       case 'Active cooling': return s.simulation && s.cooling
@@ -56,6 +72,14 @@ export class Interior {
   }
 
   disabled(control: Control) {
+    switch (control) {
+      case 'Cycle out': return !this.airlock.sealed || !!this.airlock.block
+      case 'Cycle in': return this.airlock.outer !== 1 || this.position.z < HATCH + .45
+      case 'Cancel cycle': return !this.airlock.canCancel || !this.airlock.departing && !!this.airlock.block
+      case 'Return to hatch': return this.suit.returning
+      case 'Reel in': return this.suit.returning || this.suit.atLimit(false)
+      case 'Pay out': return this.suit.returning || this.suit.atLimit(true)
+    }
     if (control === 'Launch Kestrel') return this.aperture !== 1 || !this.open || !!this.ship.launchBlock
     return !!this.destination || control === this.deck ||
       ((control === 'Shields' || control === 'Active cooling') && !this.ship.systems.simulation)
@@ -65,6 +89,14 @@ export class Interior {
     if (!this.controls?.includes(control) || this.disabled(control)) return
     const s = this.ship.systems
     switch (control) {
+      case 'Cycle out': this.airlock.cycle(true); break
+      case 'Cycle in': this.airlock.cycle(false); break
+      case 'Cancel cycle': this.airlock.cycle(!this.airlock.departing, true); break
+      case 'Return to hatch': this.suit.recall(); break
+      case 'Helmet light': this.suit.lamp = !this.suit.lamp; break
+      case 'Stabilize': this.suit.stable = !this.suit.stable; break
+      case 'Reel in': this.suit.reel(false); break
+      case 'Pay out': this.suit.reel(true); break
       case 'Simulation': s.mode(!s.simulation); break
       case 'Shields': s.shields = !s.shields; break
       case 'Active cooling': s.cooling = !s.cooling; break
@@ -78,10 +110,10 @@ export class Interior {
   /** Rays in seated viewing coordinates, including the metre-scale controller offset in VR. */
   pick(at: Vector3, ahead: Vector3) {
     const buttons = this.controls
-    if (!buttons || this.destination) return
+    if (!buttons || this.destination || this.eva) return
     origin.copy(at).applyEuler(this.angles).add(this.position)
     ray.copy(ahead).applyEuler(this.angles)
-    const b = this.inLift ? LIFT_PANEL : this.deck === 'Shuttle bay' ? HANGAR : CONSOLE
+    const b = this.inLift ? LIFT_PANEL : this.deck === 'Airlock' ? LOCK_PANEL : this.deck === 'Shuttle bay' ? HANGAR : CONSOLE
     if (this.inLift ? ray.z <= 0 : ray.z >= 0) return
     const range = (b.z - origin.z) / ray.z
     const p = origin.addScaledVector(ray, range)
@@ -99,12 +131,14 @@ export class Interior {
   }
 
   stop() {
+    this.suit.brake = false
     this.move.setScalar(0)
     this.turn.setScalar(0)
     this.fast = false
   }
 
   look(yaw: number, pitch: number) {
+    if (this.eva) return this.suit.look(yaw, pitch)
     this.angles.y += yaw
     this.angles.x = clamp(this.angles.x + pitch, -1.5, 1.5)
   }
@@ -115,6 +149,7 @@ export class Interior {
     if (z > DOOR) return z > LIFT ? 1.16 : 0.93
     if (this.deck === 'Bridge') return 1.06
     if (this.deck === 'Engineering') return 2.76
+    if (this.deck === 'Airlock') return z < HATCH + .55 ? .6 : 1.42
     if (this.deck === 'Shuttle bay') return 6.52
     return Math.min(3.5, 6.25 + z)
   }
@@ -122,9 +157,16 @@ export class Interior {
   step(dt: number) {
     const { position: p, turn, angles } = this
     this.look(turn.y * dt * 1.65, turn.x * dt * 1.65)
+    if (!dt) return
+    if (this.eva) return this.suit.step(dt)
+    const lock = this.deck === 'Airlock'
+    if (lock) {
+      this.airlock.step(dt)
+      if (this.airlock.sealed) this.suit.oxygen = this.suit.battery = this.suit.propellant = 1
+    }
     const slide = (z: number, amount: number, locked = false) =>
       clamp(amount + dt * (Math.abs(z - p.z) < 1.85 && !locked ? 2.8 : -2.8), 0, 1)
-    this.door = slide(DOOR, this.door)
+    this.door = slide(DOOR, this.door, !this.airlock.sealed)
     this.gate = slide(LIFT, this.gate, !!this.destination)
     this.aperture = clamp(this.aperture + (this.open ? dt : -dt) * 0.48, 0, 1)
     // The car stays still around the viewer. Swap the outside only with the doors fully closed.
@@ -144,8 +186,11 @@ export class Interior {
     if (bridge) front = Math.abs(p.x) < 0.625 ? 0.55 : -0.625
     if (bay) front = Math.abs(p.x) < 4.8 ? -0.98 : -13.1
     if (this.deck === 'Engineering') front = -0.98
-    const z = clamp(p.z + step.z, front, 8.16)
+    if (lock) front = this.airlock.outer === 1 && this.airlock.departing
+      ? this.airlock.unsafe ? Math.min(p.z, HATCH + .6) : HATCH : HATCH + .6
+    const z = clamp(p.z + step.z, front, this.airlock.sealed ? 8.16 : 1.92)
     if (Math.abs(p.x) <= this.width(z)) p.z = z
     p.y = 0.32 + (bridge ? 0.075 * (1 - smoothstep(Math.hypot(p.x, p.z), 0.9, 1.24)) : 0)
+    if (lock && p.z <= HATCH) this.suit.launch()
   }
 }

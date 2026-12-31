@@ -3,8 +3,24 @@
 .suit-bar.aboard-bar { flex-direction: column; width: max-content; }
 .aboard-bar > div:not(.sheet) { max-width: 94vw; justify-content: center; flex-wrap: wrap; }
 .aboard-bar > div[hidden] { display: none; }
-.aboard-bar > div + div { border-top: 1px solid #6facc044; }
+.aboard-bar > div:not(:first-child) { border-top: 1px solid #6facc044; }
 .aboard-bar button:disabled { color: #82e3fd; }
+.eva-readout, .eva-hint { max-width: min(94vw, 58em); white-space: normal; text-align: center; text-wrap: balance; }
+.eva-readout { padding: 3px 6px 9px; color: #b7eeff; font-variant-numeric: tabular-nums; }
+.eva-hint { padding: 2px 6px 9px; font-size: 15px; color: #bad1de; }
+.eva-readout:not([hidden]) + div button:first-child:enabled { color: var(--ember); }
+.spacewalk .flight-touch:not(.eva-pad) { display: none; }
+.flight-touch.eva-pad { inset: auto min(3vw, 28px) max(6dvh, 12px); gap: 6px; }
+.eva-pad > div { display: grid; grid-template-columns: repeat(3, clamp(46px, 16vw, 76px)); gap: clamp(4px, 1.2vw, 9px); }
+.eva-pad > div:last-child { grid-template-columns: repeat(2, clamp(54px, 19vw, 80px)); }
+.flight-touch.eva-pad button { text-align: center; min-height: 46px; padding: 6px 0; font-size: clamp(15px, 3.8vw, 18px); }
+.eva-pad > div:last-child button:last-child { color: var(--ember); border-color: #ffc287aa; }
+.eva-pad button:active { background: #12658d; }
+@media (max-height: 500px) {
+  .aboard-bar:has(.eva-readout:not([hidden])) { top: 5px; font-size: 15px; }
+  .aboard-bar > div:not(.sheet) button { padding-block: 7px; }
+  .eva-readout, .eva-hint { padding-block: 0 5px; }
+}
 .suit-bar span { color: #92e5ff; padding: 0 15px 0 6px; border-right: 1px solid #6facc077; font-variant-numeric: tabular-nums; }
 .suit-bar > div:not(.sheet) button { padding: 10px clamp(7px, 1.1vw, 13px); }
 .suit-bar:not(.aboard-bar) > div:nth-child(2) > button:last-child { color: var(--ember); }

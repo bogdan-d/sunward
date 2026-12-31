@@ -541,7 +541,7 @@ export class Ship {
 
   /** Leaving the controls keeps the ship's trajectory, time rate, assists and flight plan active. */
   changeSeat() {
-    if (this.walker || this.jumpTime || this.planner || this.mothership) return
+    if (this.walker || this.jumpTime || this.planner || this.mothership || this.interior?.seatBlocked) return
     this.weapons.safe()
     this.releaseControls()
     this.outside = false

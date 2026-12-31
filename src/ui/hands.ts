@@ -80,7 +80,7 @@ export function hands(app: App, menu: Panel) {
   const menuTriggers = new WeakSet<XRInputSource>()
   let armed = false
   let nextRumble = 0, lastWarning: Weapons['warningSource']
-  let pilot = app.ship, seat = app.ship?.interior, shuttle = app.ship?.mothership, neutral = false
+  let pilot = app.ship, seat = app.ship?.interior, eva = seat?.eva, shuttle = app.ship?.mothership, neutral = false
   const stop = () => {
     if (app.ship?.interior) app.ship.interior.stop()
     else app.ship?.stop()
@@ -196,7 +196,7 @@ export function hands(app: App, menu: Panel) {
         menuTriggers.add(hand.source)
         return deck.begin(hand, target.deck, false)
       }
-      if (hand.source.hand && hand.source.handedness === 'right' && app.ship?.weapons.selected && !menu.open && !target) {
+      if (hand.source.hand && hand.source.handedness === 'right' && app.ship?.weapons.selected && !app.ship.interior && !menu.open && !target) {
         app.ship.weapons.fire(true, 'pinch')
         return
       }
@@ -310,13 +310,14 @@ export function hands(app: App, menu: Panel) {
     else rig.turn(moved.x * TURN, -moved.y * TURN)
   }
 
+  let untracked = 0
   function sticks(dt: number) {
     let x = 0, y = 0, lift = 0
     let firing = false
     let pitch = 0, yaw = 0, roll = 0, boost = false, brake = false
     const { ship } = app
     const now = new Set<string>(), { hands } = headset
-    const weapons = !!ship?.weapons.selected
+    const weapons = !!ship?.weapons.selected && !ship.interior
     const swap = !!ship && !ship.walker && !ship.interior && !ship.planner && !ship.planning && stage.vessel!.inputs.settings.swapSticks
     const steering = steerWheel()
     if (!ship && hands.length && hands.every((h) => h.source.hand)) menu.show(true) // they have no button to bring it back with
@@ -326,6 +327,8 @@ export function hands(app: App, menu: Panel) {
       if (!gamepad || hand) continue
       const tracked = hands.find(h => h.source === source)
       if (!tracked) {
+        // The emergency button still works with a missing controller pose.
+        if (ship?.interior?.eva && gamepad.buttons[5]?.pressed) now.add(`${handedness} 5`)
         if (ship && gamepad.buttons[0]?.value) menuTriggers.add(source)
         continue
       }
@@ -333,11 +336,14 @@ export function hands(app: App, menu: Panel) {
         const capture = deck.grabs.get(source)
         const right = handedness === 'right'
         if (right !== swap) {
-          pitch = -stick(gamepad.axes[3] ?? 0)
+          const vertical = -stick(gamepad.axes[3] ?? 0)
           const across = -stick(gamepad.axes[2] ?? 0)
-          if (gamepad.buttons[3]?.pressed && !ship.walker && !ship.manualArcade) roll = across
+          const clicked = gamepad.buttons[3]?.pressed
+          if (ship.interior?.eva && !clicked) lift = vertical
+          else pitch = vertical
+          if (clicked && (ship.interior?.eva || !ship.walker && !ship.manualArcade)) roll = across
           else yaw = across
-          if (gamepad.buttons[3]?.pressed) now.add('right stick')
+          if (clicked) now.add('right stick')
         } else {
           x = stick(gamepad.axes[2] ?? 0)
           y = stick(gamepad.axes[3] ?? 0)
@@ -350,7 +356,7 @@ export function hands(app: App, menu: Panel) {
         }
         const trigger = stick(gamepad.buttons[0]?.value ?? 0)
         if (!trigger) menuTriggers.delete(source)
-        else if (menu.open || !headset.visible || ship.paused || ship.inspecting || right && armed !== weapons ||
+        else if (ship.interior || menu.open || !headset.visible || ship.paused || ship.inspecting || right && armed !== weapons ||
           capture || deck.consumed.has(source) || deck.hit(tracked)) menuTriggers.add(source)
         else if (!menuTriggers.has(source)) {
           if (right && weapons) firing = trigger > 0.2
@@ -367,11 +373,16 @@ export function hands(app: App, menu: Panel) {
       for (const i of [4, 5]) if (gamepad.buttons[i]?.pressed) now.add(`${handedness} ${i}`)
     }
     armed = weapons
+    untracked = ship?.interior?.eva && !hands.length && headset.visible && !ship.paused ? untracked + dt : 0
+    if (untracked >= 4) ship?.interior?.suit.recall()
     if (ship && !headset.visible) { down = now; return stop() }
     for (const key of now) if (!down.has(key)) {
       if (ship?.interior) {
+        const v = ship.interior
         if (key.endsWith('4')) menu.show(!menu.open)
-        else if (key.endsWith('5')) { ship.changeSeat(); menu.show(false) }
+        else if (v.eva && key === 'left stick') v.use('Helmet light')
+        else if (v.eva && key.endsWith('5')) { v.use('Return to hatch'); menu.show(ship.paused) }
+        else if (key.endsWith('5') && !v.seatBlocked) { ship.changeSeat(); menu.show(false) }
       } else if (ship?.walker?.map) {
         if (key.endsWith('4')) menu.show(!menu.open)
         else if (key.endsWith('5')) { ship.toggleMap(); menu.show(false) }
@@ -408,16 +419,18 @@ export function hands(app: App, menu: Panel) {
     down = now
     if (ship) {
       ship.wristMenu = menu.open
-      if (menu.open || ship.paused || ship.inspecting) ship.weapons.release()
+      if (ship.interior || menu.open || ship.paused || ship.inspecting) ship.weapons.release()
       else {
         ship.weapons.fire(firing, 'controller')
         if (!hands.some(h => h.source.hand && h.source.handedness === 'right')) ship.weapons.fire(false, 'pinch')
       }
-      if (ship !== pilot || ship.interior !== seat || ship.mothership !== shuttle) {
-        neutral = !!seat || shuttle !== ship.mothership || !!pilot && ship !== pilot
+      if (ship !== pilot || ship.interior !== seat || ship.interior?.eva !== eva || ship.mothership !== shuttle) {
+        neutral = !!seat || !!ship.interior || shuttle !== ship.mothership || !!pilot && ship !== pilot
         pilot = ship
         shuttle = ship.mothership
         seat = ship.interior
+        eva = seat?.eva
+        seat?.stop()
         deck.reset()
       }
       if (neutral) {
@@ -425,12 +438,17 @@ export function hands(app: App, menu: Panel) {
         neutral = false
       }
       if (ship.interior) {
-        if (menu.open) return ship.interior.stop()
+        const v = ship.interior
+        if (menu.open || v.eva && ship.paused) {
+          neutral = v.eva
+          return v.stop()
+        }
         const gaze = V.set(0, 0, -1).applyQuaternion(headset.orientation)
         const angle = Math.atan2(-gaze.x, -gaze.z)
-        ship.interior.move.set(x * Math.cos(angle) + y * Math.sin(angle), 0, y * Math.cos(angle) - x * Math.sin(angle))
-        ship.interior.turn.set(0, yaw, 0)
-        ship.interior.fast = boost
+        v.move.set(x * Math.cos(angle) + y * Math.sin(angle), v.eva ? lift : 0, y * Math.cos(angle) - x * Math.sin(angle))
+        v.turn.set(v.eva ? pitch : 0, yaw, v.eva ? roll : 0)
+        v.fast = boost
+        if (v.eva) v.suit.brake = brake
         deck.apply(ship)
         return
       }
@@ -515,7 +533,8 @@ export function hands(app: App, menu: Panel) {
       const { target: on, range, spot } = casting || held.get(hand.source)?.pulling
         ? { target: null, range: casting ? shot.range : REACH, spot: casting } : aim(hand)
       const contact = on && 'deck' in on ? on.deck : null
-      group.visible = !contact?.direct && (!app.ship || menu.open || !!app.ship.walker?.map || !!app.ship.interior?.controls || !!contact)
+      const station = app.ship?.interior?.controls && !app.ship.interior.eva
+      group.visible = !contact?.direct && (!app.ship || menu.open || !!app.ship.walker?.map || !!station || !!contact)
       group.position.copy(hand.at)
       group.quaternion.setFromUnitVectors(AHEAD, hand.ahead)
       beam.scale.set(1, 1, range)
@@ -597,7 +616,11 @@ export function hands(app: App, menu: Panel) {
     if (guns.hit && warning === lastWarning) return
     if (warning !== lastWarning) nextRumble = 0
     lastWarning = warning
-    if (!warning && vessel.rumble <= 0.06) return
+    const visitor = ship.interior
+    const motor = visitor?.eva ? visitor.suit.returning :
+      visitor && visitor.airlock.outer > 0 && visitor.airlock.outer < 1
+    const rumble = motor ? .28 : vessel.rumble
+    if (!warning && rumble <= 0.06) return
     if ((nextRumble -= dt) > 0) return
     nextRumble = warning ? guns.warningInterval : 0.14
     const pair = headset.hands.length === 2 && !headset.hands.some(h => h.source.hand)
@@ -611,7 +634,7 @@ export function hands(app: App, menu: Panel) {
         else if (guns.shieldHit) pulse(source, weight * 0.54, 75)
         else if (guns.shields) pulse(source, weight * 0.95, 160)
         else pulse(source, weight * 0.74, 110)
-      } else pulse(source, 0.04 + 0.19 * vessel.rumble, 36 + 34 * vessel.rumble)
+      } else pulse(source, 0.04 + 0.19 * rumble, 36 + 34 * rumble)
     }
   }
 

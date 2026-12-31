@@ -30,7 +30,7 @@ import { elapsed } from './timeline.ts'
 import { OVERLAYS } from '../view/observations.ts'
 import { trackFor } from '../sim/stellar.ts'
 import { stellarActions } from './stellar.ts'
-import { braking, CROSSINGS, endCrossing, flyPass, passHint, systemHint, telemetry, weatherLabel, wormholeHint } from './systems.ts'
+import { airlockStatus, braking, CROSSINGS, endCrossing, flyPass, passHint, systemHint, telemetry, weatherLabel, wormholeHint } from './systems.ts'
 import { canFlyPass, PASSES } from '../sim/weather.ts'
 import { climateReadings } from './environment.ts'
 import { planetOrRock } from '../sim/experiment.ts'
@@ -44,6 +44,7 @@ interface Button {
   card?: { image: HTMLImageElement; caption: string }
   hint?: string
   on?: boolean
+  disabled?: boolean
   press: () => void
 }
 
@@ -155,15 +156,21 @@ export function panel(app: App, saves: FlightSaves) {
           null, plan.ready ? { text: 'Schedule burn', on: true, press: () => ship.finishBurn(true) } : null])
         return list
       }
-      const seat = { text: ship.interior ? 'Take seat' : 'Leave seat', press: () => { ship.changeSeat(); board.mesh.visible = false } }
+      const seat = { text: ship.interior ? 'Take seat' : 'Leave seat', press: () => {
+        if (ship.interior?.seatBlocked) return
+        ship.changeSeat()
+        board.mesh.visible = false
+      } }
       if (ship.interior) {
         const visitor = ship.interior
         if (visitor.controls) column(right, half, visitor.controls.map(key => ({
-          text: key, on: visitor.active(key), hint: key === 'Launch Kestrel' ? ship.launchBlock || (visitor.aperture < 1 ? 'Open doors' : '') : visitor.disabled(key) && !visitor.inLift ? 'Simulation only' : '',
-          press: () => { visitor.use(key); if (visitor.inLift || !ship.interior) board.mesh.visible = false },
+          text: key, on: visitor.active(key), disabled: visitor.disabled(key),
+          hint: key === 'Launch Kestrel' ? ship.launchBlock || (visitor.aperture < 1 ? 'Open doors' : '') :
+            (key === 'Shields' || key === 'Active cooling') && visitor.disabled(key) ? 'Simulation only' : '',
+          press: () => { visitor.use(key); if (visitor.inLift || !ship.interior || key === 'Return to hatch' && !ship.paused) board.mesh.visible = false },
         })))
         column(left, half, [
-          seat,
+          visitor.seatBlocked ? null : seat,
           { text: 'Recenter', press: () => headset.recenter() },
           { text: 'Snap turns  ·  30°', on: ship.snapTurns, press: () => ship.snapTurns = !ship.snapTurns },
           { text: 'Motion vignette', on: ship.vignette, press: () => ship.vignette = !ship.vignette },
@@ -754,7 +761,8 @@ export function panel(app: App, saves: FlightSaves) {
     const systems = app.ship && !app.ship.walker && !app.ship.interior && !site && shipPage === 'Systems' ? telemetry(app.ship) : null
     const launch = shipPage === 'Helm' && app.ship?.arcade.active && !app.ship.mothership ? app.ship.launchBlock : ''
     const room = ops ? ops.title + ops.readout + ops.tip + ops.stats?.join() + ops.input?.value : app.ship?.interior?.location ?? (shipPage === 'Saves' && app.ship ? saves.current.time + saves.note : launch)
-    board.write((precision?.key() ?? '') + (gallery?.key ?? '') + room + location + (site?.status ?? '') + (app.ship?.lab.message ?? '') + (systems ? systems.join() + app.ship!.systems.status : '') + (app.ship?.reference.body.id ?? '') + (app.ship?.target.body.id ?? '') + (app.ship?.autopilot?.phase ?? '') + mass + '\n' + climate.join('\n') + '\n' + buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on} ${b.hint ?? ''} ${b.card ? b.card.caption + b.card.image.complete : ''}`).join('\n'), (ink) => {
+    const lock = app.ship?.interior?.location === 'Airlock' ? airlockStatus(app.ship.interior) : ''
+    board.write((precision?.key() ?? '') + (gallery?.key ?? '') + room + lock + location + (site?.status ?? '') + (app.ship?.lab.message ?? '') + (systems ? systems.join() + app.ship!.systems.status : '') + (app.ship?.reference.body.id ?? '') + (app.ship?.target.body.id ?? '') + (app.ship?.autopilot?.phase ?? '') + mass + '\n' + climate.join('\n') + '\n' + buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on} ${b.disabled} ${b.hint ?? ''} ${b.card ? b.card.caption + b.card.image.complete : ''}`).join('\n'), (ink) => {
       if (app.ship?.planning) {
         ink.fillStyle = '#071523'
         ink.fillRect(0, 0, WIDTH, HEIGHT)
@@ -762,7 +770,7 @@ export function panel(app: App, saves: FlightSaves) {
       ink.fillStyle = 'rgb(245 242 238 / 0.16)'
       for (const y of [14 + ROW + 5, HEIGHT - FOOT]) ink.fillRect(PAD, y, WIDTH - 2 * PAD, 2)
       gallery?.draw()
-      for (const { x, y, w, text, on, hint, card } of buttons) {
+      for (const { x, y, w, text, on, hint, card, disabled } of buttons) {
         const middle = y + (card ? ROW : ROW / 2)
         if (ops?.input && y >= 100 + 2 * ROW) {
           ink.fillStyle = '#193348'
@@ -783,7 +791,7 @@ export function panel(app: App, saves: FlightSaves) {
           continue
         }
         if (hint) board.line(hint, x + 296, middle, 34, SOFT, w - 308)
-        board.line(text, x + 22, middle, 40, on ? EMBER : INK, w - 34)
+        board.line(text, x + 22, middle, 40, on ? EMBER : disabled ? '#8c939b' : INK, w - 34)
       }
       climate.forEach(([label, value], i) => {
         const y = 100 + (6.25 + i * 0.9) * ROW
@@ -799,7 +807,10 @@ export function panel(app: App, saves: FlightSaves) {
         if (app.ship.interior) {
           board.line('Asteria    /    ' + room, PAD + 22, 52, 40, EMBER)
           const v = app.ship.interior
-          const tip = v.inLift ? 'Choose a deck and turn around when the doors open.' :
+          if (lock) board.paragraph(lock, PAD + 22, 100 + 10 * ROW, 40, INK)
+          const tip = v.eva ? app.ship.paused ? 'Resume flight to continue your spacewalk.' : 'Center the sticks to start flying. Return to hatch guides you back and restores cabin pressure.' :
+            lock ? 'Cycle out opens the hatch. Cancel cycle reverses it while the doors are moving or pressure changes.' :
+            v.inLift ? 'Choose a deck and turn around when the doors open.' :
             v.location === 'Shuttle bay' ? 'Walk around the rails to inspect Kestrel or use the control panel to your left.' :
             v.controls ? 'Simulation enables heat, damage and power limits. Switching modes restores reserves.' : 'Follow the blue floor lights through the aft doors to the lift.'
           board.paragraph(tip, WIDTH / 2 + 22, 100 + 6 * ROW, 35, SOFT, 413)
@@ -915,7 +926,7 @@ export function panel(app: App, saves: FlightSaves) {
       const pixels = WIDTH / (WIDE * m.scale.x)
       const x = WIDTH / 2 + at.x * pixels, y = HEIGHT / 2 - at.y * pixels
       if (x < 0 || y < 0 || x > WIDTH || y > HEIGHT) return null
-      return { range, button: buttons.find((b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + height(b)) ?? null }
+      return { range, button: buttons.find((b) => !b.disabled && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + height(b)) ?? null }
     },
     /** Light up what is being pointed at. */
     mark(b: Button | null) {

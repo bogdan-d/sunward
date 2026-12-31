@@ -312,6 +312,24 @@ In **Engineering**, walk up to the reactor console. **Simulation** enables finit
 
 In the **Shuttle bay**, turn left at the rail for the Kestrel console. Use **Work lights** to illuminate the shuttle and **Bay doors** to open the outer shutter. Follow the side walkways for a closer look at the shuttle.
 
+### Spacewalks
+
+Take the helm of Asteria with `J`. Start in a safe orbit, undocked and coasting above 30 km. **Jump** to a world for a fresh orbit. Leave the seat, walk through the doors behind the chair and take the lift to **Airlock**. Walk to the centre of the chamber and select **Cycle out**. The inner doors seal before the pressure falls. **Cancel cycle** safely reverses the sequence. Once the outer hatch is fully open, walk through it. Release the controls and move again to fire the suit thrusters.
+
+| Action | Desktop | VR |
+| --- | --- | --- |
+| Move and strafe | `W A S D` | left stick |
+| Descend or rise | `Q E` | right stick down or up |
+| Look and turn | drag or arrow keys | look around and turn with the right stick |
+| Pitch and roll | drag vertically and use `Z C` | hold the right stick down as a button and tilt it |
+| Brake or accelerate faster | Space or Shift | left or right grip |
+| Helmet light | `F` | click left stick |
+| Return to hatch | `R` | B or Y |
+
+On touch screens, drag to look and hold the direction buttons. **Stabilize** brakes on release and levels the suit. Turn it off to coast. **Reel in** shortens the safety line by five metres and **Pay out** extends it. Return through the opening yourself or use **Return to hatch** for a winch-assisted recovery. In VR the winch activates automatically after four seconds without either controller or hand tracked. Wait for the chamber to repressurize before returning to the helm. Save from the helm.
+
+The suit moves in metres relative to the ship. It shares the ship’s orbit and neglects tidal differences over these short distances. The selected flight rate still advances the orbit while the suit responds in real seconds. **Exploration** starts with stabilization and unlimited reserves. **Simulation** starts with coasting and tracks oxygen, propellant and battery charge. The winch brings you back on low reserves. Repressurizing replenishes the suit.
+
 ### Flying Kestrel
 
 Start in orbit at least 30 km above the surface. Asteria coasts under gravity while you're away. If an Arcade hold would leave her on a collision course, use **Jump** to enter orbit first. In Orbital, choose **Coast** on the helm. Open the **Bay doors** and choose **Launch Kestrel** on the shuttle bay console. **Helm → Launch Kestrel** is a shortcut from the chair. You’ll be looking back at Asteria from 100 m astern and drifting apart at 1.5 m/s.

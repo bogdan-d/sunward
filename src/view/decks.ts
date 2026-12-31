@@ -1,7 +1,8 @@
-import { CylinderGeometry, Group, Mesh, SRGBColorSpace, TorusGeometry, type Material, type WebGLRenderer } from 'three'
+import { CylinderGeometry, Group, Mesh, SRGBColorSpace, TorusGeometry, type Material, type ShaderMaterial, type WebGLRenderer } from 'three'
 import { BAY, CONSOLE, DECKS, DOOR, HANGAR, LIFT, LIFT_PANEL, POWER, type Interior } from '../sim/interior.ts'
 import { percent } from '../sim/systems.ts'
 import { Board } from '../ui/board.ts'
+import { airlock } from './airlock.ts'
 import { kestrel, parts, undercarriage } from './hull.ts'
 import { develops } from './paint.ts'
 
@@ -27,9 +28,9 @@ function passage() {
   box(ink, 0, -1.31, 5.745, 3.2, 0.11, 6.46)
   box(navy, 0, 1.07, 5.72, 3.2, 0.13, 6.49)
   box(pad, 0, -0.1, 8.992, 3.2, 2.35, 0.14)
-  box(ink, 0, 0.1, 8.89, 1.402, 1.204, 0.129)
+  box(ink, 0, LIFT_PANEL.y, 8.89, 1.402, LIFT_PANEL.height + 0.164, 0.129)
   for (const s of [-1, 1]) {
-    box(steel, s * 0.69, 0.1, 8.821, 0.034, 1.126, 0.017)
+    box(steel, s * 0.69, LIFT_PANEL.y, 8.821, 0.034, LIFT_PANEL.height + 0.086, 0.017)
     box(navy, s * 1.317, -0.12, 4.52, 0.13, 2.33, 3.81)
     box(slate, s * 1.526, -0.12, 7.72, 0.17, 2.4, 2.7)
     box(steel, s * 1.437, -0.602, 7.68, 0.092, 0.067, 2.39)
@@ -273,12 +274,12 @@ function doors(material: Material, z: number) {
   return { root, slide(value: number) { pair[0]!.position.x = -value * 0.88; pair[1]!.position.x = value * 0.88 } }
 }
 
-export function decks(renderer: WebGLRenderer, material: Material) {
+export function decks(renderer: WebGLRenderer, material: ShaderMaterial) {
   const root = new Group(), hatch = doors(material, DOOR)
   root.add(hatch.root)
   function build() {
     const hall = new Mesh(passage(), material), dome = new Mesh(observation(), material), lift = doors(material, LIFT)
-    const b = LIFT_PANEL, stop = screen(renderer, 620, 520, b.width)
+    const b = LIFT_PANEL, stop = screen(renderer, 620, Math.round(500 * b.height), b.width)
     stop.mesh.position.set(0, b.y, b.z)
     stop.mesh.rotation.y = Math.PI
     const display = screen(renderer, 620, 520, CONSOLE.width)
@@ -289,6 +290,7 @@ export function decks(renderer: WebGLRenderer, material: Material) {
   let rooms: ReturnType<typeof build> | undefined
   let hangar: ReturnType<typeof bay> | undefined
   let plant: Mesh | undefined, field: Mesh | undefined
+  let lock: ReturnType<typeof airlock> | undefined
   function update(visitor: Interior | undefined, time: number) {
     hatch.slide(visitor?.door ?? 0)
     if (!visitor && !rooms) return
@@ -320,6 +322,16 @@ export function decks(renderer: WebGLRenderer, material: Material) {
       plant.visible = shown === 'Engineering'
       field.visible = plant.visible && !visitor?.ship.systems.offline
     }
+    // Its shaders are its own. Draw it behind the closed lift doors first, where a pause while they link goes unnoticed.
+    const chamber = !!visitor && visitor.deck === 'Airlock' && (shown === 'Airlock' || visitor.inLift)
+    if (chamber) {
+      if (!lock) {
+        lock = airlock(material, (w, h, size) => screen(renderer, w, h, size))
+        root.add(lock.root)
+      }
+      lock.update(visitor, time)
+    }
+    if (lock) lock.root.visible = chamber
     if (!visitor) return
     lift.slide(visitor.gate)
     if (!stop.mesh.visible) return
@@ -327,7 +339,7 @@ export function decks(renderer: WebGLRenderer, material: Material) {
     const label = destination ? 'Travel to ' + destination : deck
     stop.write(label, c => {
       c.fillStyle = '#071523'
-      c.fillRect(0, 0, 620, 520)
+      c.fillRect(0, 0, stop.width, stop.height)
       stop.line('ASTERIA   /   LIFT', 28, 48, 31, '#8ee2ff', 255)
       c.textAlign = 'right'
       stop.line(label, 582, 48, 29, '#ffb970', 269)

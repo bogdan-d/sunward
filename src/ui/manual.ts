@@ -158,6 +158,9 @@ export function flightManual(app: App, closePanels: () => void) {
       ['K', 'Hold position'], ['O', 'Stabilize orbit'], ['[ ]', 'Change target'], ['F', 'Warp · ' + keys('w', 's') + ' for speed'],
       ['G', 'Jump into orbit or recover'], ['V', 'Cockpit / chase'], ['T', 'Flight time · 1× / 10× / 100×'],
       ['P', 'Pause flight'], ['Esc', 'Exit ship'], ['Enter', 'Leave seat / return to helm'], ['H', 'Headlights'],
+      ['Airlock', 'Take the aft lift, choose Cycle out and walk through the open hatch. Cycle in to stay aboard.'],
+      ['Spacewalk', 'WASD to move, Q/E to descend or rise, Shift for speed. Drag or use arrows to look, Z/C to roll. Turn off Stabilize to coast.'],
+      ['Suit', 'Space brakes relative to Asteria. F toggles the light. R guides you back to the hatch.'],
       ['L', 'Lower / retract landing gear'], ['B', 'Walk outside / board ship'], ['U', 'Lift off into a hover'],
     ].flatMap(([k, label]) => [h('dt', {}, k!), h('dd', {}, label!)]))
   }

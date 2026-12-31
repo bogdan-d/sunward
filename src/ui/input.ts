@@ -204,12 +204,19 @@ export interface KeyHooks {
 export function keyboard(app: App, hooks: KeyHooks) {
   const { rig } = app.stage
   const held = new Set<string>()
-  let pilot = app.ship, interior = app.ship?.interior
+  const suitMode = () => app.ship?.interior?.eva ? app.ship.paused ? 'paused' : 'active' : null
+  let pilot = app.ship, interior = app.ship?.interior, eva = suitMode()
   const checkSeat = () => {
-    if (pilot === app.ship && interior === app.ship?.interior) return
+    if (pilot === app.ship && interior === app.ship?.interior) {
+      if (eva === suitMode()) return
+      // Walking through a hatch with W held must not start a thruster burn.
+      interior?.stop()
+    }
     pilot = app.ship
     interior = app.ship?.interior
+    eva = suitMode()
     held.clear()
+    mouseBrake = false
   }
   let steering = rig.roam
   let mouseBrake = false, spaceBoost = false, xBrake = false, turnStarted = 0
@@ -220,9 +227,11 @@ export function keyboard(app: App, hooks: KeyHooks) {
     if (ship) {
       if (ship.planner || ship.planning || ship.walker?.map) { held.clear(); return }
       if (ship.interior) {
-        ship.interior.move.set(axis('d', 'a'), 0, axis('s', 'w'))
-        ship.interior.turn.set(axis('arrowup', 'arrowdown'), axis('arrowleft', 'arrowright'), 0)
-        ship.interior.fast = held.has('shift')
+        const v = ship.interior
+        v.move.set(axis('d', 'a'), v.eva ? axis('e', 'q') : 0, axis('s', 'w'))
+        v.turn.set(axis('arrowup', 'arrowdown'), axis('arrowleft', 'arrowright'), v.eva ? axis('z', 'c') : 0)
+        v.fast = held.has('shift')
+        if (v.eva) v.suit.brake = held.has(' ')
         return
       }
       ship.thrust.set(axis('d', 'a'), axis('e', 'q'), axis('s', 'w'))
@@ -360,11 +369,17 @@ export function keyboard(app: App, hooks: KeyHooks) {
       key = command(e)
       checkSeat()
       if (key === 'enter' && !ship.walker || key === 'escape' && ship.interior) {
+        if (ship.interior?.seatBlocked) return e.preventDefault()
         held.clear()
         ship.changeSeat()
       } else if (ship.interior) {
-        if (key === 'p') ship.paused = !ship.paused
-        else if (/^(?:[wasd]|arrow(up|down|left|right)|shift)$/.test(key)) { held.add(key); steer() }
+        const v = ship.interior
+        if (key === 'p') { ship.paused = !ship.paused; checkSeat() }
+        else if (v.eva && key === 'r') { held.clear(); v.use('Return to hatch') }
+        else if (v.eva && key === 'f') v.use('Helmet light')
+        else if (/^(?:[wasd]|arrow(up|down|left|right)|shift)$/.test(key) || v.eva && /^[qezc ]$/.test(key)) {
+          if (eva !== 'paused') { held.add(key); steer() }
+        }
         else return
       } else if (ship.landed && key === 'g') {
         if (ship.roverAction) { held.clear(); ship.useRover() }
@@ -475,6 +490,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
   let tracking = false, pinning = false, nextTarget = false, survival = false
   let padReady = false
   function poll() {
+    checkSeat()
     const { ship } = app
     const flying = arcadeControls(app)
     if (document.pointerLockElement && !flying) document.exitPointerLock()
@@ -510,7 +526,6 @@ export function keyboard(app: App, hooks: KeyHooks) {
     firing = fire
     const moving = !!pad && (pad.axes.some(a => Math.abs(a) > 0.14) || [0, 1, 6, 7].some(i => pad!.buttons[i]?.pressed))
     if (usingPad || moving || flying && ship?.manualArcade && turning()) {
-      checkSeat()
       if (ship && !ship.interior && !ship.walker) steer(moving ? pad : undefined)
     }
     usingPad = moving

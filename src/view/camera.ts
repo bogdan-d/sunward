@@ -586,11 +586,16 @@ export class Rig {
       const { walker, ground } = ship
       const traffic = ship.trafficRange
       // Bring the chase model and its gun mounts to the same scale as nearby targets.
-      const km = this.localKm = walker ? 0.001 : clamp(Math.min(ship.clearance - 0.18, traffic - 0.5) / 10, 0.001, ship.weapons.selected ? 0.04 : 1)
+      const lock = ship.interior?.deck === 'Airlock'
+      const km = this.localKm = walker || lock ? 0.001 : clamp(Math.min(ship.clearance - 0.18, traffic - 0.5) / 10, 0.001, ship.weapons.selected ? 0.04 : 1)
       const metre = km * UNITS_PER_AU / AU
       this.eye.set(0, 0, metre).applyQuaternion(ship.view)
       this.observer.copy(walker?.position ?? ship.position)
-      if (ship.interior) this.observer.addScaledVector(this.pair.copy(ship.interior.position).applyQuaternion(ship.attitude), 0.001)
+      if (ship.interior) {
+        this.pair.copy(ship.interior.position)
+        this.pair.z -= ship.interior.originZ
+        this.observer.addScaledVector(this.pair.applyQuaternion(ship.attitude), .001)
+      }
       if (ship.external || walker) {
         const width = calm.headset ? 1 : Math.min(1, camera.aspect)
         this.hullScale = Math.max(ship.hullMetres * 0.001 / km, 0.78 * width)

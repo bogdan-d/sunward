@@ -2,7 +2,7 @@
 
 Use this checklist for planned features and outstanding checks. Add new work under the relevant phase and tick items as they ship. Keep challenges optional, preserve free exploration and check new effects against the Quest 3 performance baseline.
 
-**Next up** — [13A.1, Asteria’s airlock](docs/adventures.md#13a--spacewalks-eva). Track Phases 13–18 in the [adventure plan](docs/adventures.md).
+See the [adventure plan](docs/adventures.md) for the next milestone and checklists for Phases 13–18.
 
 ## Moments, scenarios and encounters
 
@@ -100,6 +100,7 @@ The [adventure checklist](docs/adventures.md) holds the tasks and playthrough ch
 
 - [ ] Use [VR diagnostics](README.md#in-a-headset) on Quest 3 to check when the frame rate drops below 72 fps and how render scale and frame times change. Record VR and mixed reality separately. Include close-ups, throws, fast-forward, debris, disks, climate effects and replay comparisons. See the [VR notes](docs/vr.md).
 - [ ] Check the physical cockpit, wrist menu and deck transitions on the headset. Repeat the recording outside Asteria once spacewalks and hull detail are available.
+- [ ] On Quest 3, cycle Asteria’s airlock, check glove alignment and wrist text, test braking and winch return in both modes and record frame times during the spacewalk.
 
 ## Completed follow-ups
 

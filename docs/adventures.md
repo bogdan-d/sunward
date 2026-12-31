@@ -1,6 +1,6 @@
 # Sunward adventure plan
 
-**Next up — 13A.1, Asteria’s airlock.** All items below are planned. Tick each one here when it works in the game. The [project checklist](../FOLLOWUP.md) tracks the other work.
+**Next up — 13B, hull exploration.** Tick each item here when it works in the game. The [project checklist](../FOLLOWUP.md) tracks the other work.
 
 The first adventure starts with a weak distress call above Saturn’s rings. A freighter is drifting with its lights flickering and a breach in its hull. Nobody answers. The pilot has to leave Asteria, board the wreck and discover why something in the cargo hold is still drawing power.
 
@@ -17,10 +17,10 @@ Keep adventures optional. A pilot can ignore a signal and keep flying. Preserve 
 
 ### 13A — Spacewalks (EVA)
 
-- [ ] **13A.1 — Airlock.** Extend the [walkable decks](../README.md#walking-aboard) with a route to the airlock. Close the inner door, depressurize, open the outer hatch and reverse the cycle on return. Show pressure and door state at both ends. Let the pilot cancel a cycle safely.
-- [ ] **13A.2 — Free flight.** Inherit Asteria’s orbital velocity on exit. Coast in zero gravity, use suit thrusters to move and rotate on all three axes, then brake relative to the ship to reboard. Keep Asteria moving while the pilot is outside.
-- [ ] **13A.3 — Safe return.** Add a retractable tether, a visible airlock marker and emergency return assistance. Make it possible to recover after drifting out of reach or losing controller tracking.
-- [ ] **13A.4 — Suit.** Add a helmet light, visor reflections, breathing and suit sounds. Show relative speed, distance home and reserves on the wrist in VR and on screen elsewhere. Track oxygen, propellant and battery consumption in Simulation mode. Keep Exploration forgiving.
+- [x] **13A.1 — Airlock.** Extend the [walkable decks](../README.md#walking-aboard) with a route to the airlock. Close the inner door, depressurize, open the outer hatch and reverse the cycle on return. Show pressure and door state at both ends. Let the pilot cancel a cycle safely.
+- [x] **13A.2 — Free flight.** Inherit Asteria’s orbital velocity on exit. Coast in zero gravity, use suit thrusters to move and rotate on all three axes, then brake relative to the ship to reboard. Keep Asteria moving while the pilot is outside.
+- [x] **13A.3 — Safe return.** Add a retractable tether, a visible airlock marker and emergency return assistance. Make it possible to recover after drifting out of reach or losing controller tracking.
+- [x] **13A.4 — Suit.** Add a helmet light, visor reflections, breathing and suit sounds. Show relative speed, distance home and reserves on the wrist in VR and on screen elsewhere. Track oxygen, propellant and battery consumption in Simulation mode. Keep Exploration forgiving.
 
 **Flight check.** Leave a coasting Asteria, let go without firing the thrusters, then push away, brake and return. Check for jumps in position or speed at both hatches. Repeat with the tether extended and with return assistance.
 

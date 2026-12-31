@@ -1,12 +1,12 @@
 import type { App } from '../app.ts'
 import { LAB } from '../sim/flightlab.ts'
 import { FLYBY } from '../sim/flyby.ts'
-import type { Control } from '../sim/interior.ts'
+import type { Control, Interior } from '../sim/interior.ts'
 import { COMMANDS } from '../sim/autopilot.ts'
 import { G } from '../sim/propulsion.ts'
 import { speeds } from '../sim/arcade.ts'
 import { warpSpeed } from '../sim/warp.ts'
-import { blastStatus, braking, CROSSINGS, endCrossing, flightConditions, flyPass, passHint, systemHint, telemetry, weatherLabel, wormholeHint } from './systems.ts'
+import { airlockStatus, blastStatus, braking, CROSSINGS, endCrossing, flightConditions, flyPass, passHint, systemHint, telemetry, weatherLabel, wormholeHint } from './systems.ts'
 import { canFlyPass, PASSES } from '../sim/weather.ts'
 import { burnEditor, burnStatus } from './burn.ts'
 import { landingPicker } from './sites.ts'
@@ -16,6 +16,15 @@ import { suitControls } from './suit.ts'
 import { flightManual } from './manual.ts'
 import { directions, portGuide } from '../view/instruments.ts'
 import { distance, FINGERS, h, mark } from './dom.ts'
+
+function spacewalkHint(v: Interior) {
+  if (!v.eva) return v.location === 'Airlock' && v.airlock.departing && v.airlock.outer === 1 ?
+    v.airlock.unsafe ? 'Back away from the hatch to let it close' : 'Walk through the hatch to start a spacewalk · Cycle in to stay aboard' : ''
+  if (v.ship.paused) return 'Resume flight to continue your spacewalk'
+  if (v.suit.returning) return 'Returning to Asteria · The airlock will pressurize automatically'
+  if (FINGERS) return v.suit.stable ? 'Drag to look · Turn off Stabilize to coast' : 'Drag to look · Release to coast'
+  return 'WASD move · Q/E down/up · Drag or arrows to look · Z/C roll · Shift fast · Space brake · R return · F light'
+}
 
 /** Screen controls. The headset has the same commands on the left panel. */
 export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void, saves: FlightSaves) {
@@ -242,14 +251,20 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
   const suit = suitControls(app)
   const room = h('span', {}, 'Bridge')
   const cabinPause = action('Pause flight', 'Pause or resume the flight · P', () => { if (app.ship) app.ship.paused = !app.ship.paused })
+  const takeSeat = action('Take seat', 'Return to the helm · Enter', () => {
+    if (app.ship?.interior && !app.ship.interior.seatBlocked) app.ship.changeSeat()
+  })
+  const readout = h('output', { class: 'eva-readout', hidden: true, attr: { 'aria-live': 'off' } })
+  const hint = h('p', { class: 'eva-hint', hidden: true })
   let controls: readonly Control[] | undefined
   const stops = h('div', { hidden: true })
   const cabin = h('div', { class: 'suit-bar aboard-bar', hidden: true },
-    h('div', {}, room, cabinPause, action('Take seat', 'Return to the helm · Enter', () => app.ship?.changeSeat())), stops)
+    h('div', {}, room, cabinPause, takeSeat), readout, stops, hint)
   const element = h('section', { class: 'flight', hidden: true, tabIndex: -1, attr: { 'aria-label': 'Flight deck' } },
     bar, helm, orders, systems, lab, files.element, ops.element, handbook.help, handbook.intro, handbook.strip, status, surface, cabin, suit.bar, suit.drive, suit.map, guidance, picker.element, editor.element)
   let touch: HTMLButtonElement[] | undefined
   let fire: HTMLButtonElement | undefined
+  let jets: HTMLDivElement | undefined
   if (FINGERS) {
     const press = (label: string, drive: (on: boolean) => void) => {
       const button = h('button', {}, label)
@@ -259,20 +274,37 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
     }
     touch = [
       press('Thrust', (on) => {
+        if (app.ship?.interior?.eva) return
         if (app.ship?.interior) app.ship.interior.move.z = on ? -1 : 0
         else if (app.ship) app.ship.thrust.z = on ? -1 : 0
       }),
       press('Boost', (on) => {
+        if (app.ship?.interior?.eva) return
         if (app.ship?.interior) app.ship.interior.fast = on
         else if (app.ship) app.ship.boost = on
       }),
       press('Brake', (on) => {
         const ship = app.ship
+        if (ship?.interior?.eva) return
         if (ship?.interior) ship.interior.move.z = on ? 1 : 0
         else if (ship?.walker) ship.thrust.z = on ? 1 : 0
         else if (ship) ship.brake = on
       }),
     ]
+    const jet = (label: string, axis: 'x' | 'y' | 'z' | 'roll', sign: number) => press(label, on => {
+      const v = app.ship?.interior
+      if (!v?.eva) return
+      const vector = axis === 'roll' ? v.turn : v.move
+      const key = axis === 'roll' ? 'z' : axis
+      if (on || vector[key] === sign) vector[key] = on ? sign : 0
+    })
+    jets = h('div', { class: 'flight-touch eva-pad', hidden: true },
+      h('div', {}, jet('Down', 'y', -1), jet('Fwd', 'z', -1), jet('Up', 'y', 1),
+        jet('Left', 'x', -1), jet('Back', 'z', 1), jet('Right', 'x', 1)),
+      h('div', {}, jet('Roll ↶', 'roll', 1), jet('Roll ↷', 'roll', -1),
+        press('Fast', on => { if (app.ship?.interior?.eva) app.ship.interior.fast = on }),
+        press('Brake', on => { if (app.ship?.interior?.eva) app.ship.interior.suit.brake = on })))
+    element.append(jets)
     const trim = (label: string, axis: 'x' | 'y' | 'z', sign: number) => press(label, on => {
       const ship = app.ship
       if (ship?.docking?.manual && (on || ship.thrust[axis] === sign)) ship.thrust[axis] = on ? sign : 0
@@ -284,7 +316,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
       const ship = app.ship
       if (ship?.driving && (on || ship.thrust[axis] === sign)) ship.thrust[axis] = on ? sign : 0
     })
-    fire = press('Fire', on => app.ship?.weapons.fire(on, 'touch'))
+    fire = press('Fire', on => { if (!on || !app.ship?.interior) app.ship?.weapons.fire(on, 'touch') })
     fire.className = 'fire'
     element.append(h('div', { class: 'flight-touch' }, ...touch, fire),
       h('div', { class: 'flight-touch pedals' },
@@ -309,12 +341,15 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
     files.tick()
     ops.tick()
     if (fire) {
-      fire.hidden = !ship.weapons.selected
+      fire.hidden = !!ship.interior || !ship.weapons.selected
       fire.disabled = ship.weapons.holdingFire
     }
     if (ship.planner || ship.planning) return handbook.tick(true)
     element.classList.toggle('docking', !!ship.docking?.manual)
     const walking = !!ship.walker || !!ship.interior
+    const flying = !!ship.interior?.eva && !ship.paused && !ship.interior.suit.returning
+    if (jets && jets.hidden === flying) jets.hidden = !flying
+    if (touch) element.classList.toggle('spacewalk', !!ship.interior?.eva)
     if (touch) element.classList.toggle('wide-cockpit', !walking && app.stage.rig.camera.fov > 69)
     if (cabin.hidden === !!ship.interior) cabin.hidden = !ship.interior
     if (ship.interior) {
@@ -322,6 +357,14 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
       const { location, destination, inLift } = visitor
       const label = destination ? 'To ' + destination : location === 'Bridge' ? 'Bridge · Lift aft' : location
       if (room.textContent !== label) room.textContent = label
+      if (takeSeat.hidden !== visitor.seatBlocked) takeSeat.hidden = visitor.seatBlocked
+      const lock = location === 'Airlock'
+      const info = visitor.eva ? visitor.suit.status : lock ? airlockStatus(visitor) : ''
+      if (readout.value !== info) readout.value = info
+      if (readout.hidden === !!info) readout.hidden = !info
+      const tip = spacewalkHint(visitor)
+      if (hint.textContent !== tip) hint.textContent = tip
+      if (hint.hidden === !!tip) hint.hidden = !tip
       if (controls !== visitor.controls) {
         controls = visitor.controls
         stops.hidden = !controls
@@ -330,7 +373,10 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
       controls?.forEach((key, i) => {
         const b = stops.children[i] as HTMLButtonElement, blocked = visitor.disabled(key)
         if (b.disabled !== blocked) b.disabled = blocked
-        mark(b, visitor.active(key))
+        const active = visitor.active(key)
+        if (key === 'Helmet light' || key === 'Stabilize') {
+          if (b.getAttribute('aria-pressed') !== String(active)) b.setAttribute('aria-pressed', String(active))
+        } else if (b.hasAttribute('aria-current') !== active) mark(b, active)
       })
       const state = ship.paused ? 'Resume flight' : 'Pause flight'
       if (cabinPause.textContent !== state) cabinPause.textContent = state

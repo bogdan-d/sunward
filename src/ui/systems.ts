@@ -1,6 +1,7 @@
 import type { App } from '../app.ts'
 import { blastForecast } from '../sim/hazards.ts'
 import type { Ship } from '../sim/ship.ts'
+import type { Interior } from '../sim/interior.ts'
 import { percent } from '../sim/systems.ts'
 import { canFlyPass, type Pass } from '../sim/weather.ts'
 import { distance, duration } from './dom.ts'
@@ -47,6 +48,11 @@ export async function flyPass(app: App, pass: Pass) {
 export function weatherLabel(ship: Ship) {
   const id = ship.weatherWorld
   return id === 'mars' ? 'Mars dust' : id === 'titan' ? 'Titan rain' : 'Earth storms'
+}
+
+const door = (opening: number) => opening === 1 ? 'open' : opening ? 'moving' : 'closed'
+export function airlockStatus(v: Interior) {
+  return v.airlock.status + ' pressure · Inner ' + door(v.door) + ' · Outer ' + door(v.airlock.outer)
 }
 
 export function passHint(ship: Ship) {

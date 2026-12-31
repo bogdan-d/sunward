@@ -20,6 +20,8 @@ import { Reentry } from './reentry.ts'
 import { lifeboat, trafficModel } from './outpost.ts'
 import { decks } from './decks.ts'
 import { DOOR } from '../sim/interior.ts'
+import { BOW } from '../sim/spacewalk.ts'
+import { spacewalk } from './spacewalk.ts'
 import { burnStatus } from '../ui/burn.ts'
 import { blastStatus, braking } from '../ui/systems.ts'
 import type { Stage } from './stage.ts'
@@ -211,6 +213,7 @@ export class Starship {
   private readonly last = new Quaternion()
   private readonly helm = bridge()
   private readonly cabin = new Group()
+  private exterior?: ReturnType<typeof spacewalk>
   private readonly decks: ReturnType<typeof decks>
   private readonly ship = cruiser()
   private shuttle?: ReturnType<typeof kestrel>
@@ -307,6 +310,14 @@ export class Starship {
     if (pilot.interior) this.cabin.position.copy(pilot.interior.position).negate()
     else this.cabin.position.setScalar(0)
     if (this.cabin.visible) this.decks.update(visitor, this.time)
+    if (visitor?.eva) {
+      if (!this.exterior) {
+        this.exterior = spacewalk(this.renderer, this.ship)
+        this.cabin.add(this.exterior.root)
+      }
+      this.exterior.root.visible = true
+      this.exterior.update(visitor, headset, this.time)
+    } else if (this.exterior) this.exterior.root.visible = false
     this.globe.update(pilot.planner, vr)
     this.fieldMap.update(pilot.walker, vr, this.landscape)
     this.arms.root.visible = helm.visible && !pilot.planner
@@ -344,16 +355,21 @@ export class Starship {
     }
     // Both terrain and hull shaders measure the helmet light from the centre of the ship, in metres.
     const { uLampEye, uLampAim, uFlashlight } = this.landscape.lamp
-    uFlashlight.value = !!pilot.walker && !pilot.driving && pilot.suit.lamp
+    uFlashlight.value = visitor?.eva ? visitor.suit.lamp : !!pilot.walker && !pilot.driving && pilot.suit.lamp
     if (uFlashlight.value) {
-      inverse.copy(ship.quaternion).invert()
-      uLampEye.value.copy(rig.hullOffset).negate()
+      if (visitor?.eva) inverse.setFromEuler(visitor.angles)
+      else inverse.copy(ship.quaternion).invert()
+      uLampEye.value.setScalar(0)
       uLampAim.value.set(0, 0, -1)
       if (vr) {
         uLampEye.value.add(headset.face)
         uLampAim.value.applyQuaternion(headset.orientation)
       }
       uLampEye.value.applyQuaternion(inverse)
+      if (visitor?.eva) {
+        uLampEye.value.add(visitor.position)
+        uLampEye.value.z -= BOW
+      } else uLampEye.value.sub(relative.copy(rig.hullOffset).applyQuaternion(inverse))
       uLampAim.value.applyQuaternion(inverse)
     }
     const level = severity(pilot)
@@ -451,6 +467,16 @@ export class Starship {
     } else if (this.combat) this.combat.root.visible = false
     this.helmet.update(pilot, headset, rig.camera, light, dt)
     light.applyQuaternion(inverse.copy(pilot.attitude).invert())
+    if (visitor?.eva) {
+      const u = this.ship.material.uniforms
+      u.sun!.value.copy(light)
+      u.tintSun!.value.copy(uniforms.tintSun!.value)
+      u.metres!.value = pilot.hullMetres
+      u.time!.value = this.time
+      u.power!.value = power
+      u.headlights!.value = pilot.headlights
+      u.landingLights!.value = false
+    }
 
     // The pilot's pose and all touch targets stay fixed. Only the dash and chassis vibrate.
     const air = Math.min(1, pilot.systems.space.pressure / 100000)
