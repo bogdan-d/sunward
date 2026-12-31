@@ -71,6 +71,8 @@ export class Rig {
   readonly target = new Vector3()
   /** A point on the orbital plane picked by panning, independent of any moving body. */
   private pivot?: Vector3
+  /** Headset pan as a fraction of viewing distance, relative to the moving focus. */
+  private lateral = 0
   private readonly pair = new Vector3()
   /** Follow the midpoint of a close encounter or the centre of mass of a binary. */
   twin?: BodyId | { barycentre: BodyId }
@@ -167,6 +169,11 @@ export class Rig {
     this.pivot.copy(this.target)
   }
 
+  slide(amount: number) {
+    this.touch()
+    this.lateral = clamp(this.lateral + amount, -.8, .8)
+  }
+
   /** Keep this exact viewpoint, even halfway through a flight, and let go of the moving target. */
   detach(from: BodyId | null, drawn: readonly Landmark[]) {
     if (!this.distance) this.update(0)
@@ -239,7 +246,7 @@ export class Rig {
   bookmark() {
     const { focus, telescope, roam, twin } = this
     return {
-      focus, shot: { ...(this.flight?.end ?? this.now) }, twin, pivot: this.pivot?.toArray(),
+      focus, shot: { ...(this.flight?.end ?? this.now) }, twin, pivot: this.pivot?.toArray(), lateral: this.lateral,
       lens: telescope && { ...telescope },
       flight: roam && { at: roam.position.toArray(), speed: roam.speed, from: roam.from },
     }
@@ -250,6 +257,7 @@ export class Rig {
     this.fitted = this.bearing = null
     this.place(view.focus, view.shot)
     if (view.pivot) this.pivot = new Vector3().fromArray(view.pivot)
+    if (calm.headset) this.lateral = view.lateral ?? 0
     this.twin = view.twin
     this.telescope = view.lens && { ...view.lens }
     if (view.flight) {
@@ -263,16 +271,17 @@ export class Rig {
 
   /** Leave even a partly completed flight intact while visiting a different scene. */
   suspend() {
-    const { focus, telescope, flight, twin, roam, bearing, fitted, panoramaFov, idle, pivot } = this
+    const { focus, telescope, flight, twin, roam, bearing, fitted, panoramaFov, idle, pivot, lateral } = this
     const now = { ...this.now }, goal = { ...this.goal }, target = this.target.clone(), eye = this.eye.clone()
     const fov = this.camera.fov
     roam?.stop()
     this.telescope = this.roam = this.flight = null
     this.pivot = undefined
+    this.lateral = 0
     this.release(0, 0)
     this.panoramaFov = 0
     return () => {
-      Object.assign(this, { focus, telescope, flight, twin, roam, bearing, fitted, panoramaFov, idle, pivot })
+      Object.assign(this, { focus, telescope, flight, twin, roam, bearing, fitted, panoramaFov, idle, pivot, lateral })
       Object.assign(this.now, now)
       Object.assign(this.goal, goal)
       this.camera.fov = fov
@@ -399,6 +408,7 @@ export class Rig {
   /** Fly to a body. */
   fly(id: BodyId, shot: Partial<Shot> = {}, seconds?: number, keepPitch = false) {
     this.pivot = undefined
+    this.lateral = 0
     this.twin = undefined
     this.bearing = null
     this.roam = null
@@ -417,6 +427,7 @@ export class Rig {
   /** Jump straight to a view, without flying. */
   place(id: BodyId, shot: Shot) {
     this.pivot = undefined
+    this.lateral = 0
     this.twin = undefined
     this.roam = null
     this.flight = null
@@ -568,6 +579,7 @@ export class Rig {
 
   update(dt: number, view = this.camera.quaternion) {
     const { ship, camera } = this
+    if (!calm.headset) this.lateral = 0
     if (ship) {
       // Keep the near plane useful for distant rings on headsets with fixed-point
       // depth. Close to a surface, bring the bridge down to its true scale.
@@ -670,6 +682,10 @@ export class Rig {
     // Keep the floating origin ahead of us for rendering precision. Turning leaves our position fixed.
     if (this.roam) this.target.subVectors(this.roam.position, this.eye)
     else this.local?.orbit?.(this.target, this.eye)
+    if (this.lateral) {
+      const right = this.pair.set(this.eye.z, 0, -this.eye.x).normalize()
+      this.target.addScaledVector(right, this.lateral * this.distance)
+    }
     this.aim(camera)
   }
 

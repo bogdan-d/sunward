@@ -121,7 +121,7 @@ The resolution still gives way when frames come late, but not below half, and if
 
 - **A model that stays put.** The world in focus floats about half a metre wide and a metre or so away. You walk around it, grab it to turn it, and pull with both hands to scale it, much like [Universe Sandbox in VR](https://universesandbox.com/vr/).
 - **No flights.** Meta lists [scripted camera movement](https://developers.meta.com/vr/llmstxt/design/locomotion-comfort-usability.md) as a cause of motion sickness, so travel should be a short fade.
-- **Hands do the work.** Trigger or pinch picks a world or its name. Grip turns the model. The stick changes the size or goes to the next planet. In Experiment, hold the trigger or pinch to place the object, move to aim and release to launch.
+- **Hands do the work.** Trigger or pinch picks a world or its name. Grip turns the model. The left stick pans sideways and zooms. The right stick orbits and tilts. In Experiment, hold the trigger or pinch to place the object, move to aim and release to launch.
 - **One small panel**, [about a metre away](https://developers.meta.com/vr/llmstxt/design/display.md), with [large targets](https://developers.meta.com/vr/llmstxt/design/hands-ui-best-practices.md). It has to be drawn for VR. The two ways to show the page's own HTML there are not ready: Quest's browser [does not grant one](https://github.com/playcanvas/engine/pull/10388), and the other [freezes during a VR session](https://github.com/WICG/html-in-canvas/issues/158).
 
 ### Names, experiments and mixed reality

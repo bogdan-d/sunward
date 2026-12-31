@@ -483,8 +483,8 @@ export class App {
     this.onChange()
   }
 
-  /** The next or previous world in the list, or the next or previous planet. */
-  neighbour(step: 1 | -1, planet = false) {
+  /** The next or previous world in the list. */
+  neighbour(step: 1 | -1) {
     if (this.encounter) {
       const n = this.encounter.spec.views.length
       return this.encounterView((this.encounter.view + n + step) % n)
@@ -492,7 +492,7 @@ export class App {
     const count = BODIES.length, here = BODIES.findIndex((b) => b.id === this.focus)
     for (let i = 1; i <= count; i++) {
       const b = BODIES[(here + i * step + count) % count]!
-      if (this.world.get(b.id).exists && (!planet || b.kind === 'planet')) return void this.visit(b.id)
+      if (this.world.get(b.id).exists) return void this.visit(b.id)
     }
   }
 

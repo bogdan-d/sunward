@@ -630,10 +630,14 @@ The world in focus floats before you, about an arm's length away. Walk around it
 | trigger | select a world, its name or a menu item |
 | grip | take hold of everything and turn it |
 | both grips | pull apart or push together to change the size |
-| stick left, right | previous, next planet |
-| stick up, down | larger, smaller |
+| left stick ← → | pan sideways while following the selected world |
+| left stick ↑ ↓ | zoom in or out |
+| right stick ← → | orbit left or right |
+| right stick ↑ ↓ | tilt the view above or below the orbital plane |
 | A or X | hide or show the menu |
 | B or Y | the whole system |
+
+Use both sticks together to frame a view. Select a world to centre it, or press B or Y to return to the overview.
 
 With bare hands, a pinch does what the trigger does, and a pinch that pulls does what the grip does.
 

@@ -48,7 +48,7 @@ export function hands(app: App, menu: Panel) {
   let piloting = false
   const names = planetNames(app)
   const throwing = throwInVR(app, pointed)
-  let pushed = false, down = new Set<string>(), lead = 0, apart = 0, across = 0
+  let down = new Set<string>(), lead = 0, apart = 0, across = 0
   let zoomed = false
 
   const rays = [0, 1].map(() => {
@@ -171,7 +171,6 @@ export function hands(app: App, menu: Panel) {
 
   xr.addEventListener('sessionstart', () => {
     const session = xr.getSession()!, find = (e: XRInputSourceEvent) => headset.hands.find((h) => h.source === e.inputSource)
-    pushed = false
     down = new Set()
     deck.reset()
     resetPull()
@@ -324,13 +323,13 @@ export function hands(app: App, menu: Panel) {
     // the first two axes are for touchpads, which these controllers do not have
     for (const source of xr.getSession()!.inputSources) {
       const { gamepad, handedness, hand } = source
-      if (!gamepad || hand || (rig.roam && !ship && !hands.some(h => h.source === source))) continue
+      if (!gamepad || hand) continue
+      const tracked = hands.find(h => h.source === source)
+      if (!tracked) {
+        if (ship && gamepad.buttons[0]?.value) menuTriggers.add(source)
+        continue
+      }
       if (ship) {
-        const tracked = hands.find((h) => h.source === source)
-        if (!tracked) {
-          if (gamepad.buttons[0]?.value) menuTriggers.add(source)
-          continue
-        }
         const capture = deck.grabs.get(source)
         const right = handedness === 'right'
         if (right !== swap) {
@@ -358,12 +357,12 @@ export function hands(app: App, menu: Panel) {
           else lift += (right ? 1 : -1) * trigger
         }
         if (right && weapons && !menu.open && gamepad.buttons[4]?.pressed) lift += 1
-      } else if (rig.roam && handedness === 'right') {
+      } else if (handedness === 'right') {
         yaw = stick(gamepad.axes[2] ?? 0)
-        lift = -(gamepad.axes[3] ?? 0)
+        pitch = -stick(gamepad.axes[3] ?? 0)
       } else {
-        x += gamepad.axes[2] ?? 0
-        y += gamepad.axes[3] ?? 0
+        x = stick(gamepad.axes[2] ?? 0)
+        y = stick(gamepad.axes[3] ?? 0)
       }
       for (const i of [4, 5]) if (gamepad.buttons[i]?.pressed) now.add(`${handedness} ${i}`)
     }
@@ -484,21 +483,16 @@ export function hands(app: App, menu: Panel) {
       deck.apply(ship)
       return
     }
-    if (throwing.source) return
+    if (throwing.source || !headset.visible) return
+    const turn = dt * Math.PI / 3
     if (rig.roam) {
-      if (headset.visible) {
-        rig.roam.input.set(stick(x), stick(lift), stick(y))
-        if (yaw) rig.turn(yaw * dt * Math.PI / 3, 0)
-      }
+      rig.roam.input.set(x, pitch, y)
+      if (yaw) rig.turn(yaw * turn, 0)
       return
     }
-    const sideways = Math.abs(x) > Math.abs(y)
-    if (Math.abs(x) < 0.3) pushed = false
-    else if (sideways && Math.abs(x) > 0.7 && !pushed) {
-      pushed = true
-      app.neighbour(x > 0 ? 1 : -1, true)
-    }
-    if (!sideways && Math.abs(y) > 0.15) rig.zoom(Math.exp(y * dt))
+    if (x) rig.slide(x * dt * .5)
+    if (y) rig.zoom(Math.exp(y * dt))
+    if (yaw || pitch) rig.turn(-yaw * turn, pitch * turn)
   }
 
   /** Show the rays, and light up what they are on. */

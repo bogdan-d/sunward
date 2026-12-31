@@ -216,7 +216,7 @@ export function sign(app: App) {
         if (largest) text.push('Largest · ' + largest.name + ' · ' + massLabel(largest.gm))
       }
       const hints = sticks
-        ? ['Trigger: go to what you point at', 'Grip: turn everything around', 'Both grips: larger, smaller', 'Stick: next planet, or size', 'A or X: hide or show the menu', 'B or Y: the whole system']
+        ? ['Trigger: go to what you point at', 'Grip: turn everything around', 'Both grips: larger, smaller', 'Left stick pans sideways and zooms', 'Right stick orbits and tilts', 'A or X: hide or show the menu', 'B or Y: the whole system']
         : ['Pinch: go to what you point at', 'Pinch and pull: turn everything around', 'Pull with both hands: larger, smaller']
       board.write([name, ...text, ...(text.length ? [] : hints)].join('\n'), () => {
         let y = board.paragraph(name, MARGIN, 30, 68, INK) + 14
