@@ -350,8 +350,7 @@ export class App {
     rig.telescope = this.dock.telescope
     if (rig.telescope) rig.camera.fov = rig.telescope.fov
     this.dock = null
-    stage.vessel?.audio.close()
-    stage.vessel?.landscape.clear()
+    stage.vessel?.disembark()
     rig.ship = null
     stage.place()
     rig.update(0)

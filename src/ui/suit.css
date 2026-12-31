@@ -109,3 +109,17 @@
   .field-panel h2 { font-size: 24px; margin-bottom: 10px; }
   .field-span { margin-bottom: 10px; }
 }
+
+.suit-bar > div[hidden], .field-reading[hidden] { display: none; }
+.field-reading {
+  position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px; white-space: normal;
+  width: max-content; max-width: min(94vw, 36em); padding: 6px 12px;
+  background: #041423ee; border: 1px solid #6facc064; border-radius: 9px;
+  font-size: 16px; line-height: 1.25;
+}
+.field-reading button { color: var(--ember); min-width: 7em; padding: 6px 0; }
+.field-reading output:empty { display: none; }
+@media (max-height: 520px) {
+  .field-reading { padding: 4px 10px; font-size: 14px; }
+}

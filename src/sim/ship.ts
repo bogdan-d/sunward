@@ -1,5 +1,6 @@
 import { Euler, MathUtils, Matrix4, Quaternion, Vector3 } from 'three'
 import type { BodyId } from '../data/bodies.ts'
+import { landTrip, tripBlock, type Trip } from './expeditions.ts'
 import { FlightLab } from './flightlab.ts'
 import { isHole } from './experiment.ts'
 import { landable, type Heights } from './elevation.ts'
@@ -118,8 +119,9 @@ export class Ship {
   steadyRover = true
   grabWheel = false
   readonly weather: Record<'earth' | 'mars' | 'titan', WeatherMode> = { earth: 'Local', mars: 'Local', titan: 'Local' }
-  private pass?: { route: Pass; heights?: Heights }
-  preparing?: { route: Pass; controller: AbortController }
+  readonly finds = new Set<string>()
+  private pass?: { route: Pass | Trip; heights?: Heights }
+  preparing?: { route: Pass | Trip; controller: AbortController }
   cancelPass() {
     this.preparing?.controller.abort()
     this.preparing = undefined
@@ -134,8 +136,9 @@ export class Ship {
     const id = this.weatherWorld
     if (id) this.weather[id] = WEATHER[(WEATHER.indexOf(this.weather[id]) + 1) % WEATHER.length]!
   }
-  flyPass(route: Pass, heights?: Heights) {
-    if (!canFlyPass(this, route)) return
+  flyPass(route: Pass | Trip, heights?: Heights) {
+    if ('site' in route ? tripBlock(this, route) : !canFlyPass(this, route)) return
+    if (!heights && (route.title === 'Valles Marineris' || 'site' in route)) return
     this.target = this.world.get(route.id)
     this.site = null
     this.jump()
@@ -733,7 +736,7 @@ export class Ship {
 
   get roverAction() {
     const { ground, walker } = this
-    if (!ground?.parked || this.jumpTime || this.interior || walker?.map || this.mothership) return
+    if (!ground?.parked || this.jumpTime || this.interior || walker?.map || walker?.gallery || this.mothership) return
     if (!ground.rover) {
       if (!walker || walker.grounded && walker.distance >= 0.03 && walker.distance < 0.09) return 'Deploy rover'
       return
@@ -772,7 +775,7 @@ export class Ship {
 
   toggleMap() {
     const walker = this.walker
-    if (!walker) return
+    if (!walker || walker.gallery) return
     this.stop()
     walker.magnification = 1
     walker.map = walker.map ? undefined : new SurfaceMap(walker.log, walker.up, walker.ground)
@@ -782,6 +785,11 @@ export class Ship {
     const ground = this.ground
     if (!ground?.parked || this.jumpTime || this.interior) return
     if (this.driving) return this.useRover()
+    if (ground.walker?.gallery) {
+      this.stop()
+      ground.walker.leave()
+      return
+    }
     this.stop()
     this.external = false
     this.paused = false
@@ -791,7 +799,7 @@ export class Ship {
     } else {
       const log = this.surfaceLog ?? new SurfaceLog(ground.host.body.id)
       this.logs.set(ground.host, log)
-      ground.walker = new Walker(ground, ground.parked, pitch, log, local => this.missions.plant(ground.host, local))
+      ground.walker = new Walker(ground, ground.parked, pitch, log, local => this.missions.plant(ground.host, local), this.finds)
     }
     this.centerView()
   }
@@ -845,7 +853,10 @@ export class Ship {
       this.wormhole.time = 0
       this.jumpTime = .001
     } else if (this.wormhole && this.arcadeMode) this.arcade.hold()
-    if (this.pass && !this.arcade.active && this.pass.route.title !== 'Earth reentry') {
+    if (this.pass && 'site' in this.pass.route) {
+      this.walk(0)
+      this.walker?.face(this.pass.route.site.local)
+    } else if (this.pass && !this.arcade.active && this.pass.route.title !== 'Earth reentry') {
       if (this.ground && this.ground.height < 30) this.hover()
       else this.setAssist('hold')
     }
@@ -891,6 +902,7 @@ export class Ship {
     this.traffic = network(this.world)
     this.survey.cancel()
     this.survey.log.clear()
+    this.finds.clear()
     this.missions = new Missions()
     this.moored = undefined
     this.planning = undefined
@@ -952,7 +964,12 @@ export class Ship {
       this.field = new Field(s, this.position, tangent, this.world.ut, ambush ? this.attitude : undefined)
     }
     this.ground?.sample(this)
-    if (this.pass) startPass(this, this.pass.route, this.pass.heights)
+    // Place the ship behind the jump curtain so the surface can load before we exit.
+    if (this.pass) {
+      const { route, heights } = this.pass
+      if ('site' in route) landTrip(this, route, heights)
+      else startPass(this, route, heights)
+    }
   }
 
   /** Return a bounded change of velocity. Thrust takes over from position and orbit holds. */

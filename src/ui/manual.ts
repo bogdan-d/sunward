@@ -73,6 +73,7 @@ export function flightManual(app: App, closePanels: () => void) {
   const about = h('div', {}, reference,
     h('p', {}, 'Amber marks the target. Cyan shows the direction of travel. The pink cross points opposite your motion.'),
     h('p', {}, 'On foot, walk with W A S D, run with Shift, jump with Space and use F for the lamp.'),
+    h('p', {}, 'Start a field trip in Ops → Science. Press Enter to inspect a find or go inside. B or Esc returns outside, then boards the ship.'),
     h('p', {}, 'After landing, use G to deploy Lynx and G again to enter. Drive with W A S D. Shift increases speed, Space brakes, V changes view and R sets the rover upright. Stop before pressing G to step out.'),
     h('p', {}, 'Flight starts in real time. Your original timeline resumes when you leave.'))
   const pages = [learn, settings, remap, about]

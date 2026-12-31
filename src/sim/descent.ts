@@ -1,5 +1,6 @@
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three'
 import { densityAt } from './hazards.ts'
+import { occupied } from './expeditions.ts'
 import { sourcesAt } from './light.ts'
 import { gravityAt } from './propulsion.ts'
 import type { Ship } from './ship.ts'
@@ -47,7 +48,7 @@ function survey(ship: Ship, ground: Surface) {
     const a = i * 2.4, radius = i < 128 ? (i / 127) ** 2 * (low ? 0.025 : 1.5) : 0.025 + ((i - 128) / 127) ** 2 * 3
     goal.copy(centre).addScaledVector(u, Math.cos(a) * radius).addScaledVector(v, Math.sin(a) * radius).normalize()
     if (body.id === 'earth' && (ground.heights?.at(goal) ?? 1) < 0.02) continue
-    if (ground.slopeAt(goal) < 8) break
+    if (!occupied(body.id, goal, body.radius) && ground.slopeAt(goal) < 8) break
   }
   const bow = home ?? (low ? new Vector3(0, 0, -1).applyQuaternion(ship.attitude).applyQuaternion(inverse) : u)
   return { goal, heading: along(bow, goal) }
@@ -70,7 +71,9 @@ export class Descent {
     const { goal, heading } = this.plan
     const arc = lift ? 0 : 2 * Math.asin(Math.min(1, site.copy(goal).applyQuaternion(host.spin).distanceTo(up) / 2)) * body.radius
     // Keep an altitude reserve while travelling sideways. Limit approach to a fraction of the remaining distance per step.
-    const altitude = lift ? 0.06 : Math.max(ground.surveying ? 70 : 0, Math.min(0.52 * body.radius, arc * 0.54))
+    // Inside the last 20 cm, centimetres of lateral drift mustn't command a climb at touchdown.
+    const clearanceArc = Math.max(0, arc - 0.0002)
+    const altitude = lift ? 0.06 : Math.max(ground.surveying ? 70 : 0, Math.min(0.52 * body.radius, clearanceArc * 0.54))
     const error = height - altitude
     const interval = Math.max(2, 4 * seconds)
     const air = densityAt(body, Math.max(0, height * 0.6 - 24))

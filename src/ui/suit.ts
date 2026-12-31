@@ -35,10 +35,14 @@ export function suitControls(app: App) {
   const tools = h('div', {}, location,
     h('button', { title: 'Surface map · M', on: { click: () => app.ship?.toggleMap() } }, 'Map'),
     plant, less, scope, more)
+  const board = h('button', { title: 'Return · B or Esc', on: { click: () => app.ship?.walk() } }, 'Board ship')
+  const inspect = h('button', { title: 'Interact · Enter', on: { click: () => app.ship?.walker?.inspect() } })
+  const reading = h('output')
+  const field = h('section', { class: 'field-reading', hidden: true }, inspect, reading)
   const bar = h('div', { class: 'suit-bar', hidden: true },
     tools, h('div', {}, rover, jump, lamp,
       h('button', { attr: { popovertarget: menu.id } }, 'Suit'),
-      h('button', { title: 'Return to the bridge · B or Esc', on: { click: () => app.ship?.walk() } }, 'Board ship')), menu)
+      board), menu, field)
   const camera = h('button', { title: 'Change driving view · V', on: { click: () => app.ship?.roverView() } })
   const lights = h('button', { title: 'Rover headlights · F', on: { click: () => {
     const r = app.ship?.driving
@@ -75,6 +79,16 @@ export function suitControls(app: App) {
       if (audio.ariaPressed !== String(app.stage.vessel?.audio.enabled)) audio.ariaPressed = String(app.stage.vessel?.audio.enabled)
       return
     }
+    const { gallery } = walker
+    const prompt = walker.action
+    if (inspect.textContent !== prompt) inspect.textContent = prompt
+    if (inspect.hidden === !!prompt) inspect.hidden = !prompt
+    const report = walker.note || gallery?.status || ''
+    if (reading.textContent !== report) reading.textContent = report
+    if (field.hidden === !!(prompt || report)) field.hidden = !prompt && !report
+    const back = gallery ? 'Return outside' : 'Board ship'
+    if (board.textContent !== back) board.textContent = back
+    if (tools.hidden !== !!gallery) tools.hidden = jump.hidden = !!gallery
     if (rover.hidden === !!action) rover.hidden = !action
     if (action && rover.textContent !== action) rover.textContent = action
     const text = suit.visor || walker.magnification > 1 ? walker.ground.host.body.name : distance(walker.distance) + ' to ship'

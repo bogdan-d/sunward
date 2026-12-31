@@ -413,6 +413,17 @@ Open **Ops → Missions** and choose Tycho on the Moon, Jezero crater on Mars or
 
 Lift off and return to **Missions** to track the receiving station. Dock there in either spacecraft to deliver the data. A check mark records each completed expedition. Saving your flight keeps the current objective and completed sites. A fresh Lab encounter starts a new mission log.
 
+### Moon and Mars field trips
+
+Take the helm of Asteria with `J`. Open **Ops → Science → Field trips**. Choose a landing to start on foot, or fly there yourself. Each shortcut uses the current date and the local terrain and switches on the suit light in low sunlight. The first visit needs the elevation map. If the landing planner reports **Occupied site**, choose **Find level ground** to land nearby.
+
+- **Apollo 11**, **Apollo 12** and **Apollo 15** have modeled descent stages at [NASA’s landing coordinates](https://nssdc.gsfc.nasa.gov/planetary/lunar/lunar_artifact_impacts.html). Start at Apollo 12 to retrace the walk to [Surveyor 3](https://science.nasa.gov/svs/the-apollo-12-landing-site/). The models and small-scale relief are illustrative.
+- **Marius Hills** starts by an abandoned probe. Explore a fictional lava tube inspired by the [possible skylight](https://science.nasa.gov/photojournal/marius-hills-pit-lava-tube-skylight/).
+- **Jezero tracks** starts by a stranded rover. Follow its wheel prints across Mars. The colony and cave are fictional.
+- **Valles Marineris** starts in the cockpit, 550 m above the canyon floor. In Arcade at 1×, fly west for 36 km with the nose above the **West landing** marker. Dust banks can hide the walls. Release thrust to brake. Choose **Land** to descend. This route also appears in **Systems → Weather flights** and sets Mars dust to Storm.
+
+On foot, follow the amber arrow to a nearby unvisited site. A selected map marker takes precedence. Approach on foot and choose the action shown, press `Enter` or use the right trigger with the VR menu closed. Search for amber lights indoors. Choose **Return outside** or press `B`, `Esc` or a controller’s B or Y to leave. Board the ship and save from the helm to keep your discoveries.
+
 ### Emergency rescues
 
 Accept an **SOS** under **Ops → Missions**. Tern, Osprey and Kite have three hours of life support from the moment you answer their call. The timer follows flight time, including pauses and acceleration. Track the ship, then use **Rendezvous** or fly alongside it. **Transfer crew** appears at 70–160 m separation with relative speed below 1 m/s. Maintain those conditions for five seconds of play. A broken lock requires a fresh attempt.
@@ -510,7 +521,7 @@ Enter **Pilot ship → Saves** to open a slot later. **Load flight** replaces th
 
 Return to the helm, exit warp, finish any jump and clear the optional practice field before saving. To resume near mapped terrain, the browser must be able to retrieve the same elevation grid. An unavailable map or damaged save leaves the current flight intact.
 
-Park Lynx and board your ship to save a surface expedition. The rover’s location, battery and lights, suit controls, beacons, waypoints and selected marker carry over. Tyre tracks and airborne dust clear on load.
+Park Lynx and board your ship to save a surface expedition. The rover’s location, battery and lights, suit controls, beacons, waypoints, selected marker and field discoveries carry over. Tyre tracks and airborne dust clear on load. If an older save has an active landing aimed at newly placed equipment, the pilot diverts to clear ground.
 
 ### Flight lab
 

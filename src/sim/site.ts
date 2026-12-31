@@ -1,6 +1,7 @@
 import { MathUtils, Vector3, type Quaternion } from 'three'
 import type { BodyId } from '../data/bodies.ts'
 import { datum, type Heights } from './elevation.ts'
+import { lunarStops, occupied } from './expeditions.ts'
 import { arc, coordinates, landmarks } from './surface-nav.ts'
 import { Surface } from './surface.ts'
 import type { State } from './world.ts'
@@ -32,7 +33,8 @@ export class Site {
   alternative?: { from: string; distance: number }
 
   constructor(readonly host: State, readonly sun: Vector3, start: Vector3, heights?: Heights, name = '') {
-    this.places = landmarks(host.body.id)
+    const places = landmarks(host.body.id)
+    this.places = host.body.id === 'moon' ? [...places, ...lunarStops] : places
     this.ground = new Surface(host)
     this.ground.heights = heights
     this.searching = !heights && hasGrid(host.body.id)
@@ -42,10 +44,15 @@ export class Site {
   get latitude() { return Math.asin(MathUtils.clamp(this.local.y, -1, 1)) * RAD2DEG }
   get longitude() { return Math.atan2(-this.local.z, this.local.x) * RAD2DEG }
   get canSearch() { return !this.searching && !this.noMatch && (this.host.body.id !== 'earth' || !!this.ground.heights) }
+  private occupied(point: Vector3) {
+    const { id, radius } = this.host.body
+    return occupied(id, point, radius)
+  }
   get hazard() {
     if (this.searching) return 'Surveying…'
     if (this.host.body.id === 'earth' && !this.ground.heights) return 'Water mask unavailable'
     if (this.ground.water) return 'Open water'
+    if (this.occupied(this.local)) return 'Occupied site'
     if (this.slope > 12) return 'Too steep'
     return null
   }
@@ -81,7 +88,7 @@ export class Site {
       const a = i * 2.4, radius = 0.012 * Math.pow(25 / 0.012, i / 319) / r
       p.copy(local).addScaledVector(u, Math.cos(a) * radius).addScaledVector(v, Math.sin(a) * radius).normalize()
       if (this.host.body.id === 'earth' && (ground.heights?.at(p) ?? 0) < 0.02) continue
-      if (ground.slopeAt(p) < 7) {
+      if (!this.occupied(p) && ground.slopeAt(p) < 7) {
         const from = this.name || 'previous pin'
         this.pick(p)
         this.alternative = { from, distance: r * Math.atan(radius) }

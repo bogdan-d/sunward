@@ -3,6 +3,7 @@ import { blastForecast } from '../sim/hazards.ts'
 import type { Ship } from '../sim/ship.ts'
 import type { Interior } from '../sim/interior.ts'
 import { percent } from '../sim/systems.ts'
+import { tripBlock, type Trip } from '../sim/expeditions.ts'
 import { canFlyPass, type Pass } from '../sim/weather.ts'
 import { distance, duration } from './dom.ts'
 
@@ -27,13 +28,13 @@ export const endCrossing = (ship: Ship) => ship.wormhole?.active ? 'Skip to arri
 
 /** Acquire the destination heights before a low jump. In normal flight it
  * would be unsafe to replace the ground beneath a ship below 35 km. */
-export async function flyPass(app: App, pass: Pass) {
+export async function flyPass(app: App, pass: Pass | Trip) {
   const { ship } = app, landscape = app.stage.vessel?.landscape
-  if (!ship || !landscape || ship.preparing || !canFlyPass(ship, pass)) return
+  if (!ship || !landscape || ship.preparing || ('site' in pass ? tripBlock(ship, pass) : !canFlyPass(ship, pass))) return
   const request = ship.preparing = { route: pass, controller: new AbortController() }
   try {
     const here = ship.ground?.host.body.id === pass.id ? ship.ground.heights : undefined
-    const map = pass.id === 'earth' || pass.id === 'mars' ? here ?? await landscape.restoreMap(pass.id, request.controller) : undefined
+    const map = 'site' in pass || pass.id === 'earth' || pass.id === 'mars' ? here ?? await landscape.restoreMap(pass.id, request.controller) : undefined
     if (app.ship === ship && ship.preparing === request) {
       ship.flyPass(pass, map)
       return !!ship.jumpTime

@@ -2,10 +2,12 @@ import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three'
 import type { Body, BodyId } from '../data/bodies.ts'
 import { datum, landable, type Heights } from './elevation.ts'
 import { conditions } from './environment.ts'
+import { tripBlock } from './expeditions.ts'
 import { direction } from './experiment.ts'
 import { surfaceMotion } from './hazards.ts'
 import { sourcesAt } from './light.ts'
 import type { Ship } from './ship.ts'
+import { Site } from './site.ts'
 import type { State } from './world.ts'
 
 export const WEATHER = ['Local', 'Clear', 'Storm'] as const
@@ -16,6 +18,7 @@ export const PASSES = [
   { title: 'Thunderheads', id: 'earth', height: 1.1, pitch: 6, mode: 'Storm' },
   { title: 'Ocean skim', id: 'earth', height: .09, pitch: 10, mode: 'Clear' },
   { title: 'Dust devils', id: 'mars', height: .07, pitch: 6, mode: 'Storm' },
+  { title: 'Valles Marineris', id: 'mars', height: .55, pitch: .85, mode: 'Storm' },
   { title: 'Clouds of Venus', id: 'venus', height: 75, pitch: 14 },
   { title: 'Methane rain', id: 'titan', height: .12, pitch: 8, mode: 'Storm' },
   { title: 'Great Red Spot', id: 'jupiter', height: 14600, pitch: 58 },
@@ -26,6 +29,26 @@ export type Pass = typeof PASSES[number]
 export const RED_SPOT = [.355, .377, .026, .035] as const
 const axis = new Vector3(), local = new Vector3(), inverse = new Quaternion()
 const { smoothstep } = MathUtils
+
+// Five MOLA cells west between the scarps. The sight points at the landing
+// site while the initial flight path clears the saddle above it.
+const mouth = direction(-64.9375, -13.5625), landing = direction(-65.5625, -13.5625)
+const west = landing.clone().sub(mouth).normalize()
+const middle = mouth.clone().add(landing).normalize()
+const halfSpan = landing.dot(west)
+
+/** Two banks of blowing dust with sheltered stretches between. Keep them in
+ * the terrain frame so gusts, visibility and a resumed flight agree. */
+export const canyon = {
+  west,
+  weight(up: Vector3) {
+    return 1 - smoothstep(up.distanceToSquared(middle), halfSpan ** 2, 3 * halfSpan ** 2)
+  },
+  // The banks lie at -1 and +1, halfway from the centre to each end.
+  position(up: Vector3, ut: number) {
+    return 2 * up.dot(west) / halfSpan + .15 * Math.sin(240 * ut)
+  },
+}
 
 export function oblateClouds(s: State) {
   const { id } = s.body
@@ -53,13 +76,20 @@ export function stormAt(body: Body, up: Vector3, ut: number, mode: WeatherMode) 
   if (atmosphere && !atmosphere.pressure) return 0
   const wet = body.id === 'earth' && atmosphere
     ? smoothstep(atmosphere.vapour, 0, 12) * smoothstep(atmosphere.liquid, 0, 1e4) : 1
-  if (mode === 'Storm') return wet
+  if (mode === 'Storm') {
+    if (body.id !== 'mars') return wet
+    const weight = canyon.weight(up)
+    if (!weight) return 1
+    const gap = Math.abs(Math.abs(canyon.position(up, ut)) - 1)
+    return 1 - .82 * weight * smoothstep(gap, .11, .78)
+  }
   const t = ut * (body.id === 'titan' ? .067 : 1)
   const front = Math.sin(1.38 * t + 6 * up.x - 3 * up.z) + .62 * Math.sin(.39 * t + 4 * up.y + 2 * up.z)
   return wet * smoothstep(front, body.id === 'titan' ? 1.25 : .59, 1.56)
 }
 
 export function canFlyPass(ship: Ship, pass: Pass) {
+  if (pass.title === 'Valles Marineris' && tripBlock(ship, pass)) return false
   const state = ship.world.get(pass.id)
   if (!ship.canJump || ship.planner || ship.planning || ship.weapons.drill || !state.exists || state.body.remnant) return false
   if (pass.id === 'jupiter') return !ship.systems.simulation
@@ -89,6 +119,8 @@ function ocean(sun: Vector3, map: Heights) {
 export function startPass(ship: Ship, pass: Pass, heights?: Heights) {
   const { host, ground, arcade } = ship
   if (host.body.id !== pass.id || (pass.id === 'jupiter' && ship.systems.simulation)) return
+  const valles = pass.title === 'Valles Marineris'
+  if (valles && (!heights || !ground)) return
   const lamp = sourcesAt(ship.world, host.position)[0]?.source
   const sun = lamp ? lamp.position.clone().sub(host.position).normalize().applyQuaternion(inverse.copy(host.spin).invert()) : new Vector3(1, 0, 0)
   let up = sun.clone().applyAxisAngle(axis.set(0, 1, 0), -.95)
@@ -97,7 +129,11 @@ export function startPass(ship: Ship, pass: Pass, heights?: Heights) {
   if (ground) ground.heights = heights
   const path = new Vector3().crossVectors(axis, up).normalize()
   if (!path.lengthSq()) path.set(1, 0, 0)
-  if (pass.id === 'mars') path.applyAxisAngle(up, .68)
+  if (valles) {
+    ship.external = false
+    up.copy(mouth)
+    path.copy(landing).projectOnPlane(up).normalize()
+  } else if (pass.id === 'mars') path.applyAxisAngle(up, .68)
   const pitch = pass.pitch * Math.PI / 180
   if (pass.id === 'jupiter') {
     // Surface coordinates are stretched with Jupiter's polar axis.
@@ -115,7 +151,7 @@ export function startPass(ship: Ship, pass: Pass, heights?: Heights) {
   surfaceMotion(ship.world, host, offset, ship.velocity)
   ship.attitude.setFromRotationMatrix(new Matrix4().lookAt(new Vector3(), path, up))
   ship.centerView()
-  ship.site = null
+  ship.site = valles ? new Site(host, sun, landing, heights, 'West landing') : null
   ship.bodyClearance = pass.height
   const entry = pass.title === 'Earth reentry'
   if (ship.arcadeMode) {

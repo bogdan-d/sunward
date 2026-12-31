@@ -1,5 +1,6 @@
 varying vec3 vRay;
 uniform vec3 uUp,uSun,uHaze,uZenith,uGlow,uLimb;
+uniform vec4 uBanks;
 uniform float uAir,uDust,uTime,uSunSize,uFlash;
 void main(){
   vec3 ray = normalize(vRay);
@@ -20,6 +21,16 @@ void main(){
     vec3 advect = ray * (4.+path*.6) + vec3(uTime*.068,.017*uTime,0.);
     float veil = noise(advect) + .38 * noise(advect*3.1 + uTime*.029);
     color = mix(color, uHaze*(.72+.35*veil), uDust*(.5+.47*horizon));
+    if (dot(uBanks.xyz,uBanks.xyz) > .0001) {
+      // Project the ray up to the rolling tops. The interval it sweeps
+      // along the canyon can meet either bank at -1 or +1.
+      float reach = dot(ray,uBanks.xyz)*(.36+.13*veil)/max(.12,h);
+      float gap = abs(abs(uBanks.w+.5*reach)-1.)-.5*abs(reach);
+      float bank = 1.-smoothstep(.06,.48,gap);
+      float rim = 4.*bank*(1.-bank);
+      vec3 dust = uHaze*(.83+.28*veil + rim*vec3(.44,.29,.12));
+      color = mix(color,dust,bank*.86*uAir*dot(uBanks.xyz,uBanks.xyz));
+    }
   }
   float opacity = mix(.23+.6*horizon,1.,max(day,uDust));
   float depth = mix(uAir,1.-pow(max(0.,1.-uAir),.5+.5*path),horizon);

@@ -6,6 +6,8 @@ import { Burn } from './burn.ts'
 import { speeds } from './arcade.ts'
 import { EARLIEST, LATEST } from './clock.ts'
 import { type Heights, landable } from './elevation.ts'
+import { fieldKeys } from './expeditions.ts'
+import { galleryFinds } from './gallery.ts'
 import { Rover } from './rover.ts'
 import { Sandbox } from './sandbox.ts'
 import { Ship } from './ship.ts'
@@ -43,6 +45,7 @@ function exploration(ship: Ship) {
   return {
     suit: { ...suit }, marsDust: weather.mars, earth: weather.earth, titan: weather.titan, steadyRover, grabWheel, snapTurns, vignette, sensitivity,
     rover: rover && { centre: rover.centre.toArray(), attitude: rover.attitude.toArray(), charge: rover.charge, lights: rover.lights, chase: rover.chase },
+    finds: [...ship.finds],
     logs: [...ship.logs].filter(([s]) => s.exists).map(([s, log]) => ({
       id: s.body.id,
       target: log.target && log.marks.indexOf(log.target),
@@ -110,6 +113,13 @@ function restoreExploration(ship: Ship, data: ReturnType<typeof exploration>) {
   check(flags(visor, reflections, lamp, steady, reserve, steadyRover, grabWheel, snapTurns, vignette))
   const { earth = 'Local', titan = 'Local' } = data
   check([marsDust, earth, titan].every(mode => WEATHER.includes(mode)) && bounded(sensitivity, 0.25, 2))
+  if (data.finds !== undefined) {
+    check(Array.isArray(data.finds) && data.finds.length <= fieldKeys.length + galleryFinds.length)
+    for (const key of data.finds) {
+      check((fieldKeys.includes(key) || galleryFinds.includes(key)) && !ship.finds.has(key))
+      ship.finds.add(key)
+    }
+  }
   Object.assign(ship.suit, { visor, reflections, lamp, steady, reserve })
   Object.assign(ship, { steadyRover, grabWheel, snapTurns, vignette, sensitivity })
   Object.assign(ship.weather, { mars: marsDust, earth, titan })
@@ -294,6 +304,13 @@ export function resumeFlight(world: World, file: ReturnType<typeof readFlight>, 
       else ship.dock(port, d.docking === 'Manual')
     } else if (d.command) {
       check(d.command === 'Lift off' || COMMANDS.includes(d.command))
+      // Older flights could target the exact spot where field equipment now stands.
+      // Keep guidance engaged even if there is no suitable pad near the old pin.
+      if (d.command === 'Land' && ship.site?.hazard === 'Occupied site') {
+        ship.site.nearby()
+        if (ship.site.noMatch) ship.site = null
+        ship.lab.say('Occupied site · Landing diverted')
+      }
       ship.command(d.command)
     }
     if (d.adventure !== undefined) {

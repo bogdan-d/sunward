@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
 import { Vector3 } from 'three'
 import { Heights } from '../src/sim/elevation.ts'
 import { readFlight, resumeFlight, saveFlight } from '../src/sim/flight-save.ts'
@@ -71,6 +73,36 @@ test('storms respect the water inventory, and saved preferences are independent 
   data.exploration.marsDust = 'Storm'
   const legacy = resumeFlight(new World(), readFlight(data))
   expect(legacy.weather).toEqual({ mars: 'Storm', earth: 'Local', titan: 'Local' })
+})
+
+test('manual headset flight clears both dust banks and the MOLA saddle on the way to the west pin', () => {
+  const data = gunzipSync(readFileSync(new URL('../public/data/mars-heights.bin', import.meta.url)))
+  const map = new Heights(new Int16Array(data.buffer, data.byteOffset, data.byteLength / 2))
+  const ship = flight()
+  ship.flyPass(PASSES.find(p => p.title === 'Valles Marineris')!, map)
+  for (let i = 0; i < 42; i++) ship.step(.05, true)
+  const ground = ship.ground!, pin = ship.waypoint!
+  expect(pin.range(ground)).toBeCloseTo(36, 0)
+  expect(pin.hazard).toBeNull()
+  expect(ship.arcade.velocity.length()).toBe(0)
+  ship.thrust.z = -1
+  let minimum = Infinity
+  for (const remaining of [27, 18, 9, .25]) {
+    for (let i = 0; i < 1500 && pin.range(ground) > remaining; i++) {
+      ship.step(.05, true)
+      minimum = Math.min(minimum, ground.height)
+    }
+    expect(pin.range(ground)).toBeLessThanOrEqual(remaining)
+    const dust = stormAt(ship.host.body, ground.local, ship.world.ut, ship.weather.mars)
+    if (remaining === 27 || remaining === 9) expect(dust).toBeGreaterThan(.9)
+    else expect(dust).toBeLessThan(.25)
+  }
+  expect(minimum).toBeGreaterThan(.2)
+  const file = readFlight(JSON.parse(JSON.stringify(saveFlight(ship))))
+  expect(file.grids.has('mars')).toBeTrue()
+  const saved = resumeFlight(new World(), file, new Map([['mars', map]]))
+  expect(saved.waypoint!.range(saved.ground!)).toBeCloseTo(pin.range(ground), 4)
+  expect(saved.ground!.height).toBeCloseTo(ground.height, 4)
 })
 
 test('a ship below Jupiter’s equatorial radius can fly over the Red Spot until it crosses the actual cloud surface', () => {

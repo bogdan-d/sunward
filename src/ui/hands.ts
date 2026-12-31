@@ -288,7 +288,8 @@ export function hands(app: App, menu: Panel) {
       }
       if (hand.source.hand && grab(hand)) return
       if (walker && !walker.vehicle && !walker.map && !menu.open && !hand.source.hand && hand.source.handedness === 'right') {
-        walker.binoculars()
+        if (walker.action) walker.inspect()
+        else walker.binoculars()
         return
       }
       if (target && 'deck' in target) {

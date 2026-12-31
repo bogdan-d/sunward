@@ -113,7 +113,7 @@ export function panel(app: App, saves: FlightSaves) {
   const tabs = ['Flight', 'Helm', 'Autopilot', 'Systems', 'Ops', 'Lab', 'Seat', 'Saves'] as const
   let shipPage: typeof tabs[number] = 'Flight'
   let routes: 'weather' | 'wormhole' | undefined
-  const operations = new Operations()
+  const operations = new Operations(app)
   let ops: ReturnType<Operations['read']> | undefined
   let markerPage = 0
 
@@ -245,8 +245,8 @@ export function panel(app: App, saves: FlightSaves) {
         }
         const vehicle = ship.driving
         column(left, half, [
-          vehicle ? rover : { text: 'Board ship', press: () => { ship.walk(); shipPage = 'Flight' } },
-          ...(!vehicle ? lights : []),
+          vehicle ? rover : { text: walker.gallery ? 'Return outside' : 'Board ship', press: () => { ship.walk(); shipPage = 'Flight' } },
+          ...(!vehicle && !walker.gallery ? lights : []),
           { text: 'Recenter', press: () => { vehicle?.centerView(); headset.recenter() } },
           { text: 'Snap turns  ·  30°', on: ship.snapTurns, press: () => ship.snapTurns = !ship.snapTurns },
           { text: 'Motion vignette', on: ship.vignette, press: () => ship.vignette = !ship.vignette },
@@ -255,7 +255,12 @@ export function panel(app: App, saves: FlightSaves) {
           { text: 'Leave VR', press: () => headset.leave() },
         ])
         const chart = { text: 'Surface map', press: () => { markerPage = 0; ship.toggleMap() } }
-        column(right, half, vehicle ? [
+        const fieldAction = walker.action ? { text: walker.action, press: () => { walker.inspect(); board.mesh.visible = false } } : null
+        column(right, half, walker.gallery ? [
+          fieldAction,
+          { text: 'Flashlight', on: suit.lamp, press: () => suit.lamp = !suit.lamp },
+          { text: 'Helmet display', on: suit.visor, press: () => suit.visor = !suit.visor },
+        ] : vehicle ? [
           { text: vehicle.chase ? 'Driver view' : 'Chase view', press: () => { ship.roverView(); board.mesh.visible = false } },
           chart,
           { text: 'Rover lights', on: vehicle.lights, press: () => vehicle.lights = !vehicle.lights },
@@ -265,7 +270,7 @@ export function panel(app: App, saves: FlightSaves) {
           plant,
           { text: 'Recover rover', press: () => { ship.recoverRover(); board.mesh.visible = false } },
         ] : [
-          rover,
+          fieldAction ?? rover,
           { text: 'Jump', press: () => ship.hop() },
           { text: 'Flashlight', on: suit.lamp, press: () => suit.lamp = !suit.lamp },
           { text: 'Helmet display', on: suit.visor, press: () => suit.visor = !suit.visor },
@@ -773,9 +778,12 @@ export function panel(app: App, saves: FlightSaves) {
     const systems = app.ship && !app.ship.walker && !app.ship.interior && !site && shipPage === 'Systems' ? telemetry(app.ship) : null
     const launch = shipPage === 'Helm' && app.ship?.arcade.active && !app.ship.mothership ? app.ship.launchBlock : ''
     const field = app.ship?.interior?.field
+    const walker = app.ship?.walker
+    const report = walker?.note || walker?.gallery?.status || walker?.action || ''
+    const helpY = () => Math.max(...buttons.map(b => b.y)) + ROW + 12
     const room = ops ? ops.title + ops.readout + ops.tip + ops.stats?.join() + ops.input?.value : app.ship?.interior?.location ?? (shipPage === 'Saves' && app.ship ? saves.current.time + saves.note : launch)
     const lock = app.ship?.interior?.location === 'Airlock' ? airlockStatus(app.ship.interior) : ''
-    board.write((precision?.key() ?? '') + (gallery?.key ?? '') + room + lock + (field ? field.title + field.readout + field.tip : '') + location + (site?.status ?? '') + (app.ship?.lab.message ?? '') + (systems ? systems.join() + app.ship!.systems.status : '') + (app.ship?.reference.body.id ?? '') + (app.ship?.target.body.id ?? '') + (app.ship?.autopilot?.phase ?? '') + mass + '\n' + climate.join('\n') + '\n' + buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on} ${b.disabled} ${b.hint ?? ''} ${b.card ? b.card.caption + b.card.image.complete : ''}`).join('\n'), (ink) => {
+    board.write((precision?.key() ?? '') + (gallery?.key ?? '') + room + lock + report + (field ? field.title + field.readout + field.tip : '') + location + (site?.status ?? '') + (app.ship?.lab.message ?? '') + (systems ? systems.join() + app.ship!.systems.status : '') + (app.ship?.reference.body.id ?? '') + (app.ship?.target.body.id ?? '') + (app.ship?.autopilot?.phase ?? '') + mass + '\n' + climate.join('\n') + '\n' + buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on} ${b.disabled} ${b.hint ?? ''} ${b.card ? b.card.caption + b.card.image.complete : ''}`).join('\n'), (ink) => {
       if (app.ship?.planning) {
         ink.fillStyle = '#071523'
         ink.fillRect(0, 0, WIDTH, HEIGHT)
@@ -840,18 +848,23 @@ export function panel(app: App, saves: FlightSaves) {
         if (site) {
           board.line('Landing site   /   ' + site.host.body.name, PAD + 22, 52, 40, EMBER)
           board.line(site.noMatch ? 'No level ground within 25 km' : location, PAD + 22, HEIGHT - ROW - 14, 36, SOFT)
-          board.paragraph('Choose a point on the globe. Turn with the grip or right stick. Guide me marks the approach for manual flight. B or Y cancels.', WIDTH / 2 + 22, 100 + 7.6 * ROW, 35, SOFT, 413)
+          board.paragraph(site.hazard === 'Occupied site' ? 'Occupied site. Find level ground nearby to leave room for the ship.'
+            : 'Choose a point on the globe. Turn with the grip or right stick. Guide me marks the approach for manual flight. B or Y cancels.', PAD + 22, helpY(), 35, SOFT, 885)
           return board.ground()
         }
         if (app.ship.walker) {
           const { map } = app.ship.walker
           board.line((map ? 'Map · ' : 'Surface · ') + app.ship.reference.body.name, PAD + 22, 52, 40, EMBER)
           if (map) {
-            board.paragraph('Pick a point on the map to check its elevation and save a waypoint. Choose a marker to follow it.', PAD + 22, 100 + 8.3 * ROW, 34, SOFT, 406)
+            board.paragraph('Pick a point on the map to check its elevation and save a waypoint. Choose a marker to follow it.', PAD + 22, helpY(), 34, SOFT, 885)
             board.line('Flight on hold', PAD + 22, HEIGHT - ROW - 14, 36, SOFT)
             return board.ground()
           }
-          board.paragraph(app.ship.driving ? 'Click the left stick for headlights and the right for the chase camera.' : 'Click the left stick for light and the right to jump. Right trigger toggles binoculars with the menu hidden.', WIDTH / 2 + 20, 100 + 8.3 * ROW, 34, SOFT, 422)
+          if (report) {
+            board.paragraph(report, PAD + 22, helpY(), 32, SOFT, WIDTH - 2 * PAD - 44)
+            return board.ground()
+          }
+          board.paragraph(app.ship.driving ? 'Click the left stick for headlights and the right for the chase camera.' : 'Click the left stick for light and the right to jump. Right trigger toggles binoculars with the menu hidden.', PAD + 22, helpY(), 34, SOFT, 885)
         }
         if (ops) {
           if (ops.input) {

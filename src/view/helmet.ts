@@ -113,8 +113,9 @@ export class Helmet {
     const { aspect } = camera
     const half = depth * Math.tan(camera.fov * Math.PI / 360) * power
     root.scale.set(1 / power, 1 / power, 1)
-    rim.visible = environment.mesh.visible = !scope && !rover
-    motion.mesh.visible = !scope && (!rover || rover.chase || ship.paused || !vr && aspect < 1.24)
+    rim.visible = !scope && !rover
+    environment.mesh.visible = rim.visible && !walker.gallery
+    motion.mesh.visible = !scope && !walker.gallery && (!rover || rover.chase || ship.paused || !vr && aspect < 1.24)
     this.lenses.visible = this.zoom.mesh.visible = scope
     if (scope) {
       const { lenses, zoom } = this, u = lenses.material.uniforms
@@ -138,7 +139,7 @@ export class Helmet {
     }
     rim.scale.set(vr ? depth * 1.1 : aspect * half, vr ? depth * 1.1 : half, 1)
     const u = rim.material.uniforms
-    u.reflections!.value = suit.reflections
+    u.reflections!.value = suit.reflections && !walker.gallery
     u.sun!.value.copy(light).applyQuaternion(inverse.multiplyQuaternions(walker.attitude, root.quaternion).invert())
 
     const stack = !vr && aspect < 0.86
@@ -150,14 +151,28 @@ export class Helmet {
     motion.mesh.position.set(stack || rover ? 0 : -width * 0.515, stack && !rover ? y + width * 0.186 : y, -depth)
     environment.mesh.position.set(stack ? 0 : width * 0.515, y, -depth)
     const w = vr ? depth * 0.92 : half * Math.min(aspect * 1.76, Math.max(1.16, 850 / innerHeight))
-    const top = Math.max(innerHeight * 0.04, 12) + (innerWidth <= 580 ? 88 : 54)
+    const report = !vr && walker.action
+    const top = Math.max(innerHeight * 0.04, 12) + (innerWidth <= 580 ? 88 : 54) + (report ? 82 : 0)
     this.tape.mesh.scale.setScalar(w)
     this.tape.mesh.position.set(0, vr ? depth * 0.44 : half * (1 - 2 * top / innerHeight) - w * 0.076, -depth)
 
+    const field = vr && (walker.gallery || walker.action)
+    this.tape.mesh.visible = vr || !walker.gallery && !(report && (innerWidth <= 580 || innerHeight < 580))
     this.elapsed += dt
     if (this.elapsed < 0.12) return
     this.elapsed = 0
-    compass(this.tape, walker, root.quaternion)
+    if (field) {
+      const hands = headset.hands.some(h => h.source.hand)
+      const first = walker.action ? (hands ? 'Menu · ' : 'Right trigger · ') + walker.action : walker.gallery!.status
+      const note = walker.note || (walker.gallery ? hands ? 'Menu · Return outside' : 'B / Y to return outside'
+        : hands ? 'Pinch empty space to open the menu' : 'Or use the wrist menu')
+      this.tape.write(first + note, ink => {
+        ink.textAlign = 'left'
+        this.tape.line(first, 22, 30, 38, amber)
+        this.tape.paragraph(note, 22, 57, 31, cyan)
+        this.tape.ground()
+      })
+    } else if (!walker.gallery) compass(this.tape, walker, root.quaternion)
     if (scope || !motion.mesh.visible) return
     const gap = ship.missions.range(walker.ground.host, walker.up)
     const objective: [string, string] | undefined = !Number.isFinite(gap) ? undefined

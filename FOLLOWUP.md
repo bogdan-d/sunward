@@ -98,6 +98,7 @@ The [adventure checklist](docs/adventures.md) holds the tasks and playthrough ch
 
 ## Open verification and performance work
 
+- [ ] Try the [Moon and Mars field trips](README.md#moon-and-mars-field-trips) on Quest 3. Check trigger prompts, illumination in both eyes, head clearance in the galleries and frame times over Valles Marineris.
 - [ ] Play The Last Light on Quest 3. Check spatial audio, readability during emergency lighting, comfort in the habitat and frame times on approach and in the docks.
 
 - [ ] Use [VR diagnostics](README.md#in-a-headset) on Quest 3 to check when the frame rate drops below 72 fps and how render scale and frame times change. Record VR and mixed reality separately. Include close-ups, throws, fast-forward, debris, disks, climate effects and replay comparisons. See the [VR notes](docs/vr.md).

@@ -1,8 +1,8 @@
-import { BackSide, Color, MathUtils, Mesh, SphereGeometry, Vector3, type Texture } from 'three'
+import { BackSide, Color, MathUtils, Mesh, SphereGeometry, Vector3, Vector4, type Texture } from 'three'
 import { LOOKS } from '../data/looks.ts'
 import type { Ship } from '../sim/ship.ts'
 import type { Surface } from '../sim/surface.ts'
-import { stormAt, variableWeather } from '../sim/weather.ts'
+import { canyon, stormAt, variableWeather } from '../sim/weather.ts'
 import type { PlanetView } from './planet.ts'
 import { terrain } from './terrain.ts'
 import { noiseGlsl } from './noise.ts'
@@ -28,6 +28,7 @@ export class Weather {
     uHaze: { value: new Color() }, uZenith: { value: new Color() }, uGlow: { value: new Color() },
     uSunSize: { value: 0 }, uAir: { value: 0 }, uFog: { value: 0 }, uDust: { value: 0 }, uTime: { value: 0 },
     uStorm: { value: 0 }, uFlash: { value: 0 }, uLimb: { value: new Vector3() },
+    uBanks: { value: new Vector4() },
   }
   private readonly layer = {
     uGeometry: { value: new Vector3() }, uBase: { value: 0 }, uRoof: { value: 0 }, uCover: { value: 0 },
@@ -93,16 +94,26 @@ export class Weather {
     u.uFog.value = 0
     if (!sky.visible) return
     const dust = mars ? storm * u.uAir.value : 0
+    const valley = mars ? canyon.weight(up) * (1 - smoothstep(altitude, 0, 7)) : 0
+    const banks = u.uBanks.value.set(0, 0, 0, 0)
+    if (valley && ship.weather.mars === 'Storm') {
+      const { x, y, z } = canyon.west
+      banks.set(x * valley, y * valley, z * valley, canyon.position(up, ship.world.ut))
+    }
     const h = u.uSun.value.dot(up), day = smoothstep(h, -0.19, 0.32)
     const dusk = (1 - smoothstep(Math.abs(h), 0.015, 0.34)) * smoothstep(h, -0.17, -0.01)
     const beam = smoothstep(h, -0.10, 0.005) * (thick ? 0.14 : 1) * (1 - dust * 0.96)
     u.uDust.value = dust
     const above = smoothstep(altitude, 1, 45)
-    u.uFog.value = u.uAir.value * (thick ? .32 : mars ? .067 + .78 * dust ** 3 : .036 + .095 * storm) * (1 - .93 * above)
+    // Let the opposite escarpment show through the breaks in the dust.
+    const extinction = thick ? .32 : mars ? .067 - .042 * valley + .78 * dust ** 3 : .036 + .095 * storm
+    u.uFog.value = u.uAir.value * extinction * (1 - .93 * above)
     u.uZenith.value.set(mars ? 0x9d6450 : thick ? 0xbc702b : 0x327adc)
       .lerp(tint.set(0xb87541), dust).multiplyScalar(0.012 + day * 0.82)
     u.uHaze.value.set(mars ? 0xf1aa7d : thick ? 0xffc679 : 0xb9dbff)
       .lerp(tint.set(mars ? 0xa95840 : 0xff7333), dusk).multiplyScalar(0.009 + day * 0.77 + dusk * 0.18)
+    // At night silhouette the walls against cool airglow, keeping the Sun below the horizon.
+    if (valley) u.uHaze.value.lerp(tint.setRGB(.046, .037, .072), valley * (1 - day) * (1 - dusk))
     // Martian dust scatters a blue aureole around the setting Sun.
     u.uGlow.value.set(0xffedc4).lerp(tint.set(mars ? 0x7dbaff : 0xff6724), dusk)
       .multiply(u.uLight.value).multiplyScalar(beam)

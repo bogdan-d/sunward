@@ -1,5 +1,7 @@
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three'
 import { datum, groundKind } from './elevation.ts'
+import { fieldClear, fieldSites, slidePast, reach, type FieldSite } from './expeditions.ts'
+import { Gallery } from './gallery.ts'
 import { G } from './propulsion.ts'
 import type { Ship } from './ship.ts'
 import { Rover } from './rover.ts'
@@ -29,9 +31,13 @@ export class Walker {
   map?: SurfaceMap
   vehicle?: Rover
   magnification = 1
+  gallery?: Gallery
+  private readonly sites: readonly FieldSite[]
+  private inspected?: FieldSite
 
   constructor(readonly ground: Surface, pose: Quaternion, private pitch: number, readonly log: SurfaceLog,
-    private readonly onBeacon?: (local: Vector3) => void) {
+    private readonly onBeacon?: (local: Vector3) => void, private readonly found = new Set<string>()) {
+    this.sites = fieldSites(ground.host.body.id)
     const { local, host } = ground
     log.park(ground.rover?.up)
     this.up.set(0.032, 0, 0.053).multiplyScalar(ground.scale).applyQuaternion(pose).addScaledVector(local, host.body.radius).normalize()
@@ -46,8 +52,66 @@ export class Walker {
   get elevation() { return this.floor + this.height - datum(this.ground.host.body, this.up) }
   get gravity() { return this.ground.host.body.gm! / (this.floor + this.height) ** 2 }
 
+  face(at: Vector3) {
+    this.forward.copy(at).projectOnPlane(this.up).normalize()
+    this.place()
+  }
+
+  private range(site: FieldSite) { return this.up.distanceTo(site.local) * this.ground.host.body.radius * 1000 }
+
+  get entrance() {
+    for (const site of this.sites) {
+      if ((site.kind === 'cave' || site.kind === 'tube' || site.kind === 'habitat') && this.range(site) < 38) return site.kind
+    }
+  }
+
+  get objective() {
+    let best = 400, next: FieldSite | undefined
+    for (const site of this.sites) {
+      const d = this.range(site)
+      if (d < best && !this.found.has(site.key)) { best = d; next = site }
+    }
+    return next
+  }
+
+  get nearby() {
+    if (this.vehicle || !this.grounded || this.map || this.magnification > 1) return
+    return this.sites.find(s => this.range(s) <= reach(s))
+  }
+
+  get action() {
+    if (this.gallery) return this.gallery.action
+    const site = this.nearby
+    if (!site) return ''
+    if (site.kind === 'tube' || site.kind === 'cave' || site.kind === 'habitat') return 'Enter ' + site.name
+    return (this.inspected === site ? 'Close report' : 'Inspect ' + site.name)
+  }
+
+  get note() {
+    if (this.gallery) return this.gallery.note
+    const site = this.nearby
+    return site && (this.inspected === site || site.kind === 'tube' || site.kind === 'cave' || site.kind === 'habitat') ? site.note : ''
+  }
+
+  inspect() {
+    if (this.gallery) return this.gallery.use()
+    const site = this.nearby
+    if (!site) return
+    this.found.add(site.key)
+    if (site.kind === 'tube' || site.kind === 'cave' || site.kind === 'habitat') {
+      this.gallery = new Gallery(site.kind, this.found)
+      this.velocity.setScalar(0)
+      this.place()
+    } else this.inspected = this.inspected === site ? undefined : site
+  }
+
+  leave() {
+    this.gallery = undefined
+    this.place()
+  }
+
   plant() {
-    if (!this.grounded) return
+    if (this.gallery || !this.grounded) return
     // Place the mast a step ahead so it clears the helmet.
     const p = this.up.clone().addScaledVector(this.forward, (this.vehicle ? 0.0032 : 0.0016) / this.floor).normalize()
     const nearby = this.log.marks.find(m => m.kind === 'beacon' && m.local.distanceTo(p) * this.floor < 0.001)
@@ -57,7 +121,7 @@ export class Walker {
   }
 
   binoculars() {
-    if (!this.map && !this.vehicle) this.magnification = this.magnification === 1 ? 4 : 1
+    if (!this.gallery && !this.map && !this.vehicle) this.magnification = this.magnification === 1 ? 4 : 1
   }
 
   zoom(change: number) {
@@ -75,13 +139,17 @@ export class Walker {
       this.vehicle.look(pitch, yaw)
       return this.vehicle.view(this.position, this.attitude)
     }
+    if (this.gallery) {
+      this.gallery.look(pitch, yaw)
+      return this.place()
+    }
     this.forward.applyAxisAngle(this.up, yaw)
     this.pitch = MathUtils.clamp(this.pitch + pitch, -1.55, 1.55)
     this.place()
   }
 
   jump(steady: boolean) {
-    if (this.vehicle || !this.grounded) return
+    if (this.gallery || this.vehicle || !this.grounded) return
     // Equal push-off speed gives longer, higher arcs on small moons. Short hops limit airtime on level ground.
     const impulse = steady ? Math.min(0.0016, 0.6 * this.gravity) : 0.0022
     this.velocity.addScaledVector(this.up, impulse)
@@ -91,7 +159,14 @@ export class Walker {
 
   deploy() {
     const { up, forward, ground } = this
-    const at = up.clone().addScaledVector(forward, 0.00565 / ground.host.body.radius).normalize()
+    const at = new Vector3()
+    const radius = ground.host.body.radius
+    // Keep Lynx within boarding reach. Try either side before placing it behind the pilot.
+    for (const angle of [0, Math.PI / 2, -Math.PI / 2, Math.PI]) {
+      direction.copy(forward).applyAxisAngle(up, angle)
+      at.copy(up).addScaledVector(direction, 0.00565 / radius).normalize()
+      if (fieldClear(this.sites, at, radius, 2)) break
+    }
     ground.rover = new Rover(ground, { at, heading: forward.clone().applyAxisAngle(up, -2.38) })
     this.log.park(ground.rover.up)
     forward.copy(ground.rover.up).projectOnPlane(up).normalize()
@@ -116,7 +191,12 @@ export class Walker {
     this.vehicle = undefined
     this.log.park(rover.up)
     direction.crossVectors(rover.forward, rover.up).normalize()
-    this.up.copy(rover.up).addScaledVector(direction, -4.6 / rover.centre.length()).normalize()
+    const step = 4.6 / rover.centre.length()
+    this.up.copy(rover.up).addScaledVector(direction, -step).normalize()
+    if (!fieldClear(this.sites, this.up, this.ground.host.body.radius, 0)) {
+      direction.negate()
+      this.up.copy(rover.up).addScaledVector(direction, -step).normalize()
+    }
     this.forward.copy(direction).projectOnPlane(this.up).normalize()
     this.velocity.setScalar(0)
     rover.velocity.setScalar(0)
@@ -139,6 +219,11 @@ export class Walker {
   }
 
   walk(ship: Ship, dt: number) {
+    if (this.gallery) {
+      this.gallery.look(ship.turn.x * dt, ship.turn.y * dt * 1.4)
+      this.gallery.step(dt, ship.thrust.x, -ship.thrust.z, ship.boost)
+      return this.place()
+    }
     if (this.vehicle) {
       this.vehicle.step(dt, -ship.thrust.z, ship.thrust.x, ship.brake, ship.boost)
       this.vehicle.look(ship.turn.x * dt, ship.turn.y * dt * 1.4)
@@ -186,6 +271,9 @@ export class Walker {
       }
     }
     step.copy(up).multiplyScalar(this.floor + this.height).addScaledVector(velocity, dt)
+    if (this.sites.length && slidePast(this.sites, up, direction.copy(step).normalize(), this.ground.host.body.radius, velocity)) {
+      step.copy(up).multiplyScalar(this.floor + this.height).addScaledVector(velocity, dt)
+    }
     const radius = step.length()
     up.copy(step).normalize()
     this.floor = this.ground.radius(up)
@@ -211,6 +299,10 @@ export class Walker {
     const t = this.sinceLanding / 0.09
     const flex = this.impact * t * Math.exp(1 - t)
     this.position.copy(this.up).multiplyScalar(this.floor + this.height + EYE - flex).applyQuaternion(host.spin).add(host.position)
+    if (this.gallery) {
+      this.attitude.copy(this.gallery.attitude)
+      return
+    }
     direction.copy(this.forward).addScaledVector(this.up, Math.tan(this.pitch))
     this.attitude.setFromRotationMatrix(basis.lookAt(zero, direction, this.up)).premultiply(host.spin)
   }

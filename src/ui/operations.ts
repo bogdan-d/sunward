@@ -1,6 +1,9 @@
 import type { App } from '../app.ts'
 import { waveLabel } from '../sim/battle.ts'
 import { utToDate } from '../sim/clock.ts'
+import { trips, tripBlock, fieldKeys } from '../sim/expeditions.ts'
+import { galleryFinds } from '../sim/gallery.ts'
+import { PASSES, canFlyPass } from '../sim/weather.ts'
 import { isHole, massLabel, SOLAR_GM } from '../sim/experiment.ts'
 import { blastForecast } from '../sim/hazards.ts'
 import { EXPEDITIONS, FIELD_RADIUS, RESCUES } from '../sim/missions.ts'
@@ -14,7 +17,7 @@ import { BattleSetup } from './battle-setup.ts'
 import { debrief } from './debrief.ts'
 import { records } from './survival-records.ts'
 import { day, distance, h, mark, number } from './dom.ts'
-import { arrival, systemHint } from './systems.ts'
+import { arrival, flyPass, systemHint } from './systems.ts'
 import { recoilReport } from './stellar.ts'
 
 interface Control { text: string; value?: string; press: () => void; on?: boolean; dismiss?: boolean }
@@ -401,6 +404,8 @@ function combat(ship: Ship, setup: BattleSetup): Page {
 const pages = ['Traffic', 'Science', 'Missions', 'Signal', 'Physics', 'Combat'] as const
 
 export class Operations {
+  constructor(private readonly app: App) {}
+  private trips = false
   private page: typeof pages[number] = 'Traffic'
   private selected?: Scan
   private monitor = false
@@ -416,6 +421,7 @@ export class Operations {
       this.monitor = false
       this.evidence = false
       this.light = false
+      this.trips = false
       this.repair = false
       this.setup.open = false
     } }))
@@ -542,7 +548,33 @@ export class Operations {
     return { title, readout, tip, entries, actions }
   }
 
+  private fieldTrips(ship: Ship): Page {
+    const { preparing, finds } = ship
+    const entries: Control[] = [], actions: Control[] = []
+    const blocked = trips.every(t => tripBlock(ship, t)) ? tripBlock(ship, trips[0]!) : ''
+    const canyon = PASSES.find(p => p.title === 'Valles Marineris')
+    if (preparing) actions.push({ text: 'Cancel flight request', press: () => ship.cancelPass() })
+    else {
+      for (const route of trips) {
+        if (tripBlock(ship, route)) continue
+        const list = route.id === 'moon' ? entries : actions
+        list.push({ text: route.title, on: finds.has(route.site.key), dismiss: true, press: () => void flyPass(this.app, route) })
+      }
+      if (canyon && canFlyPass(ship, canyon)) actions.push({
+        text: canyon.title, dismiss: true, press: () => void flyPass(this.app, canyon),
+      })
+      if (ship.landed) actions.push({ text: 'Walk outside', dismiss: true, press: () => ship.walk(0) })
+    }
+    actions.push({ text: 'Back to scanner', press: () => this.trips = false })
+    return {
+      title: 'Field trips', labels: ['Moon', 'Mars'], entries, actions,
+      readout: preparing ? 'Surveying · ' + preparing.route.title : 'Field log · ' + finds.size + ' / ' + (fieldKeys.length + galleryFinds.length),
+      tip: blocked || 'Start on foot. Follow the amber compass arrow. Use your light after dark. Marius and Jezero are fictional. Valles starts in flight. Fly west toward the pin in a dust storm at 1×.',
+    }
+  }
+
   private science(ship: Ship): Page {
+    if (this.trips) return this.fieldTrips(ship)
     const { survey, target } = ship, { log, active } = survey
     const { name, id } = target.body
     const forecast = blastForecast(ship)
@@ -564,6 +596,7 @@ export class Operations {
     if (active || this.selected && log.get(this.selected.id) !== this.selected) this.selected = undefined
     const scan = this.selected ?? log.get(id)
     const entries: Control[] = [], actions: Control[] = []
+    actions.push({ text: 'Field trips', press: () => this.trips = true })
     const reason = survey.signal(ship)
     if (active) entries.push({ text: 'Cancel scan', press: () => survey.cancel() })
     else if (!reason) entries.push({ text: 'Scan ' + name, press: () => survey.start() })
@@ -642,7 +675,7 @@ export function drawReceiver(c: CanvasRenderingContext2D, dial: NonNullable<Page
 }
 
 export function operationsMenu(app: App, close: () => void) {
-  const ops = new Operations(), tabs = h('nav', { class: 'ops-tabs' }), stats = h('dl', { class: 'ops-stats' })
+  const ops = new Operations(app), tabs = h('nav', { class: 'ops-tabs' }), stats = h('dl', { class: 'ops-stats' })
   const dial = h('canvas', { width: 520, height: 158, hidden: true, style: 'width:100%;margin-top:8px' })
   const heading = h('output'), readout = h('p'), tip = h('p')
   const entries = h('fieldset'), actions = h('fieldset')

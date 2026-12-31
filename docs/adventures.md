@@ -88,7 +88,7 @@ Build these as their locations and equipment become playable.
 ## Phase 16 — Extreme planetary exploration
 
 - [ ] **16A — Europa.** Survey shifting ice, drill a shaft and lower a submarine into a fictional subsurface ocean. Use depth instruments, floodlights, suspended particles and directional sonar to explore and find the way back to the shaft.
-- [ ] **16B — Moon and Mars.** Explore lunar lava tubes, historic landing sites and abandoned probes. Fly Martian canyons in dust storms, trace rover tracks and search abandoned colonies and caves.
+- [x] **16B — [Moon and Mars](../README.md#moon-and-mars-field-trips).** Explore lunar lava tubes, historic landing sites and abandoned probes. Fly Martian canyons in dust storms, trace rover tracks and search abandoned colonies and caves.
 - [ ] **16C — Io and Enceladus.** Route around erupting volcanoes and lava flows on Io. Fly through geysers on Enceladus and bring plume samples home.
 - [ ] **16D — Saturn and Titan.** Navigate dense moving ring ice. Cross Titan’s methane lakes in the rain and explore beneath the surface.
 - [ ] **16E — Venus, Jupiter and the Sun.** Send a probe or attempt a time-limited descent under extreme pressure on Venus. Dive into lightning and storms on Jupiter. Fly close to solar prominences and coronal loops. Budget clouds and plasma separately for desktop and VR.

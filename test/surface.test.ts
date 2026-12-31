@@ -268,6 +268,10 @@ test('a pinned landing site survives rotation and a transfer, without altering f
   expect(ship.autopilot).toBeNull() // elevation request is still in flight
   site.mapped(map('moon'))
   expect(site.local.distanceTo(at(0.67416, 23.47314))).toBeLessThan(1e-8)
+  expect(site.hazard).toBe('Occupied site')
+  site.nearby()
+  expect(site.alternative!.distance).toBeGreaterThanOrEqual(.035)
+  expect(site.alternative!.distance).toBeLessThan(.1)
   ship.finishPlan('Land')
   for (let i = 0; i < 2500 && ship.autopilot; i++) ship.step(0.05)
   const ground = ship.ground!
@@ -291,6 +295,20 @@ test('a pinned landing site survives rotation and a transfer, without altering f
   for (let i = 0; i < 1200 && ship.autopilot; i++) ship.step(0.05)
   expect(ship.landed).toBe(true)
   expect(target.range(ground)).toBeLessThan(0.001)
+})
+
+test('a real-time approach settles beside Apollo 12 despite centimetres of drift', () => {
+  const ship = launch('moon')
+  ship.ground!.heights = map('moon')
+  ship.planLanding()
+  const site = ship.planner!
+  const [name, lat, lon] = site.places.find(p => p[0] === 'Apollo 12')!
+  site.locate(lat, lon, name)
+  site.nearby()
+  ship.finishPlan('Land')
+  for (let i = 0; i < 9000 && ship.autopilot; i++) ship.step(.05)
+  expect(ship.landed).toBe(true)
+  expect(site.range(ship.ground!)).toBeLessThan(.001)
 })
 
 test('a polar survey and touchdown agree even with ten seconds of flight per frame', () => {

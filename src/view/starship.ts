@@ -32,6 +32,7 @@ import type { Stage } from './stage.ts'
 import { Passage } from './wormhole.ts'
 import { Helmet } from './helmet.ts'
 import { FieldMap } from './field-map.ts'
+import { GalleryCache } from './gallery.ts'
 import { Landscape } from './landscape.ts'
 import { Globe } from './globe.ts'
 import type { Textures } from './textures.ts'
@@ -223,6 +224,7 @@ function corridor() {
 export class Starship {
   readonly root = new Group()
   readonly landscape: Landscape
+  private readonly gallery = new GalleryCache()
   readonly chart = new Chart()
   readonly globe: Globe
   readonly fieldMap: FieldMap
@@ -299,7 +301,14 @@ export class Starship {
     this.root.add(this.cabin, this.ship, this.nav, this.course, this.nose, this.jump)
   }
 
+  disembark() {
+    this.audio.close()
+    this.landscape.clear()
+    this.gallery.clear()
+  }
+
   board(pilot: Ship) {
+    this.gallery.clear()
     void this.audio.start()
     pilot.weapons.onSurvivalEnd = run => records[run.mode]?.finish(run)
     this.guide.stop()
@@ -334,6 +343,7 @@ export class Starship {
     root.position.copy(eye)
     root.quaternion.copy(pilot.external || pilot.walker ? pilot.view : pilot.interior?.station.attitude ?? pilot.attitude)
     root.scale.setScalar(eye.length())
+    this.gallery.show(root, pilot.walker?.gallery, pilot.walker?.entrance, pilot.suit.lamp, pilot.paused ? 0 : dt)
     ship.visible = pilot.external || !!pilot.walker
     this.cabin.visible = !ship.visible
     const visitor = pilot.interior
@@ -363,6 +373,7 @@ export class Starship {
       if (visitor?.eva) service.update(visitor, headset, this.time)
       else service.root.visible = false
     }
+    if (pilot.walker?.gallery) ship.visible = false
     this.globe.update(pilot.planner, vr)
     this.fieldMap.update(pilot.walker, vr, this.landscape)
     this.arms.root.visible = helm.visible && !pilot.planner
@@ -373,7 +384,8 @@ export class Starship {
     const rate = this.last.angleTo(facing) / Math.max(dt, 0.001)
     this.last.copy(facing)
     const stride = visitor ? visitor.station.transit ? 0 : visitor.move.length() * 0.56
-      : pilot.paused ? 0 : pilot.walker ? Math.min(0.65, pilot.walker.velocity.length() * 270) : 0.6 * pilot.arcade.load
+      : pilot.paused ? 0 : pilot.walker?.gallery ? .56 * Math.min(1, pilot.thrust.length())
+      : pilot.walker ? Math.min(0.65, pilot.walker.velocity.length() * 270) : 0.6 * pilot.arcade.load
     const dim = vr && pilot.vignette ? Math.min(0.9, Math.max(stride, rate * 1.6)) : 0
     shade.amount!.value += (dim - shade.amount!.value) * (1 - Math.exp(-dt * 8))
     this.shade.visible = shade.amount!.value > 0.01

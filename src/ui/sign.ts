@@ -118,10 +118,15 @@ export function sign(app: App) {
         'Click the left stick for lights, the right for chase view. Level horizon keeps the view steady on slopes.',
         'A or X toggles the menu. Stop and press B or Y to step outside.',
       ]
+      else if (app.ship?.walker?.gallery) text = [
+        sticks ? 'Use the left stick to walk and the right to turn. Click the left stick for light.' : 'Use controllers to move. Pinch empty space to open the menu.',
+        sticks ? 'Approach amber lights. Use the right trigger to inspect.' : 'Choose the inspection in the wrist menu near amber lights.',
+        sticks ? 'Press B or Y to return outside.' : 'Choose Return outside in the wrist menu.',
+      ]
       else if (app.ship?.walker) text = [
         sticks ? 'Walk with the left stick. Turn with the right. Hold the right grip to run.' : 'Pinch empty space to show or hide the menu. Use controllers to move.',
         sticks ? 'Click the left stick for the flashlight and the right to jump.' : 'Select Flashlight and look where you want the light to fall.',
-        'Try Steady footing for shorter hops and more grip.',
+        sticks ? 'Right trigger inspects a nearby site or opens binoculars.' : 'Inspect nearby sites from the wrist menu.',
         sticks ? 'In binoculars, tilt the right stick up or down to zoom.' : 'In binoculars, pinch left to zoom and right to exit.',
         sticks ? 'A or X toggles the menu. B or Y returns to the bridge.' : 'Choose Board ship to return to the bridge.',
       ]

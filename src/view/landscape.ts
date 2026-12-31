@@ -16,6 +16,8 @@ import { noiseGlsl } from './noise.ts'
 import { paint } from './paint.ts'
 import { UNITS_PER_AU } from './scale.ts'
 import { stones } from './stones.ts'
+import { fieldSites } from '../sim/expeditions.ts'
+import { Expeditions } from './expeditions.ts'
 import { beacons } from './beacons.ts'
 import { roverUniforms, roverView } from './rover.ts'
 import { Weather } from './weather.ts'
@@ -88,6 +90,7 @@ export class Landscape {
     fragmentShader: noiseGlsl + lamps + groundFrag, transparent: true, depthWrite: true,
   }))
   private readonly stones = stones(this.grid.material.uniforms)
+  private readonly expeditions = new Expeditions(this.grid.material.uniforms)
   private readonly beacons = beacons(this.grid.material.uniforms)
   private buggy?: ReturnType<typeof roverView>
   get steeringColumn() { return this.buggy?.column }
@@ -105,7 +108,7 @@ export class Landscape {
   constructor(private readonly renderer: WebGLRenderer) {
     this.grid.frustumCulled = false
     this.grid.renderOrder = -4
-    this.root.add(this.grid, this.sky, this.weather.deck, this.precipitation.group, this.stones.mesh, this.stones.shadows, this.dust.mesh, this.beacons.mesh)
+    this.root.add(this.grid, this.sky, this.weather.deck, this.precipitation.group, this.stones.mesh, this.stones.shadows, this.dust.mesh, this.beacons.mesh, this.expeditions.root)
     this.root.visible = false
   }
 
@@ -189,6 +192,7 @@ export class Landscape {
   }
 
   clear() {
+    this.expeditions.clear()
     this.precipitation.clear()
     this.dust.clear()
     this.tracks.clear()
@@ -212,6 +216,7 @@ export class Landscape {
     const landing = ship?.autopilot?.command === 'Land'
     if (ship && landing && !plan && !ship.site) this.prepare(ship.target.body.id)
     if (!ship || !ground || !planet) return
+    if (ship.walker?.gallery) { planet.coverGround(); return }
     const { host } = ground, { body, spin } = host
     if (!plan && !landing && ground.height < body.radius && !ground.heights) this.prepare(body.id)
     ground.surveying = false
@@ -274,6 +279,7 @@ export class Landscape {
     u.uHeadlights!.value = ship.headlights && !ship.systems.lost && ground.height < 0.6
     u.uLandingLights!.value = ship.landingLights && ship.gear && !ship.systems.lost && ground.height < 0.6
     this.beacons.update(ground, ship.surfaceLog, this.anchor)
+    this.expeditions.update(ground, this.anchor, fieldSites(body.id), ship.finds)
     if (ground.rover && !this.buggy) {
       this.buggy = roverView(u, this.renderer)
       this.root.add(this.buggy.root)

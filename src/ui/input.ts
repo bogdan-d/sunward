@@ -400,7 +400,8 @@ export function keyboard(app: App, hooks: KeyHooks) {
       else if (ship.driving && key === 'v') ship.roverView()
       else if (ship.driving && key === 'c') ship.driving.centerView()
       else if (ship.driving && key === 'r') { held.clear(); ship.recoverRover() }
-      else if (ship.walker && key === 'm') { held.clear(); ship.toggleMap() }
+      else if (ship.walker && key === 'enter') { held.clear(); ship.stop(); ship.walker.inspect() }
+      else if (ship.walker && !ship.walker.gallery && key === 'm') { held.clear(); ship.toggleMap() }
       else if (ship.walker && (key === 'z' || key === 'escape' && ship.walker.magnification > 1)) ship.walker.binoculars()
       else if (ship.walker && ['=', '+', '-'].includes(key)) ship.walker.zoom(key === '-' ? -1 : 1)
       else if (ship.walker && key === 'e') ship.walker.plant()

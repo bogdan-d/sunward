@@ -1,4 +1,5 @@
 import { Euler, MathUtils, Matrix4, Quaternion, Vector3 } from 'three'
+import { fieldSites, slidePast } from './expeditions.ts'
 import { groundKind } from './elevation.ts'
 import { LocalFrame } from './surface-nav.ts'
 import type { Surface } from './surface.ts'
@@ -252,7 +253,7 @@ export class Rover {
     const nearShip = point.distanceTo(ground.local) * ground.host.body.radius < 0.024
     if (ground.waterAt(point) || nearShip && point.distanceToSquared(ground.local) < up.distanceToSquared(ground.local)) {
       velocity.projectOnVector(up)
-    }
+    } else slidePast(fieldSites(ground.host.body.id), up, point, ground.host.body.radius, velocity, 2)
     centre.addScaledVector(velocity, dt)
     up.copy(centre).normalize()
   }

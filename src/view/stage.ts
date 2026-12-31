@@ -379,7 +379,8 @@ export class Stage {
     this.textures.tick()
     const { rig, headset, encounter } = this, { ship } = rig
     if (!encounter) this.place()
-    const seat = encounter ? 'survey' : ship?.driving ? ship.driving.chase ? 'chase' : 'driver' : ship?.walker ? 'suit' : ship?.interior ? 'aboard' : ''
+    const seat = encounter ? 'survey' : ship?.driving ? ship.driving.chase ? 'chase' : 'driver'
+      : ship?.walker?.gallery ? 'gallery' : ship?.walker ? 'suit' : ship?.interior ? 'aboard' : ''
     const cut = !!ship !== !!this.vessel?.root.visible || (!ship && rig.flying) || rig.recalled || seat !== this.seat || !!encounter?.cut
     rig.recalled = false
     this.seat = seat

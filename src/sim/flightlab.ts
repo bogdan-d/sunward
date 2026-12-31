@@ -84,7 +84,7 @@ export class FlightLab {
     return kind === 'planet' || (kind === 'moon' && (gm ?? 0) > 500) ? target : world.get('jupiter')
   }
 
-  private say(text: string) {
+  say(text: string) {
     this.message = text
     this.remaining = 8
   }

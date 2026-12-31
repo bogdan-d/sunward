@@ -1,6 +1,7 @@
 import { Matrix4, Vector3 } from 'three'
 import type { Body } from '../data/bodies.ts'
 import { groundRadius, Heights } from '../sim/elevation.ts'
+import { fieldSites } from '../sim/expeditions.ts'
 import { topography, type MapSurvey } from './topography.ts'
 
 export interface Survey {
@@ -41,6 +42,8 @@ function oceanMask(samples: Int16Array) {
 function scatter(data: Survey, up: Vector3, east: Vector3, south: Vector3, position: Float32Array, inner: number, spacing: number) {
   const { body, segments, altitude } = data, r = body.radius
   const matrices: number[] = []
+  // Keep the procedural stones out of the landing hardware and cave entrances.
+  const sites = fieldSites(body.id).filter(site => up.distanceTo(site.local) * r < .45)
   const lat = Math.asin(up.y), lon = Math.atan2(up.z, up.x)
   const p = new Vector3(), a = new Vector3(), b = new Vector3(), c = new Vector3()
   const x = new Vector3(), y = new Vector3(), z = new Vector3(), m = new Matrix4()
@@ -60,6 +63,7 @@ function scatter(data: Survey, up: Vector3, east: Vector3, south: Vector3, posit
         p.set(Math.cos(phi) * Math.cos(theta), Math.sin(phi), Math.cos(phi) * Math.sin(theta))
         const d = p.distanceTo(up) * r, range = Math.hypot(d, altitude)
         if (range >= reach || (body.id === 'earth' && heights?.at(p) === 0)) continue
+        if (sites.length && sites.some(site => site.local.distanceToSquared(p) * r * r < .014 ** 2)) continue
         const ring = Math.asinh(d / inner) / spacing, spoke = (1 + Math.atan2(p.dot(south), p.dot(east)) / (2 * Math.PI)) * segments
         const k = Math.floor(ring), h = Math.floor(spoke), u = ring - k, v = spoke - h
         a.fromArray(position, index(k, h))

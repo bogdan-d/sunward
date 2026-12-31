@@ -79,6 +79,7 @@ export function landingPicker(app: App) {
     status.classList.toggle('caution', !!hazard)
     note.textContent = noMatch ? 'No level ground found within 25 km. Pick another point.'
       : searching ? 'Waiting for regional elevation data.'
+      : hazard === 'Occupied site' ? 'Find level ground nearby to leave room for the ship.'
       : hazard ? 'Guidance only. Autopilot needs dry ground with a slope of 12° or less.'
       : alternative ? distance(alternative.distance) + ' from ' + alternative.from + '. Review the new pin before landing.'
       : (site.ground.heights ? 'Mapped relief' : 'Generated relief') + ' · Guide me marks the approach for manual flight.'
