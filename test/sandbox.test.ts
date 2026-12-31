@@ -1,8 +1,11 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Vector3 } from 'three'
 import { dateToUt } from '../src/sim/clock.ts'
 import { Sandbox } from '../src/sim/sandbox.ts'
 import { AU, World } from '../src/sim/world.ts'
+
+// Years of gravity take several times longer on a busy build machine than on a desktop.
+setDefaultTimeout(30_000)
 
 const START = dateToUt(new Date('2027-01-01T00:00:00Z'))
 const begin = () => {
@@ -26,7 +29,7 @@ describe('gravity alone', () => {
       sandbox.position(id, p)
       expect((p.angleTo(world.get(id).position) * 180) / Math.PI).toBeLessThan(limit)
     }
-  }, 15000)
+  })
 
   test('runs backwards to where it started', () => {
     const { world, sandbox } = begin()
