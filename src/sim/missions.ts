@@ -59,6 +59,7 @@ export class Missions {
       this.stage = 'Intercept'
       this.remaining = 3 * 3600
       ship.track(ship.traffic.find(c => c.name === job.name))
+      ship.events.accepted(job)
       return
     }
     this.stage = 'Scan'

@@ -404,7 +404,7 @@ function combat(ship: Ship, setup: BattleSetup): Page {
   }
 }
 
-const pages = ['Traffic', 'Science', 'Missions', 'Signal', 'Physics', 'Combat'] as const
+const pages = ['Traffic', 'Science', 'Missions', 'Signal', 'Events', 'Physics', 'Combat'] as const
 
 export class Operations {
   constructor(private readonly app: App) {}
@@ -432,9 +432,35 @@ export class Operations {
       this.repair = false
       this.setup.open = false
     } }))
-    const content = this.page === 'Signal' ? this.adventure(ship) : this.page === 'Science' ? this.science(ship) : this.page === 'Missions' ? this.missions(ship)
+    const content = this.page === 'Events' ? this.events(ship) : this.page === 'Signal' ? this.adventure(ship) : this.page === 'Science' ? this.science(ship) : this.page === 'Missions' ? this.missions(ship)
       : this.page === 'Physics' ? this.physics(ship) : this.page === 'Combat' ? combat(ship, this.setup) : traffic(ship)
     return { ...content, tabs, page: this.page }
+  }
+
+  private events(ship: Ship): Page {
+    const { events } = ship, { active, frequency } = events
+    const entries: Control[] = []
+    if (active) {
+      if (active.deferred) entries.push({ text: 'Resume event', press: () => events.resume() })
+      else {
+        const station = events.obscuredStation
+        if (station && ship.canJump && !ship.paused) entries.push({ text: 'Jump to ' + station.name, dismiss: true, press: () => {
+          if (events.obscuredStation === station) { ship.track(station); ship.jump(station) }
+        } })
+        else if (ship.canFaceEvent && !station) entries.push({ text: 'Face source', dismiss: true, press: () => ship.faceTarget('event') })
+        for (const text of events.actions) entries.push({ text, press: () => {
+          if (events.active !== active) return
+          events.use(text)
+          if (ship.missions.rescue) this.page = 'Missions'
+        } })
+        entries.push({ text: 'Defer', press: () => events.defer() })
+      }
+      entries.push({ text: 'Ignore', press: () => { if (events.active === active) events.ignore() } })
+    } else if (events.canListen) entries.push({ text: 'Listen now', press: () => events.listen() })
+    const actions: Control[] = (['Off', 'Rare', 'Normal', 'Frequent'] as const).map(text => ({
+      text, on: frequency === text, press: () => events.setFrequency(text),
+    }))
+    return { title: events.title, readout: events.readout, tip: events.tip, entries, actions }
   }
 
   private adventure(ship: Ship): Page {
@@ -837,6 +863,7 @@ export function operationsMenu(app: App, close: () => void) {
       Science: ['Instrument', 'Science log'],
       Missions: app.ship.missions.active ? ['Objective', 'Assignment'] : ['Expeditions', 'Rescues'],
       Signal: ['Receiver', 'Expedition'],
+      Events: ['Local channel', 'Event frequency'],
       Physics: ['Current flight', 'New encounter'],
       Combat: [app.ship.weapons.drill ? 'Weapons & targeting' : 'Weapons & settings', 'Training'],
     } as const

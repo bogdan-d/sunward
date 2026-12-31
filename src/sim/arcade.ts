@@ -6,6 +6,7 @@ import { LIGHT_SPEED } from './relativity.ts'
 import { airAltitude, densityAt, surfaceMotion } from './hazards.ts'
 import { cloudRadius, oblateClouds, stormAt, variableWeather } from './weather.ts'
 
+export type Bearing = 'target' | 'wormhole' | 'event'
 export const speeds = [0.25, 0.5, 1, 2, 4] as const
 const right = new Vector3(1, 0, 0), rotation = new Quaternion()
 const wish = new Vector3(), away = new Vector3(), axis = new Vector3()
@@ -18,7 +19,7 @@ export class ArcadeFlight {
   speed = 1
   active = false
   entering = false
-  facing: false | 'target' | 'wormhole' = false
+  facing: false | Bearing = false
   leveling = false
   pitch = 0
   readonly velocity = new Vector3()
@@ -78,12 +79,12 @@ export class ArcadeFlight {
     this.pitch = tilted
   }
 
-  faceOnce(towards: 'target' | 'wormhole') {
+  faceOnce(towards: Bearing) {
     this.leveling = false
     this.facing = towards
     // A gate behind and above can take more than π in combined yaw and pitch,
     // especially while the ship is still coasting at 100×.
-    this.turnRemaining = towards === 'wormhole' ? 2 * Math.PI : Math.PI
+    this.turnRemaining = towards === 'target' ? Math.PI : 2 * Math.PI
   }
 
   /** Bring the marker to the nose without rolling, even when it starts behind us. */

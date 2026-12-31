@@ -146,7 +146,7 @@ export class OrbitalKit {
       if (!probe || !done) f.radial.applyAxisAngle(f.normal, seconds * 2 * Math.PI / period(f))
       // Test visibility from the new orbit. A probe's height follows its descent clock instead.
       if (!probe) place(f, this.ship)
-      if (!done && !f.returning && canStudy(f.target) && !occulted(f)) {
+      if (!done && !f.returning && (probe || !this.ship.events.interference) && canStudy(f.target) && !occulted(f)) {
         const time = f.elapsed + seconds
         f.elapsed = time + epsilon >= duration[kind] ? duration[kind] : time
         // At the reference level the probe switches to a body-fixed radial.
@@ -165,6 +165,7 @@ export class OrbitalKit {
     if (!canStudy(f.target)) return 'Target lost'
     const left = Math.ceil(duration[f.kind] - f.elapsed - epsilon)
     if (!left) return f.kind === 'Descent probe' ? 'At datum' : 'Logged'
+    if (f.kind !== 'Descent probe' && this.ship.events.interference) return 'Solar noise · Reading held'
     if (occulted(f)) return 'Behind ' + f.host.body.name
     return (f.kind === 'Descent probe' ? 'Descending' : f.kind === 'Satellite' ? 'Mapping' : 'Exposing') + ' · ' + left + ' s'
   }

@@ -1,6 +1,7 @@
 import { Euler, MathUtils, Matrix4, Quaternion, Vector3 } from 'three'
 import type { BodyId } from '../data/bodies.ts'
 import { OrbitalKit } from './orbital-kit.ts'
+import { FlightEvents } from './flight-events.ts'
 import { Scouting } from './scout.ts'
 import { Samples } from './samples.ts'
 import { Voyage } from './voyage.ts'
@@ -34,7 +35,7 @@ import { Missions } from './missions.ts'
 import { Burn, BurnPlan } from './burn.ts'
 import { arrivalRange, WarpDrive } from './warp.ts'
 import { routeOpen, Wormhole, type Port } from './wormhole.ts'
-import { ArcadeFlight } from './arcade.ts'
+import { ArcadeFlight, type Bearing } from './arcade.ts'
 import { flightReadings, type FlightReadings } from './navigation.ts'
 
 const NORTH = new Vector3(0, 1, 0)
@@ -252,8 +253,14 @@ export class Ship {
     this.refresh = 0
   }
 
-  faceTarget(towards: 'target' | 'wormhole' = 'target') {
+  get canFaceEvent() {
+    return !!this.events.active && !this.events.active.deferred && this.manualArcade && !this.paused && !this.autopilot &&
+      !this.interior && !this.planning && !this.planner && !this.weapons.selected && !this.docking && !this.burn
+  }
+
+  faceTarget(towards: Bearing = 'target') {
     if (towards === 'wormhole' && !this.canFaceWormhole) return
+    if (towards === 'event' && !this.canFaceEvent) return
     if (!this.manualArcade || this.paused || this.interior || this.planning || this.planner) return
     if (this.weapons.survival?.recovery) return
     this.command(null)
@@ -270,6 +277,7 @@ export class Ship {
   }
   readonly survey = new Survey()
   orbital = new OrbitalKit(this)
+  events = new FlightEvents(this)
   samples = new Samples(this)
   scouting = new Scouting()
   voyage = new Voyage()
@@ -323,6 +331,7 @@ export class Ship {
       this.orbit()
     })
     this.jumpTime = gate.active ? this.jumpTime + dt : 0
+    if (!gate.active) this.events.sync()
   }
 
   get trafficRange() {
@@ -907,6 +916,7 @@ export class Ship {
 
   private finishJump() {
     this.jumpTime = 0
+    this.events.sync()
     if (this.wormhole?.guided) {
       this.wormhole.time = 0
       this.jumpTime = .001
@@ -975,6 +985,9 @@ export class Ship {
       for (const marker of log.marks.filter(m => m.source)) log.remove(marker)
     }
     this.orbital = new OrbitalKit(this)
+    const frequency = this.events.frequency
+    this.events = new FlightEvents(this)
+    this.events.setFrequency(frequency)
     this.samples = new Samples(this)
     this.scouting = new Scouting()
     this.voyage = new Voyage()
@@ -1292,6 +1305,7 @@ export class Ship {
         if (s.exists) systems.space.sweep(world, s, this.previous.get(s)!, delta.subVectors(this.position, s.position), seconds)
       }
       systems.update(seconds, 0, false)
+      this.events.step(seconds, dt)
       return
     }
 
@@ -1327,9 +1341,10 @@ export class Ship {
         this.arcade.face(this, dt, headset ? 0.38 : 0.82, bearing)
     }
     if (arcade && this.arcade.facing) {
-      const portal = this.arcade.facing === 'wormhole', near = this.wormhole?.near
-      const bearing = portal && near ? ahead.subVectors(near.host.position, this.position).add(near.offset) : undefined
-      if (portal && !near || this.arcade.face(this, dt, headset ? 1 : 4, bearing)) this.arcade.facing = false
+      const { facing } = this.arcade, near = this.wormhole?.near
+      const bearing = facing === 'event' && this.canFaceEvent ? this.events.direction
+        : facing === 'wormhole' && near ? ahead.subVectors(near.host.position, this.position).add(near.offset) : undefined
+      if (facing !== 'target' && !bearing || this.arcade.face(this, dt, headset ? 1 : 4, bearing)) this.arcade.facing = false
     }
     if (arcade && this.arcade.leveling) this.arcade.level(this, dt, headset)
     // Leave an untouched orbit or lab trajectory alone until the first manual translation.
@@ -1422,6 +1437,8 @@ export class Ship {
     if (!destination(this.target)) this.select(1)
     this.missions.signal.step(this, dt)
     this.missions.lock(this, dt)
+    // Both endpoints of a radio bearing must refer to the same instant, including Arcade drift.
+    this.events.step(seconds, dt)
     if (this.secured) this.survey.cancel()
     else this.survey.step(this, dt)
     const gate = this.wormhole

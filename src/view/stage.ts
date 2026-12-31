@@ -86,7 +86,7 @@ export class Stage {
   /** The scene's lights are part of the program key even for custom materials. */
   prepareModel(model: Object3D) {
     if (this.renderer.extensions.has('KHR_parallel_shader_compile')) {
-      void this.renderer.compileAsync(model, this.rig.camera, this.scene)
+      return this.renderer.compileAsync(model, this.rig.camera, this.scene)
     }
   }
 

@@ -86,7 +86,7 @@ export function saveFlight(ship: Ship) {
     survey: { log: [...ship.survey.log.values()], exposure: ship.survey.active ? ship.survey.progress : undefined },
     missions: ship.missions.save(), lastLight: ship.missions.light.snapshot(), europa: ship.europa.snapshot(), lost: ship.lost.snapshot(),
     umbra: ship.umbra.snapshot(), voyage: ship.voyage.snapshot(), samples: ship.samples.snapshot(),
-    orbital: ship.orbital.snapshot(), scouting: ship.scouting.snapshot(),
+    orbital: ship.orbital.snapshot(), scouting: ship.scouting.snapshot(), events: ship.events.snapshot(),
     adventure: { signal: ship.missions.signal.save(), story: ship.missions.story.save() },
     command: ship.autopilot?.command, docking: docking?.mode,
     burn: burn && { delay: burn.delay, remaining: burn.remaining.toArray(), acceleration: burn.acceleration },
@@ -352,6 +352,7 @@ export function resumeFlight(world: World, file: ReturnType<typeof readFlight>, 
     if (d.scouting !== undefined) check(ship.scouting.load(d.scouting))
     if (d.samples !== undefined) check(ship.samples.load(d.samples))
     if (d.voyage !== undefined) check(ship.voyage.load(d.voyage))
+    if (d.events !== undefined) check(ship.events.load(d.events))
     ship.voyage.observe(ship)
     ship.angular.fromArray(d.angular)
     if (d.arcade) ship.arcade.pitch = d.arcade.pitch

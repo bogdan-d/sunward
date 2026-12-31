@@ -119,7 +119,7 @@ export class Journal {
       chapter === 'Readings' ? [...ship.samples.readings(),
         ...ship.scouting.readings(ship.world).map(e => ({ ...e, retired: retired(ship, e.world, e.ut) })),
         ...ship.orbital.readings(), ...readings(ship)] :
-      chapter === 'Records' ? ship.voyage.records(ship) :
+      chapter === 'Records' ? [...ship.voyage.records(ship), ...ship.events.records] :
       ship.voyage.visits.map(({ world, name, ut, pad }) => {
         const local = pad && new Vector3().fromArray(pad)
         return { title: name, world, local, retired: retired(ship, world, ut),

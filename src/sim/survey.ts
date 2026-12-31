@@ -47,6 +47,7 @@ export class Survey {
     if (!target.exists || isHole(body) || body.kind === 'craft' || starTemperature(body) != null) return 'Select a planet, moon or small body.'
     if (ship.secured) return 'Lift off or undock before scanning.'
     if (ship.jumpTime || ship.drive.active) return 'Return to normal flight.'
+    if (ship.events.interference) return 'Solar noise · Exposure held.'
     if (ship.systems.cutout || ship.systems.lost || ship.impact) return 'Restore ship systems.'
     const range = ray.subVectors(target.position, position).length()
     if (range > Math.max(20, 6 * body.radius)) return 'Move closer or enter orbit.'

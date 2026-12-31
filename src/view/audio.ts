@@ -278,6 +278,7 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
   let pulse = 0
   let radio: AudioBuffer | undefined, carrier: AudioBufferSourceNode | undefined
   let nextCall = 0, nextKnock = 0, lastEvidence = ''
+  let heard: Ship['events']['active']
   let cargo: ReturnType<typeof speaker> | undefined
   let outing: ReturnType<typeof fieldwork> | undefined
   let faradayBuffer: AudioBuffer | undefined, stationSound: ReturnType<typeof faraday> | undefined
@@ -431,6 +432,10 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
     const visitor = ship.interior
     const { signal, story } = ship.missions
     const reception = !visitor?.eva && !story.complete && signal.reception(ship)
+    const event = ship.events.active
+    if (event && event !== heard && !event.deferred && !visitor && !ship.walker && !ship.paused && !reception)
+      play(radio ??= transmission(ctx), console.node, 1, .6, .18)
+    if (event) heard = event
     if (reception) {
       if (t >= nextCall) {
         carrier = play(radio ??= transmission(ctx), main, 0, 1, .24 * reception)

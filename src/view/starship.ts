@@ -23,6 +23,7 @@ import { decks } from './decks.ts'
 import { DOOR } from '../sim/interior.ts'
 import { BOW } from '../sim/spacewalk.ts'
 import { OrbitalView } from './orbital-kit.ts'
+import { Sightings } from './flight-events.ts'
 import { station } from './station.ts'
 import { ringAngle } from '../sim/station.ts'
 import { workshop } from './maintenance.ts'
@@ -110,6 +111,7 @@ function instruments(board: Board, ship: Ship, throttle: number) {
     : ground && ship.autopilot?.command === 'Land' ? 'Auto · ' + ship.autopilot.phase
     : alert && !ship.hovering ? (drag ? 'Vacuum impact · ' : 'Coast impact · ') + danger.body.body.name + ' in ' + countdown(danger.seconds)
     : blast ? blast
+    : ship.events.alert ? ship.events.alert
     : craft ? craft.host.body.name + ' · ' + speed(craft.speed(ship)) + ' relative'
     : pin ? directions(ship)
     : ship.hovering ? 'Hover · Gear down'
@@ -196,6 +198,16 @@ function locator(kind: 'bearing' | 'course' | 'nose') {
   return mesh
 }
 
+/** A direction outside the windscreen becomes an arrow along its edge. */
+function point(marker: ReturnType<typeof locator>, dir: Vector3, limit: number) {
+  const edge = Math.max(Math.abs(dir.x) / limit, Math.abs(dir.y) / .34)
+  const away = edge > -dir.z
+  marker.material.uniforms.edge!.value = away
+  marker.rotation.z = away ? Math.atan2(dir.y, dir.x) : 0
+  const scale = 3 / Math.max(1e-8, edge, -dir.z)
+  marker.position.set(edge < 1e-8 && away ? limit * 3 : dir.x * scale, dir.y * scale, -3)
+}
+
 /** A brief optical transition around the cut between two orbits. It never rotates the pilot's seat. */
 function corridor() {
   return new Mesh(new SphereGeometry(7, 32, 16), paint({
@@ -227,6 +239,7 @@ export class Starship {
   readonly root = new Group()
   readonly landscape: Landscape
   private readonly orbital = new OrbitalView()
+  private readonly sightings = new Sightings()
   private readonly gallery = new GalleryCache()
   private europa?: EuropaView
   private jezero?: JezeroView
@@ -262,6 +275,7 @@ export class Starship {
   private readonly entry = new Reentry()
   private readonly legs = undercarriage()
   private readonly nav = locator('bearing')
+  private readonly beacon = locator('bearing')
   private readonly course = locator('course')
   private readonly nose = locator('nose')
   private readonly jump = corridor()
@@ -301,10 +315,13 @@ export class Starship {
     mesh.rotation.x = 0.37
     this.jets.renderOrder = 22
     this.nav.renderOrder = this.course.renderOrder = this.nose.renderOrder = 25
+    this.beacon.material.uniforms.pin!.value = true
+    this.beacon.material.depthTest = false
+    this.beacon.renderOrder = 26
     this.nose.position.z = -5
     this.decks = decks(renderer, this.helm.material)
     this.cabin.add(this.helm, mesh, this.arms.root, this.decks.root)
-    this.root.add(this.cabin, this.ship, this.nav, this.course, this.nose, this.jump)
+    this.root.add(this.cabin, this.ship, this.nav, this.beacon, this.course, this.nose, this.jump)
   }
 
   async prepareCrater() {
@@ -533,6 +550,10 @@ export class Starship {
     } else if (this.wreck) this.wreck.root.visible = false
 
     this.orbital.update(pilot.orbital, root, rig, light, uniforms.tintSun!.value)
+    const events = pilot.events, active = events.active
+    const event = active && !active.deferred ? active : undefined
+    if (events.frequency !== 'Off') this.sightings.prepare(stage)
+    this.sightings.update(root, event?.kind, events.direction, pilot.paused ? 0 : dt, vr, light)
     for (const model of this.traffic.values()) model.root.visible = false
     if (this.capsule) this.capsule.visible = false
     for (const port of pilot.traffic) {
@@ -678,19 +699,18 @@ export class Starship {
     const pin = tracked ? null : pilot.waypoint
     nav.material.uniforms.pin!.value = !!pin
     nav.material.uniforms.caution!.value = !!pin?.hazard
-    const dir = pilot.targetBearing(bearing).applyQuaternion(inverse.copy(root.quaternion).invert())
-    const edge = Math.max(Math.abs(dir.x) / (0.49 * (vr ? 1.25 : Math.min(1.48, aspect))), Math.abs(dir.y) / 0.34)
-    const away = edge > -dir.z
-    nav.material.uniforms.edge!.value = away
-    nav.rotation.z = away ? Math.atan2(dir.y, dir.x) : 0
     nav.material.depthTest = !pin
-    const scale = 3 / Math.max(1e-8, edge, -dir.z)
-    nav.position.set(dir.x * scale, dir.y * scale, -3)
+    const widthLimit = .49 * (vr ? 1.25 : Math.min(1.48, aspect))
+    inverse.copy(root.quaternion).invert()
+    point(nav, pilot.targetBearing(bearing).applyQuaternion(inverse), widthLimit)
+    this.beacon.visible = !!event
+    if (event) point(this.beacon, bearing.copy(events.direction).applyQuaternion(inverse), widthLimit * .85)
     // A crossed ring marks the opposite direction when the ship flies backwards.
     const path = (pilot.arcade.active ? relative.copy(pilot.arcade.velocity) :
       pilot.world.motion(pilot.reference.body.id, relative).sub(pilot.velocity).negate()).applyQuaternion(inverse)
     course.visible = nav.visible && !pilot.drive.active && Math.abs(path.z) > 0.001
     course.material.uniforms.retro!.value = path.z > 0
     if (course.visible) course.position.copy(path).multiplyScalar(-3 / path.z)
+    if (events.interference && !pin && !tracked && !pilot.autopilot) nav.visible = false
   }
 }

@@ -1,6 +1,6 @@
 # Sunward adventure plan
 
-**Phases 13, 14A, 14B, 14D, 14E, 14G, 15B, 15C, 16A and 16B are playable.** Tick each item here when it works in the game. The [project checklist](../FOLLOWUP.md) tracks the other work.
+**Phases 13, 14A, 14B, 14D, 14E, 14G, 15A, 15B, 15C, 16A and 16B are playable.** Tick each item here when it works in the game. The [project checklist](../FOLLOWUP.md) tracks the other work.
 
 The first adventure starts with a weak distress call above Saturn’s rings. A freighter is drifting with its lights flickering and a breach in its hull. Nobody answers. The pilot has to leave Asteria, board the wreck and discover why something in the cargo hold is still drawing power.
 
@@ -79,7 +79,11 @@ Build these as their locations and equipment become playable.
 
 ## Phase 15 — A living, persistent solar system
 
-- [ ] **15A — Events in flight.** Add passing distress calls, meteor showers, solar storms that disrupt navigation and communications, unidentified radar contacts, station failures, rescue and evacuation requests, and scientific anomalies that appear and fade. Let the pilot investigate, defer or ignore them.
+- [x] **15A — [Events in flight](../README.md#events-in-flight).** Follow passing distress calls, meteor showers, solar storms, unidentified contacts, station failures, rescue and evacuation requests, and scientific anomalies. Investigate, defer or ignore them.
+  - [x] **15A.1** Choose the encounter frequency, follow bearings from the cockpit and keep events in flight saves and the journal.
+  - [x] **15A.2** Respond to a local emergency or investigate drifting wreckage.
+  - [x] **15A.3** Observe a meteor shower and recover from solar interference.
+  - [x] **15A.4** Investigate an unknown contact, transmission or transient anomaly.
 - [x] **15B — [Discovery journal](../README.md#discovery-journal).** Record places, readings, recovered logs and decisions. Preserve the fleet, stations, waypoints and deployed equipment between visits. Check that a return trip finds the same object in its updated location and condition.
 - [x] **15C — [Field science](../README.md#field-science).** Deploy reconnaissance drones, instruments, satellites, probes and telescopes. Collect physical samples, carry them back and analyse them aboard Asteria. Link results to the original [field expedition](../README.md#field-expeditions).
 - [ ] **15D — Outposts and fleet.** Establish research bases, build and expand stations, connect settlements and recover abandoned spacecraft for the fleet. Offer optional mining, cargo and supply missions between worlds.

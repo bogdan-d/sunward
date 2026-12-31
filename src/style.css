@@ -575,7 +575,7 @@ body[data-pilot] > :not(canvas, .flight, .curtain, .loading, .diagnostics), body
 .helm[aria-label="Operations"] fieldset { min-width: 0; }
 .helm[aria-label="Operations"] button { touch-action: pan-y; white-space: normal; overflow-wrap: anywhere; }
 .helm[aria-label="Operations"] output { overflow-wrap: anywhere; }
-.orders .ops-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 6px; }
+.orders .ops-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0 6px; }
 .orders .ops-tabs button { text-align: center; }
 @media (max-height: 650px) {
   .orders:has(canvas:not([hidden])) fieldset { grid-template-columns: repeat(2, 1fr); gap: 4px; margin: 8px 0; }

@@ -397,6 +397,16 @@ At the helm (`J`), choose **Ops → Signal → The Lost Expedition → Follow cr
 - Fly the scout with WASD, drag or use the arrow keys to turn, and use E and Q to rise and lower. On touch, drag to steer and use **Ahead**, **Rise** and **Lower**. In VR, fly with the left stick and turn and change altitude with the right. Approach a relay and scan it.
 - B or Esc, B or Y in VR, or the on-screen return button recalls the scout or brings you outside. Board Asteria to save progress at the helm. Reopen the adventure under **Signal** to continue or review your findings.
 
+### Events in flight
+
+Take the helm (`J`) and open **Ops → Events** on screen or on your wrist. Keep flying to pick up a local call, or choose **Listen now**. These encounters are fictional. Use **Rare**, **Normal** or **Frequent** to change how often they arrive. Choose **Off** for a quiet flight.
+
+- A green diamond marks the source. When it leaves the windscreen, the arrow points toward it. Open **Events** for the next action. In manual Arcade flight, choose **Face source** to turn toward it. Receiving a call leaves your course and flight speed alone.
+- For pod guidance, keep the station in sight. If the planet blocks the beam, wait for the station to come around or use the station jump in **Events**. An accepted distress call continues in **Missions**.
+- **Defer** hides the marker. Choose **Resume event** while the signal is still available, or **Ignore** to dismiss it. New calls allow at least 30 seconds at the speed in use when they arrive. The countdown follows the flight clock, so speeding up afterwards can cut an investigation short. Pause to stop it. A saved flight keeps the receiver state and frequency.
+- During solar interference, the ordinary target marker can drop out and the survey scanner, mapping satellite and telescope hold their readings. Your controls and safety instruments keep working. Readings resume when reception returns.
+- Open **Ops → Science → Journal → Records** to review outcomes. Story adventures remain under **Ops → Signal**.
+
 ### Discovery journal
 
 Open **Ops → Science → Journal** at the helm or on your wrist. The journal belongs to the current flight. [Save at the helm](#saving-a-flight) to keep it between sessions. Reset flight and prepared flight lab encounters start a fresh voyage. Your named waypoints and beacons stay on the surface maps.
