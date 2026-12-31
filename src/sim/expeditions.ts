@@ -53,8 +53,9 @@ export const trips = [
   { title: 'Jezero tracks', id: 'mars' as const, site: mars[0]! },
 ]
 export const jezero = { title: 'The Lost Expedition', id: 'mars', site: mars[0]! } as const
+export const polar = { title: 'The Dark Side', id: 'moon', site: { local: coordinates(-89.1, 0) } } as const
 export const iceCamp = { title: 'Beneath Europa', id: 'europa', site: { local: coordinates(24, 8) } } as const
-export type Trip = typeof trips[number] | typeof iceCamp
+export type Trip = typeof trips[number] | typeof iceCamp | typeof polar
 
 export function tripBlock(ship: Ship, trip: Pick<Trip, 'id'>) {
   if (ship.mothership) return 'Return to Asteria first.'

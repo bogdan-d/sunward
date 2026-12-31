@@ -1,7 +1,7 @@
 import type { App } from '../app.ts'
 import { waveLabel } from '../sim/battle.ts'
 import { utToDate } from '../sim/clock.ts'
-import { trips, tripBlock, fieldKeys, iceCamp, jezero } from '../sim/expeditions.ts'
+import { trips, tripBlock, fieldKeys, iceCamp, jezero, polar } from '../sim/expeditions.ts'
 import { galleryFinds } from '../sim/gallery.ts'
 import { PASSES, canFlyPass } from '../sim/weather.ts'
 import { isHole, massLabel, SOLAR_GM } from '../sim/experiment.ts'
@@ -411,8 +411,7 @@ export class Operations {
   private monitor = false
   private evidence = false
   private light = false
-  private ice = false
-  private lost = false
+  private expedition?: 'ice' | 'lost' | 'dark'
   private repair = false
   private study?: Study
   private readonly setup = new BattleSetup()
@@ -423,8 +422,7 @@ export class Operations {
       this.monitor = false
       this.evidence = false
       this.light = false
-      this.ice = false
-      this.lost = false
+      this.expedition = undefined
       this.trips = false
       this.repair = false
       this.setup.open = false
@@ -436,7 +434,19 @@ export class Operations {
 
   private adventure(ship: Ship): Page {
     const { signal, story } = ship.missions
-    if (this.lost) {
+    if (this.expedition === 'dark') {
+      const survey = ship.umbra
+      const block = ship.preparing ? 'Wait for the terrain survey.' : tripBlock(ship, polar)
+      return {
+        title: 'The Dark Side · Fiction', labels: ['South pole', 'Receiver'],
+        readout: block || (survey.choice ? 'Survey complete' : survey.status),
+        tip: survey.log,
+        entries: ship.preparing ? [{ text: 'Cancel flight request', press: () => ship.cancelPass() }]
+          : block ? [] : [{ text: survey.instruments.length ? 'Return to crater' : 'Visit crater', dismiss: true, press: () => void flyPass(this.app, polar) }],
+        actions: [{ text: 'Back to signal', press: () => this.expedition = undefined }],
+      }
+    }
+    if (this.expedition === 'lost') {
       const { lost } = ship
       const block = ship.preparing ? 'Wait for the terrain survey.' : tripBlock(ship, jezero)
       const entries: Control[] = []
@@ -453,10 +463,10 @@ export class Operations {
       return {
         title: 'The Lost Expedition · Fiction', labels: ['Jezero', 'Receiver'],
         readout: deciding ? 'Recovered tape' : block || (lost.finished ? 'Case closed' : 'Mars · Saffron colony'),
-        tip: lost.log, entries, actions: [{ text: 'Back to signal', press: () => this.lost = false }],
+        tip: lost.log, entries, actions: [{ text: 'Back to signal', press: () => this.expedition = undefined }],
       }
     }
-    if (this.ice) {
+    if (this.expedition === 'ice') {
       const survey = ship.europa
       const block = ship.preparing ? 'Wait for the terrain survey.' : tripBlock(ship, iceCamp)
       return {
@@ -465,7 +475,7 @@ export class Operations {
         tip: survey.log || block || 'A moving echo under the ice. Read the two gauges, drill when the ice slackens and take the sub down. Bring the recording back through the shaft.',
         entries: ship.preparing ? [{ text: 'Cancel flight request', press: () => ship.cancelPass() }]
           : block ? [] : [{ text: survey.scans ? 'Return to camp' : 'Visit ice camp', dismiss: true, press: () => void flyPass(this.app, iceCamp) }],
-        actions: [{ text: 'Back to signal', press: () => this.ice = false }],
+        actions: [{ text: 'Back to signal', press: () => this.expedition = undefined }],
       }
     }
     if (this.light) {
@@ -486,8 +496,9 @@ export class Operations {
       ...radio, title: 'The Silent Freighter · Fiction',
       actions: [...radio.actions, { text: 'Evidence log', press: () => this.evidence = true },
         { text: 'The Last Light', on: ship.missions.light.active, press: () => this.light = true },
-        { text: 'Beneath Europa', on: !!ship.europa.record, press: () => this.ice = true },
-        { text: 'The Lost Expedition', on: ship.lost.finished, press: () => this.lost = true }],
+        { text: 'Beneath Europa', on: !!ship.europa.record, press: () => this.expedition = 'ice' },
+        { text: 'The Lost Expedition', on: ship.lost.finished, press: () => this.expedition = 'lost' },
+        { text: 'The Dark Side', on: !!ship.umbra.choice, press: () => this.expedition = 'dark' }],
     }
   }
 

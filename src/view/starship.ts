@@ -32,6 +32,7 @@ import type { Stage } from './stage.ts'
 import { Passage } from './wormhole.ts'
 import { Helmet } from './helmet.ts'
 import { FieldMap } from './field-map.ts'
+import type { CraterView } from './crater.ts'
 import type { JezeroView } from './jezero.ts'
 import type { EuropaView } from './europa.ts'
 import { GalleryCache } from './gallery.ts'
@@ -227,6 +228,7 @@ export class Starship {
   private readonly gallery = new GalleryCache()
   private europa?: EuropaView
   private jezero?: JezeroView
+  private crater?: CraterView
   readonly chart = new Chart()
   readonly globe: Globe
   readonly fieldMap: FieldMap
@@ -303,6 +305,14 @@ export class Starship {
     this.root.add(this.cabin, this.ship, this.nav, this.course, this.nose, this.jump)
   }
 
+  async prepareCrater() {
+    const [{ CraterView }] = await Promise.all([
+      import('./crater.ts'),
+      prepareFieldSounds().catch(() => console.warn('Lunar instrument sound unavailable.')),
+    ])
+    this.crater ??= new CraterView()
+  }
+
   async prepareJezero() {
     const [{ JezeroView }] = await Promise.all([
       import('./jezero.ts'),
@@ -323,12 +333,14 @@ export class Starship {
     this.gallery.clear()
     this.europa?.clear()
     this.jezero?.clear()
+    this.crater?.clear()
   }
 
   board(pilot: Ship) {
     this.gallery.clear()
     this.europa?.clear()
     this.jezero?.clear()
+    this.crater?.clear()
     void this.audio.start()
     pilot.weapons.onSurvivalEnd = run => records[run.mode]?.finish(run)
     this.guide.stop()
@@ -366,6 +378,7 @@ export class Starship {
     const interior = pilot.walker?.gallery
     this.europa?.show(stage, root, pilot.walker?.dive, pilot.suit.lamp, pilot.approachingCamp)
     this.jezero?.show(stage, root, pilot)
+    this.crater?.show(stage, root, pilot)
     this.gallery.show(root, interior && 'plan' in interior ? interior : undefined, pilot.walker?.entrance, pilot.suit.lamp, pilot.paused ? 0 : dt)
     ship.visible = pilot.external || !!pilot.walker
     this.cabin.visible = !ship.visible

@@ -400,7 +400,7 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
         windward.disconnect()
       },
       update(ship: Ship, headset: Headset, t: number, volume: number) {
-        const walker = ship.walker!, { rift } = walker
+        const walker = ship.walker!, { rift, polar } = walker
         const storm = weathered(ship) ? ship.lost.dust : 0, blow = gust(ship.lost.time)
         const outside = weathered(ship) ? volume * (ship.driving ? .75 : 1) : 0
         wind(t, outside * (.03 + .24 * storm * blow), .66 + .4 * blow)
@@ -412,10 +412,13 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
           windAt(walker.up, position).applyQuaternion(walker.ground.host.spin).applyQuaternion(direction.invert())
           smooth(windward.pan, -.5 * position.x, t)
         }
-        cave(t, rift ? volume * .1 : 0, .8)
+        cave(t, rift ? volume * .1 : polar?.inside ? volume * .055 : 0, .8)
         drone(t, rift?.drone ? volume * .11 : 0, rift?.drone ? 1 + .035 * Math.sin(t * 1.9) + .02 * Math.sin(t * 5.3) : .5)
-        if (rift && scans !== undefined && rift.scans > scans) play(buffer, ctx.destination, 9, .9, volume * .3)
-        scans = rift?.scans
+        const next = polar?.pulse ?? rift?.scans
+        if (scans !== undefined && next !== undefined && next > scans) {
+          play(buffer, ctx.destination, 9, .9, volume * .3).playbackRate.value = polar ? .7 + polar.dial * .15 : 1
+        }
+        scans = next
       },
     }
   }
@@ -550,7 +553,7 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
     lasers = w.lasers
     hits = w.hits
     explosions = w.explosions
-    if (fieldBuffer && (weathered(ship) || ship.walker?.rift)) {
+    if (fieldBuffer && (weathered(ship) || ship.walker?.rift || ship.walker?.polar)) {
       if (!outing) {
         smooth(main.gain, 0, t)
         outing = fieldwork(fieldBuffer)
@@ -710,7 +713,7 @@ export class BridgeAudio {
   update(ship: Ship, headset: Headset) {
     if (!this.context) return
     const { walker } = ship
-    const audible = !walker || walker.dive || !walker.map && (ship.driving || fieldBuffer && (walker.rift || weathered(ship)))
+    const audible = !walker || walker.dive || !walker.map && (ship.driving || fieldBuffer && (walker.rift || walker.polar || weathered(ship)))
     this.silence(!audible || !!ship.planner || ship.paused ||
       ship.holdingBattle(headset.on) || (headset.on ? !headset.visible : document.hidden))
     if (!this.quiet) this.mix?.update(ship, headset, this.volume, this.computer)

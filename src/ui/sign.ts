@@ -123,6 +123,10 @@ export function sign(app: App) {
         sticks ? 'In the sub, tilt the right stick up or down for depth. Click for the second action.' : 'Use the wrist menu for ballast and sonar.',
         sticks ? 'B or Y recalls the sub without its recording. On the ice it boards the ship.' : 'Use Recall sub or Board ship to leave.',
       ]
+      else if (app.ship?.walker?.polar) text = sticks ? [
+        'Walk with the left stick and turn with the right. Follow the marked survey arcs and set each geophone with the right trigger.',
+        'Click the right stick for the second action. Click the left for light. B or Y to return.',
+      ] : ['Use controllers to move. Pinch empty space to use the wrist menu for the instruments, light and return.']
       else if (app.ship?.walker?.rift?.drone) text = [
         'Left stick to fly. Right stick to turn and change altitude. Scan amber relays with the right trigger.',
         'B or Y recalls the scout. Launch again at the cave to resume.',

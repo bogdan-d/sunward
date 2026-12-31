@@ -395,6 +395,14 @@ At the helm (`J`), choose **Ops → Signal → The Lost Expedition → Follow cr
 - Fly the scout with WASD, drag or use the arrow keys to turn, and use E and Q to rise and lower. On touch, drag to steer and use **Ahead**, **Rise** and **Lower**. In VR, fly with the left stick and turn and change altitude with the right. Approach a relay and scan it.
 - B or Esc, B or Y in VR, or the on-screen return button recalls the scout or brings you outside. Board Asteria to save progress at the helm. Reopen the adventure under **Signal** to continue or review your findings.
 
+### The Dark Side
+
+At the helm (`J`), choose **Ops → Signal → The Dark Side → Visit crater**. This adventure takes place in a fictional pocket of permanent shadow near the Moon’s south pole. The terrain above the landing site uses the lunar map. The basin, instruments and signal model are illustrative. Look north for Earth when it clears the rim.
+
+- Walk into each amber arc and **Set geophone**. The map faces north. Each coloured circle shows a distance inferred from the pulse delay in an ideal uniform layer. Follow their intersection.
+- Enter, a tap or the right trigger uses the main action. Space, the second on-screen button or a right stick click uses the alternate action. Match the shape and timing of each trace to the white reference.
+- B or Esc, B or Y in VR, or the return button brings you back outside and then aboard. Save at the helm to keep your instruments and findings. Reopen **The Dark Side** to return.
+
 ### Beneath Europa
 
 Take the helm with `J` and choose **Ops → Signal → Beneath Europa → Visit ice camp**. This optional adventure imagines a research site on Europa. The ice movement, drilling time, ocean, sonar delay and discoveries are fictional. Depth is measured in metres below the ice. The local controls work in real time at any flight rate.

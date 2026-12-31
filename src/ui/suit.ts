@@ -95,14 +95,14 @@ export function suitControls(app: App) {
     if (rise.hidden === !!walker.flying) rise.hidden = dive.hidden = !walker.flying
     const down = sub ? 'Dive' : 'Lower'
     if (dive.textContent !== down) dive.textContent = down
-    const alternate = walker.dive?.alternate ?? ''
+    const alternate = walker.alternate
     if (other.hidden === !!alternate) other.hidden = !alternate
     if (other.textContent !== alternate) other.textContent = alternate
     if (inspect.disabled !== paused) inspect.disabled = other.disabled = rise.disabled = dive.disabled = paused
     const prompt = walker.action
     if (inspect.textContent !== prompt) inspect.textContent = prompt
     if (inspect.hidden === !!prompt) inspect.hidden = !prompt
-    const report = walker.note || gallery?.status || ''
+    const report = (walker.note || gallery?.status || '') + (walker.polar?.matching && alternate && !FINGERS ? ' · Space cycles' : '')
     if (reading.textContent !== report) reading.textContent = report
     if (field.hidden === !!(prompt || report)) field.hidden = !prompt && !report
     const back = walker.returnLabel

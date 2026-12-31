@@ -6,6 +6,7 @@ import { initialTemperature } from '../sim/thermal.ts'
 import { Board } from '../ui/board.ts'
 import { distance, FINGERS } from '../ui/dom.ts'
 import { centre, targets, type Rift } from '../sim/rift.ts'
+import { seismic } from './seismic.ts'
 import { sonar } from './sonar.ts'
 import { compass } from './compass.ts'
 import type { Headset } from './headset.ts'
@@ -146,8 +147,8 @@ export class Helmet {
     const { root, rim, motion, environment } = this, { walker, suit } = ship
     const power = walker?.magnification ?? 1, scope = power > 1
     const rover = walker?.vehicle
-    const dive = walker?.dive
-    root.visible = !!walker && (suit.visor || scope || !!rover || !!walker.rift || !!dive) && !walker.map
+    const dive = walker?.dive, polar = walker?.polar
+    root.visible = !!walker && (suit.visor || scope || !!rover || !!polar || !!walker.rift || !!dive) && !walker.map
     if (!walker || !root.visible) { this.elapsed = 1; return }
     const vr = headset.on
     if (vr) {
@@ -162,7 +163,7 @@ export class Helmet {
     root.scale.set(1 / power, 1 / power, 1)
     rim.visible = !scope && !rover && !walker.flying && suit.visor
     const dial = this.scope.mesh
-    dial.visible = !!walker.rift?.drone || !!dive?.submerged && !dive.inTransit
+    dial.visible = !!polar || !!walker.rift?.drone || !!dive?.submerged && !dive.inTransit
     if (dial.visible) {
       const span = vr ? depth * .68 : half * Math.min(aspect * 1.63, Math.max(.83, 520 / innerHeight))
       dial.scale.setScalar(span)
@@ -215,13 +216,14 @@ export class Helmet {
     this.elapsed += dt
     if (this.elapsed < 0.12) return
     this.elapsed = 0
+    if (polar) seismic(this.scope, polar)
     if (walker.rift?.drone) scout(this.scope, walker.rift, root.quaternion)
     if (dive?.submerged && !dive.inTransit) sonar(this.scope, dive, dive.heading(root.quaternion))
     if (field) {
       const hands = headset.hands.some(h => h.source.hand)
       const first = walker.action ? (hands ? 'Menu · ' : 'Right trigger · ') + walker.action
         : dive ? dive.submerged ? 'Submarine · Europa' : 'Ice station · Europa' : walker.gallery?.status ?? 'The Lost Expedition'
-      const note = dive ? dive.report(headset.orientation) + (dive.alternate && !hands ? ' · Stick click · ' + dive.alternate : '')
+      const note = polar || dive ? (polar?.note ?? dive!.report(headset.orientation)) + (walker.alternate && !hands ? ' · Stick click · ' + walker.alternate : '')
         : walker.rift?.report(headset.orientation) || walker.note || (walker.gallery ? hands ? 'Menu · Return outside' : 'B / Y to return outside'
         : hands ? 'Pinch empty space to open the menu' : 'Or use the wrist menu')
       this.tape.write(first + note, ink => {

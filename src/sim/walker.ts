@@ -1,6 +1,7 @@
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three'
 import { datum, groundKind } from './elevation.ts'
 import { fieldClear, fieldSites, slidePast, reach, type FieldSite } from './expeditions.ts'
+import type { Umbra } from './umbra.ts'
 import type { Europa } from './europa.ts'
 import { Rift, type LostExpedition } from './rift.ts'
 import { Gallery } from './gallery.ts'
@@ -33,11 +34,16 @@ export class Walker {
   map?: SurfaceMap
   vehicle?: Rover
   magnification = 1
-  gallery?: Gallery | Europa | Rift
+  gallery?: Gallery | Europa | Rift | Umbra
+  get polar() { return this.gallery?.kind === 'umbra' ? this.gallery : undefined }
+  get alternate() { return this.dive?.alternate || this.polar?.alternate || '' }
   get rift() { return this.gallery?.kind === 'rift' ? this.gallery : undefined }
   get flying() { return this.dive?.submerged || this.rift?.drone }
   get dive() { return this.gallery?.kind === 'europa' ? this.gallery : undefined }
-  get returnLabel() { return this.rift?.drone ? 'Recall scout' : this.dive?.submerged ? 'Recall sub' : this.gallery && !this.dive ? 'Return outside' : 'Board ship' }
+  get returnLabel() {
+    if (this.polar) return this.polar.inside ? 'Return outside' : 'Board ship'
+    return this.rift?.drone ? 'Recall scout' : this.dive?.submerged ? 'Recall sub' : this.gallery && !this.dive ? 'Return outside' : 'Board ship'
+  }
   private readonly sites: readonly FieldSite[]
   private inspected?: FieldSite
 

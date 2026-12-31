@@ -259,7 +259,7 @@ export function panel(app: App, saves: FlightSaves) {
         const dive = walker.dive
         column(right, half, walker.gallery ? [
           fieldAction,
-          dive?.alternate ? { text: dive.alternate, press: () => { ship.interact(true); board.mesh.visible = false } } : null,
+          walker.alternate ? { text: walker.alternate, press: () => { ship.interact(true); board.mesh.visible = false } } : null,
           ...(walker.rift?.drone && !ship.paused ? [
             { text: 'Rise 1 m', press: () => walker.rift?.lift(1) },
             { text: 'Lower 1 m', press: () => walker.rift?.lift(-1) },

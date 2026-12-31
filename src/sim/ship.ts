@@ -1,8 +1,9 @@
 import { Euler, MathUtils, Matrix4, Quaternion, Vector3 } from 'three'
 import type { BodyId } from '../data/bodies.ts'
+import { Umbra } from './umbra.ts'
 import { LostExpedition } from './rift.ts'
 import { Europa } from './europa.ts'
-import { landTrip, tripBlock, type Trip } from './expeditions.ts'
+import { landTrip, polar, tripBlock, type Trip } from './expeditions.ts'
 import { FlightLab } from './flightlab.ts'
 import { isHole } from './experiment.ts'
 import { landable, type Heights } from './elevation.ts'
@@ -124,6 +125,7 @@ export class Ship {
   readonly finds = new Set<string>()
   europa = new Europa()
   lost = new LostExpedition()
+  umbra = new Umbra()
   private pass?: { route: Pass | Trip; heights?: Heights }
   preparing?: { route: Pass | Trip; controller: AbortController }
   cancelPass() {
@@ -275,6 +277,7 @@ export class Ship {
   get systems() { return this.mothership ? this.shuttle : this.carrier }
   get name() { return this.mothership ? 'Kestrel' : 'Asteria' }
   get hullMetres() { return this.mothership ? 2.65 : 17.5 }
+  get approachingCrater() { return this.pass?.route === polar }
   get approachingCamp() { return this.pass?.route.id === 'europa' }
   get jumpingTo() { return this.pass?.route.title ?? this.jumpPort?.name ?? this.target.body.name }
   wormhole?: Wormhole
@@ -789,6 +792,11 @@ export class Ship {
   interact(second = false) {
     const w = this.walker
     if (!w || this.paused) return
+    if (w.polar) {
+      this.stop()
+      w.polar.use(second)
+      return w.walk(this, 0)
+    }
     if (!w.dive) return w.inspect()
     const before = w.dive.submerged
     w.dive.use(second)
@@ -808,7 +816,13 @@ export class Ship {
       ground.walker.walk(this, 0)
       return
     }
-    if (ground.walker?.gallery && !ground.walker.dive) {
+    if (ground.walker?.polar?.inside) {
+      this.stop()
+      ground.walker.polar.leave()
+      ground.walker.walk(this, 0)
+      return
+    }
+    if (ground.walker?.gallery && !ground.walker.dive && !ground.walker.polar) {
       this.stop()
       ground.walker.leave()
       return
@@ -885,8 +899,8 @@ export class Ship {
       }
       this.walk(0)
       if (!this.walker) this.lost.active = false
-      if (this.walker && this.pass.route.id === 'europa') {
-        this.walker.gallery = this.europa.camp()
+      if (this.walker && (this.pass.route.id === 'europa' || this.pass.route === polar)) {
+        this.walker.gallery = this.pass.route === polar ? this.umbra.visit() : this.europa.camp()
         this.walker.walk(this, 0)
         this.suit.lamp = true
       } else this.walker?.face(this.walker.expeditionGoal?.local ?? this.pass.route.site.local)
@@ -939,6 +953,7 @@ export class Ship {
     this.finds.clear()
     this.europa = new Europa()
     this.lost = new LostExpedition()
+    this.umbra = new Umbra()
     this.missions = new Missions()
     this.moored = undefined
     this.planning = undefined

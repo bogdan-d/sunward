@@ -400,6 +400,11 @@ export function keyboard(app: App, hooks: KeyHooks) {
       else if (ship.driving && key === 'v') ship.roverView()
       else if (ship.driving && key === 'c') ship.driving.centerView()
       else if (ship.driving && key === 'r') { held.clear(); ship.recoverRover() }
+      else if (ship.walker?.polar && (key === 'enter' || key === ' ')) {
+        if (ship.paused) return e.preventDefault()
+        held.clear()
+        ship.interact(key === ' ')
+      }
       else if (ship.walker?.dive && (key === 'enter' || key === ' ')) {
         if (!ship.walker.dive.submerged || ship.walker.dive.dock) { held.clear(); ship.stop() }
         ship.interact(key === ' ')

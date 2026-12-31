@@ -1,6 +1,6 @@
 # Sunward adventure plan
 
-**Phases 13, 14A, 14B, 14D, 14E, 16A and 16B are playable.** Tick each item here when it works in the game. The [project checklist](../FOLLOWUP.md) tracks the other work.
+**Phases 13, 14A, 14B, 14D, 14E, 14G, 16A and 16B are playable.** Tick each item here when it works in the game. The [project checklist](../FOLLOWUP.md) tracks the other work.
 
 The first adventure starts with a weak distress call above Saturn’s rings. A freighter is drifting with its lights flickering and a breach in its hull. Nobody answers. The pilot has to leave Asteria, board the wreck and discover why something in the cargo hold is still drawing power.
 
@@ -74,7 +74,7 @@ Build these as their locations and equipment become playable.
 - [x] **14D — [The Lost Expedition](../README.md#the-lost-expedition).** Follow rover tracks to an abandoned Martian base. Send a reconnaissance drone into a cave, then descend to recover evidence of the missing crew. Pair with 16B.
 - [x] **14E — [The Last Light](../README.md#the-last-light).** Board a station falling toward Jupiter. Restore power in time to correct its orbit or use the remaining time to evacuate. Build on 13D.
 - [ ] **14F — The Visitor.** Track an interstellar object on an unusual trajectory, match its rotation, anchor to its surface and retrieve a sample for analysis aboard Asteria.
-- [ ] **14G — The Dark Side.** Search a permanently shadowed lunar crater by headlight. Place instruments around an artificial structure and use their readings to investigate it. Pair with 16B.
+- [x] **14G — [The Dark Side](../README.md#the-dark-side).** Search a permanently shadowed lunar crater by headlight. Place instruments around an artificial structure and use their readings to investigate it. Pair with 16B.
 - [ ] **14H — The Other Side.** Discover a second wormhole, enter an unfamiliar system and piece together the history of an ancient civilization from its ruins. Pair with Phase 17 and keep the [Earth–Saturn route](../README.md#wormhole-travel) available.
 
 ## Phase 15 — A living, persistent solar system

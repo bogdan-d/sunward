@@ -74,6 +74,7 @@ export function saveFlight(ship: Ship) {
     contact: ship.contact?.name, port: docking?.target.name, moored: ship.moored?.name,
     survey: { log: [...ship.survey.log.values()], exposure: ship.survey.active ? ship.survey.progress : undefined },
     missions: ship.missions.save(), lastLight: ship.missions.light.snapshot(), europa: ship.europa.snapshot(), lost: ship.lost.snapshot(),
+    umbra: ship.umbra.snapshot(),
     adventure: { signal: ship.missions.signal.save(), story: ship.missions.story.save() },
     command: ship.autopilot?.command, docking: docking?.mode,
     burn: burn && { delay: burn.delay, remaining: burn.remaining.toArray(), acceleration: burn.acceleration },
@@ -207,6 +208,7 @@ export function resumeFlight(world: World, file: ReturnType<typeof readFlight>, 
       position(ship.mothership, d.mother)
     }
     ship.target = at(d.target)
+    if (d.umbra !== undefined) check(ship.umbra.load(d.umbra))
     if (d.lost !== undefined) check(ship.lost.load(d.lost))
     if (d.europa !== undefined) check(ship.europa.load(d.europa))
     if (d.lastLight !== undefined) {
