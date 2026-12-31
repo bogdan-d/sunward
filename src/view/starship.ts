@@ -326,7 +326,6 @@ export class Starship {
       mesh.material.transparent = false
       mesh.material.depthTest = mesh.material.depthWrite = true
     }
-    mesh.rotation.x = 0.37
     this.jets.renderOrder = 22
     this.nav.renderOrder = this.course.renderOrder = this.nose.renderOrder = 25
     this.beacon.material.uniforms.pin!.value = true
@@ -334,8 +333,8 @@ export class Starship {
     this.beacon.renderOrder = 26
     this.nose.position.z = -5
     this.decks = decks(renderer, this.helm.material)
-    this.cabin.add(this.helm, mesh, this.arms.root, this.decks.root)
-    this.root.add(this.cabin, this.ship, this.nav, this.beacon, this.course, this.nose, this.jump)
+    this.cabin.add(this.helm, this.arms.root, this.decks.root)
+    this.root.add(this.cabin, mesh, this.ship, this.nav, this.beacon, this.course, this.nose, this.jump)
   }
 
   async prepareCrater() {
@@ -428,7 +427,9 @@ export class Starship {
     ship.visible = pilot.external || !!pilot.walker
     this.cabin.visible = !ship.visible
     const visitor = pilot.interior
-    helm.visible = panel.mesh.visible = !ship.visible && (!visitor || visitor.deck === 'Bridge' && (visitor.position.z < DOOR || visitor.door > 0))
+    helm.visible = !ship.visible && (!visitor || visitor.deck === 'Bridge' && (visitor.position.z < DOOR || visitor.door > 0))
+    // From behind the ship a headset has the instruments at its feet, clear of the view ahead. In combat the gunsight's take their place.
+    panel.mesh.visible = helm.visible || !!pilot.chase && !pilot.weapons.selected
     if (pilot.interior) this.cabin.position.copy(pilot.interior.position).negate()
     else this.cabin.position.setScalar(0)
     if (this.cabin.visible) this.decks.update(visitor, this.time)
@@ -708,18 +709,21 @@ export class Starship {
       ? Math.max(pilot.weapons.vibration, Math.min(1, 0.75 * power + 0.55 * air + (this.gear > 0 && this.gear < 1 ? 0.19 : 0))) : 0
     const vibration = this.rumble * (Math.sin(this.time * 87) * 0.0014 + Math.sin(this.time * 43) * 0.00072)
     helm.position.y = vibration
-    panel.mesh.position.set(0, -0.529 + vibration, -0.989)
+    if (pilot.chase) panel.mesh.position.set(0, -0.72, -0.94)
+    else panel.mesh.position.set(0, -0.529 + vibration, -0.989).add(this.cabin.position)
+    panel.mesh.rotation.x = pilot.chase ? -0.6 : 0.37
     const compact = !vr && !pilot.interior && aspect < 1.52
     const map = panel.mesh.material.map!
     map.offset.x = compact ? 0.21 : 0
     map.repeat.x = 1 - map.offset.x * 2
-    panel.mesh.scale.x = compact ? 0.61 * width : 1
+    panel.mesh.scale.setScalar(pilot.chase ? 0.5 : 1)
+    if (compact) panel.mesh.scale.x = 0.61 * width
     const { display } = this
     const ratio = vr ? 1 : Math.min(1, aspect / 1.6)
     const portrait = !vr && aspect < 0.78
     const size = portrait ? Math.min(1, aspect * 1.65) : ratio
     const transit = pilot.wormhole?.active
-    display.mesh.visible = !transit && !pilot.interior && !pilot.planner && pilot.instruments && helm.visible && !(portrait && (pilot.chart || pilot.weapons.selected))
+    display.mesh.visible = !transit && !pilot.interior && !pilot.planner && (helm.visible ? pilot.instruments : !!pilot.chase && !!pilot.docking?.manual) && !(portrait && (pilot.chart || pilot.weapons.selected))
     display.mesh.scale.setScalar(size)
     display.mesh.rotation.y = portrait ? 0 : 0.38
     display.mesh.position.set(portrait ? 0 : -0.716 * ratio, -0.024, -0.984)
@@ -751,7 +755,7 @@ export class Starship {
     this.elapsed += dt
     if (this.elapsed >= 0.12 || chart.tactical && this.lastHit !== pilot.weapons.hits) {
       this.lastHit = pilot.weapons.hits
-      if (helm.visible) instruments(panel, pilot, power)
+      if (panel.mesh.visible) instruments(panel, pilot, power)
       if (chart.root.visible) chart.update(pilot)
       if (systems.mesh.visible) engineering(systems, pilot, power, level, chart.hover, radar?.elevation)
       if (display.mesh.visible) drawNavigation(display, pilot)

@@ -85,7 +85,7 @@ export class FlightGuide {
       : ship.moored ? 'Undock in Ops to continue.' : ship.systems.offline ? ship.systems.status
       : ship.inspecting ? 'Leave hull inspection to fly.'
       : device === 'touch' && ship.external && this.lesson === 'First flight' ? 'Switch to Cockpit to steer by dragging.'
-      : device === 'hand' && (!ship.controls || ship.external) ? 'Use cockpit view and enable armrest controls in Seat.'
+      : device === 'hand' && !ship.controls && !ship.external ? 'Use chase view, or enable armrest controls in Seat.'
       : ship.drive.active && !ship.autopilot ? 'Drop warp to continue.' : ''
     if (blocked) {
       if (ship.jumpTime) this.startPose.copy(ship.attitude)
@@ -101,6 +101,7 @@ export class FlightGuide {
     }
     const keys = this.inputs, reversed = keys.settings.swapSticks
     const physical = vr && ship.controls && !ship.external
+    const pointing = vr && ship.external
     const choose = device === 'keyboard' ? 'Press [ or ]' : device === 'touch' ? 'Use the target list'
       : physical ? 'Tap a target arrow on the console' : 'Use Next target in Flight'
     const manual = physical ? 'Tap Cut on the console.' : 'Choose Take control in Autopilot.'
@@ -117,7 +118,8 @@ export class FlightGuide {
       switch (this.index) {
         case 0:
           this.cue = 'Joystick'
-          this.text = device === 'hand' ? 'Pinch the right joystick and move it sideways.'
+          this.text = pointing ? (device === 'hand' ? 'Pinch and hold' : 'Hold a trigger') + ', then point where you want to fly.'
+            : device === 'hand' ? 'Pinch the right joystick and move it sideways.'
             : device === 'controller' ? 'Turn with the ' + (reversed ? 'left' : 'right') + ' stick' + (physical ? ' or grab the joystick.' : '.')
             : device === 'touch' ? 'Drag the sky to turn the ship a few degrees.'
             : ship.manualArcade ? 'Click the sky and move your mouse to steer. Esc releases the mouse.'
@@ -127,6 +129,7 @@ export class FlightGuide {
         case 1:
           this.cue = 'Throttle'
           this.text = !ship.manualArcade && !ship.power ? 'Raise engine power in Helm.'
+            : pointing ? (device === 'hand' ? 'Pinch and hold' : 'Hold a trigger') + ', and point straight ahead.'
             : device === 'hand' ? 'Pinch the left throttle and push it forward.'
             : device === 'controller' ? 'Push the ' + (reversed ? 'right' : 'left') + ' stick forward.'
             : 'Hold ' + (device === 'touch' ? 'Thrust' : keys.label('w')) + ' for a short forward burn.'
@@ -142,7 +145,8 @@ export class FlightGuide {
         case 3:
           this.cue = 'Brake'
           this.text = 'Hold ' + brake + ' briefly to slow down.'
-          done = ship.brake
+          // a hand that points has only to let go
+          done = ship.brake || pointing && device === 'hand'
           break
         case 4:
           this.text = ship.manualArcade ? 'Release the brake to fly again.' : 'Release the brake to coast again.'
@@ -214,7 +218,7 @@ export class FlightGuide {
       : 'Steer between the ice. Ops → Signal → Echoes of Saturn offers guidance.'
     if (ship.landed) return 'Walk outside or lift off to hover.'
     if (ship.hovering) return device === 'keyboard' ? 'Use ' + this.inputs.label('q') + ' and ' + this.inputs.label('e') + ' to descend or rise.'
-      : device === 'controller' ? 'Use the triggers to descend or rise.' : device === 'hand' ? 'Move the throttle vertically to descend or rise.' : 'Release thrust to hold your hover.'
+      : device !== 'touch' && ship.external ? 'Point up or down to rise or descend.' : device === 'controller' ? 'Use the triggers to descend or rise.' : device === 'hand' ? 'Move the throttle vertically to descend or rise.' : 'Release thrust to hold your hover.'
     if (ship.autopilot?.command === 'Land') return 'Leave the controls free for automatic descent.'
     if (ship.autopilot?.command === 'Lift off') return 'The ship will settle into a hover.'
     if (ship.autopilot) return 'Steer or brake to take back manual control.'

@@ -154,7 +154,9 @@ export function sign(app: App) {
         sticks ? 'A or X toggles the menu. B or Y returns to the bridge.' : 'Choose Board ship to return to the bridge.',
       ]
       else if (app.ship?.weapons.selected) text = [
-        sticks ? 'X opens the menu. Right trigger fires along the bow. B switches weapons. Hold A to rise and left trigger to descend.'
+        app.ship.chase ? sticks ? 'X opens the menu. Hold the left trigger to fly where you point. Right trigger fires along the bow. B switches weapons.'
+          : 'Pinch and hold with your left hand to fly where you point. Pinch empty space with your right hand to fire.'
+          : sticks ? 'X opens the menu. Right trigger fires along the bow. B switches weapons. Hold A to rise and left trigger to descend.'
           : 'Pinch empty space with your right hand to fire. Pinch with your left to show or hide the menu.',
         'Use Ops → Combat to lock a target or safe weapons. Green brackets guide torpedoes. Lead lasers with the cyan diamond.',
         ...(sticks ? ['In training, click the movement stick for the next target.' + (app.ship.manualArcade ? ' Click the steering stick to face it.' : '')] : []),
@@ -163,6 +165,16 @@ export function sign(app: App) {
       ]
       else if (guide?.lesson) text = [
         guide.heading, guide.text, 'Hide the menu to use the cockpit controls. Choose Seat to skip a step, end a lesson or start a new one.',
+      ]
+      else if (app.ship?.chase && !app.ship.inspecting) text = [
+        sticks ? 'Hold a trigger and point where you want to fly. Let go to ' + (app.ship.manualArcade ? 'stop.' : 'coast.') + ' Press lightly to fly slowly.'
+          : 'Pinch and hold, then point where you want to fly. Let go to ' + (app.ship.manualArcade ? 'stop.' : 'coast.'),
+        ...(sticks ? [
+          app.stage.vessel!.inputs.settings.swapSticks ? 'Or move with the right stick and turn with the left.' : 'Or move with the left stick and turn with the right.',
+          'Right grip boosts. Left grip brakes. A or X shows or hides this menu.',
+          'Y switches between chase and cockpit view. B exits the ship.',
+        ] : ['A quick pinch in empty space shows or hides this menu.', 'Choose Cockpit view in Flight to sit on the bridge.']),
+        'To travel far, pick a target in the menu and choose Jump to target.',
       ]
       else if (app.ship && (!sticks || app.ship.controls && app.ship.chartClose)) text = [
         'Pinch or hold a trigger on the throttle or joystick, then move your hand. Release to ' + (app.ship.manualArcade ? 'slow down.' : 'coast.'),
@@ -175,14 +187,14 @@ export function sign(app: App) {
         app.stage.vessel!.inputs.settings.swapSticks ? 'Right stick moves. Left steers.' : 'Left stick moves. Right steers.',
         'Click the steering stick to face the target. Right trigger to rise, left to descend.',
         'Right grip boosts. Release to slow down or squeeze the left grip to stop.',
-        'Helm adjusts speed and levels the horizon. Seat has snap turns and comfort settings. B or Y exits.',
+        'Y switches to chase view. Helm adjusts speed and levels the horizon. Seat has snap turns and comfort settings. B exits.',
       ]
       else if (app.ship) text = [
         app.ship.inspecting ? 'Use the steering stick to orbit and the thrust stick to zoom. Select Inspect hull again to fly.' : 'Use controllers for manual flight. Look freely around the bridge.',
         app.stage.vessel!.inputs.settings.swapSticks ? 'Right stick to thrust and strafe. Left stick to steer. Click and tilt it sideways to roll.' : 'Left stick to thrust and strafe. Right stick to steer. Click and tilt it sideways to roll.',
         app.ship.rockets ? 'Right grip for full thrust. Left grip to brake. Watch your fuel and use Plan burn for transfers.' : 'Right grip to boost. Left grip to brake. Click the thrust stick for warp and tilt to change speed.',
         'A or X hides the menu. With it hidden, left trigger lowers the ship and right raises it.',
-        'Hold a trigger on a lever to grab it. Seat has lessons and comfort settings. B or Y exits the ship.',
+        'Hold a trigger on a lever to grab it. Seat has lessons and comfort settings. Y switches the view. B exits the ship.',
       ]
       else if (app.roaming) text = [
         ...(sticks

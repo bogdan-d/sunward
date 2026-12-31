@@ -392,7 +392,7 @@ export class Stage {
     const seat = encounter ? 'survey' : ship?.driving ? ship.driving.chase ? 'chase' : 'driver'
       : ship?.walker?.polar?.inside ? 'vault' : ship?.walker?.scout || ship?.walker?.rift?.drone ? 'scout'
       : ship?.walker?.lake ? 'lake' + ship.walker.lake.launches
-      : ship?.walker?.dive?.submerged ? 'sub' : ship?.walker?.gallery ? 'gallery' : ship?.walker ? 'suit' : ship?.interior ? 'aboard' : ''
+      : ship?.walker?.dive?.submerged ? 'sub' : ship?.walker?.gallery ? 'gallery' : ship?.walker ? 'suit' : ship?.interior ? 'aboard' : ship?.external ? 'outside' + (ship.chase?.cuts ?? '') : ''
     const cut = !!ship !== !!this.vessel?.root.visible || (!ship && rig.flying) || rig.recalled || seat !== this.seat || !!encounter?.cut
     rig.recalled = false
     this.seat = seat

@@ -537,7 +537,7 @@ Take the helm of Asteria with `J`. Open **Ops → Science → Field trips**. Cho
 - **Apollo 11**, **Apollo 12** and **Apollo 15** have modeled descent stages at [NASA’s landing coordinates](https://nssdc.gsfc.nasa.gov/planetary/lunar/lunar_artifact_impacts.html). Start at Apollo 12 to retrace the walk to [Surveyor 3](https://science.nasa.gov/svs/the-apollo-12-landing-site/). The models and small-scale relief are illustrative.
 - **Marius Hills** starts by an abandoned probe. Explore a fictional lava tube inspired by the [possible skylight](https://science.nasa.gov/photojournal/marius-hills-pit-lava-tube-skylight/).
 - **Jezero tracks** starts by a stranded rover. Follow its wheel prints across Mars. The colony and cave are fictional.
-- **Valles Marineris** starts in the cockpit, 550 m above the canyon floor. In Arcade at 1×, fly west for 36 km with the nose above the **West landing** marker. Dust banks can hide the walls. Release thrust to brake. Choose **Land** to descend. This route also appears in **Systems → Weather flights** and sets Mars dust to Storm.
+- **Valles Marineris** starts in the cockpit, or in your chosen view in a headset, 550 m above the canyon floor. In Arcade at 1×, fly west for 36 km with the nose above the **West landing** marker. Dust banks can hide the walls. Release thrust to brake. Choose **Land** to descend. This route also appears in **Systems → Weather flights** and sets Mars dust to Storm.
 
 On foot, follow the amber arrow to a nearby unvisited site. A selected map marker takes precedence. Approach on foot and choose the action shown, press `Enter` or use the right trigger with the VR menu closed. Search for amber lights indoors. Choose **Return outside** or press `B`, `Esc` or a controller’s B or Y to leave. Board the ship and save from the helm to keep your discoveries.
 
@@ -840,11 +840,15 @@ The menu floats above your left controller or wrist. Move your left hand to posi
 
 **View → Names** switches the planet names in the whole-system view on and off. The sign to your right tells you about the world in view.
 
-Choose **View → Pilot ship** to sit on Asteria's bridge. The menu folds away so you can look down at the controls. Open it again with **Menu** on the right armrest, A or X, or by pinching empty space. The left panel also switches cameras and changes flight time. In **Chase camera**, enable **Inspect hull** and use the right stick to orbit and the left to zoom. Select **Inspect hull** again to return to the flight controls.
+Choose **View → Pilot ship** to fly Asteria. You start in chase view, behind the ship. Hold either trigger and point where you want to go. The ship turns and flies there, faster the further you squeeze. Let go to stop, or to coast in Orbital. With tracked hands, pinch and hold instead. A quick pinch in empty space opens or hides the menu. The view keeps its horizon level, turns gently after the ship and lines up with the ground near a world. The right grip boosts, the left grip brakes and both thumbsticks work as in the table below.
+
+Press Y to switch between chase and cockpit view, or use the first button on the **Flight** menu. The headset remembers your choice. In chase view, enable **Inspect hull** and use the right stick to orbit and the left to zoom. Select **Inspect hull** again to return to the flight controls.
+
+In cockpit view the menu folds away so you can look down at the controls. Open it again with **Menu** on the right armrest, A or X, or by pinching empty space.
 
 In **Arcade**, the sticks fly the ship relative to its nose. You can look around without changing course. Small stick movements make fine corrections. The right grip eases into boost, with no sudden dodge or camera zoom. Release to slow down. Open **Helm** for flight speed and **Level horizon**, or switch off **Arcade flight** for orbital controls. Close the menu to resume steering.
 
-Hold a trigger while pointing at a lever, squeeze a grip beside it or pinch with a tracked hand. A cyan dot marks a control, amber means held. You can fly with both hands. Release either lever to center it. Opening the menu releases both.
+On the bridge you can also use the levers. Hold a trigger while pointing at one, squeeze a grip beside it or pinch with a tracked hand. A cyan dot marks a control, amber means held. You can fly with both hands. Release either lever to center it. Opening the menu releases both.
 
 | On the bridge | How to use it |
 | --- | --- |
@@ -868,14 +872,16 @@ Under **Seat**, choose a flight lesson. Look above the windshield for the curren
 | Face target in Arcade | Click the right stick |
 | Roll in Orbital | Click and hold the right stick while tilting it sideways |
 | Boost / brake | Right grip / left grip |
-| Descend / rise | Left / right trigger with the menu hidden |
-| Toggle menu / exit ship | A or X / B or Y |
+| Fly where you point, in chase view | Hold either trigger with the menu hidden |
+| Descend / rise, in the cockpit | Left / right trigger with the menu hidden |
+| Switch between chase and cockpit view | Y |
+| Toggle menu / exit ship | A or X / B |
 
-**While armed**, use X for the menu and Y to exit. Open **Ops → Combat** to select a weapon, start a drone drill or fight one to three Shrikes. With the menu hidden, aim with the ship’s nose, use the right trigger to fire, B to cycle weapons and A to rise. The left trigger still lowers the ship. During training, click the movement stick to select the next enemy. Click the steering stick in Arcade to face your opponent. The wrist menu offers target lock and tracking assist, and pauses assisted turns while open. Keep the controller clear of cockpit controls when firing. With hand tracking, pinch empty space with your right hand to fire and your left to toggle the menu. **Safe weapons** restores the usual controls.
+**While armed**, use X for the menu and Y to switch the view. Open **Ops → Combat** to select a weapon, start a drone drill or fight one to three Shrikes. With the menu hidden, aim with the ship’s nose, use the right trigger to fire, B to cycle weapons and A to rise. The left trigger still lowers the ship in the cockpit and flies it where you point in chase view. During training, click the movement stick to select the next enemy. Click the steering stick in Arcade to face your opponent. The wrist menu offers target lock and tracking assist, and pauses assisted turns while open. Keep the controller clear of cockpit controls when firing. With hand tracking, pinch empty space with your right hand to fire and your left to toggle the menu, or hold the left pinch in chase view to fly. **Safe weapons** restores the usual controls.
 
 The controller on the threatened side pulses more strongly. In a Tactical battle, a short pulse means a shield absorbed the hit. A longer, stronger pulse means the hull took damage. Turn off **Vibration** to silence those cues. To redistribute charge, point at **Balance shields** below the radar and squeeze the trigger, or press X and choose **Ops → Combat → Balance shields**. The controller’s B button still cycles weapons. **Chart in reach** brings up the planets. Put the chart back to see the radar again.
 
-In **Autopilot**, select **Land** for a round, solid world. After touchdown, choose **Walk outside**. The left stick moves relative to where you look, the right stick turns and the right grip lets you run. Click the left stick for the flashlight or the right stick to jump. The menu offers **Steady footing**, **Snap turns** and a **Motion vignette** during movement. Press B or Y to return to the bridge. **Lift off** climbs to a hover. With the menu hidden, use the left trigger to settle gently or the right to climb. Keep the controller clear of the armrest controls while using the triggers for flight.
+In **Autopilot**, select **Land** for a round, solid world. After touchdown, choose **Walk outside**. The left stick moves relative to where you look, the right stick turns and the right grip lets you run. Click the left stick for the flashlight or the right stick to jump. The menu offers **Steady footing**, **Snap turns** and a **Motion vignette** during movement. Press B or Y to return to the bridge. **Lift off** climbs to a hover. With the menu hidden, point down or up in chase view to settle or climb, or use the left and right triggers in the cockpit. Keep the controller clear of the armrest controls while using the triggers for flight.
 
 On foot, choose **Surface map** and use the trigger or a pinch to select a point. Choose **Save waypoint**, **Plant beacon** or a named destination on the left panel. With the menu hidden, the right trigger toggles binoculars. Tilt the right stick up or down to change the map scale or magnification. B or Y closes the map or binoculars first. Press it again to board. With hand tracking, choose **Binoculars**, pinch with the left hand to cycle magnification and pinch with the right to exit.
 

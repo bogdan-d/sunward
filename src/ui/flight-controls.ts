@@ -26,6 +26,8 @@ export interface Preferences {
   vibration: boolean
   sound: boolean
   sensitivity: number
+  /** Fly from behind the ship with a headset on. */
+  chase: boolean
 }
 
 /** One device profile shared by the cockpit, the VR board and the keyboard. */
@@ -35,7 +37,7 @@ export class FlightControls {
   saved = true
 
   constructor(vibration: boolean) {
-    this.settings = { arcade: true, speed: 1, inverted: false, swapSticks: false, tips: true, vibration, sound: true, sensitivity: 1 }
+    this.settings = { arcade: true, speed: 1, inverted: false, swapSticks: false, tips: true, vibration, sound: true, sensitivity: 1, chase: true }
     try {
       const raw = localStorage.getItem(storage)
       if (!raw) return
@@ -43,7 +45,7 @@ export class FlightControls {
       if (keys && axisKeys.every(k => typeof keys[k] === 'string' && available(keys[k])) &&
           new Set(axisKeys.map(k => keys[k])).size === axisKeys.length)
         for (const k of axisKeys) this.keys[k] = keys[k]
-      for (const k of ['arcade', 'inverted', 'swapSticks', 'tips', 'vibration', 'sound'] as const)
+      for (const k of ['arcade', 'inverted', 'swapSticks', 'tips', 'vibration', 'sound', 'chase'] as const)
         if (typeof settings?.[k] === 'boolean') this.settings[k] = settings[k]
       if (speeds.includes(settings?.speed)) this.settings.speed = settings.speed
       if (Number.isFinite(settings?.sensitivity) && settings.sensitivity >= 0.25 && settings.sensitivity <= 2)
@@ -67,6 +69,16 @@ export class FlightControls {
     if (ship.arcade.enabled === arcade) return
     ship.setArcade(arcade)
     this.adjust({ arcade })
+  }
+
+  /** Take a seat with a headset on, in the view chosen last. */
+  seat(ship: Ship) {
+    ship.external = ship.prefersChase = this.settings.chase
+  }
+
+  switchView(ship: Ship) {
+    this.adjust({ chase: !ship.external })
+    this.seat(ship)
   }
 
   pace(ship: Ship, direction: number) {

@@ -130,7 +130,7 @@ export function startPass(ship: Ship, pass: Pass, heights?: Heights) {
   const path = new Vector3().crossVectors(axis, up).normalize()
   if (!path.lengthSq()) path.set(1, 0, 0)
   if (valles) {
-    ship.external = false
+    ship.external = ship.prefersChase
     up.copy(mouth)
     path.copy(landing).projectOnPlane(up).normalize()
   } else if (pass.id === 'mars') path.applyAxisAngle(up, .68)

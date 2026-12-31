@@ -497,10 +497,10 @@ export function panel(app: App, saves: FlightSaves) {
         } } : null,
       ])
       else column(left, half, [
+        { text: ship.external ? 'Cockpit view' : 'Chase view', press: () => inputs.switchView(ship) },
         ship.moored ? { text: 'Station services', press: () => shipPage = 'Ops' } : lock ? null
           : { text: ship.impact || ship.systems.lost ? 'Recover in orbit' : 'Jump to target', on: !!ship.jumpTime, press: () => ship.jump() },
         ship.landed ? walk : lock ? null : { text: ship.drive.active ? 'Drop warp' : 'Manual warp', on: ship.drive.active, press: () => ship.toggleWarp() },
-        { text: ship.external ? 'Cockpit' : 'Chase camera', press: () => ship.external = !ship.external },
         { text: ship.paused ? 'Resume flight' : 'Pause flight', press: () => ship.paused = !ship.paused },
         ship.drive.active ? null : { text: 'Flight time   ' + ship.rate + '×  ›', press: () => ship.cycleRate() },
         ship.external

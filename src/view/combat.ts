@@ -571,7 +571,7 @@ export class CombatView {
       arc.material.uniforms.hit!.value = g.shieldHit ? -g.hit : g.hit
     }
     const scale = vr ? 1.15 : Math.min(width * 1.55, Math.max(1, 820 / innerHeight))
-    board.mesh.position.set(0, ship.external && device !== 'touch' ? -1.32 : -0.81, -3)
+    board.mesh.position.set(0, ship.chase ? -2.05 : ship.external && device !== 'touch' ? -1.32 : -0.81, -3)
     board.mesh.scale.setScalar(scale)
     this.next -= dt
     if (this.next <= 0 || !root.visible || this.lastWarning !== warning || this.lastEnemy !== g.enemy) {

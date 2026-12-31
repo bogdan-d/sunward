@@ -93,7 +93,7 @@ export function landTrip(ship: Ship, trip: Trip, heights?: Heights) {
     ship.gear = true
     g.follow(ship, 0)
     g.sample(ship)
-    ship.external = false
+    ship.external = ship.prefersChase
     if (forward.subVectors(ship.world.get('sun').position, g.host.position).normalize().dot(g.up) < .05) ship.suit.lamp = true
     return
   }

@@ -1,10 +1,11 @@
-import { AdditiveBlending, BufferAttribute, CylinderGeometry, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SphereGeometry, Vector3 } from 'three'
+import { AdditiveBlending, BufferAttribute, CylinderGeometry, Group, Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, SphereGeometry, Vector3 } from 'three'
 import type { App } from '../app.ts'
 import type { BodyId } from '../data/bodies.ts'
 import { colorOf } from '../data/looks.ts'
 import { templateOf } from '../sim/experiment.ts'
 import { LOCK, RIM } from '../sim/rover.ts'
 import type { Control } from '../sim/interior.ts'
+import type { Ship } from '../sim/ship.ts'
 import type { Weapons } from '../sim/weapons.ts'
 import type { Hand } from '../view/headset.ts'
 import { paint } from '../view/paint.ts'
@@ -19,12 +20,16 @@ import { WorldDrag } from './world-drag.ts'
 
 /** How far a ray shows when it meets nothing, metres. */
 const REACH = 2.5
+/** How far it shows when it steers a ship, metres. From here its end covers what the hand points at, although the eye is elsewhere. */
+const SIGHT = 40
 /** Radians by which one may miss a world, as hands tremble. */
 const SLACK = { near: 0.03, large: 0.12, close: 0.015 }
 /** Radians to turn for every metre that the far end of a held ray moves: about what keeps the near side of a world under it. */
 const TURN = 2.6
 /** How far a pinched hand has to pull before that means turning, metres at the far end of its ray. */
 const PULL = 0.12
+/** Seconds a pinch has to last to fly the ship. A shorter one opens the menu. */
+const HOLD = 0.22
 
 type ToolTarget = { tool: string; hand: 'left' | 'right' }
 type Target = { button: Button } | { world: BodyId } | { station: Control } | { talk: string } | ToolTarget | { deck: Contact } | { map: { u: number; v: number } } | null
@@ -35,6 +40,7 @@ interface Held {
   from: Vector3
   end: Vector3
   pulling: boolean
+  seconds: number
 }
 
 /**
@@ -51,6 +57,8 @@ export function hands(app: App, menu: Panel) {
   const throwing = throwInVR(app, pointed)
   let down = new Set<string>(), lead = 0, apart = 0, across = 0
   let zoomed = false
+  /** the hand that flies the ship from behind, towards where it points */
+  let pilotHand: Hand | undefined
 
   const rays = [0, 1].map(() => {
     const beam = new Mesh(new CylinderGeometry(0.0009, 0.0009, 1, 6, 1, true).translate(0, 0.5, 0).rotateX(-Math.PI / 2), new MeshBasicMaterial({ vertexColors: true, blending: AdditiveBlending, transparent: true, depthWrite: false, depthTest: false }))
@@ -239,6 +247,7 @@ export function hands(app: App, menu: Panel) {
         const map = stage.vessel?.fieldMap.hit(at, ahead)
         return { target: map ? { map } : null, range: map?.range ?? REACH }
       }
+      if (app.ship.chase) return { target: null, range: app.ship.inspecting ? REACH : SIGHT }
       const touch = deck.grabs.get(hand.source) ?? deck.hit(hand)
       return touch ? { target: { deck: touch }, range: touch.range } : { target: null, range: REACH }
     }
@@ -268,11 +277,12 @@ export function hands(app: App, menu: Panel) {
     down = new Set()
     deck.reset()
     resetPull()
+    if (app.ship) stage.vessel!.inputs.seat(app.ship)
     menu.show(!app.ship || !!app.ship.interior || !!app.ship.planning)
     const hold = (hand: Hand, target: Target, pulling: boolean) => {
       drag.stop()
       const start = anchor(hand)
-      held.set(hand.source, { target, from: start.clone(), end: start.clone(), pulling })
+      held.set(hand.source, { target, from: start.clone(), end: start.clone(), pulling, seconds: 0 })
     }
     session.addEventListener('selectstart', (e) => {
       const hand = find(e)
@@ -402,6 +412,7 @@ export function hands(app: App, menu: Panel) {
       resetPull()
       wheel.clear()
       stop()
+      if (app.ship) app.ship.prefersChase = false
       deck.reset()
       if (throwing.source) throwing.end(throwing.source, false)
       if (app.aiming) void app.aim(null)
@@ -446,6 +457,28 @@ export function hands(app: App, menu: Panel) {
     else rig.turn(moved.x * TURN, -moved.y * TURN)
   }
 
+  /** Fly the ship from behind to where a hand points, as long as it holds the trigger or a pinch. */
+  function point(ship: Ship, hand: Hand, power: number) {
+    pilotHand = hand
+    const course = ship.course = hand.ahead.clone().applyQuaternion(ship.view)
+    // in warp the stick sets the speed
+    if (!ship.drive.active) ship.thrust.copy(course).applyQuaternion(Q.copy(ship.attitude).invert()).multiplyScalar(power)
+  }
+
+  /** A held pinch, unless it began on something. */
+  function pinching(dt: number) {
+    let found: Hand | undefined
+    for (const [source, h] of held) {
+      if (!source.hand || h.target) continue
+      const hand = headset.hands.find(at => at.source === source)
+      if (hand && (h.seconds += dt) >= HOLD) {
+        h.pulling = true
+        found ??= hand
+      }
+    }
+    return found
+  }
+
   let untracked = 0
   function sticks(dt: number) {
     let x = 0, y = 0, lift = 0
@@ -456,6 +489,10 @@ export function hands(app: App, menu: Panel) {
     const weapons = !!ship?.weapons.selected && !ship.interior
     const swap = !!ship && !ship.walker && !ship.interior && !ship.planner && !ship.planning && stage.vessel!.inputs.settings.swapSticks
     const steering = steerWheel()
+    pilotHand = undefined
+    if (ship) ship.course = undefined
+    const pointing = !!ship?.chase && !menu.open && !ship.paused && !ship.inspecting && !ship.docking?.manual && !ship.secured
+    let guide = pointing ? pinching(dt) : undefined, power = 1
     if (!ship && hands.length && hands.every((h) => h.source.hand)) menu.show(true) // they have no button to bring it back with
     // the first two axes are for touchpads, which these controllers do not have
     for (const source of xr.getSession()!.inputSources) {
@@ -496,6 +533,9 @@ export function hands(app: App, menu: Panel) {
           capture || deck.consumed.has(source) || deck.hit(tracked)) menuTriggers.add(source)
         else if (!menuTriggers.has(source)) {
           if (right && weapons) firing = trigger > 0.2
+          else if (pointing) {
+            if (!guide || trigger > power) { guide = tracked; power = trigger }
+          }
           else lift += (right ? 1 : -1) * trigger
         }
         if (right && weapons && !menu.open && gamepad.buttons[4]?.pressed) lift += 1
@@ -528,7 +568,14 @@ export function hands(app: App, menu: Panel) {
       } else if (ship?.planner) {
         if (key.endsWith('4')) menu.show(!menu.open)
         else if (key.endsWith('5')) ship.finishPlan('Cancel')
-      } else if (weapons && (key === 'right 4' || key === 'right 5')) {
+      } else if (ship && !ship.walker && key === 'left 5') {
+        stage.vessel!.inputs.switchView(ship)
+        // A trigger that is still down means something else in the other view.
+        for (const { source } of hands) menuTriggers.add(source)
+        guide = undefined
+        lift = 0
+      }
+      else if (weapons && (key === 'right 4' || key === 'right 5')) {
         if (!menu.open && key === 'right 5') ship!.weapons.cycle()
       } else if (ship?.manualArcade && menu.open && key.endsWith('stick')) continue
       else if (key === 'left stick' && ship?.weapons.drill) {
@@ -561,6 +608,7 @@ export function hands(app: App, menu: Panel) {
         ship.weapons.fire(firing, 'controller')
         if (!hands.some(h => h.source.hand && h.source.handedness === 'right')) ship.weapons.fire(false, 'pinch')
       }
+      if (ship !== pilot) stage.vessel!.inputs.seat(ship)
       if (ship !== pilot || ship.interior !== seat || ship.interior?.eva !== eva || ship.mothership !== shuttle) {
         neutral = !!seat || !!ship.interior || shuttle !== ship.mothership || !!pilot && ship !== pilot
         pilot = ship
@@ -634,6 +682,7 @@ export function hands(app: App, menu: Panel) {
       } else {
         ship.thrust.set(x, lift, y)
         ship.turn.set(pitch, yaw, roll)
+        if (guide) point(ship, guide, power)
       }
       ship.boost = boost
       ship.brake = brake
@@ -661,7 +710,7 @@ export function hands(app: App, menu: Panel) {
       group.visible = dot.visible = false
       if (!hand || (app.ship?.walker?.magnification ?? 1) > 1) return void (ray.on = null)
       const casting = shot?.source === hand.source
-      const { target: on, range, spot } = casting || held.get(hand.source)?.pulling
+      const { target: on, range, spot } = casting || !app.ship && held.get(hand.source)?.pulling
         ? { target: null, range: casting ? shot.range : REACH, spot: casting } : aim(hand)
       const side = toolHand(hand), tool = on && 'tool' in on
       const aiming = tool || side && app.ship?.interior?.tools.held
@@ -676,12 +725,13 @@ export function hands(app: App, menu: Panel) {
       const contact = on && 'deck' in on ? on.deck : null
       const visitor = app.ship?.interior
       const station = visitor?.atLab || visitor?.station.near || visitor?.controls && (!visitor.eva || visitor.boarding || visitor.nearVisitor || visitor.nearRelay)
-      group.visible = !contact?.direct && (!app.ship || menu.open || !!app.ship.walker?.map || !!station || !!contact || !!side)
+      const flying = pilotHand?.source === hand.source
+      group.visible = !contact?.direct && (!app.ship || menu.open || !!app.ship.chase && !app.ship.inspecting || !!app.ship.walker?.map || !!station || !!contact || !!side)
       group.position.copy(hand.at)
       group.quaternion.setFromUnitVectors(AHEAD, hand.ahead)
       beam.scale.set(1, 1, range)
-      dot.visible = !!spot || range < REACH || !!tool || !!(app.ship && hand.source.hand)
-      dot.material.color.set(spot && app.draft ? colorOf(templateOf(app.draft)) : tool ? '#81e7ff' : contact ? stage.vessel?.arms.held.has(contact.control) ? '#ffae5d' : '#81e7ff' : INK)
+      dot.visible = !!spot || range !== REACH || !!tool || !!(app.ship && hand.source.hand)
+      dot.material.color.set(spot && app.draft ? colorOf(templateOf(app.draft)) : tool ? '#81e7ff' : flying ? '#ffae5d' : contact ? stage.vessel?.arms.held.has(contact.control) ? '#ffae5d' : '#81e7ff' : INK)
       if (contact?.direct || (!group.visible && hand.source.hand)) dot.position.copy(hand.touch)
       else dot.position.copy(hand.at).addScaledVector(hand.ahead, range)
       dot.scale.setScalar((spot ? 0.009 : 0.005) * dot.position.distanceTo(headset.face))
@@ -745,6 +795,7 @@ export function hands(app: App, menu: Panel) {
       ship.weapons.release()
       ship.thrust.setScalar(0)
       ship.turn.setScalar(0)
+      ship.course = undefined
       ship.boost = ship.brake = false
       ship.interior?.stop()
     }
@@ -816,5 +867,5 @@ function same(a: NonNullable<Target>, b: Target) {
   return 'button' in b && a.button.text === b.button.text && a.button.y === b.button.y
 }
 
-const AHEAD = new Vector3(0, 0, -1), V = new Vector3(), W = new Vector3(), T = new Vector3()
+const AHEAD = new Vector3(0, 0, -1), Q = new Quaternion(), V = new Vector3(), W = new Vector3(), T = new Vector3()
 const stick = (axis: number) => Math.sign(axis) * Math.max(0, (Math.abs(axis) - 0.15) / 0.85)

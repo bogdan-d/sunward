@@ -42,6 +42,7 @@ import { Burn, BurnPlan } from './burn.ts'
 import { arrivalRange, WarpDrive } from './warp.ts'
 import { routeOpen, Wormhole, type Port } from './wormhole.ts'
 import { ArcadeFlight, type Bearing } from './arcade.ts'
+import { Chase } from './chase.ts'
 import { flightReadings, type FlightReadings } from './navigation.ts'
 
 const NORTH = new Vector3(0, 1, 0)
@@ -58,6 +59,8 @@ export class Ship {
   readonly attitude = new Quaternion()
   readonly thrust = new Vector3()
   readonly turn = new Vector3()
+  /** Where a pointing hand flies the ship in chase view, a direction in the world. It takes over from `turn`. */
+  course?: Vector3
   readonly angular = new Vector3()
   private readonly previous = new Map<State, Vector3>()
   boost = false
@@ -87,6 +90,10 @@ export class Ship {
   vignette = false
   interior?: Interior
   private outside = false
+  /** The view to return to from a walk, a jump to an encounter or another ship. */
+  prefersChase = false
+  /** The view from behind the ship, while a headset is on. */
+  chase?: Chase
   private readonly camera = new Quaternion()
   private readonly angles = new Euler(0, 0, 0, 'YXZ')
   viewDistance = 3.2
@@ -98,26 +105,31 @@ export class Ship {
   }
 
   // The survey uses the bridge temporarily. Keep the pilot's chase distance and viewing angles.
-  get external() { return this.outside && !this.planner }
+  get external() { return this.outside && !this.planner && !this.walker && !this.interior }
   set external(on: boolean) {
-    if (this.walker || this.interior) return
     this.outside = on
     this.centerView()
   }
 
   get view() {
     if (this.planner) return this.attitude
-    return this.walker?.attitude ?? this.camera.setFromEuler(this.interior?.angles ?? this.angles).premultiply(this.interior?.station.attitude ?? this.attitude)
+    return this.walker?.attitude ?? this.camera.setFromEuler(this.interior?.angles ?? this.angles).premultiply(this.interior?.station.attitude ?? this.chase?.attitude ?? this.attitude)
   }
 
   centerView() {
-    this.angles.set(this.external ? this.wormhole ? -.16 : -.36 : 0, 0, 0)
+    if (this.chase) {
+      this.chase.settle(this)
+      this.chase.cuts++
+    }
+    this.angles.set(this.external && !this.chase ? this.wormhole ? -.16 : -.36 : 0, 0, 0)
     this.viewDistance = 3.2
     this.inspecting = false
   }
 
   look(yaw: number, pitch: number, zoom = 1) {
     if (this.interior) return this.interior.look(yaw, pitch)
+    // From a parked ship look around with the horizon level. The view swings back behind the ship in flight.
+    if (this.chase && !this.inspecting) return void this.chase.attitude.multiply(rotation.setFromAxisAngle(NORTH, yaw)).normalize()
     this.angles.y += yaw
     this.angles.x = Math.min(Math.PI / 2, Math.max(-Math.PI / 2, this.angles.x + pitch))
     this.viewDistance = Math.max(1.48, Math.min(7, this.viewDistance * zoom))
@@ -251,6 +263,9 @@ export class Ship {
     return this.arcadeMode && !this.drive.active && !this.secured && !this.impact && !this.jumpTime &&
       !this.hovering && !this.docking?.manual && !this.systems.offline
   }
+
+  /** In chase view left, right and level are those of the view, unless the pilot wants a free rotation. */
+  get steersByView() { return !!this.chase && (this.manualArcade || this.rotationAssist) }
 
   setArcade(enabled: boolean) {
     if (enabled === this.arcade.enabled) return
@@ -600,6 +615,7 @@ export class Ship {
     this.arcade.halt()
     this.thrust.setScalar(0)
     this.turn.setScalar(0)
+    this.course = undefined
     this.angular.setScalar(0)
     this.boost = this.brake = false
   }
@@ -624,7 +640,7 @@ export class Ship {
     if (this.walker || this.jumpTime || this.planner || this.mothership || this.interior?.seatBlocked || this.approaching) return
     this.weapons.safe()
     this.releaseControls()
-    this.outside = false
+    this.outside = this.prefersChase
     this.centerView()
     this.interior = this.interior ? undefined : new Interior(this)
   }
@@ -671,7 +687,7 @@ export class Ship {
     this.output = this.lift = 0
     this.pinned = this.field = this.impact = this.site = this.planner = null
     this.primary = host
-    this.external = false
+    this.external = this.prefersChase
     this.ground = landable(host) ? this.surface(host) : null
     this.ground?.sample(this)
     this.bodyClearance = this.altitude
@@ -739,7 +755,9 @@ export class Ship {
     this.missions.receipt = ''
     port.place(this, port.captureRange(this), 0.0015)
     if (port === this.missions.light.port) this.missions.light.separate(this)
-    this.centerView()
+    // From behind the ship the view eases from the dock's horizon to that of the world below.
+    if (this.chase) this.inspecting = false
+    else this.centerView()
   }
 
   steer(pitch: number, yaw: number, roll = 0) {
@@ -757,9 +775,10 @@ export class Ship {
     if (this.autopilot || this.docking || this.burn) this.command(null)
     if (this.manualArcade) {
       if (pitch || yaw) this.arcade.entering = false
-      return this.arcade.steer(this.attitude, pitch, yaw)
+      return this.chase ? this.chase.steer(this, pitch, yaw, 0) : this.arcade.steer(this.attitude, pitch, yaw)
     }
     this.arcade.reset()
+    if (this.steersByView) return this.chase!.steer(this, pitch, yaw, roll)
     this.attitude.multiply(rotation.setFromEuler(turn.set(pitch, yaw, roll, 'YXZ'))).normalize()
   }
 
@@ -910,7 +929,7 @@ export class Ship {
       return
     }
     this.stop()
-    this.external = false
+    this.external = this.prefersChase
     this.paused = false
     if (ground.walker) {
       this.lost.active = false
@@ -1083,7 +1102,7 @@ export class Ship {
     this.pass = undefined
     this.wormhole = undefined
     this.jumpTime = 0
-    this.external = false
+    this.external = this.prefersChase
     this.orbit()
     if (at && velocity) {
       this.position.copy(at)
@@ -1092,6 +1111,7 @@ export class Ship {
       this.bodyClearance = this.altitude
       this.ground?.sample(this)
     }
+    this.chase?.settle(this)
     this.voyage.observe(this)
   }
 
@@ -1292,6 +1312,11 @@ export class Ship {
 
   step(dt: number, headset = false) {
     const elapsed = dt
+    const chasing = headset && this.external
+    if (chasing !== !!this.chase) {
+      this.chase = chasing ? new Chase() : undefined
+      this.centerView()
+    }
     // Resolve tight passes without changing the pilot's speed setting. Bound the work
     // on very small holes, whose horizon crossing time can be shorter than a frame.
     if (dt && !this.paused && !this.secured && !this.jumpTime && !this.drive.active && !this.arcade.active &&
@@ -1307,6 +1332,7 @@ export class Ship {
       }
     }
     this.tick(dt, headset)
+    if (!this.paused && !this.planning && !this.holdingBattle(headset)) this.chase?.follow(this, elapsed)
     // The lance runs on the pilot's clock, also while they watch from the ground or through a jump.
     if (elapsed && !this.paused && !this.planner && !this.planning && !this.walker?.map && !this.holdingBattle(headset)) this.forge.step(elapsed)
     this.voyage.observe(this)
@@ -1435,7 +1461,8 @@ export class Ship {
     // A dodge pressed before releasing thrust cannot run or decay outside the patch.
     if (this.leavingIce && this.arcade.dodging) this.arcade.halt()
     const accelerating = this.manualArcade && (this.boost || this.arcade.dodging)
-    const manual = this.brake || this.turn.lengthSq() || this.thrust.lengthSq() || accelerating
+    const course = this.steersByView ? this.course : undefined
+    const manual = this.brake || course || this.turn.lengthSq() || this.thrust.lengthSq() || accelerating
     if (manual && !this.interior) this.releaseHold()
     if (manual && this.preparing) this.cancelPass()
     if (this.burn && (manual || this.systems.offline)) this.command(null)
@@ -1447,7 +1474,12 @@ export class Ship {
     if (this.manualArcade) this.angular.set(this.turn.x, this.turn.y, 0)
     else if (this.rotationAssist) this.angular.lerp(this.turn, 1 - Math.exp(-8 * dt))
     else this.angular.addScaledVector(this.turn, dt * 1.5).clampLength(0, 1.2)
-    this.steer(this.angular.x * dt, this.angular.y * dt, this.angular.z * dt)
+    if (course) {
+      this.angular.setScalar(0)
+      this.arcade.facing = this.arcade.leveling = false
+      const { pitch, yaw } = this.chase!.towards(this, course, dt)
+      this.steer(pitch, yaw)
+    } else this.steer(this.angular.x * dt, this.angular.y * dt, this.angular.z * dt)
     // Speed up the trajectory alone. Sticks and head tracking still respond in real time.
     if (this.brake) this.drive.cut()
     const { world, velocity } = this
@@ -1468,7 +1500,7 @@ export class Ship {
         : facing === 'wormhole' && near ? ahead.subVectors(near.host.position, this.position).add(near.offset) : undefined
       if (facing !== 'target' && !bearing || this.arcade.face(this, dt, headset ? 1 : 4, bearing)) this.arcade.facing = false
     }
-    if (arcade && this.arcade.leveling) this.arcade.level(this, dt, headset)
+    if (arcade && this.arcade.leveling && !this.chase) this.arcade.level(this, dt, headset)
     // Leave an untouched orbit or lab trajectory alone until the first manual translation.
     if (this.leavingIce && (!arcade || !(this.thrust.lengthSq() || this.boost))) this.leavingIce = false
     const moving = arcade && !this.leavingIce && (this.arcade.active || this.thrust.lengthSq() > 0 || this.brake || accelerating)

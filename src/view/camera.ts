@@ -607,7 +607,8 @@ export class Rig {
           const near = gate && (gate.active || this.pair.subVectors(gate.near.host.position, ship.position)
             .add(gate.near.offset).lengthSq() < (8 * gate.near.radius) ** 2)
           this.passageFraming = damp(this.passageFraming, near ? 1 : 0, 5, dt)
-          this.hullOffset.set(0, lerp(-.09, -.25, this.passageFraming) * d, -d)
+          // A headset looks level over the top of the ship, with the way ahead clear.
+          this.hullOffset.set(0, (ship.chase ? -.3 : lerp(-.09, -.25, this.passageFraming)) * d, -d)
           const gap = Math.min(ground?.height ?? Infinity, traffic)
           if (gap < 0.6 || ship.weapons.selected) {
             // Ease from the distant chase model to an actual 60 m ship, then keep the lens above the ground.
