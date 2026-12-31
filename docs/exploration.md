@@ -90,7 +90,7 @@ Give each scenario adjustable conditions, repeatable starting states, replay and
 
 ## Phase 4 — Extraordinary universe encounters
 
-Coordinate these destinations with [cosmic physics](../FOLLOWUP.md#cosmic-physics) and [exploration beyond the Solar System](../FOLLOWUP.md#phase-15--beyond-the-solar-system). Give each encounter a useful starting view and a route to explore from the ship.
+Coordinate these destinations with [cosmic physics](../FOLLOWUP.md#cosmic-physics) and [exploration beyond the Solar System](adventures.md#phase-17--beyond-the-solar-system). Give each encounter a useful starting view and a route to explore from the ship.
 
 - [x] **The lighthouse.** Approach a pulsar and watch its rotating beams sweep across the ship.
 - [x] **The dark heart.** Explore a supermassive black hole, its accretion disk, distorted star field and jets.

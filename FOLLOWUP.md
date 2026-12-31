@@ -2,6 +2,8 @@
 
 Use this checklist for planned features and outstanding checks. Add new work under the relevant phase and tick items as they ship. Keep challenges optional, preserve free exploration and check new effects against the Quest 3 performance baseline.
 
+**Next up** — [13A.1, Asteria’s airlock](docs/adventures.md#13a--spacewalks-eva). Track Phases 13–18 in the [adventure plan](docs/adventures.md).
+
 ## Moments, scenarios and encounters
 
 The [five exploration phases](docs/exploration.md) are implemented. The [physical Quest 3 checks](docs/exploration.md#desktop-and-vr-checks) remain open.
@@ -52,15 +54,11 @@ Keep subsystem damage and power management in custom battles with **Tactical** d
 
 - [x] Follow reentry through plasma, drag, cloud layers and gusts. Keep Arcade easy to steer. See [weather flights](README.md#weather-flights).
 - [x] Add Earth’s storms, lightning and ocean swells, Mars’s dust devils, Jupiter’s Great Red Spot, Venus’s cloud deck and Titan’s methane rain.
-- [ ] Follow local storm fronts on Mars, cross Titan’s methane lakes in the rain and follow Neptune’s dark storms. Extend sunset lighting on Earth.
-- [ ] Explore solar prominences and coronal loops up close. Budget cloud and plasma effects separately for desktop and VR.
+- [ ] Follow local storm fronts on Mars and Neptune’s dark storms. Extend sunset lighting on Earth.
 
 ### Surface discoveries
 
-- [ ] Add local geological features, lunar lava tubes, active volcanoes on Io, geysers on Enceladus and shifting ice on Europa.
-- [ ] Find historic landing sites and abandoned probes. Deploy a reconnaissance drone and place scientific instruments near discoveries.
-- [ ] Link fieldwork to the sample collection and shipboard analysis in Phase 14.
-- [ ] Explore drilling through Europa’s ice and deploying a submarine into a model subsurface ocean.
+Track field instruments and sample analysis in [Phase 15](docs/adventures.md#phase-15--a-living-persistent-solar-system). [Phase 16](docs/adventures.md#phase-16--extreme-planetary-exploration) covers surface discoveries, Titan’s lakes, Europa’s ocean and close solar flights.
 
 ### Cinematic cameras
 
@@ -85,58 +83,18 @@ Keep subsystem damage and power management in custom battles with **Tactical** d
 - [x] Try [planet pairs, a rogue giant and tidal ring formation](README.md#close-encounters-between-planets).
 - [x] Fly through a fictional [wormhole between Earth and Saturn](README.md#wormhole-travel).
 
-## Phase 13 — Life outside the ship
+## Adventure roadmap
 
-Start with 13A and 13B so a pilot can walk from Asteria’s captain’s chair through the airlock, step onto the hull and return without a loading screen.
+The [adventure checklist](docs/adventures.md) holds the tasks and playthrough checks. Build 13A and 13B first, then [The Silent Freighter](docs/adventures.md#14a--the-silent-freighter) before finishing repairs and stations.
 
-### 13A — Spacewalks (EVA)
-
-- [ ] Walk to Asteria’s airlock, depressurize it to leave the ship in orbit and repressurize it on return.
-- [ ] Inherit the ship’s orbital velocity on exit. Coast in zero gravity and use suit thrusters to manoeuvre and brake.
-- [ ] Provide a safety tether and emergency return assistance.
-- [ ] Track oxygen, thruster propellant and suit battery charge in Simulation mode.
-- [ ] Put suit instruments on the astronaut’s wrist in VR.
-
-### 13B — Hull exploration
-
-- [ ] Model Asteria’s exterior at human scale, including lights, maintenance panels, antennas, radiators and engines. Load fine detail only at close range to protect VR performance.
-- [ ] Use magnetic boots to walk around the hull, including its underside.
-- [ ] Let pilots grab handrails and push off with their VR controllers.
-
-### 13C — External maintenance
-
-- [ ] Tie local damage to individual ship components so pilots can inspect the hull and diagnose failures.
-- [ ] Use handheld tools to repair or replace damaged components and restore ship functions. Support physical tool interactions in VR.
-- [ ] Add emergency repair missions after collisions or overheating.
-
-### 13D — Walkable space stations
-
-- [ ] Approach a station, dock and walk from Asteria through the docking corridor and airlock without a loading screen.
-- [ ] Explore observation decks, hangars, engineering sections and living quarters.
-- [ ] Simulate artificial gravity in rotating stations.
-- [ ] Connect the existing docking services to walkable repair, refuelling and resupply areas.
-
-## Phase 14 — A persistent universe
-
-- [ ] Preserve a fleet of ships, stations and deployed equipment between visits.
-- [ ] Build research outposts, space stations and a network of settlements.
-- [ ] Deploy satellites, probes and telescopes.
-- [ ] Collect physical samples and analyse them aboard Asteria.
-- [ ] Offer optional mining, cargo transport and supply missions between worlds.
-
-## Phase 15 — Beyond the Solar System
-
-- [ ] Add nearby star systems and their known exoplanets.
-- [ ] Plan interstellar journeys on a navigable three-dimensional map of the Milky Way and configure long-range warp travel.
-- [ ] Model relativistic travel and time dilation during interstellar flights.
-- [ ] Make binary stars, pulsars, neutron stars and black holes destinations for exploration.
-- [ ] Generate planetary systems consistent with their host stars, including multiple-star systems. Leave room for rogue planets between stars.
-- [ ] Keep a discovery catalogue of visited systems and surveyed worlds.
-
-## Multiplayer exploration
-
-- [ ] Share a solar system between desktop and VR players. Fly separate ships or split piloting, navigation and engineering duties aboard Asteria.
-- [ ] Coordinate rescues and spacewalks, and run physics experiments together.
+| Phase | Focus |
+| --- | --- |
+| [13 — Life outside the ship](docs/adventures.md#phase-13--life-outside-the-ship) | Spacewalks, hull exploration, repairs and walkable stations |
+| [14 — Mysteries, discoveries and adventures](docs/adventures.md#phase-14--mysteries-discoveries-and-adventures) | Eight investigations, starting with a drifting freighter near Saturn |
+| [15 — A living, persistent solar system](docs/adventures.md#phase-15--a-living-persistent-solar-system) | Dynamic events, journal, field science, outposts, fleet and crew |
+| [16 — Extreme planetary exploration](docs/adventures.md#phase-16--extreme-planetary-exploration) | Submarines, caves, volcanic terrain and hazardous flights |
+| [17 — Beyond the Solar System](docs/adventures.md#phase-17--beyond-the-solar-system) | Interstellar navigation, known and generated worlds, new discoveries |
+| [18 — Large-scale space adventures](docs/adventures.md#phase-18--large-scale-space-adventures) | Fleet missions, planetary defense and cooperative multiplayer |
 
 ## Open verification and performance work
 

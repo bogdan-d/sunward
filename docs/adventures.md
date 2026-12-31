@@ -1,0 +1,113 @@
+# Sunward adventure plan
+
+**Next up — 13A.1, Asteria’s airlock.** All items below are planned. Tick each one here when it works in the game. The [project checklist](../FOLLOWUP.md) tracks the other work.
+
+The first adventure starts with a weak distress call above Saturn’s rings. A freighter is drifting with its lights flickering and a breach in its hull. Nobody answers. The pilot has to leave Asteria, board the wreck and discover why something in the cargo hold is still drawing power.
+
+## What to build first
+
+1. **13A and 13B.** Walk from the captain’s chair to the airlock, float outside, explore the hull and return without a loading screen.
+2. **14A, The Silent Freighter.** Make the whole trip playable, from catching the signal to returning with evidence. Build the first scanner and circuit repair from 13C as the story needs them.
+3. **Finish 13C and 13D.** Extend the tools to ship maintenance, then open a docked station for exploration.
+4. **Expand the adventure catalogue.** Start with stories that use existing destinations. Pair the others with the environments they need in Phases 15–17. Phase 18 brings those systems together in larger missions.
+
+Keep adventures optional. A pilot can ignore a signal and keep flying. Preserve free exploration, experiments, time controls and existing flight saves. Label fictional discoveries separately from [historical Moments and scientific reconstructions](exploration.md).
+
+## Phase 13 — Life outside the ship
+
+### 13A — Spacewalks (EVA)
+
+- [ ] **13A.1 — Airlock.** Extend the [walkable decks](../README.md#walking-aboard) with a route to the airlock. Close the inner door, depressurize, open the outer hatch and reverse the cycle on return. Show pressure and door state at both ends. Let the pilot cancel a cycle safely.
+- [ ] **13A.2 — Free flight.** Inherit Asteria’s orbital velocity on exit. Coast in zero gravity, use suit thrusters to move and rotate on all three axes, then brake relative to the ship to reboard. Keep Asteria moving while the pilot is outside.
+- [ ] **13A.3 — Safe return.** Add a retractable tether, a visible airlock marker and emergency return assistance. Make it possible to recover after drifting out of reach or losing controller tracking.
+- [ ] **13A.4 — Suit.** Add a helmet light, visor reflections, breathing and suit sounds. Show relative speed, distance home and reserves on the wrist in VR and on screen elsewhere. Track oxygen, propellant and battery consumption in Simulation mode. Keep Exploration forgiving.
+
+**Flight check.** Leave a coasting Asteria, let go without firing the thrusters, then push away, brake and return. Check for jumps in position or speed at both hatches. Repeat with the tether extended and with return assistance.
+
+### 13B — Hull exploration
+
+- [ ] **13B.1 — Human scale.** Give the hull lights, handrails, maintenance panels, antennas, radiators and engines. Match the airlock and windows to the interior. Load fine detail only at close range.
+- [ ] **13B.2 — Handholds.** Grip a rail, pull along it, push off and catch another. Use tracked hands or controllers in VR and offer equivalent grab and release actions on screen.
+- [ ] **13B.3 — Magnetic boots.** Walk around the flank and underside, detach into a drift and reconnect. Offer a comfortable orientation change in VR and keep the return route visible.
+
+**Flight check.** Reach an antenna on the far side of the hull, look back through the observation dome, then return to the chair. Check that the ship stays solid, handholds stay within reach and the horizon never rolls unexpectedly in VR.
+
+### 13C — Tools and repairs
+
+- [ ] **13C.1 — Diagnose and reconnect.** Scan a failed panel, open it, follow the circuit and reconnect power. Make the result visible in the room and on the relevant instrument. Use this interaction aboard the freighter first.
+- [ ] **13C.2 — Cut, weld and replace.** Free jammed doors with a cutter, repair damaged fittings with a welding torch and carry spare parts to their sockets. Let VR pilots handle tools directly. Give desktop and touch players precise ways to aim, attach and release them.
+- [ ] **13C.3 — Emergency maintenance.** Add repair missions after collisions or overheating. Link local faults to actual ship functions. Include damage from incoming fire when [combat work resumes](../FOLLOWUP.md#combat-enhancements-on-hold).
+
+**Repair check.** Diagnose a fault in Engineering, locate the same component outside and repair it. Return to the bridge and use the restored system. Check that leaving a repair half finished keeps the fault visible.
+
+### 13D — Walkable space stations
+
+- [ ] **13D.1 — Dock and cross.** Extend [station docking](../README.md#orbital-traffic) so the pilot can walk through the docking corridor and airlocks without a loading screen, then return and undock.
+- [ ] **13D.2 — Explore.** Connect the fixed docking spine to rotating habitats. Move between zero gravity and artificial gravity to visit observation decks, hangars, engineering and living quarters.
+- [ ] **13D.3 — Meet the residents.** Find crew and missions aboard stations. Connect workshops and fuel depots to the ship’s existing repair and refuelling services. Add resupply points.
+
+**Docking check.** Walk from Asteria into a rotating habitat, refuel at the station and return through the docking spine. Verify the fuel level at the helm and undock while the station continues along its orbit.
+
+## Phase 14 — Mysteries, discoveries and adventures
+
+Let pilots stumble on a wreck, intercept a transmission, investigate a sensor anomaly or accept a lead at a station. Give each story environmental clues, objects the pilot can handle and a decision that changes the outcome.
+
+### 14A — The Silent Freighter
+
+Build one complete investigation near Saturn. Start with the existing [mission log](../src/sim/missions.ts), [orbital traffic](../src/sim/traffic.ts) and [flight saves](../README.md#saving-a-flight). The pilot should be able to work out where to go from the environment, with extra guidance available on request.
+
+- [ ] **14A.1 — Catch the signal.** Hear a repeating distress call and see its bearing on the receiver. Sweep a directional antenna and compare readings from two positions to narrow the search. Let the pilot put the call aside and return to it.
+- [ ] **14A.2 — Intercept the wreck.** Find the freighter against Saturn’s rings, match its drift and inspect its flickering lights and torn hull. Identify a reachable handrail and an entrance by flashlight.
+- [ ] **14A.3 — Board.** Leave Asteria on a tether, catch the wreck and enter through the breach. Navigate dark, weightless corridors past floating equipment. Leave enough clues to find the way back in a blackout.
+- [ ] **14A.4 — Restore emergency power.** Trace a dead circuit with the scanner and reconnect it. Watch the corridor lights come on and a terminal boot. Read the captain’s log and recover the flight recorder to reconstruct the crew’s last actions.
+- [ ] **14A.5 — Follow the unexplained load.** The log describes an unidentified object recovered shortly before contact was lost. Follow the remaining power draw to the cargo hold. Give the pilot a choice, such as isolating the hold or keeping it powered to investigate further.
+- [ ] **14A.6 — Bring back evidence.** Return to Asteria, review the findings and see how the decision changed the wreck. Record what the pilot actually discovered. Support leaving early, resuming from a saved flight and replaying for another outcome.
+
+**Playthrough check.** Follow the signal without a precise destination marker, restore power, make a choice and get home. Try leaving before the repair, revisiting after the repair and choosing a different outcome on replay. Check that skipping the call leaves ordinary flight and existing rescues intact.
+
+### More adventures
+
+Build these as their locations and equipment become playable.
+
+- [ ] **14B — Beneath Europa.** Drill through shifting ice, deploy a submarine and follow a moving sonar contact beyond the reach of the floodlights. Pair with 16A.
+- [ ] **14C — Echoes of Saturn.** Decode a transmission from inside the rings. Navigate moving ice, locate the source and decide whether to answer. Pair with 16D.
+- [ ] **14D — The Lost Expedition.** Follow rover tracks to an abandoned Martian base. Send a reconnaissance drone into a cave, then descend to recover evidence of the missing crew. Pair with 16B.
+- [ ] **14E — The Last Light.** Board a station falling toward Jupiter. Restore power in time to correct its orbit or use the remaining time to evacuate. Build on 13D.
+- [ ] **14F — The Visitor.** Track an interstellar object on an unusual trajectory, match its rotation, anchor to its surface and retrieve a sample for analysis aboard Asteria.
+- [ ] **14G — The Dark Side.** Search a permanently shadowed lunar crater by headlight. Place instruments around an artificial structure and use their readings to investigate it. Pair with 16B.
+- [ ] **14H — The Other Side.** Discover a second wormhole, enter an unfamiliar system and piece together the history of an ancient civilization from its ruins. Pair with Phase 17 and keep the [Earth–Saturn route](../README.md#wormhole-travel) available.
+
+## Phase 15 — A living, persistent solar system
+
+- [ ] **15A — Events in flight.** Add passing distress calls, meteor showers, solar storms that disrupt navigation and communications, unidentified radar contacts, station failures, rescue and evacuation requests, and scientific anomalies that appear and fade. Let the pilot investigate, defer or ignore them.
+- [ ] **15B — Discovery journal.** Record places, readings, recovered logs and decisions. Preserve the fleet, stations, waypoints and deployed equipment between visits. Check that a return trip finds the same object in its updated location and condition.
+- [ ] **15C — Field science.** Deploy reconnaissance drones, instruments, satellites, probes and telescopes. Collect physical samples, carry them back and analyse them aboard Asteria. Link results to the original [field expedition](../README.md#field-expeditions).
+- [ ] **15D — Outposts and fleet.** Establish research bases, build and expand stations, connect settlements and recover abandoned spacecraft for the fleet. Offer optional mining, cargo and supply missions between worlds.
+- [ ] **15E — Crew.** Give the science officer discoveries to report, the engineer faults to diagnose, the navigator routes to recommend and the copilot a course to fly while the captain walks the decks. Run crew behaviour and contextual dialogue locally, with routines the pilot can see aboard ship.
+
+## Phase 16 — Extreme planetary exploration
+
+- [ ] **16A — Europa.** Survey shifting ice, drill a shaft and lower a submarine into a fictional subsurface ocean. Use depth instruments, floodlights, suspended particles and directional sonar to explore and find the way back to the shaft.
+- [ ] **16B — Moon and Mars.** Explore lunar lava tubes, historic landing sites and abandoned probes. Fly Martian canyons in dust storms, trace rover tracks and search abandoned colonies and caves.
+- [ ] **16C — Io and Enceladus.** Route around erupting volcanoes and lava flows on Io. Fly through geysers on Enceladus and bring plume samples home.
+- [ ] **16D — Saturn and Titan.** Navigate dense moving ring ice. Cross Titan’s methane lakes in the rain and explore beneath the surface.
+- [ ] **16E — Venus, Jupiter and the Sun.** Send a probe or attempt a time-limited descent under extreme pressure on Venus. Dive into lightning and storms on Jupiter. Fly close to solar prominences and coronal loops. Budget clouds and plasma separately for desktop and VR.
+
+## Phase 17 — Beyond the Solar System
+
+- [ ] **17A — Navigation.** Plot routes on a three-dimensional Milky Way map. Start with nearby stars and their known exoplanets. Offer long-range warp, discoverable wormholes and a way home.
+- [ ] **17B — Travel and destinations.** Model relativistic travel and show elapsed time aboard ship and at home. Make binary and multiple stars, pulsars, neutron stars and black holes destinations the pilot can approach.
+- [ ] **17C — New worlds.** Generate systems suited to their host stars, with varied geology, oceans, rings and atmospheres. Include rogue planets between systems. Distinguish observed worlds, generated details and fictional discoveries.
+- [ ] **17D — Return visits.** Catalogue visited systems and surveyed worlds. Let pilots name discoveries, establish a base and return to it. Reserve rare encounters with extraterrestrial life and abandoned megastructures for the fictional adventures.
+
+## Phase 18 — Large-scale space adventures
+
+- [ ] **18A — Fleet missions.** When [combat work resumes](../FOLLOWUP.md#combat-enhancements-on-hold), connect pirate attacks, escorts, convoy protection, hostile boarding and capital ship battles. Let the pilot direct allies from Asteria’s bridge.
+- [ ] **18B — Planetary defense.** Turn the [interception experiment](../FOLLOWUP.md#planetary-defense) into a flight mission. Let the simulated trajectory and remaining fragments determine the outcome. If an impact is still likely, evacuate people and follow the atmospheric and surface consequences.
+- [ ] **18C — Cooperative play.** Share a solar system across desktop and VR. Fly separate ships or divide piloting, navigation and engineering aboard Asteria. Coordinate a rescue, a spacewalk and a shared physics experiment.
+
+## Checks for each playable milestone
+
+- Exercise the activity from entry through return on desktop, touch and VR. Check that the pilot can pause, release controls, recover from lost tracking and leave without getting stuck.
+- Verify that ordinary flight, free exploration and the original experiment still work after an adventure. Check saved progress at supported save points and load a flight from before the change.
+- Record headset emulation and physical hardware results separately. Use [VR diagnostics](../README.md#in-a-headset) to check frame time, render scale, comfort and readability against the Quest 3 target of 72 fps. Leave untested hardware checks open in the [project checklist](../FOLLOWUP.md#open-verification-and-performance-work).
