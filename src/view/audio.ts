@@ -1,6 +1,7 @@
 import { Quaternion, Vector3 } from 'three'
 import { IMPULSE } from '../sim/propulsion.ts'
 import { groundKind } from '../sim/elevation.ts'
+import type { Europa } from '../sim/europa.ts'
 import type { Interior } from '../sim/interior.ts'
 import { HATCH } from '../sim/plating.ts'
 import type { Rover } from '../sim/rover.ts'
@@ -36,6 +37,38 @@ function bed(ctx: AudioContext, buffer: AudioBuffer, out: AudioNode, offset: num
     smooth(source.playbackRate, speed, t)
   }
   return Object.assign(set, { stop() { source.stop(); source.disconnect(); gain.disconnect() } })
+}
+
+/** Structure-borne drill vibration and a short transducer sweep with a directional return. */
+function hydrophone(ctx: AudioContext, effects: AudioBuffer, dive: Europa) {
+  const motor = bed(ctx, effects, ctx.destination, 10.5, 6)
+  let { ping, reply } = dive
+  function sweep(time: number, level: number, pan: number, reverse: boolean) {
+    const source = ctx.createOscillator(), envelope = ctx.createGain(), stereo = ctx.createStereoPanner()
+    stereo.pan.value = pan
+    source.frequency.value = reverse ? 1140 : 680
+    source.frequency.exponentialRampToValueAtTime(reverse ? 680 : 1140, time + .19)
+    envelope.gain.value = 0
+    envelope.gain.linearRampToValueAtTime(level, time + .008)
+    envelope.gain.exponentialRampToValueAtTime(.00001, time + .61)
+    source.connect(envelope).connect(stereo).connect(ctx.destination)
+    source.onended = () => { source.disconnect(); envelope.disconnect(); stereo.disconnect() }
+    source.start(time)
+    source.stop(time + .62)
+  }
+  return {
+    stop: motor.stop,
+    update(t: number, volume: number, moving: boolean, head?: Quaternion) {
+      motor(t, volume * (dive.submerged ? moving ? .17 : .06 : dive.drilling ? .36 : 0), dive.submerged ? .44 : 1.6)
+      if (dive.submerged && dive.ping !== ping) sweep(t, volume * .11, 0, false)
+      if (dive.submerged && dive.reply !== reply) {
+        const bearing = dive.bearing(dive.target, dive.heading(head))
+        sweep(t, volume * .084, -Math.sin(bearing), dive.witnessed && !dive.home)
+      }
+      ping = dive.ping
+      reply = dive.reply
+    },
+  }
 }
 
 /** Structure-borne sound inside the rover, including on airless worlds. Three short procedural loops. */
@@ -221,6 +254,7 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
   let tactical: ReturnType<typeof speaker> | undefined, nextChirp = 0
   let listening: Ship | undefined
   let launches = 0, lasers = 0, hits = 0, explosions = 0, countdown = 0
+  let hydro: ReturnType<typeof hydrophone> | undefined
   let wheels: ReturnType<typeof traction> | undefined
   let suit: ReturnType<typeof lifeSupport> | undefined
   let lamp = false, stableSuit = false, taut = false
@@ -474,6 +508,15 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
       return wheels.update(ship.driving, ship.thrust.z, t, volume)
     }
     if (wheels) { wheels.stop(); wheels = undefined }
+    const dive = ship.walker?.dive
+    if (dive) {
+      if (!hydro) {
+        smooth(main.gain, 0, t)
+        hydro = hydrophone(ctx, effects, dive)
+      }
+      return hydro.update(t, volume, !!ship.thrust.lengthSq(), headset.on ? headset.orientation : undefined)
+    }
+    if (hydro) { hydro.stop(); hydro = undefined }
     if (ship.output || ship.arcade.load) jets.at.copy(ship.exhaust).multiplyScalar(1.7)
     for (const source of speakers) place(source)
     if (gear !== undefined && gear !== ship.gear) {
@@ -608,7 +651,7 @@ export class BridgeAudio {
 
   update(ship: Ship, headset: Headset) {
     if (!this.context) return
-    this.silence(!!ship.walker && (!ship.driving || !!ship.walker.map) || !!ship.planner || ship.paused ||
+    this.silence(!!ship.walker && !ship.walker.dive && (!ship.driving || !!ship.walker.map) || !!ship.planner || ship.paused ||
       ship.holdingBattle(headset.on) || (headset.on ? !headset.visible : document.hidden))
     if (!this.quiet) this.mix?.update(ship, headset, this.volume, this.computer)
   }

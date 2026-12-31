@@ -29,12 +29,13 @@ export const endCrossing = (ship: Ship) => ship.wormhole?.active ? 'Skip to arri
 /** Acquire the destination heights before a low jump. In normal flight it
  * would be unsafe to replace the ground beneath a ship below 35 km. */
 export async function flyPass(app: App, pass: Pass | Trip) {
-  const { ship } = app, landscape = app.stage.vessel?.landscape
-  if (!ship || !landscape || ship.preparing || ('site' in pass ? tripBlock(ship, pass) : !canFlyPass(ship, pass))) return
+  const { ship } = app, vessel = app.stage.vessel
+  if (!ship || !vessel || ship.preparing || ('site' in pass ? tripBlock(ship, pass) : !canFlyPass(ship, pass))) return
   const request = ship.preparing = { route: pass, controller: new AbortController() }
   try {
     const here = ship.ground?.host.body.id === pass.id ? ship.ground.heights : undefined
-    const map = 'site' in pass || pass.id === 'earth' || pass.id === 'mars' ? here ?? await landscape.restoreMap(pass.id, request.controller) : undefined
+    if (pass.id === 'europa') await vessel.prepareEuropa()
+    const map = pass.id === 'earth' || pass.id === 'mars' || pass.id === 'moon' ? here ?? await vessel.landscape.restoreMap(pass.id, request.controller) : undefined
     if (app.ship === ship && ship.preparing === request) {
       ship.flyPass(pass, map)
       return !!ship.jumpTime

@@ -19,8 +19,10 @@ export function suitControls(app: App) {
   const pause = h('button', { title: 'Pause or resume · P', on: { click: () => {
     if (app.ship) app.ship.paused = !app.ship.paused
   } } })
+  const subHelp = h('p', {}, FINGERS ? 'Drag to steer. Hold Ahead or Back, tap Dive or Rise to set ballast.' :
+    'WASD moves. Drag or use arrows to steer. Q dives, E rises. Enter sends a pulse. Space selects the second action.')
   const menu = h('div', { class: 'sheet suit-settings', attr: { id: 'suit-settings', popover: 'auto' } },
-    visor, reflections, steady,
+    visor, reflections, steady, subHelp,
     h('p', {}, 'Steady footing adds grip, shortens jumps and smooths landings.'),
     h('p', {}, 'Asteria carries Lynx. Deploy it from the bridge or 30–90 m from Asteria. Enter within 6 m. Board Asteria to retrieve it.'),
     h('p', {}, FINGERS ? 'Drag to look. Hold Walk or Back to move. Hold Run with either to go faster.'
@@ -36,11 +38,14 @@ export function suitControls(app: App) {
     h('button', { title: 'Surface map · M', on: { click: () => app.ship?.toggleMap() } }, 'Map'),
     plant, less, scope, more)
   const board = h('button', { title: 'Return · B or Esc', on: { click: () => app.ship?.walk() } }, 'Board ship')
-  const inspect = h('button', { title: 'Interact · Enter', on: { click: () => app.ship?.walker?.inspect() } })
+  const inspect = h('button', { title: 'Interact · Enter', on: { click: () => app.ship?.interact() } })
+  const other = h('button', { title: 'Second action · Space', on: { click: () => app.ship?.interact(true) } })
+  const rise = h('button', { title: 'Rise 5 m · E', on: { click: () => app.ship?.walker?.dive?.ballast(-5) } }, 'Rise')
+  const dive = h('button', { title: 'Dive 5 m · Q', on: { click: () => app.ship?.walker?.dive?.ballast(5) } }, 'Dive')
   const reading = h('output')
-  const field = h('section', { class: 'field-reading', hidden: true }, inspect, reading)
+  const field = h('section', { class: 'field-reading', hidden: true }, inspect, other, reading)
   const bar = h('div', { class: 'suit-bar', hidden: true },
-    tools, h('div', {}, rover, jump, lamp,
+    tools, h('div', {}, rover, jump, rise, dive, lamp,
       h('button', { attr: { popovertarget: menu.id } }, 'Suit'),
       board), menu, field)
   const camera = h('button', { title: 'Change driving view · V', on: { click: () => app.ship?.roverView() } })
@@ -80,13 +85,19 @@ export function suitControls(app: App) {
       return
     }
     const { gallery } = walker
+    const sub = !!walker.dive?.submerged
+    if (rise.hidden === sub) rise.hidden = dive.hidden = subHelp.hidden = !sub
+    const alternate = walker.dive?.alternate ?? ''
+    if (other.hidden === !!alternate) other.hidden = !alternate
+    if (other.textContent !== alternate) other.textContent = alternate
+    if (inspect.disabled !== paused) inspect.disabled = other.disabled = rise.disabled = dive.disabled = paused
     const prompt = walker.action
     if (inspect.textContent !== prompt) inspect.textContent = prompt
     if (inspect.hidden === !!prompt) inspect.hidden = !prompt
     const report = walker.note || gallery?.status || ''
     if (reading.textContent !== report) reading.textContent = report
     if (field.hidden === !!(prompt || report)) field.hidden = !prompt && !report
-    const back = gallery ? 'Return outside' : 'Board ship'
+    const back = walker.returnLabel
     if (board.textContent !== back) board.textContent = back
     if (tools.hidden !== !!gallery) tools.hidden = jump.hidden = !!gallery
     if (rover.hidden === !!action) rover.hidden = !action

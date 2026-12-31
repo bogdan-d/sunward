@@ -1,6 +1,7 @@
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three'
 import { datum, groundKind } from './elevation.ts'
 import { fieldClear, fieldSites, slidePast, reach, type FieldSite } from './expeditions.ts'
+import type { Europa } from './europa.ts'
 import { Gallery } from './gallery.ts'
 import { G } from './propulsion.ts'
 import type { Ship } from './ship.ts'
@@ -31,7 +32,9 @@ export class Walker {
   map?: SurfaceMap
   vehicle?: Rover
   magnification = 1
-  gallery?: Gallery
+  gallery?: Gallery | Europa
+  get dive() { return this.gallery?.kind === 'europa' ? this.gallery : undefined }
+  get returnLabel() { return this.dive?.submerged ? 'Recall sub' : this.gallery && !this.dive ? 'Return outside' : 'Board ship' }
   private readonly sites: readonly FieldSite[]
   private inspected?: FieldSite
 
@@ -221,7 +224,7 @@ export class Walker {
   walk(ship: Ship, dt: number) {
     if (this.gallery) {
       this.gallery.look(ship.turn.x * dt, ship.turn.y * dt * 1.4)
-      this.gallery.step(dt, ship.thrust.x, -ship.thrust.z, ship.boost)
+      this.gallery.step(dt, ship.thrust.x, -ship.thrust.z, ship.boost, ship.thrust.y)
       return this.place()
     }
     if (this.vehicle) {

@@ -245,7 +245,7 @@ export function panel(app: App, saves: FlightSaves) {
         }
         const vehicle = ship.driving
         column(left, half, [
-          vehicle ? rover : { text: walker.gallery ? 'Return outside' : 'Board ship', press: () => { ship.walk(); shipPage = 'Flight' } },
+          vehicle ? rover : { text: walker.returnLabel, press: () => { ship.walk(); shipPage = 'Flight' } },
           ...(!vehicle && !walker.gallery ? lights : []),
           { text: 'Recenter', press: () => { vehicle?.centerView(); headset.recenter() } },
           { text: 'Snap turns  ·  30°', on: ship.snapTurns, press: () => ship.snapTurns = !ship.snapTurns },
@@ -255,9 +255,15 @@ export function panel(app: App, saves: FlightSaves) {
           { text: 'Leave VR', press: () => headset.leave() },
         ])
         const chart = { text: 'Surface map', press: () => { markerPage = 0; ship.toggleMap() } }
-        const fieldAction = walker.action ? { text: walker.action, press: () => { walker.inspect(); board.mesh.visible = false } } : null
+        const fieldAction = walker.action ? { text: walker.action, press: () => { ship.interact(); board.mesh.visible = false } } : null
+        const dive = walker.dive
         column(right, half, walker.gallery ? [
           fieldAction,
+          dive?.alternate ? { text: dive.alternate, press: () => { ship.interact(true); board.mesh.visible = false } } : null,
+          ...(dive?.submerged && !ship.paused ? [
+            { text: 'Rise 5 m', press: () => dive.ballast(-5) },
+            { text: 'Dive 5 m', press: () => dive.ballast(5) },
+          ] : []),
           { text: 'Flashlight', on: suit.lamp, press: () => suit.lamp = !suit.lamp },
           { text: 'Helmet display', on: suit.visor, press: () => suit.visor = !suit.visor },
         ] : vehicle ? [
@@ -779,7 +785,7 @@ export function panel(app: App, saves: FlightSaves) {
     const launch = shipPage === 'Helm' && app.ship?.arcade.active && !app.ship.mothership ? app.ship.launchBlock : ''
     const field = app.ship?.interior?.field
     const walker = app.ship?.walker
-    const report = walker?.note || walker?.gallery?.status || walker?.action || ''
+    const report = walker?.dive?.report(headset.orientation) || walker?.note || walker?.gallery?.status || walker?.action || ''
     const helpY = () => Math.max(...buttons.map(b => b.y)) + ROW + 12
     const room = ops ? ops.title + ops.readout + ops.tip + ops.stats?.join() + ops.input?.value : app.ship?.interior?.location ?? (shipPage === 'Saves' && app.ship ? saves.current.time + saves.note : launch)
     const lock = app.ship?.interior?.location === 'Airlock' ? airlockStatus(app.ship.interior) : ''
@@ -854,7 +860,7 @@ export function panel(app: App, saves: FlightSaves) {
         }
         if (app.ship.walker) {
           const { map } = app.ship.walker
-          board.line((map ? 'Map · ' : 'Surface · ') + app.ship.reference.body.name, PAD + 22, 52, 40, EMBER)
+          board.line((map ? 'Map · ' : app.ship.walker.dive?.submerged ? 'Submarine · ' : 'Surface · ') + app.ship.reference.body.name, PAD + 22, 52, 40, EMBER)
           if (map) {
             board.paragraph('Pick a point on the map to check its elevation and save a waypoint. Choose a marker to follow it.', PAD + 22, helpY(), 34, SOFT, 885)
             board.line('Flight on hold', PAD + 22, HEIGHT - ROW - 14, 36, SOFT)

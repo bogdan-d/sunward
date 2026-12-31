@@ -5,6 +5,7 @@ import type { Ship } from '../sim/ship.ts'
 import { initialTemperature } from '../sim/thermal.ts'
 import { Board } from '../ui/board.ts'
 import { distance, FINGERS } from '../ui/dom.ts'
+import { sonar } from './sonar.ts'
 import { compass } from './compass.ts'
 import type { Headset } from './headset.ts'
 import { develops, paint } from './paint.ts'
@@ -65,6 +66,7 @@ export class Helmet {
   private readonly motion: Board
   private readonly environment: Board
   private readonly tape: Board
+  private readonly scope: Board
   private readonly zoom: Board
   private readonly lenses = new Mesh(new PlaneGeometry(2, 2), paint({
     uniforms: { span: { value: 0 }, aspect: { value: 1 }, radius: { value: 1 } },
@@ -86,21 +88,23 @@ export class Helmet {
     this.lenses.position.z = -depth
     this.motion = new Board(renderer, 588, 100, 1)
     this.environment = new Board(renderer, 588, 100, 1)
+    this.scope = new Board(renderer, 780, 214, 1)
     this.tape = new Board(renderer, 1080, 164, 1)
     this.zoom = new Board(renderer, 626, 86, 1)
-    for (const { mesh } of [this.motion, this.environment, this.tape, this.zoom]) {
+    for (const { mesh } of [this.motion, this.environment, this.tape, this.zoom, this.scope]) {
       mesh.renderOrder = 92
       mesh.material.map!.colorSpace = SRGBColorSpace
       mesh.material.onBeforeCompile = develops
     }
-    this.root.add(this.rim, this.lenses, this.motion.mesh, this.environment.mesh, this.tape.mesh, this.zoom.mesh)
+    this.root.add(this.rim, this.lenses, this.motion.mesh, this.environment.mesh, this.tape.mesh, this.zoom.mesh, this.scope.mesh)
   }
 
   update(ship: Ship, headset: Headset, camera: PerspectiveCamera, light: Vector3, dt: number) {
     const { root, rim, motion, environment } = this, { walker, suit } = ship
     const power = walker?.magnification ?? 1, scope = power > 1
     const rover = walker?.vehicle
-    root.visible = !!walker && (suit.visor || scope || !!rover) && !walker.map
+    const dive = walker?.dive
+    root.visible = !!walker && (suit.visor || scope || !!rover || !!dive) && !walker.map
     if (!walker || !root.visible) { this.elapsed = 1; return }
     const vr = headset.on
     if (vr) {
@@ -113,7 +117,14 @@ export class Helmet {
     const { aspect } = camera
     const half = depth * Math.tan(camera.fov * Math.PI / 360) * power
     root.scale.set(1 / power, 1 / power, 1)
-    rim.visible = !scope && !rover
+    rim.visible = !scope && !rover && !dive?.submerged && suit.visor
+    const dial = this.scope.mesh
+    dial.visible = !!dive?.submerged && !dive.inTransit
+    if (dial.visible) {
+      const span = vr ? depth * .68 : half * Math.min(aspect * 1.63, Math.max(.83, 520 / innerHeight))
+      dial.scale.setScalar(span)
+      dial.position.set(0, vr ? -.42 * depth : -.90 * half + .14 * span, -depth)
+    }
     environment.mesh.visible = rim.visible && !walker.gallery
     motion.mesh.visible = !scope && !walker.gallery && (!rover || rover.chase || ship.paused || !vr && aspect < 1.24)
     this.lenses.visible = this.zoom.mesh.visible = scope
@@ -161,10 +172,13 @@ export class Helmet {
     this.elapsed += dt
     if (this.elapsed < 0.12) return
     this.elapsed = 0
+    if (dive?.submerged && !dive.inTransit) sonar(this.scope, dive, dive.heading(root.quaternion))
     if (field) {
       const hands = headset.hands.some(h => h.source.hand)
-      const first = walker.action ? (hands ? 'Menu · ' : 'Right trigger · ') + walker.action : walker.gallery!.status
-      const note = walker.note || (walker.gallery ? hands ? 'Menu · Return outside' : 'B / Y to return outside'
+      const first = walker.action ? (hands ? 'Menu · ' : 'Right trigger · ') + walker.action
+        : dive ? dive.submerged ? 'Submarine · Europa' : 'Ice station · Europa' : walker.gallery!.status
+      const note = dive ? dive.report(headset.orientation) + (dive.alternate && !hands ? ' · Stick click · ' + dive.alternate : '')
+        : walker.note || (walker.gallery ? hands ? 'Menu · Return outside' : 'B / Y to return outside'
         : hands ? 'Pinch empty space to open the menu' : 'Or use the wrist menu')
       this.tape.write(first + note, ink => {
         ink.textAlign = 'left'

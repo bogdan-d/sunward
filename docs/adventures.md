@@ -1,6 +1,6 @@
 # Sunward adventure plan
 
-**Phase 13, 14A and 14E are playable.** Tick each item here when it works in the game. The [project checklist](../FOLLOWUP.md) tracks the other work.
+**Phases 13, 14A, 14B, 14E, 16A and 16B are playable.** Tick each item here when it works in the game. The [project checklist](../FOLLOWUP.md) tracks the other work.
 
 The first adventure starts with a weak distress call above Saturn’s rings. A freighter is drifting with its lights flickering and a breach in its hull. Nobody answers. The pilot has to leave Asteria, board the wreck and discover why something in the cargo hold is still drawing power.
 
@@ -69,7 +69,7 @@ Build one complete investigation near Saturn. Start with the existing [mission l
 
 Build these as their locations and equipment become playable.
 
-- [ ] **14B — Beneath Europa.** Drill through shifting ice, deploy a submarine and follow a moving sonar contact beyond the reach of the floodlights. Pair with 16A.
+- [x] **14B — [Beneath Europa](../README.md#beneath-europa).** Drill through shifting ice, deploy a submarine and follow a moving sonar contact beyond the reach of the floodlights. Pair with 16A.
 - [ ] **14C — Echoes of Saturn.** Decode a transmission from inside the rings. Navigate moving ice, locate the source and decide whether to answer. Pair with 16D.
 - [ ] **14D — The Lost Expedition.** Follow rover tracks to an abandoned Martian base. Send a reconnaissance drone into a cave, then descend to recover evidence of the missing crew. Pair with 16B.
 - [x] **14E — [The Last Light](../README.md#the-last-light).** Board a station falling toward Jupiter. Restore power in time to correct its orbit or use the remaining time to evacuate. Build on 13D.
@@ -87,7 +87,7 @@ Build these as their locations and equipment become playable.
 
 ## Phase 16 — Extreme planetary exploration
 
-- [ ] **16A — Europa.** Survey shifting ice, drill a shaft and lower a submarine into a fictional subsurface ocean. Use depth instruments, floodlights, suspended particles and directional sonar to explore and find the way back to the shaft.
+- [x] **16A — [Europa](../README.md#beneath-europa).** Survey shifting ice, drill a shaft and lower a submarine into a fictional subsurface ocean. Use depth instruments, floodlights, suspended particles and directional sonar to explore and find the way back to the shaft.
 - [x] **16B — [Moon and Mars](../README.md#moon-and-mars-field-trips).** Explore lunar lava tubes, historic landing sites and abandoned probes. Fly Martian canyons in dust storms, trace rover tracks and search abandoned colonies and caves.
 - [ ] **16C — Io and Enceladus.** Route around erupting volcanoes and lava flows on Io. Fly through geysers on Enceladus and bring plume samples home.
 - [ ] **16D — Saturn and Titan.** Navigate dense moving ring ice. Cross Titan’s methane lakes in the rain and explore beneath the surface.

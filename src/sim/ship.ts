@@ -1,5 +1,6 @@
 import { Euler, MathUtils, Matrix4, Quaternion, Vector3 } from 'three'
 import type { BodyId } from '../data/bodies.ts'
+import { Europa } from './europa.ts'
 import { landTrip, tripBlock, type Trip } from './expeditions.ts'
 import { FlightLab } from './flightlab.ts'
 import { isHole } from './experiment.ts'
@@ -120,6 +121,7 @@ export class Ship {
   grabWheel = false
   readonly weather: Record<'earth' | 'mars' | 'titan', WeatherMode> = { earth: 'Local', mars: 'Local', titan: 'Local' }
   readonly finds = new Set<string>()
+  europa = new Europa()
   private pass?: { route: Pass | Trip; heights?: Heights }
   preparing?: { route: Pass | Trip; controller: AbortController }
   cancelPass() {
@@ -138,7 +140,7 @@ export class Ship {
   }
   flyPass(route: Pass | Trip, heights?: Heights) {
     if ('site' in route ? tripBlock(this, route) : !canFlyPass(this, route)) return
-    if (!heights && (route.title === 'Valles Marineris' || 'site' in route)) return
+    if (!heights && (route.title === 'Valles Marineris' || 'site' in route && route.id !== 'europa')) return
     this.target = this.world.get(route.id)
     this.site = null
     this.jump()
@@ -271,6 +273,7 @@ export class Ship {
   get systems() { return this.mothership ? this.shuttle : this.carrier }
   get name() { return this.mothership ? 'Kestrel' : 'Asteria' }
   get hullMetres() { return this.mothership ? 2.65 : 17.5 }
+  get approachingCamp() { return this.pass?.route.id === 'europa' }
   get jumpingTo() { return this.pass?.route.title ?? this.jumpPort?.name ?? this.target.body.name }
   wormhole?: Wormhole
 
@@ -781,11 +784,29 @@ export class Ship {
     walker.map = walker.map ? undefined : new SurfaceMap(walker.log, walker.up, walker.ground)
   }
 
+  interact(second = false) {
+    const w = this.walker
+    if (!w || this.paused) return
+    if (!w.dive) return w.inspect()
+    const before = w.dive.submerged
+    w.dive.use(second)
+    if (before !== w.dive.submerged) {
+      this.stop()
+      w.walk(this, 0)
+    }
+  }
+
   walk(pitch = 0.14) {
     const ground = this.ground
     if (!ground?.parked || this.jumpTime || this.interior) return
     if (this.driving) return this.useRover()
-    if (ground.walker?.gallery) {
+    if (ground.walker?.dive?.submerged) {
+      this.stop()
+      ground.walker.dive.camp()
+      ground.walker.walk(this, 0)
+      return
+    }
+    if (ground.walker?.gallery && !ground.walker.dive) {
       this.stop()
       ground.walker.leave()
       return
@@ -855,7 +876,11 @@ export class Ship {
     } else if (this.wormhole && this.arcadeMode) this.arcade.hold()
     if (this.pass && 'site' in this.pass.route) {
       this.walk(0)
-      this.walker?.face(this.pass.route.site.local)
+      if (this.walker && this.pass.route.id === 'europa') {
+        this.walker.gallery = this.europa.camp()
+        this.walker.walk(this, 0)
+        this.suit.lamp = true
+      } else this.walker?.face(this.pass.route.site.local)
     } else if (this.pass && !this.arcade.active && this.pass.route.title !== 'Earth reentry') {
       if (this.ground && this.ground.height < 30) this.hover()
       else this.setAssist('hold')
@@ -903,6 +928,7 @@ export class Ship {
     this.survey.cancel()
     this.survey.log.clear()
     this.finds.clear()
+    this.europa = new Europa()
     this.missions = new Missions()
     this.moored = undefined
     this.planning = undefined

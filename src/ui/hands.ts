@@ -288,7 +288,7 @@ export function hands(app: App, menu: Panel) {
       }
       if (hand.source.hand && grab(hand)) return
       if (walker && !walker.vehicle && !walker.map && !menu.open && !hand.source.hand && hand.source.handedness === 'right') {
-        if (walker.action) walker.inspect()
+        if (walker.action) app.ship?.interact()
         else walker.binoculars()
         return
       }
@@ -537,7 +537,8 @@ export function hands(app: App, menu: Panel) {
         if (ship?.driving) ship.driving.lights = !ship.driving.lights
         else if (ship?.walker) ship.suit.lamp = !ship.suit.lamp
         else ship?.toggleWarp()
-      } else if (key === 'right stick' && ship?.driving) ship.roverView()
+      } else if (key === 'right stick' && ship?.walker?.dive && !menu.open) ship.interact(true)
+      else if (key === 'right stick' && ship?.driving) ship.roverView()
       else if (key === 'right stick' && ship?.manualArcade) ship.faceTarget()
       else if (key === 'right stick') ship?.hop()
       else if (key.endsWith('4')) menu.show(!menu.open)
@@ -623,9 +624,10 @@ export function hands(app: App, menu: Panel) {
         ship.thrust.set(steering ?? x, 0, y)
         ship.turn.set(0, yaw, 0)
       } else if (ship.walker) {
+        if (ship.walker.dive && (menu.open || ship.paused)) return ship.stop()
         const gaze = V.set(0, 0, -1).applyQuaternion(headset.orientation)
         const angle = Math.atan2(-gaze.x, -gaze.z)
-        ship.thrust.set(x * Math.cos(angle) + y * Math.sin(angle), 0, y * Math.cos(angle) - x * Math.sin(angle))
+        ship.thrust.set(x * Math.cos(angle) + y * Math.sin(angle), ship.walker.dive?.submerged ? pitch : 0, y * Math.cos(angle) - x * Math.sin(angle))
         ship.turn.set(0, yaw, 0)
       } else {
         ship.thrust.set(x, lift, y)

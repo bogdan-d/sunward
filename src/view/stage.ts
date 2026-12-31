@@ -83,6 +83,13 @@ export class Stage {
   vessel?: Starship
   private seat = ''
 
+  /** The scene's lights are part of the program key even for custom materials. */
+  prepareModel(model: Object3D) {
+    if (this.renderer.extensions.has('KHR_parallel_shader_compile')) {
+      void this.renderer.compileAsync(model, this.rig.camera, this.scene)
+    }
+  }
+
   async prepareShip() {
     if (this.vessel) return
     const { Starship } = await import('./starship.ts')
@@ -380,7 +387,7 @@ export class Stage {
     const { rig, headset, encounter } = this, { ship } = rig
     if (!encounter) this.place()
     const seat = encounter ? 'survey' : ship?.driving ? ship.driving.chase ? 'chase' : 'driver'
-      : ship?.walker?.gallery ? 'gallery' : ship?.walker ? 'suit' : ship?.interior ? 'aboard' : ''
+      : ship?.walker?.dive?.submerged ? 'sub' : ship?.walker?.gallery ? 'gallery' : ship?.walker ? 'suit' : ship?.interior ? 'aboard' : ''
     const cut = !!ship !== !!this.vessel?.root.visible || (!ship && rig.flying) || rig.recalled || seat !== this.seat || !!encounter?.cut
     rig.recalled = false
     this.seat = seat
@@ -750,7 +757,7 @@ export class Stage {
     if (rig.ship) this.vessel?.landscape.update(rig, rig.ship.ground ? this.planets.get(rig.ship.ground.host.body.id) : undefined, dt, show.clouds)
     this.streamTextures()
 
-    const obscured = tunnel || rig.ship && this.vessel?.landscape.hidesStars
+    const obscured = tunnel || rig.ship && (this.vessel?.landscape.hidesStars || !!rig.ship.walker?.dive)
     // Comet tails and markers normally draw after translucent objects.
     // Do not put them in front of an opaque daytime storm.
     this.markers.points.visible = !obscured

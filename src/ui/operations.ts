@@ -1,7 +1,7 @@
 import type { App } from '../app.ts'
 import { waveLabel } from '../sim/battle.ts'
 import { utToDate } from '../sim/clock.ts'
-import { trips, tripBlock, fieldKeys } from '../sim/expeditions.ts'
+import { trips, tripBlock, fieldKeys, iceCamp } from '../sim/expeditions.ts'
 import { galleryFinds } from '../sim/gallery.ts'
 import { PASSES, canFlyPass } from '../sim/weather.ts'
 import { isHole, massLabel, SOLAR_GM } from '../sim/experiment.ts'
@@ -411,6 +411,7 @@ export class Operations {
   private monitor = false
   private evidence = false
   private light = false
+  private ice = false
   private repair = false
   private study?: Study
   private readonly setup = new BattleSetup()
@@ -421,6 +422,7 @@ export class Operations {
       this.monitor = false
       this.evidence = false
       this.light = false
+      this.ice = false
       this.trips = false
       this.repair = false
       this.setup.open = false
@@ -432,6 +434,18 @@ export class Operations {
 
   private adventure(ship: Ship): Page {
     const { signal, story } = ship.missions
+    if (this.ice) {
+      const survey = ship.europa
+      const block = ship.preparing ? 'Wait for the terrain survey.' : tripBlock(ship, iceCamp)
+      return {
+        title: 'Beneath Europa · Fiction', labels: ['Ice station', 'Receiver'],
+        readout: survey.record ? block || 'Dive log · Recovered' : survey.ready ? 'Shaft open' : survey.scans ? 'Survey in progress' : 'Europa · Ice station 06',
+        tip: survey.log || block || 'A moving echo under the ice. Read the two gauges, drill when the ice slackens and take the sub down. Bring the recording back through the shaft.',
+        entries: ship.preparing ? [{ text: 'Cancel flight request', press: () => ship.cancelPass() }]
+          : block ? [] : [{ text: survey.scans ? 'Return to camp' : 'Visit ice camp', dismiss: true, press: () => void flyPass(this.app, iceCamp) }],
+        actions: [{ text: 'Back to signal', press: () => this.ice = false }],
+      }
+    }
     if (this.light) {
       const page = lastLight(ship)
       page.entries.push({ text: 'Back to signal', press: () => this.light = false })
@@ -449,7 +463,8 @@ export class Operations {
     return {
       ...radio, title: 'The Silent Freighter · Fiction',
       actions: [...radio.actions, { text: 'Evidence log', press: () => this.evidence = true },
-        { text: 'The Last Light', on: ship.missions.light.active, press: () => this.light = true }],
+        { text: 'The Last Light', on: ship.missions.light.active, press: () => this.light = true },
+        { text: 'Beneath Europa', on: !!ship.europa.record, press: () => this.ice = true }],
     }
   }
 

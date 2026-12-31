@@ -416,8 +416,10 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
     if (bar.hidden !== walking) {
       bar.hidden = walking
       for (const page of [helm, orders, systems, lab, files.element, ops.element]) if (!page.hidden) show(page)
-      const labels = walking ? ['Walk', 'Run', 'Back'] : ['Thrust', 'Boost', 'Brake']
-      touch?.forEach((b, i) => b.textContent = labels[i]!)
+    }
+    if (touch) {
+      const labels = ship.walker?.dive?.submerged ? ['Ahead', 'Boost', 'Back'] : walking ? ['Walk', 'Run', 'Back'] : ['Thrust', 'Boost', 'Brake']
+      if (touch[0]!.textContent !== labels[0]) touch.forEach((b, i) => b.textContent = labels[i]!)
     }
     const showGuide = !walking && !!ship.waypoint && !ship.autopilot && !ship.docking && !ship.jumpTime && !ship.paused
     if (guidance.hidden === showGuide) guidance.hidden = !showGuide

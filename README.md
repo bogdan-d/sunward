@@ -388,6 +388,25 @@ You have seven minutes of flight time from arrival. **Pause flight** stops the c
 
 In Simulation, the station’s fictional screen shields Asteria from radiation within 15 km and for 90 flight seconds after leaving its protection. Watch your trajectory too. **Jump to Callisto** on the emergency channel takes you out of the belts. The station follows the flight gravity model. Rescue maneuvers use an idealized emergency drive.
 
+### Beneath Europa
+
+Take the helm with `J` and choose **Ops → Signal → Beneath Europa → Visit ice camp**. This optional adventure imagines a research site on Europa. The ice movement, drilling time, ocean, sonar delay and discoveries are fictional. Depth is measured in metres below the ice. The local controls work in real time at any flight rate.
+
+Read both amber gauges and approach the central rig. Start the drill when the ice slackens. It stops during a shift and resumes on its own. Launch the submarine once the shaft opens.
+
+- Use **Ping contact**. The amber dot shows where the echo came from. Steer until it’s at the top of the dial and move ahead. Each return sets the ballast to the echo depth. Send another pulse to refresh your bearing and depth.
+- **Track shaft** switches to the home beacon. Bring the cyan dot ahead, approach the winch and choose **Winch up** to keep a recording. **Recall sub** brings you back without the new recording.
+- On the ice, **Board ship** returns to the helm. Save there to keep gauge readings, drilling progress and recovered logs. Reopen **Beneath Europa** to read the log or visit again.
+
+| Control | Desktop | Touch | VR controllers |
+| --- | --- | --- | --- |
+| Move and steer | WASD and drag or arrows | Hold Walk or Ahead and drag | Left stick to move, right stick to turn |
+| Primary action or sonar pulse | Enter | Tap the action | Right trigger |
+| Second action | Space | Tap the second action | Click the right stick or open the wrist menu |
+| Change depth | Q down, E up | Dive or Rise | Right stick down or up |
+| Light | F | Light | Click the left stick |
+| Recall or board | B or Esc | Recall sub or Board ship | B or Y |
+
 ### Visiting a station
 
 For a first visit, open **Ops → Traffic** in Asteria, choose **Aurora** near Earth, then **Jump to station** and **Dock at station**. Once docked, choose **Leave seat**, take the aft lift to **Airlock** and select **Cycle out**. The sealed link stays pressurized. Walk through it to enter the docks. Kestrel can use station services from the cockpit. Board on foot from Asteria.

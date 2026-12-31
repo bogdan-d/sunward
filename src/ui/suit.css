@@ -119,6 +119,10 @@
   font-size: 16px; line-height: 1.25;
 }
 .field-reading button { color: var(--ember); min-width: 7em; padding: 6px 0; }
+.field-reading button + button { color: #82e3fd; }
+@media (max-width: 580px) {
+  .field-reading:has(button:nth-child(2):not([hidden])) { flex-wrap: wrap; justify-content: center; gap: 3px 12px; text-align: center; }
+}
 .field-reading output:empty { display: none; }
 @media (max-height: 520px) {
   .field-reading { padding: 4px 10px; font-size: 14px; }

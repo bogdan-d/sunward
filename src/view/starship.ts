@@ -32,6 +32,7 @@ import type { Stage } from './stage.ts'
 import { Passage } from './wormhole.ts'
 import { Helmet } from './helmet.ts'
 import { FieldMap } from './field-map.ts'
+import type { EuropaView } from './europa.ts'
 import { GalleryCache } from './gallery.ts'
 import { Landscape } from './landscape.ts'
 import { Globe } from './globe.ts'
@@ -47,7 +48,7 @@ class Fitting {
   model?: Exterior
   constructor(private readonly build: () => Generator<void, Exterior>) {}
 
-  install(parent: Group, renderer: WebGLRenderer, stage: Stage, needed: boolean) {
+  install(parent: Group, stage: Stage, needed: boolean) {
     this.work ??= this.build()
     let step = this.work.next()
     while (needed && !step.done) step = this.work.next()
@@ -55,9 +56,7 @@ class Fitting {
     this.model = step.value
     this.work = undefined
     parent.add(this.model.root)
-    if (!needed && renderer.extensions.has('KHR_parallel_shader_compile')) {
-      void renderer.compileAsync(this.model.root, stage.rig.camera)
-    }
+    if (!needed) stage.prepareModel(this.model.root)
   }
 }
 
@@ -225,6 +224,7 @@ export class Starship {
   readonly root = new Group()
   readonly landscape: Landscape
   private readonly gallery = new GalleryCache()
+  private europa?: EuropaView
   readonly chart = new Chart()
   readonly globe: Globe
   readonly fieldMap: FieldMap
@@ -301,14 +301,22 @@ export class Starship {
     this.root.add(this.cabin, this.ship, this.nav, this.course, this.nose, this.jump)
   }
 
+  async prepareEuropa() {
+    if (this.europa) return
+    const { EuropaView } = await import('./europa.ts')
+    this.europa ??= new EuropaView()
+  }
+
   disembark() {
     this.audio.close()
     this.landscape.clear()
     this.gallery.clear()
+    this.europa?.clear()
   }
 
   board(pilot: Ship) {
     this.gallery.clear()
+    this.europa?.clear()
     void this.audio.start()
     pilot.weapons.onSurvivalEnd = run => records[run.mode]?.finish(run)
     this.guide.stop()
@@ -343,7 +351,9 @@ export class Starship {
     root.position.copy(eye)
     root.quaternion.copy(pilot.external || pilot.walker ? pilot.view : pilot.interior?.station.attitude ?? pilot.attitude)
     root.scale.setScalar(eye.length())
-    this.gallery.show(root, pilot.walker?.gallery, pilot.walker?.entrance, pilot.suit.lamp, pilot.paused ? 0 : dt)
+    const interior = pilot.walker?.gallery
+    this.europa?.show(stage, root, pilot.walker?.dive, pilot.suit.lamp, pilot.approachingCamp)
+    this.gallery.show(root, interior?.kind === 'europa' ? undefined : interior, pilot.walker?.entrance, pilot.suit.lamp, pilot.paused ? 0 : dt)
     ship.visible = pilot.external || !!pilot.walker
     this.cabin.visible = !ship.visible
     const visitor = pilot.interior
@@ -353,11 +363,11 @@ export class Starship {
     if (this.cabin.visible) this.decks.update(visitor, this.time)
     const linked = visitor?.station.linked && (visitor.airlock.departing || visitor.airlock.outer > 0)
     if (visitor && pilot.moored) {
-      if (!this.station.model) this.station.install(this.cabin, this.renderer, stage, !!linked)
+      if (!this.station.model) this.station.install(this.cabin, stage, !!linked)
     } else if (visitor && (visitor.destination === 'Airlock' || visitor.deck === 'Airlock')) {
-      if (!this.hull.model) this.hull.install(this.cabin, this.renderer, stage, visitor.eva)
+      if (!this.hull.model) this.hull.install(this.cabin, stage, visitor.eva)
       if (this.hull.model && !this.tools.model && pilot.systems.maintenance.fault) {
-        this.tools.install(this.cabin, this.renderer, stage, visitor.eva)
+        this.tools.install(this.cabin, stage, visitor.eva)
       }
     }
     const hub = this.station.model, exterior = this.hull.model, service = this.tools.model
