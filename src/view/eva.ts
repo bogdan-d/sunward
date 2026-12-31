@@ -156,7 +156,7 @@ function instrument(renderer: WebGLRenderer, material: ShaderMaterial) {
     const { suit: s } = v, limited = v.ship.systems.simulation
     const range = s.distance.toFixed(1), speed = s.velocity.length().toFixed(2)
     const line = s.cable.toFixed(0), taut = s.taut
-    const mode = s.returning ? 'RETURN' : s.brake ? 'BRAKE' : taut ? 'TAUT' : s.holds.active ? 'GRIP' : s.boots.active ? 'BOOTS' : s.drifting ? 'DRIFT' : s.stable ? 'STABLE' : 'FREE'
+    const mode = s.returning ? 'RETURN' : s.brake ? 'BRAKE' : taut ? 'TAUT' : s.holds.active ? 'GRIP' : v.anchored ? 'ANCHOR' : s.boots.active ? 'BOOTS' : s.drifting ? 'DRIFT' : s.stable ? 'STABLE' : 'FREE'
     const oxygen = Math.ceil(100*s.oxygen), fuel = Math.ceil(100*s.propellant), cell = Math.ceil(100*s.battery)
     board.write([range, speed, line, mode, limited, oxygen, fuel, cell, s.lamp].join('|'), c => {
       const label = (text: string, x: number, y: number, size: number, color: string, width: number) => {
@@ -240,11 +240,21 @@ export function evaGear(renderer: WebGLRenderer) {
   const watch = instrument(renderer, left.mesh.material), glass = visor(sun)
   const { domElement } = renderer
   left.mesh.add(watch.casework)
+  const tube = parts()
+  tube.box(grip, 0, .04, -.042, .049, .019, .089)
+  for (const [radius, length, z, tint] of [
+    [.019, .08, -.04, seal], [.022, .019, -.004, alloy], [.022, .017, -.08, copper],
+    [.023, .004, -.07, ice], [.023, .004, -.016, ice],
+  ] as const) tube.add(new CylinderGeometry(radius, radius, length, 16).rotateX(Math.PI / 2).translate(0, .058, z), tint)
+  for (let i = 0; i < 6; i++) tube.box(i ? seam : ice, 0, .077, -.026 - .006 * i, i % 2 ? .009 : .016, .003, .002)
+  const vial = new Mesh(tube.geometry(), right.mesh.material)
+  right.mesh.add(vial)
   root.add(left.mesh, right.mesh, glass)
   let refreshed = -1
 
   function update(visitor: Interior, headset: Headset, time: number) {
     const { ship, suit } = visitor, vr = headset.on
+    vial.visible = ship.samples.cargo?.in === 'Suit'
     root.position.copy(visitor.position)
     root.quaternion.setFromEuler(visitor.angles)
     const breath = .5 - .5 * Math.cos(breathingPhase() - 1.35)

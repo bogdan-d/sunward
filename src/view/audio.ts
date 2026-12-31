@@ -279,6 +279,7 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
   let radio: AudioBuffer | undefined, carrier: AudioBufferSourceNode | undefined
   let nextCall = 0, nextKnock = 0, lastEvidence = ''
   let heard: Ship['events']['active']
+  let sample: Ship['samples']['cargo']
   let cargo: ReturnType<typeof speaker> | undefined
   let outing: ReturnType<typeof fieldwork> | undefined
   let faradayBuffer: AudioBuffer | undefined, stationSound: ReturnType<typeof faraday> | undefined
@@ -485,6 +486,10 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
     pumping = venting
     if (visitor?.eva) {
       const s = visitor.suit, tension = s.taut
+      if (ship.samples.cargo?.in === 'Suit' && sample !== ship.samples.cargo) {
+        sample = ship.samples.cargo
+        play(foley, ctx.destination, 1, .52, volume * .37).playbackRate.value = .8
+      }
       const tools = visitor.tools
       if (tools.pulse > pulse) {
         play(foley, ctx.destination, 0, .24, volume * .33)

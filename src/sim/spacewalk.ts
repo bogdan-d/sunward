@@ -31,6 +31,8 @@ export class Airlock {
     const { ship } = this.cabin
     if (this.cabin.station.linked) return ''
     if (ship.weapons.drill || ship.docking || ship.planning) return 'Finish manoeuvre first'
+    const visitor = ship.visitor
+    if (!visitor.locked && visitor.body && !visitor.body.lost && visitor.body.range(ship) < .3) return 'Match spin first'
     const { signal } = ship.missions
     // At tether range the two frames must stay aligned for a safe crossing.
     if (signal.located && !signal.locked && signal.wreck && !signal.wreck.lost && signal.wreck.range(ship) < .13)
@@ -174,7 +176,7 @@ export class Spacewalk {
     else {
       wish.copy(v.move).clampLength(0, 1).applyEuler(a)
       const before = vel.length()
-      const precision = v.boarding && p.z < -13 || v.tools.active && this.distance < 6
+      const precision = v.nearVisitor && v.clearance(p) < 5 || v.boarding && p.z < -13 || v.tools.active && this.distance < 6
       const cruise = precision && this.stable && !v.fast ? 1.65 : 5
       if (this.brake || wish.lengthSq()) this.drifting = false
       if (this.brake || this.stable && !this.drifting && !wish.lengthSq()) {
@@ -191,6 +193,7 @@ export class Spacewalk {
       const stopping = Math.sqrt(10 * Math.max(0, threshold.z - p.z))
       if (vel.z > stopping) vel.z = Math.max(stopping, vel.z - 8 * dt)
     }
+    if (!attached && !this.returning && v.nearVisitor) v.pull(dt)
     if (!attached) p.addScaledVector(vel, dt)
     const payout = clamp(this.limit - this.cable, -2 * dt, 2 * dt)
     this.cable += payout
@@ -200,6 +203,7 @@ export class Spacewalk {
     }
     if (this.entering && p.distanceToSquared(threshold) < .0001 && vel.lengthSq() < .001 && Math.abs(a.z) < .01) {
       this.returning = v.eva = false
+      v.ship.samples.transfer()
       vel.setScalar(0)
       v.stop()
       a.z = 0

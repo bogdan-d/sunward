@@ -140,16 +140,18 @@ export class ArcadeFlight {
       }
     }
     // Reserve room for the hull and solar arrays. Docking controls handle the final approach.
-    const { signal } = ship.missions
-    for (let i = signal.located ? -2 : -1; i < ship.traffic.length; i++) {
-      const craft = i === -2 ? signal.wreck : i === -1 ? ship.mothership : ship.traffic[i]
-      if (!craft || craft.lost) continue
+    const consider = (craft?: Vessel) => {
+      if (!craft || craft.lost) return
       const d = craft.range(ship) - craft.clearance
-      if (d < gap) {
-        if (d < 50 && (craft === ship.contact || craft.velocity.distanceToSquared(ship.velocity) < 0.01)) this.frame = craft
-        gap = d
-      }
+      if (d >= gap) return
+      if (d < 50 && (craft === ship.contact || craft.velocity.distanceToSquared(ship.velocity) < 0.01)) this.frame = craft
+      gap = d
     }
+    const { signal } = ship.missions
+    consider(ship.visitor.body)
+    if (signal.located) consider(signal.wreck)
+    consider(ship.mothership)
+    for (const craft of ship.traffic) consider(craft)
     this.rotating = ground?.host === this.frame && ground.height < (ground.host.body.id === 'earth' ? 200 : 50) ||
       this.frame === ship.host && oblateClouds(ship.host) && anchorGap < ship.host.body.radius * .3
     return Math.max(0, Math.min(gap, ship.field?.nearest ?? Infinity, ship.weapons.pace))

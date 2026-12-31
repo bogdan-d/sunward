@@ -61,7 +61,7 @@ export function tripBlock(ship: Ship, trip: Pick<Trip, 'id'>) {
   if (ship.mothership) return 'Return to Asteria first.'
   if (ship.moored) return 'Undock first.'
   if (ship.landed && ship.ground?.rover && !ship.lynx.remains) return 'Retrieve Lynx first.'
-  if (ship.weapons.drill || ship.missions.active || ship.missions.light.active || ship.missions.signal.locked || ship.missions.signal.approaching) return 'Finish your current assignment or release the hold first.'
+  if (ship.weapons.drill || ship.missions.active || ship.missions.light.active || ship.holding || ship.approaching) return 'Finish your current assignment or release the hold first.'
   if (ship.rockets) return 'Switch off rocket-only flight for field trips.'
   if (trip.id === 'europa' && ship.systems.simulation && !ship.systems.shields) return 'Enable shields before entering Jupiter’s radiation belts.'
   if (!ship.canJump || ship.planning || ship.planner) return 'Return to the helm and select a world.'

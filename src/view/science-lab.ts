@@ -78,7 +78,7 @@ export function scienceLab(room: ReturnType<typeof parts>, material: Material, s
       c.fillStyle = '#061420'
       c.fillRect(0, 0, 620, 520)
       monitor.line('01   /   CORE ANALYSIS', 30, 45, 28, '#91dbff')
-      monitor.line(page.readout, 30, 102, 39, '#f4f9ff', 562)
+      monitor.line(complete && core.world === 'visitor' ? core.site : page.readout, 30, 102, 39, '#f4f9ff', 562)
       if (core && (percent || complete)) {
         assay(core).forEach(({ name, amount }, i) => {
           const y = 172 + 62 * i, color = bands[i]!

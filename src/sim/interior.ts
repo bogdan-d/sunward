@@ -6,6 +6,8 @@ import { hullDistance } from './plating.ts'
 import type { Ship } from './ship.ts'
 import { Airlock, BOW, HATCH, Spacewalk } from './spacewalk.ts'
 import { Station } from './station.ts'
+import { VISITOR_RANGE } from './visitor.ts'
+import { CRUST, VEIN, visitorDistance } from './visitor-shape.ts'
 import { Tools } from './tools.ts'
 
 const vertical = new Vector3(0, 1, 0), step = new Vector3()
@@ -17,7 +19,7 @@ export const POWER = ['Simulation', 'Shields', 'Active cooling'] as const
 export const BAY = ['Bay doors', 'Work lights', 'Launch Kestrel'] as const
 export const LOCK_CONTROLS = ['Cycle out', 'Cycle in', 'Cancel cycle'] as const
 const SUIT = ['Return to hatch', 'Helmet light', 'Stabilize', 'Grab rail', 'Push off', 'Mag boots', 'Follow hull', 'Reel in', 'Pay out'] as const
-const INSPECTIONS = ['Scan panel', 'Open panel', 'Read log', 'Take recorder', 'Scan object'] as const
+const INSPECTIONS = ['Set anchor', 'Chip blue seam', 'Chip copper crust', 'Scan panel', 'Open panel', 'Read log', 'Take recorder', 'Scan object'] as const
 const DIAGNOSTICS = ['Shield drill', 'Cooling drill', 'Scan panel', 'Open panel', 'Trace A', 'Trace B', 'Reconnect'] as const
 function fieldControl(key: string): key is LabAction | typeof DIAGNOSTICS[number] | typeof INSPECTIONS[number] {
   return LAB_ACTIONS.some(action => action === key) || DIAGNOSTICS.some(action => action === key) || INSPECTIONS.some(action => action === key)
@@ -31,6 +33,8 @@ export const DIAGNOSTIC_PANEL = { ...CONSOLE, x: 1.52, top: .65, row: .18 }
 export const LOCK_PANEL = { x: 1.36, y: .07, z: -3.4, width: .57, height: 1.04, top: .22, row: .25 }
 export const HANGAR = { ...CONSOLE, x: -2.35 }
 const origin = new Vector3(), ray = new Vector3()
+// At matched spin the object is fixed on the ship’s axis, 60 metres from the helm.
+const rock = new Vector3(0, 0, BOW - VISITOR_RANGE), probe = new Vector3(), pole = new Vector3(0, 0, 1)
 
 /** Metres relative to the captain's seated eye. Movement follows the deck, even in a banked turn. */
 export class Interior {
@@ -59,7 +63,51 @@ export class Interior {
   get boarding() { return this.eva && this.ship.missions.signal.locked }
 
   clearance(point: Vector3, normal?: Vector3) {
-    return hullDistance(point, normal, this.boarding)
+    const hull = hullDistance(point, normal, this.boarding)
+    if (this.ship.visitor.locked && point.z < hull - 12) {
+      const phase = this.ship.visitor.phase
+      probe.subVectors(point, rock).applyAxisAngle(pole, -phase)
+      const gap = visitorDistance(probe)
+      if (gap < hull) {
+        if (normal) {
+          visitorDistance(probe, normal)
+          normal.applyAxisAngle(pole, phase)
+        }
+        return gap
+      }
+    }
+    return hull
+  }
+
+  get nearVisitor() { return this.eva && this.ship.visitor.locked && this.position.z < -12 }
+  get anchored() { return this.nearVisitor && this.suit.boots.active }
+
+  pull(dt: number) {
+    // At a few million kilograms the pull is tiny, even near the surface.
+    probe.subVectors(rock, this.position)
+    const gravity = .0004 / Math.max(25, probe.lengthSq())
+    this.suit.velocity.addScaledVector(probe.normalize(), gravity * dt)
+  }
+
+  private get outcrop() {
+    if (!this.nearVisitor || this.suit.returning || this.ship.paused) return
+    const p = probe.subVectors(this.position, rock).applyAxisAngle(pole, -this.ship.visitor.phase)
+    const gap = visitorDistance(p)
+    const vein = p.distanceTo(VEIN), crust = p.distanceTo(CRUST)
+    const readout = this.anchored ? 'Anchored' : gap.toFixed(1) + ' m to surface'
+    const actions: string[] = []
+    const { cargo } = this.ship.samples
+    let tip = 'Approach the blue seam or copper crust. Set an anchor within 2 m of the surface.'
+    if (cargo) tip = cargo.core.world === 'visitor' ? 'Core sealed. Return to hatch and take the lift to Science lab.' : 'Canister full. Clear it in the science lab before sampling.'
+    else if (this.anchored) {
+      tip = 'Traverse with the movement controls. Blue seam ' + vein.toFixed(1) + ' m · Copper crust ' + crust.toFixed(1) + ' m.'
+      if (vein < 3) actions.push('Chip blue seam')
+      if (crust < 3) actions.push('Chip copper crust')
+      if (actions.length) tip = 'One core fits in the case. Sample here or traverse to the other outcrop.'
+    }
+    if (this.anchored) actions.push('Release anchor')
+    else if (gap <= 2) actions.push('Set anchor')
+    return { title: 'The Visitor', readout, tip, actions }
   }
 
   get atLab() { return this.deck === 'Science lab' && this.position.z < 1.5 }
@@ -73,12 +121,15 @@ export class Interior {
       if (Math.abs(p.x) < (hold ? 5 : 2.4) && Math.abs(p.y) < (hold ? 3.4 : 2.2) && p.z > -27)
         return this.ship.missions.story.page(p)
     }
-    return this.tools.page
+    return this.outcrop ?? this.tools.page
   }
 
-  interact(key: string, hand?: Tools['hand']) {
+  interact(key: string, hand?: Tools['hand']): void {
     if (!this.field?.actions.includes(key)) return
     if (this.atLab) return this.ship.samples.use(key)
+    if (key === 'Set anchor' || key === 'Release anchor') return this.use('Mag boots')
+    if (key === 'Chip blue seam') return this.ship.samples.chip('Blue seam', VEIN)
+    if (key === 'Chip copper crust') return this.ship.samples.chip('Copper crust', CRUST)
     if (this.station.aboard) return this.station.use(key)
     if (this.boarding && this.position.z < -17 && key !== 'Stow tool') this.ship.missions.story.use(key, this.local)
     else this.tools.use(key, hand)
@@ -179,6 +230,23 @@ export class Interior {
     origin.copy(at).applyEuler(this.angles).add(this.position)
     ray.copy(ahead).applyEuler(this.angles)
     if (this.eva) {
+      if (this.nearVisitor) {
+        const actions = this.outcrop?.actions
+        if (!actions?.length) return
+        origin.sub(rock).applyAxisAngle(pole, -this.ship.visitor.phase)
+        ray.applyAxisAngle(pole, -this.ship.visitor.phase)
+        // Sample only the first visible face, including when a hand is offset from the eye.
+        for (let range = 0; range < 3.5;) {
+          probe.copy(origin).addScaledVector(ray, range)
+          const gap = visitorDistance(probe)
+          if (gap > .04) { range += gap * .7; continue }
+          const station = actions.includes('Set anchor') ? 'Set anchor' :
+            probe.distanceTo(VEIN) < 1 ? 'Chip blue seam' : probe.distanceTo(CRUST) < 1 ? 'Chip copper crust' : undefined
+          if (station && actions.includes(station)) return { station, range } as const
+          break
+        }
+        return
+      }
       if (!this.boarding) return
       const hit = instrumentHit(origin, ray)
       if (!hit || hit.station !== instrumentAt(this.local.subVectors(this.position, breach))) return

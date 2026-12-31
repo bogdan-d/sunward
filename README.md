@@ -397,6 +397,16 @@ At the helm (`J`), choose **Ops → Signal → The Lost Expedition → Follow cr
 - Fly the scout with WASD, drag or use the arrow keys to turn, and use E and Q to rise and lower. On touch, drag to steer and use **Ahead**, **Rise** and **Lower**. In VR, fly with the left stick and turn and change altitude with the right. Approach a relay and scan it.
 - B or Esc, B or Y in VR, or the on-screen return button recalls the scout or brings you outside. Board Asteria to save progress at the helm. Reopen the adventure under **Signal** to continue or review your findings.
 
+### The Visitor
+
+At Asteria’s helm, open **Ops → Signal → The Visitor**. Track an interstellar object, intercept it and match its velocity and spin. Compare each contact’s speed with its local escape speed. After intercept, brake until drift reaches zero and trim the spin rate, or use **Match velocity** and **Spin assist**. Choose **Close & hold** to approach. Steering cancels the hold.
+
+- Leave your seat, take the lift to **Airlock** and **Cycle out**. Fly straight out on the tether. Within two metres, choose **Set anchor** or press **M**. Use the movement controls to traverse the rock. In VR, point and trigger to anchor and sample, or use A or X to open the wrist menu.
+- The canister holds one core. Return to the hatch with **R**, **Return to hatch**, or B or Y in VR. Wait for the chamber to refill. Take the lift to **Science lab** or use **Ops → Science → Science lab** from the helm to analyse it.
+- Save at the helm. Check **Journal → Readings** for measurements and **Records** for discoveries. You can head back out to sample a different formation.
+
+The object and its samples are fictional. It travels under the same gravity as the ship. The close approach uses pilot time and a shared rotating frame so your view stays level.
+
 ### Events in flight
 
 Take the helm (`J`) and open **Ops → Events** on screen or on your wrist. Keep flying to pick up a local call, or choose **Listen now**. These encounters are fictional. Use **Rare**, **Normal** or **Frequent** to change how often they arrive. Choose **Off** for a quiet flight.

@@ -35,6 +35,7 @@ export function saveBlock(ship: Ship) {
   if (!ship.host.exists || !ship.target.exists) return 'Wait for the flight computer to update the navigation reference.'
   if (ship.jumpTime || ship.drive.active) return 'Finish the jump or exit warp first.'
   if (ship.interior || ship.walker || ship.planner || ship.planning) return 'Return to the helm first.'
+  if (ship.visitor.approaching) return 'Finish matching the visitor before saving.'
   if (ship.missions.signal.approaching) return 'Finish matching drift before saving.'
   if (ship.field) return 'Clear the practice field first.'
   if (ship.weapons.drill) return 'End combat training before saving.'
@@ -87,6 +88,7 @@ export function saveFlight(ship: Ship) {
     missions: ship.missions.save(), lastLight: ship.missions.light.snapshot(), europa: ship.europa.snapshot(), lost: ship.lost.snapshot(),
     umbra: ship.umbra.snapshot(), voyage: ship.voyage.snapshot(), samples: ship.samples.snapshot(),
     orbital: ship.orbital.snapshot(), scouting: ship.scouting.snapshot(), events: ship.events.snapshot(),
+    visitor: ship.visitor.save(),
     adventure: { signal: ship.missions.signal.save(), story: ship.missions.story.save() },
     command: ship.autopilot?.command, docking: docking?.mode,
     burn: burn && { delay: burn.delay, remaining: burn.remaining.toArray(), acceleration: burn.acceleration },
@@ -348,6 +350,7 @@ export function resumeFlight(world: World, file: ReturnType<typeof readFlight>, 
       check(ship.missions.signal.restore(ship, d.adventure.signal))
       check(ship.missions.story.restore(d.adventure.story))
     }
+    if (d.visitor !== undefined) check(ship.visitor.restore(ship, d.visitor))
     if (d.orbital !== undefined) check(ship.orbital.load(d.orbital))
     if (d.scouting !== undefined) check(ship.scouting.load(d.scouting))
     if (d.samples !== undefined) check(ship.samples.load(d.samples))

@@ -107,6 +107,7 @@ export function archive(ship: Ship): JournalEntry[] {
     const entry = sites.get(key)
     if (entry) entries.push({ ...entry })
   }
+  entries.push(...ship.samples.expeditions)
   const { europa, umbra, missions: { story, light } } = ship
   freighter(entries, story)
   if (europa.record) {

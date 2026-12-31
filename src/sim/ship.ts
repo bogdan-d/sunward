@@ -3,6 +3,7 @@ import type { BodyId } from '../data/bodies.ts'
 import { OrbitalKit } from './orbital-kit.ts'
 import { FlightEvents } from './flight-events.ts'
 import { Scouting } from './scout.ts'
+import { Visitor } from './visitor.ts'
 import { Samples } from './samples.ts'
 import { Voyage } from './voyage.ts'
 import { Umbra } from './umbra.ts'
@@ -281,6 +282,7 @@ export class Ship {
   samples = new Samples(this)
   scouting = new Scouting()
   voyage = new Voyage()
+  visitor = new Visitor()
   missions = new Missions()
   readonly carrier = new Systems()
   readonly shuttle = new Systems(12)
@@ -336,6 +338,8 @@ export class Ship {
 
   get trafficRange() {
     let range = this.mothership && !this.mothership.lost ? this.mothership.range(this) : Infinity
+    const { body } = this.visitor
+    if (body && !body.lost) range = Math.min(range, body.range(this))
     const { wreck } = this.missions.signal
     if (wreck && !wreck.lost) range = Math.min(range, wreck.range(this))
     for (const craft of this.traffic) if (!craft.lost) range = Math.min(range, craft.range(this))
@@ -506,10 +510,18 @@ export class Ship {
     if (!this.arcadeMode || (!this.arcade.active && !this.hovering)) this.setAssist('coast')
   }
 
+  get approaching() { return this.missions.signal.approaching || this.visitor.approaching }
+  get holding() { return this.missions.signal.locked || this.visitor.locked }
+
+  private releaseHold() {
+    this.missions.signal.release(this)
+    this.visitor.release(this)
+  }
+
   setAssist(mode: Assist) {
     if (this.jumpTime || this.impact || this.secured || (mode !== 'coast' && this.systems.offline) || (mode === 'orbit' && !canOrbit(this.reference))) return
     // A command can be saved while paused, before the next flight tick.
-    if (!this.interior) this.missions.signal.release(this)
+    if (!this.interior) this.releaseHold()
     const hold = mode === 'coast' && this.arcadeMode &&
       (this.arcade.active || this.drive.active || this.assist === 'damp' || this.assist === 'hold')
     this.command(null)
@@ -576,7 +588,7 @@ export class Ship {
 
   /** Leaving the controls keeps the ship's trajectory, time rate, assists and flight plan active. */
   changeSeat() {
-    if (this.walker || this.jumpTime || this.planner || this.mothership || this.interior?.seatBlocked || this.missions.signal.approaching) return
+    if (this.walker || this.jumpTime || this.planner || this.mothership || this.interior?.seatBlocked || this.approaching) return
     this.weapons.safe()
     this.releaseControls()
     this.outside = false
@@ -602,7 +614,7 @@ export class Ship {
   launch() {
     this.refresh = 0
     if (this.launchBlock) return
-    this.missions.signal.release()
+    this.releaseHold()
     const ship = new Vessel('Asteria', this.primary)
     ship.position.copy(this.position)
     ship.velocity.copy(this.velocity)
@@ -700,7 +712,7 @@ export class Ship {
     if (this.walker) return this.walker.look(pitch, yaw)
     if (this.secured) return this.look(yaw, pitch)
     if (!pitch && !yaw && !roll) return
-    if (!this.interior) this.missions.signal.release(this)
+    if (!this.interior) this.releaseHold()
     if (this.preparing) this.cancelPass()
     this.weapons.tracking = false
     if (this.manualArcade && (this.arcade.facing || this.arcade.leveling || this.autopilot?.command === 'Face target')) {
@@ -960,7 +972,7 @@ export class Ship {
   jump(port?: Vessel) {
     if (!this.canJump || port?.lost) return
     this.lynx.depart()
-    this.missions.signal.release()
+    this.releaseHold()
     this.pass = undefined
     this.wormhole = undefined
     this.weapons.safe()
@@ -970,6 +982,7 @@ export class Ship {
     this.stop()
     this.arcade.reset()
     this.jumpPort = port
+    if (port !== this.visitor.body || !port) this.visitor.active = false
     this.systems.space.clearAir()
     this.assist = 'coast'
     this.output = this.lift = 0
@@ -1000,6 +1013,7 @@ export class Ship {
     this.europa = new Europa()
     this.lost = new LostExpedition()
     this.umbra = new Umbra()
+    this.visitor = new Visitor()
     this.missions = new Missions()
     this.moored = undefined
     this.planning = undefined
@@ -1190,6 +1204,7 @@ export class Ship {
     const { world, mothership } = this, sim = world.sandbox
     mothership?.drift(world, seconds)
     this.missions.signal.wreck?.drift(world, seconds)
+    this.visitor.body?.drift(world, seconds)
     for (const craft of this.traffic) craft.drift(world, seconds)
     origin.setScalar(0)
     drift.setScalar(0)
@@ -1207,6 +1222,7 @@ export class Ship {
     this.orbital.step(seconds)
     mothership?.finish(world, seconds, origin, drift)
     this.missions.signal.wreck?.finish(world, seconds, origin, drift)
+    this.visitor.body?.finish(world, seconds, origin, drift)
     for (const craft of this.traffic) craft.finish(world, seconds, origin, drift)
     this.missions.light.advance(this, seconds)
     if (this.contact?.lost) this.contact = undefined
@@ -1315,7 +1331,7 @@ export class Ship {
       this.turn.lengthSq() < 0.04) this.turn.setScalar(0)
     const accelerating = this.manualArcade && (this.boost || this.arcade.dodging)
     const manual = this.brake || this.turn.lengthSq() || this.thrust.lengthSq() || accelerating
-    if (manual && !this.interior) this.missions.signal.release(this)
+    if (manual && !this.interior) this.releaseHold()
     if (manual && this.preparing) this.cancelPass()
     if (this.burn && (manual || this.systems.offline)) this.command(null)
     if (this.docking && (!this.docking.manual && manual ||
@@ -1436,6 +1452,7 @@ export class Ship {
     this.weapons.step(dt, impulse, this.previous)
     if (!destination(this.target)) this.select(1)
     this.missions.signal.step(this, dt)
+    this.visitor.step(this, dt)
     this.missions.lock(this, dt)
     // Both endpoints of a radio bearing must refer to the same instant, including Arcade drift.
     this.events.step(seconds, dt)

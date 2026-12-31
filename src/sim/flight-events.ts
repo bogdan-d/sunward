@@ -85,7 +85,7 @@ export class FlightEvents {
       s.planner || s.planning || s.preparing || s.docking || s.burn || s.field || s.weapons.selected || s.weapons.drill ||
       s.lab.pass || s.radar || s.clearance < Math.min(80, s.host.body.radius * .2) ||
       s.lost.active || m.active || m.light.active || this.storyRadio ||
-      m.signal.locked || m.signal.approaching || s.host.body.kind === 'guest')
+      s.holding || s.approaching || s.host.body.kind === 'guest')
   }
 
   get active() { return this.current && !this.busy ? this.current : undefined }
@@ -191,6 +191,7 @@ export class FlightEvents {
     const e = this.active
     if (this.mode === 'Off') return 'Choose a frequency to receive flight events.'
     if (this.ship.paused) return 'Resume flight to use the receiver.'
+    if (this.ship.visitor.locked || this.ship.visitor.approaching) return 'Release the hold or abort the approach in Signal → The Visitor to listen.'
     if (this.storyRadio) return 'Mute the receiver in Ops → Signal to listen for local events.'
     if (this.ship.missions.active) return 'Finish the current assignment in Ops → Missions to receive local calls.'
     if (!e && this.alert && this.records[0]) return this.records[0].detail

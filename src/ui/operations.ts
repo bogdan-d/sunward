@@ -415,7 +415,7 @@ export class Operations {
   private monitor = false
   private evidence = false
   private light = false
-  private expedition?: 'ice' | 'lost' | 'dark'
+  private expedition?: 'visitor' | 'ice' | 'lost' | 'dark'
   private repair = false
   private study?: Study
   private readonly setup = new BattleSetup()
@@ -465,6 +465,17 @@ export class Operations {
 
   private adventure(ship: Ship): Page {
     const { signal, story } = ship.missions
+    if (this.expedition === 'visitor') {
+      const page = ship.visitor.page(ship)
+      const log = ship.samples.visitorLog
+      if (ship.visitor.locked && ship.samples.cargo?.core.world === 'visitor') {
+        page.tip = 'Core aboard. Run the analyser on the science deck or in Ops → Science → Science lab.'
+      } else if (log && !ship.visitor.active) {
+        page.tip = log
+      }
+      return { ...page, title: 'The Visitor · Fiction', labels: ['Tracking', 'Encounter'],
+        actions: [...page.actions, { text: 'Back to signal', press: () => this.expedition = undefined }] }
+    }
     if (this.expedition === 'dark') {
       const survey = ship.umbra
       const block = ship.preparing ? 'Wait for the terrain survey.' : tripBlock(ship, polar)
@@ -528,11 +539,12 @@ export class Operations {
     const radio = signal.page(ship)
     return {
       ...radio, title: 'The Silent Freighter · Fiction',
-      actions: [...radio.actions, { text: 'Evidence log', press: () => this.evidence = true },
+      actions: [...radio.actions, ...(signal.located ? [{ text: 'Evidence log', press: () => this.evidence = true }] : []),
         { text: 'The Last Light', on: ship.missions.light.active, press: () => this.light = true },
         { text: 'Beneath Europa', on: !!ship.europa.record, press: () => this.expedition = 'ice' },
         { text: 'The Lost Expedition', on: ship.lost.finished, press: () => this.expedition = 'lost' },
-        { text: 'The Dark Side', on: !!ship.umbra.choice, press: () => this.expedition = 'dark' }],
+        { text: 'The Dark Side', on: !!ship.umbra.choice, press: () => this.expedition = 'dark' },
+        { text: 'The Visitor', on: ship.visitor.active || !!ship.samples.visitorLog, press: () => this.expedition = 'visitor' }],
     }
   }
 
@@ -552,7 +564,7 @@ export class Operations {
       const readout = maintenance.circuit.powered ? maintenance.page('Panel').readout : 'Diagnostic required'
       entries.push({ text: 'Back to missions', press: () => this.repair = false })
       if (ship.moored) actions.push({ text: 'Repair and recharge', press: () => ship.service() })
-      else if (!ship.mothership && !ship.jumpTime && !ship.missions.signal.approaching) {
+      else if (!ship.mothership && !ship.jumpTime && !ship.approaching) {
         if (ship.field) actions.push({ text: 'Clear practice field', press: () => ship.flyField() })
         actions.push({ text: 'Leave seat', press: () => ship.changeSeat(), dismiss: true })
       } else actions.push({ text: 'Find station', press: () => this.page = 'Traffic' })
@@ -674,7 +686,7 @@ export class Operations {
     if (this.sciencePage === 'lab') {
       const { title, readout, tip, actions } = ship.samples.page
       const entries: Control[] = actions.map(text => ({ text, press: () => ship.samples.use(text) }))
-      if (!ship.mothership && !ship.jumpTime && !ship.missions.signal.approaching) entries.push({
+      if (!ship.mothership && !ship.jumpTime && !ship.approaching) entries.push({
         text: 'Visit lab', dismiss: true, press: () => {
           ship.changeSeat()
           const room = ship.interior

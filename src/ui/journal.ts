@@ -38,7 +38,7 @@ function equipment(ship: Ship) {
         (range !== undefined && ship.landed ? ' · ' + distance(range) + ' away' : '') + '. ' + hint })
   }
   const { cargo, field, local } = ship.samples
-  if (cargo) entries.push({ world: cargo.core.world, title: field ? 'Core drill' : 'Sample case', fiction: true,
+  if (cargo) entries.push({ world: cargo.core.world === 'visitor' ? undefined : cargo.core.world, title: field ? 'Core drill' : 'Sample case', fiction: true,
     local: field ? local : undefined, standoff: !!field, detail: ship.samples.status + ' · ' + (field ?
       location(local) + ' · Collect the core on foot within 4 m.' : 'Open Science → Science lab to inspect the sample.') })
   entries.push(...ship.orbital.equipment())
@@ -80,8 +80,8 @@ function fleet(ship: Ship): Record[] {
 }
 
 function navigation(ship: Ship, item: Record): Page['actions'] {
-  if (!item.world || item.retired || ship.moored || ship.jumpTime || ship.preparing || ship.docking || ship.missions.signal.locked ||
-    ship.missions.signal.approaching || ship.drive.active || ship.weapons.drill || ship.autopilot && ship.autopilot.command !== 'Face target' || ship.impact) return []
+  if (!item.world || item.retired || ship.moored || ship.jumpTime || ship.preparing || ship.docking || ship.holding ||
+    ship.approaching || ship.drive.active || ship.weapons.drill || ship.autopilot && ship.autopilot.command !== 'Face target' || ship.impact) return []
   const host = ship.world.get(item.world)
   if (!host.exists) return []
   if (item.rover && ship.lynx.canStay) return [{

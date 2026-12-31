@@ -11,18 +11,28 @@ import type { Walker } from './walker.ts'
 
 export const LAB_ACTIONS = ['Analyse sample', 'Next core', 'Recall without core'] as const
 export type LabAction = typeof LAB_ACTIONS[number]
-type Core = { world: BodyId; point: [number, number, number]; ut: number; height: number; slope: number; site: string }
+type Specimen = 'Blue seam' | 'Copper crust'
+type Core = { point: [number, number, number]; ut: number; height: number; slope: number } &
+  ({ world: BodyId; site: string } | { world: 'visitor'; site: Specimen })
 type Container = 'Drill' | 'Suit' | 'Kestrel' | 'Asteria' | 'Analyser'
 type Cargo = { core: Core; in: Container; progress: number }
 const capacity = 64
 const normal = new Vector3()
 const date = (core: Core) => utToDate(core.ut).toISOString().slice(0, 10)
-const title = (core: Core) => core.site || body(core.world).name
+const title = (core: Core) => core.world === 'visitor' ? 'Visitor · ' + core.site : core.site || body(core.world).name
+const findings: Record<Specimen, string> = {
+  'Blue seam': 'The bubbles hold an old sky. Compare their starlight with our charts and the Sun is missing. This ice froze before our star lit up.',
+  'Copper crust': 'Under the copper are six layers of glass. Each melted beneath a different sun. We’re the seventh star to touch this stone.',
+}
 const round = (n: number) => Math.round(n * 100)
 
 // These are fictional mixtures, stable at a site. Height and slope come from the terrain actually sampled.
 export function assay(core: Core) {
   const { world, point: [x, y, z], height, slope } = core
+  if (world === 'visitor') {
+    const mix = core.site === 'Blue seam' ? [69, 24, 7] : [8, 39, 53]
+    return ['Ice', 'Glass', 'Copper'].map((name, i) => ({ name, amount: mix[i]! }))
+  }
   const kind = groundKind(world)
   const bands = kind === 'ice' ? ['Water ice', 'Salts', 'Rock'] : kind === 'volcanic' ? ['Basalt', 'Sulphur', 'Ash'] :
     world === 'mars' ? ['Silicates', 'Iron oxides', 'Clay'] : ['Silicates', 'Glass', 'Oxides']
@@ -48,6 +58,7 @@ export class Samples {
   readonly records: Core[] = []
   readonly local = new Vector3()
   private index = 0
+  private discoveries: Specimen[] = []
 
   constructor(private readonly ship: Ship) {}
 
@@ -62,6 +73,21 @@ export class Samples {
     if (!item) return 'Drill ready'
     if (item.in === 'Drill') return item.progress < 1 ? 'Cutting core · ' + Math.floor(item.progress * 100) + '%' : 'Core ready'
     return item.in + ' · ' + title(item.core) + ' core'
+  }
+
+  get expeditions() {
+    return this.discoveries.map(site => ({ title: 'Visitor · ' + site, detail: findings[site], fiction: true })).reverse()
+  }
+
+  get visitorLog() {
+    const latest = this.discoveries.at(-1)
+    if (latest) return findings[latest]
+  }
+
+  chip(site: Specimen, point: Vector3) {
+    if (this.cargo || !this.ship.interior?.anchored) return
+    const core: Core = { world: 'visitor', site, point: point.clone().normalize().toArray(), ut: this.ship.world.ut, height: 0, slope: 0 }
+    this.cargo = { core, in: 'Suit', progress: 0 }
   }
 
   private range(w: Walker) {
@@ -112,11 +138,15 @@ export class Samples {
   step(dt: number) {
     const c = this.cargo
     if (c?.in === 'Drill') {
-      if (!landable(this.ship.world.get(c.core.world)) || retired(this.ship, c.core.world, c.core.ut)) this.cargo = undefined
+      if (c.core.world === 'visitor' || !landable(this.ship.world.get(c.core.world)) || retired(this.ship, c.core.world, c.core.ut)) this.cargo = undefined
       else c.progress = Math.min(1, c.progress + dt / 3)
     } else if (c && this.analysing && !this.ship.mothership) {
       c.progress += dt / 4
       if (c.progress < 1) return
+      if (c.core.world === 'visitor') {
+        this.discoveries = this.discoveries.filter(s => s !== c.core.site)
+        this.discoveries.push(c.core.site)
+      }
       this.records.unshift(c.core)
       if (this.records.length > capacity) this.records.pop()
       this.index = 0
@@ -131,7 +161,7 @@ export class Samples {
     if (cargo) {
       if (cargo.in === 'Drill') {
         actions.push('Recall without core')
-        return { title, readout: this.status + ' · ' + body(cargo.core.world).name,
+        return { title, readout: this.status + ' · ' + (cargo.core.world === 'visitor' ? 'Visitor' : body(cargo.core.world).name),
           tip: 'Land near the drill using Journal → Equipment. Collect the core on foot. Remote recall discards the core.', actions }
       }
       if (ship.mothership) return { title, readout: this.status, tip: 'Dock with Asteria to use the analyser.', actions }
@@ -142,8 +172,8 @@ export class Samples {
     const selected = this.selected
     if (!selected) return { title, readout: 'Drill ready', tip: 'Land and walk outside. Open Field kit, deploy the drill and collect a core. Bring it aboard Asteria.', actions }
     if (records.length > 1) actions.push('Next core')
-    return { title, readout: selected.site || body(selected.world).name, actions,
-      tip: date(selected) + ' · ' + result(selected) + ' · Simulated mix. Drill ready for another sample.' }
+    return { title, readout: selected.world === 'visitor' ? result(selected) : selected.site || body(selected.world).name, actions,
+      tip: selected.world === 'visitor' ? findings[selected.site] : date(selected) + ' · ' + result(selected) + ' · Simulated mix. Drill ready for another sample.' }
   }
 
   use(key: string) {
@@ -154,27 +184,32 @@ export class Samples {
   }
 
   readings() {
-    return this.records.map(core => ({
+    return this.records.map(core => core.world === 'visitor' ? {
+      title: title(core), local: new Vector3().fromArray(core.point), fiction: true, detail: date(core) + ' · ' + result(core),
+    } : ({
       world: core.world, retired: retired(this.ship, core.world, core.ut), local: new Vector3().fromArray(core.point), title: 'Core · ' + title(core), fiction: true,
       detail: date(core) + ' · ' + Math.round(core.height * 1000) + ' m elevation · ' + core.slope.toFixed(1) + '° slope · ' + result(core),
     }))
   }
 
-  snapshot() { return { cargo: this.cargo && { ...this.cargo }, records: [...this.records] } }
+  snapshot() { return { cargo: this.cargo && { ...this.cargo }, records: [...this.records], discoveries: [...this.discoveries] } }
 
   load(data: ReturnType<Samples['snapshot']>) {
-    const valid = ({ world, point, ut, height, slope, site }: Core) => isBodyId(world) && Array.isArray(point) &&
+    const valid = ({ world, point, ut, height, slope, site }: Core) =>
+      (isBodyId(world) || world === 'visitor' && (site === 'Blue seam' || site === 'Copper crust')) && Array.isArray(point) &&
       point.length === 3 && point.every(Number.isFinite) && Math.abs(Math.hypot(...point) - 1) < 1e-5 &&
       Number.isFinite(ut) && ut >= EARLIEST && ut <= this.ship.world.ut &&
       Number.isFinite(height) && Number.isFinite(slope) && slope >= 0 && slope <= 90 && typeof site === 'string' && site.length <= 64
-    const { cargo, records } = data
+    const { cargo, records, discoveries = [] } = data
+    if (!Array.isArray(discoveries) || discoveries.length > 2 || !discoveries.every(s => s === 'Blue seam' || s === 'Copper crust')) return false
     if (!Array.isArray(records) || records.length > capacity || !records.every(valid)) return false
     if (cargo) {
       const { progress, core } = cargo
-      if (!valid(core) || !Number.isFinite(progress) || progress < 0 || progress > 1 ||
+      if (!valid(core) || core.world === 'visitor' && cargo.in !== 'Asteria' && cargo.in !== 'Analyser' || !Number.isFinite(progress) || progress < 0 || progress > 1 ||
         !(cargo.in === 'Asteria' && !progress || cargo.in === 'Analyser' && progress < 1 || cargo.in === 'Drill' || cargo.in === 'Kestrel' && this.ship.mothership && !progress)) return false
       this.local.fromArray(core.point)
     }
+    this.discoveries = [...new Set(discoveries)]
     this.cargo = cargo
     this.records.splice(0, this.records.length, ...records)
     return true

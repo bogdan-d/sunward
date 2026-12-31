@@ -21,13 +21,14 @@ import { lifeboat, trafficModel } from './outpost.ts'
 import { freighter, type Freighter } from './freighter.ts'
 import { decks } from './decks.ts'
 import { DOOR } from '../sim/interior.ts'
+import { visitorModel } from './visitor.ts'
 import { BOW } from '../sim/spacewalk.ts'
 import { OrbitalView } from './orbital-kit.ts'
 import { Sightings } from './flight-events.ts'
 import { station } from './station.ts'
 import { ringAngle } from '../sim/station.ts'
 import { workshop } from './maintenance.ts'
-import { type Exterior, spacewalk } from './spacewalk.ts'
+import { spacewalk } from './spacewalk.ts'
 import { burnStatus } from '../ui/burn.ts'
 import { blastStatus, braking } from '../ui/systems.ts'
 import type { Stage } from './stage.ts'
@@ -47,15 +48,16 @@ const cyan = '#77e6ff', amber = '#ffae5d', chalk = '#e2f5fc', grey = '#7d9bac'
 const relative = new Vector3(), bearing = new Vector3(), inverse = new Quaternion()
 
 /** Advance one batch per frame, finishing synchronously only if someone arrives early. */
-class Fitting {
-  private work?: Generator<void, Exterior>
-  model?: Exterior
-  constructor(private readonly build: () => Generator<void, Exterior>) {}
+class Fitting<T extends { root: Group }> {
+  private work?: Generator<void, T>
+  model?: T
+  constructor(private readonly build: () => Generator<void, T>) {}
 
-  install(parent: Group, stage: Stage, needed: boolean) {
+  install(parent: Group, stage: Stage, needed: boolean, budget = 0) {
     this.work ??= this.build()
+    const end = budget && performance.now() + budget
     let step = this.work.next()
-    while (needed && !step.done) step = this.work.next()
+    while (!step.done && (needed || end && performance.now() < end)) step = this.work.next()
     if (!step.done) return
     this.model = step.value
     this.work = undefined
@@ -111,6 +113,8 @@ function instruments(board: Board, ship: Ship, throttle: number) {
     : ground && ship.autopilot?.command === 'Land' ? 'Auto · ' + ship.autopilot.phase
     : alert && !ship.hovering ? (drag ? 'Vacuum impact · ' : 'Coast impact · ') + danger.body.body.name + ' in ' + countdown(danger.seconds)
     : blast ? blast
+    : ship.visitor.locked ? 'Spin matched · Airlock ready'
+    : ship.visitor.approaching ? 'Matching spin · ' + distance(ship.visitor.body!.range(ship))
     : ship.events.alert ? ship.events.alert
     : craft ? craft.host.body.name + ' · ' + speed(craft.speed(ship)) + ' relative'
     : pin ? directions(ship)
@@ -269,6 +273,7 @@ export class Starship {
   private shuttle?: ReturnType<typeof kestrel>
   private readonly traffic = new Map<string, ReturnType<typeof trafficModel>>()
   private fittingWreck?: ReturnType<typeof freighter>
+  private readonly interstellar = new Fitting(visitorModel)
   private wreck?: Freighter
   private capsule?: ReturnType<typeof lifeboat>
   private readonly jets = exhaust()
@@ -548,6 +553,22 @@ export class Starship {
       this.wreck.tintSun.copy(uniforms.tintSun!.value)
       this.wreck.update(signal.locked ? visitor : undefined, this.time, story, headset)
     } else if (this.wreck) this.wreck.root.visible = false
+
+    const rock = pilot.visitor.body
+    if (rock && !rock.lost && !this.interstellar.model) this.interstellar.install(root, stage, false, rock.range(pilot) < 4 ? 4 : 1)
+    if (this.interstellar.model) {
+      const { root: model, update } = this.interstellar.model
+      model.visible = !!rock && !rock.lost && rock.range(pilot) < 4
+      if (rock && model.visible) {
+        inverse.copy(root.quaternion).invert()
+        model.position.subVectors(rock.position, rig.observer).applyQuaternion(inverse).divideScalar(rig.localKm)
+        model.scale.setScalar(.001 / rig.localKm)
+        model.quaternion.multiplyQuaternions(inverse, rock.attitude)
+        model.rotateZ(pilot.visitor.phase)
+        update(relative.copy(light).applyQuaternion(inverse.copy(rock.attitude).invert()).applyAxisAngle(bearing.set(0, 0, 1), -pilot.visitor.phase), this.time,
+          !!visitor?.eva && visitor.suit.lamp, !!visitor?.anchored)
+      }
+    }
 
     this.orbital.update(pilot.orbital, root, rig, light, uniforms.tintSun!.value)
     const events = pilot.events, active = events.active
