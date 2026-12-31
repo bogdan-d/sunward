@@ -447,6 +447,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
       else if (key === '9') ship.weapons.toggleDrill('survival')
       else if (key === '0') ship.weapons.safe()
       else if (key === app.stage.vessel!.inputs.fireKey) ship.weapons.fire(true, 'key')
+      else if (key === '\x60') ship.forge.trigger()
       else if (key === 'l') ship.toggleGear()
       else if (key === 'u') ship.liftOff()
       else if (key === 'v') ship.external = !ship.external

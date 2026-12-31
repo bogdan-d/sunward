@@ -26,7 +26,7 @@ test('ambush arrives behind separate cover, warns in real time and attacks witho
   const ship = flight(), g = ship.weapons
   ship.rate = 100
   g.fighterCount = 3
-  g.select('Photon torpedoes')
+  g.select('Missiles')
   ship.flyAmbush()
   fly(ship, 1.95)
   expect(g.selected).toBeNull()
@@ -34,7 +34,7 @@ test('ambush arrives behind separate cover, warns in real time and attacks witho
   fly(ship, 0.05)
   expect(ship.host.body.id).toBe('vesta')
   expect(ship.rate).toBe(100)
-  expect(g.selected).toBe('Photon torpedoes')
+  expect(g.selected).toBe('Missiles')
   expect(g.remaining).toBe(2)
   expect(g.countdown).toBe(3)
   g.fire(true)
@@ -52,7 +52,7 @@ test('ambush arrives behind separate cover, warns in real time and attacks witho
   ship.wristMenu = false
   fly(ship, 1)
   expect(cover(ship).some(Boolean)).toBe(false)
-  expect(g.stats.weapons['Photon torpedoes'].fired).toBe(0)
+  expect(g.stats.weapons.Missiles.fired).toBe(0)
   ship.flightMenu = true
   fly(ship, 5)
   expect(g.guard).toBe(100)
@@ -98,7 +98,7 @@ test('an ambush collision consumes cover and practice guard, sparing the simulat
 function clearWave(ship: Ship) {
   const g = ship.weapons
   for (const f of g.fighters) { f.shield = 0; f.hull = 2 }
-  g.select('Phasers')
+  g.select('Laser')
   for (let i = 0; i < 300 && g.remaining; i++) {
     if (!g.pinned) g.togglePin()
     ship.faceTarget()
@@ -119,12 +119,12 @@ test('Vesta carries broken cover and guard through three waves and scores a sing
   const run = g.survival!, screen = cover(ship)[0]!
   expect(run.mode).toBe('Vesta')
   expect(run.current.difficulty).toBe('Cadet')
-  g.select('Photon torpedoes')
+  g.select('Missiles')
   ship.faceTarget()
   fly(ship, 3)
   g.fire(true)
   g.fire(false)
-  fly(ship, 0.6)
+  fly(ship, 1)
   expect(screen.radius).toBe(0)
   g.guard = 60
   clearWave(ship)

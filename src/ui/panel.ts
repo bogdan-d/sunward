@@ -508,8 +508,8 @@ export function panel(app: App, saves: FlightSaves) {
           : { text: 'Instruments', on: ship.instruments, press: () => ship.instruments = !ship.instruments },
         { text: 'Previous target', press: () => ship.select(-1) },
         { text: 'Next target', press: () => ship.select(1) },
-        ship.external && !ship.weapons.selected ? null : {
-          text: ship.weapons.selected && (ship.external || !ship.chartClose || !ship.controls) ? 'Tactical radar' : 'Star chart',
+        ship.external && !ship.weapons.armed ? null : {
+          text: ship.weapons.armed && (ship.external || !ship.chartClose || !ship.controls) ? 'Tactical radar' : 'Star chart',
           on: ship.chart, press: () => { ship.chart = !ship.chart; ship.chartClose = false },
         },
         { text: 'Exit ship', press: () => void app.pilot() },

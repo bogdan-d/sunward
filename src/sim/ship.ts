@@ -211,6 +211,9 @@ export class Ship {
 
   /** The sight and turn-to-target command must agree, including for pins beyond the horizon. */
   targetBearing(out: Vector3) {
+    // The lance burns a world, whatever craft or landing site the pilot is tracking.
+    const { shot } = this.forge
+    if (shot?.source === 'Asteria') return out.subVectors(shot.target.position, this.position)
     const craft = this.docking?.target ?? this.contact
     if (craft) return out.subVectors(craft.position, this.position)
     if (this.waypoint) return this.waypoint.aim(this.ground!, this.position, out)
@@ -968,7 +971,7 @@ export class Ship {
 
   flyBattle(battle: Battle) {
     if (this.battleBlock(battle.site)) return
-    if (battle.site === 'Here') return this.weapons.beginBattle(this.weapons.selected ?? 'Phasers', battle)
+    if (battle.site === 'Here') return this.weapons.beginBattle(this.weapons.gun, battle)
     this.jumpToBattle(battle.site === 'Vesta' ? 'vesta' : 'moon', battle)
   }
 
@@ -978,7 +981,7 @@ export class Ship {
 
   private jumpToBattle(id: 'vesta' | 'moon', battle: Battle | 1 | 3) {
     const retry = id === 'vesta' ? this.weapons.ambush : this.weapons.custom?.site === 'Lunar orbit'
-    this.trainingJump = { weapon: this.weapons.selected ?? 'Phasers', battle }
+    this.trainingJump = { weapon: this.weapons.gun, battle }
     this.target = this.world.get(id)
     this.jump()
     if (retry) {

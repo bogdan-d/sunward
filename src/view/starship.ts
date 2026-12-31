@@ -121,6 +121,7 @@ function instruments(board: Board, ship: Ship, throttle: number) {
     : ship.visitor.locked ? 'Spin matched · Airlock ready'
     : ship.visitor.approaching ? 'Matching spin · ' + distance(ship.visitor.body!.range(ship))
     : ship.events.alert ? ship.events.alert
+    : ship.forge.readiness ? ship.forge.readiness
     : craft ? craft.host.body.name + ' · ' + speed(craft.speed(ship)) + ' relative'
     : pin ? directions(ship)
     : ship.hovering ? 'Hover · Gear down'
@@ -429,7 +430,7 @@ export class Starship {
     const visitor = pilot.interior
     helm.visible = !ship.visible && (!visitor || visitor.deck === 'Bridge' && (visitor.position.z < DOOR || visitor.door > 0))
     // From behind the ship a headset has the instruments at its feet, clear of the view ahead. In combat the gunsight's take their place.
-    panel.mesh.visible = helm.visible || !!pilot.chase && !pilot.weapons.selected
+    panel.mesh.visible = helm.visible || !!pilot.chase && !pilot.weapons.armed
     if (pilot.interior) this.cabin.position.copy(pilot.interior.position).negate()
     else this.cabin.position.setScalar(0)
     if (this.cabin.visible) this.decks.update(visitor, this.time)
@@ -683,12 +684,15 @@ export class Starship {
     }
     this.swarm.update(pilot, eye.length(), light, this.time)
     if (this.swarm.mesh.visible) this.swarm.mesh.position.subVectors(pilot.position, rig.observer).applyQuaternion(this.swarm.mesh.quaternion).divideScalar(rig.localKm)
-    if (pilot.weapons.selected) {
+    // Missiles in flight stay in sight when the trigger moves on to the lance.
+    if (pilot.weapons.armed || this.combat && pilot.weapons.selected) {
       if (!this.combat) {
         this.combat = new CombatView(this.renderer)
         root.add(this.combat.root)
+        // Explosions and debris have to be ready before the first kill.
+        stage.prepareModel(this.combat.root)
       }
-      this.combat.update(pilot, rig, device, this.inputs, dt)
+      this.combat.update(pilot, rig, device, this.inputs, light, uniforms.tintSun!.value, dt)
     } else if (this.combat) this.combat.root.visible = false
     this.helmet.update(pilot, headset, rig.camera, light, dt)
     light.applyQuaternion(inverse.copy(pilot.attitude).invert())
@@ -723,17 +727,17 @@ export class Starship {
     const portrait = !vr && aspect < 0.78
     const size = portrait ? Math.min(1, aspect * 1.65) : ratio
     const transit = pilot.wormhole?.active
-    display.mesh.visible = !transit && !pilot.interior && !pilot.planner && (helm.visible ? pilot.instruments : !!pilot.chase && !!pilot.docking?.manual) && !(portrait && (pilot.chart || pilot.weapons.selected))
+    display.mesh.visible = !transit && !pilot.interior && !pilot.planner && (helm.visible ? pilot.instruments : !!pilot.chase && !!pilot.docking?.manual) && !(portrait && (pilot.chart || pilot.weapons.armed))
     display.mesh.scale.setScalar(size)
     display.mesh.rotation.y = portrait ? 0 : 0.38
     display.mesh.position.set(portrait ? 0 : -0.716 * ratio, -0.024, -0.984)
     const { chart, systems } = this
-    systems.mesh.visible = !transit && !pilot.interior && !pilot.planner && pilot.chart && helm.visible && !(portrait && pilot.weapons.selected)
+    systems.mesh.visible = !transit && !pilot.interior && !pilot.planner && pilot.chart && helm.visible && !(portrait && pilot.weapons.armed)
     chart.lab = pilot.lab.open
     // Leave the in-reach chart and Lab interactive when a pilot calls them up in combat.
     const close = vr && pilot.chartClose && pilot.controls
     const chartInUse = systems.mesh.visible && (chart.lab || close)
-    const radar = pilot.weapons.selected && pilot.chart && !chartInUse ? this.combat?.radar : undefined
+    const radar = pilot.weapons.armed && pilot.chart && !chartInUse ? this.combat?.radar : undefined
     chart.tactical = !!radar && !!pilot.weapons.shields && !pilot.weapons.result
     chart.root.visible = systems.mesh.visible && !chart.lab && !radar
     systems.mesh.scale.setScalar(size)
@@ -774,7 +778,7 @@ export class Starship {
     jump.material.uniforms.time!.value = pilot.jumpTime || this.travel
     jump.material.uniforms.cruise!.value = cruise
     jump.renderOrder = cruise ? -1 : 22
-    nav.visible = !pilot.weapons.selected && !pilot.interior && !pilot.planner && !pilot.jumpTime && !pilot.impact && !pilot.secured
+    nav.visible = !pilot.weapons.armed && !pilot.interior && !pilot.planner && !pilot.jumpTime && !pilot.impact && !pilot.secured
     this.nose.visible = nav.visible && !pilot.external
     const tracked = pilot.docking?.target ?? pilot.contact
     const pin = tracked ? null : pilot.waypoint

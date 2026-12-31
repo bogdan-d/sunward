@@ -4,6 +4,7 @@ import type { BodyId } from '../src/data/bodies.ts'
 import { readFlight, resumeFlight, saveFlight } from '../src/sim/flight-save.ts'
 import { LANCES, MELTDOWN, obstruction } from '../src/sim/nightforge.ts'
 import { Ship } from '../src/sim/ship.ts'
+import { LANCE } from '../src/sim/weapons.ts'
 import { World } from '../src/sim/world.ts'
 
 function pilot(at: BodyId = 'mars', arcade = true) {
@@ -182,4 +183,71 @@ test('a wormhole that loses either mouth lets the ship out beside the other', ()
     const refuge = ship.world.get(lost === 'earth' ? 'saturn' : 'earth')
     expect(ship.position.distanceTo(refuge.position)).toBeLessThan(10 * refuge.body.radius)
   }
+})
+
+test('the ship lance fires from its own key or as an armed weapon, says why it cannot, and stays out of battles', () => {
+  const { ship, world, forge, fly } = pilot('mars'), guns = ship.weapons
+  ship.target = world.get('mars')
+  forge.trigger()
+  expect(forge.shot?.source).toBe('Asteria')
+  forge.trigger()
+  expect(forge.shot).toBeUndefined()
+
+  guns.select(LANCE)
+  // Waiting is not news, so ship warnings keep the status line.
+  expect(forge.status).toBe('')
+  expect(guns.status).toContain('Ready')
+  guns.fire(true)
+  fly(3)
+  // Holding the trigger is one press.
+  expect(forge.firing).toBe(true)
+  expect(guns.stats.weapons.Laser.fired).toBe(0)
+  guns.fire(false)
+  fly(.2)
+  expect(forge.firing).toBe(true)
+  guns.fire(true)
+  guns.fire(false)
+  fly(.2)
+  expect(forge.shot).toBeUndefined()
+
+  // Safing or switching weapons puts the lance out with them.
+  for (const change of [() => guns.safe(), () => guns.cycle()]) {
+    guns.select(LANCE)
+    guns.fire(true)
+    guns.fire(false)
+    fly(3)
+    expect(forge.firing).toBe(true)
+    change()
+    expect(forge.shot).toBeUndefined()
+  }
+
+  guns.toggleDrill()
+  expect(guns.selected).toBe('Laser')
+  guns.select(LANCE)
+  for (let i = 0; i < 4; i++) {
+    guns.cycle()
+    expect(guns.selected).not.toBe(LANCE)
+  }
+  forge.trigger()
+  expect(forge.shot).toBeUndefined()
+  expect(forge.status).toContain('End combat training first.')
+  guns.safe()
+  fly(3.2)
+  expect(forge.status).not.toContain('training')
+})
+
+test('the lance turns the bow to its world even while the pilot tracks a station', () => {
+  const { ship, world, forge, fly } = pilot('earth'), earth = world.get('earth')
+  const station = ship.traffic.find(t => t.host === earth)!
+  ship.target = earth
+  ship.contact = station
+  // Beside the station, with Earth square to the line between them.
+  const up = station.position.clone().sub(earth.position)
+  ship.position.copy(station.position).add(new Vector3(0, 1, 0).cross(up).setLength(5000))
+  ship.velocity.copy(station.velocity)
+  ship.attitude.setFromUnitVectors(new Vector3(0, 0, -1), up.normalize())
+  forge.trigger()
+  fly(8)
+  expect(forge.firing).toBe(true)
+  expect(ship.contact).toBe(station)
 })

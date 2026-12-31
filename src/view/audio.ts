@@ -168,20 +168,27 @@ function hardware(ctx: AudioContext) {
   return buffer
 }
 
-/** Emitter loop, tube discharge, laser pulse, hull impact, approach chirp and shield resonance. */
+/** Everything arrives through the hull, since a vacuum carries nothing: the laser's coolant pumps, a missile leaving its tube,
+ * the slam of a railgun with its capacitors charging again, a blow to the hull, the approach chirp and the shield's ring. */
 function armament(ctx: AudioContext) {
   const hz = ctx.sampleRate, buffer = ctx.createBuffer(1, hz * 5, hz), wave = buffer.getChannelData(0)
-  let low = 0, mid = 0
+  let low = 0, mid = 0, air = 0
   for (let i = 0; i < hz; i++) {
     const t = i / hz, a = t * 2 * Math.PI, noise = Math.random() - 0.5
     low += 0.016 * (noise - low)
     mid += 0.19 * (noise - mid)
+    air += 0.42 * (noise - air)
     const attack = Math.min(1, 360 * t)
-    wave[i] = (0.25 + 0.065 * Math.sin(17 * a)) * Math.sin(264 * a + 1.4 * Math.sin(59 * a)) +
-      0.14 * Math.sin(528 * a + 0.7 * Math.sin(19 * a)) + 0.33 * mid
-    wave[i + hz] = attack * (Math.exp(-5 * t) * (0.5 * Math.sin(a * 54 + 136 * (1 - Math.exp(-13 * t))) + 2.8 * low) +
-      0.28 * Math.exp(-7 * t) * Math.sin(a * 276 + 240 * (1 - Math.exp(-21 * t))))
-    wave[i + 2 * hz] = attack * Math.exp(-28 * t) * (0.58 * Math.sin(230 * (1 - Math.exp(-41 * t)) + a * 153) + 0.27 * noise)
+    wave[i] = 0.2 * Math.sin(118 * a + 0.8 * Math.sin(6 * a)) + 0.09 * Math.sin(236 * a) +
+      (0.085 + 0.03 * Math.sin(13 * a)) * Math.sin(1180 * a + 0.9 * Math.sin(47 * a)) + 0.42 * mid
+    // The gas charge thumps, then the motor hisses away from the hull.
+    wave[i + hz] = attack * (Math.exp(-17 * t) * (0.75 * Math.sin(a * 46 + 9 * (1 - Math.exp(-30 * t))) + 3.4 * low) +
+      Math.min(1, Math.max(0, t - 0.2) * 14) * Math.exp(-4.6 * Math.max(0, t - 0.2)) * (0.85 * air + 2.4 * low) * Math.min(1, 12 * (1 - t)))
+    // A crack through the frame, the mount ringing after it, and the capacitors whining back up.
+    wave[i + 2 * hz] = attack * (Math.exp(-44 * t) * (1.1 * noise + 0.5 * Math.sin(a * 190)) +
+      Math.exp(-13 * t) * (0.62 * Math.sin(a * 57 + 14 * (1 - Math.exp(-34 * t))) + 2.6 * low) +
+      Math.exp(-9 * t) * (0.11 * Math.sin(a * 713) + 0.07 * Math.sin(a * 1181)) +
+      0.05 * Math.min(1, t * 6) * Math.max(0, 1 - t / 0.5) * Math.sin(2 * Math.PI * (420 * t + 900 * t * t)))
     wave[i + 3 * hz] = attack * (Math.exp(-6 * t) * (4.8 * low + 0.38 * Math.sin(a * (80 - 44 * t))) + mid * Math.exp(-21 * t))
     if (t < 0.14) wave[i + 4 * hz] = attack * Math.exp(-36 * t) *
       (0.65 * Math.sin(a * (890 + t * 1700)) + 0.21 * Math.sin(a * 1840) + mid)
@@ -567,7 +574,7 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
       beam(t, w.beaming ? 0.32 : 0, 0.93 + w.heat * 0.26)
       if (ship === listening) {
         if (w.launches > launches) play(guns, switches.node, 1, 0.98, 0.65)
-        if (w.lasers > lasers) play(guns, switches.node, 2, 0.28, 0.48)
+        if (w.slugs > lasers) play(guns, switches.node, 2, 0.56, 0.62)
         if (w.explosions > explosions) play(guns, gearBay.node, 3, 0.96, 0.48)
       }
       if (w.warningSource) {
@@ -606,7 +613,7 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
     breakups = forge.breakups
     listening = ship
     launches = w.launches
-    lasers = w.lasers
+    lasers = w.slugs
     hits = w.hits
     explosions = w.explosions
     if (fieldBuffer && (weathered(ship) || ship.walker?.rift || ship.walker?.polar || ship.walker?.lake)) {

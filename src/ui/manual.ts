@@ -143,7 +143,7 @@ export function flightManual(app: App, closePanels: () => void) {
         [key('z'), 'Face target · also Tab while captured'], ['R', 'Level the ship with the local horizon'],
         ['− =', 'Adaptive speed · also cockpit scroll'],
         ['Gamepad', 'Left stick moves, right turns, triggers lower / raise, A boosts, B brakes, LB faces target.'],
-        ['Gamepad', 'X cycles weapons, RB fires, Y toggles drones, D-pad up toggles fighters.'],
+        ['Gamepad', 'X cycles weapons and the ship lance, RB fires, Y toggles drones, D-pad up toggles fighters.'],
         ['D-pad', 'Left locks or releases a target, right selects the next, down toggles tracking assist.'],
         ['Helm', 'Switch to Orbital for free coasting and roll. Warp, hover and manual docking use orbital controls.'],
       ] : [
@@ -151,11 +151,12 @@ export function flightManual(app: App, closePanels: () => void) {
         ['Drag', 'Steer or orbit the chase camera'], ['Shift + drag', 'Look around the bridge'], ['R', 'Rotation assist'],
       ]),
       ['Ops', 'Combat → Custom battle sets the location, opponents and start. Edit waves to mix drones and fighters or save the setup in Presets. Custom steering keys take priority over weapon shortcuts.'],
-      ['1 2 3', 'Phasers, photon torpedoes, burst lasers'],
+      ['1 2 3', 'Laser, railgun, missiles'],
+      ['\x60', 'Fire or stop the ship lance at your navigation target. It breaks a whole world. The key is left of 1.'],
       [inputs.fireKey.toUpperCase(), arcade ? 'Hold to fire, or use left mouse while steering is captured.' : 'Hold to fire along the bow.'],
       ['4', 'Start, end or retry the drone drill. Strafe to dodge return fire.'],
       ['5', 'Start, end or retry fighter combat. In Ops → Combat, choose 1–3 fighters or jump into an asteroid ambush at Vesta.'],
-      ['6 / 7', 'Lock or release an enemy / select the next one. Aim burst lasers at the cyan diamond.'],
+      ['6 / 7', 'Lock or release an enemy / select the next one. Aim the railgun at the cyan diamond.'],
       ...(arcade ? [['8', 'Tracking assist follows near the bow. Steer to take over.']] : []),
       ['9', 'Start, end or retry survival. During a multi-wave custom battle or Vesta · 3 waves, use 9 or gamepad View to end or retry that run.'],
       ['B', 'In Tactical battles, balance the four shields. The command recharges in six seconds.'],
@@ -186,7 +187,7 @@ export function flightManual(app: App, closePanels: () => void) {
     }
     const hide = !guide.text || !!app.ship?.planning || !!app.ship?.planner
     if (strip.hidden !== hide) strip.hidden = hide
-    const hideIntro = busy || !inputs.settings.tips || !!app.ship?.weapons.selected || !!app.ship?.wormhole?.active
+    const hideIntro = busy || !inputs.settings.tips || !!app.ship?.weapons.armed || !!app.ship?.wormhole?.active
     if (intro.hidden !== hideIntro) intro.hidden = hideIntro
     if (hide) return
     const content = guide.heading + guide.text

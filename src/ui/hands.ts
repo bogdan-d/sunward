@@ -6,7 +6,7 @@ import { templateOf } from '../sim/experiment.ts'
 import { LOCK, RIM } from '../sim/rover.ts'
 import type { Control } from '../sim/interior.ts'
 import type { Ship } from '../sim/ship.ts'
-import type { Weapons } from '../sim/weapons.ts'
+import { LANCE, type Weapons } from '../sim/weapons.ts'
 import type { Hand } from '../view/headset.ts'
 import { paint } from '../view/paint.ts'
 import type { Contact } from '../view/armrests.ts'
@@ -625,6 +625,9 @@ export function hands(app: App, menu: Panel) {
       } else if (ship?.manualArcade && menu.open && key.endsWith('stick')) continue
       else if (key === 'left stick' && ship?.weapons.drill) {
         if (!menu.open) ship.weapons.nextTarget()
+      }
+      else if (key === 'left stick' && ship?.weapons.selected === LANCE) {
+        if (!menu.open) ship.select(1)
       }
       else if (key === 'left stick') {
         if (ship?.driving) ship.driving.lights = !ship.driving.lights

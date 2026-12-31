@@ -183,7 +183,7 @@ export class Radar {
     }
     const ping = guns.countdown > 0 && guns.countdown % 1 > 0.5
     for (const enemy of guns.enemies) if (enemy.hull) this.plot(enemy.at, hostile, enemy === guns.target, ping)
-    for (const b of guns.bolts) if (b.kind === 'Enemy torpedo' || b.kind === 'Return fire') this.plot(b.at, shot)
+    for (const b of guns.bolts) if (b.kind === 'Enemy rocket' || b.kind === 'Return fire') this.plot(b.at, shot)
     contacts.count = this.count
     contacts.visible = this.count > 0
     if (this.count) contacts.instanceColor!.needsUpdate = contacts.instanceMatrix.needsUpdate = true

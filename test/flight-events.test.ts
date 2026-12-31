@@ -72,7 +72,7 @@ test('paused flight, adventures, the interior and combat keep the receiver quiet
   ship.missions.signal.listening = true
   quiet()
   ship.missions.signal.listening = false
-  ship.weapons.selected = 'Phasers'
+  ship.weapons.selected = 'Laser'
   quiet()
   ship.weapons.safe()
   ship.changeSeat()

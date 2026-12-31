@@ -53,7 +53,7 @@ test('a rock near Vesta screens a pinned drone until the beam cuts through it', 
 })
 
 test('a covered pilot gets neither a false warning nor a hit from drone or fighter fire', () => {
-  for (const kind of ['Return fire', 'Enemy torpedo'] as const) {
+  for (const kind of ['Return fire', 'Enemy rocket'] as const) {
     const { ship, guns, rock } = field()
     guns.bolts.push({ kind, at: new Vector3(0, 0, -3), velocity: new Vector3(0, 0, 4), life: 3 })
     ship.step(0.1)
@@ -82,17 +82,17 @@ function crossing(ship: Ship, range: number, speed: number) {
   return moving
 }
 
-test('a rock crossing a burst between frames intercepts the bolt at 100×', () => {
+test('a rock crossing the line of fire between frames intercepts the slug at 100×', () => {
   const { ship, guns, rock } = field()
   rock.radius = 0
-  guns.select('Burst lasers')
+  guns.select('Railgun')
   guns.fire(true)
   guns.fire(false)
   ship.step(0.01)
-  const moving = crossing(ship, 1.8, 0.13)
+  const moving = crossing(ship, 0.8, 0.13)
   ship.step(0.1)
   expect(moving.at.x + ship.host.position.x - ship.position.x).toBeGreaterThan(0.6)
-  expect(moving.hull).toBe(10)
+  expect(moving.radius).toBe(0)
   expect(guns.stats.dealt).toBe(0)
 })
 
@@ -117,20 +117,20 @@ test('a fast crossing cannot tunnel through a fighter or carry it out of combat'
   expect(farthest).toBeLessThan(12)
 })
 
-test('an unguided torpedo hits cover and its blast cannot hit the drone behind it', () => {
+test('an unguided missile hits cover and its blast cannot hit the drone behind it', () => {
   const { ship, guns, rock } = field()
   const drone = guns.drones[0]!
   rock.radius = 0.23
   drone.at.z = -2.05
-  guns.select('Photon torpedoes')
+  guns.select('Missiles')
   guns.fire(true)
   guns.fire(false)
   ship.step(0.01)
   expect(guns.bolts[0]!.guide).toBeUndefined()
-  for (let i = 0; i < 15; i++) ship.step(1 / 60)
+  for (let i = 0; i < 60 && rock.radius; i++) ship.step(1 / 60)
   expect(rock.radius).toBe(0)
   expect(drone.shield).toBe(60)
-  expect(guns.stats.weapons['Photon torpedoes']).toEqual({ fired: 1, hits: 0 })
+  expect(guns.stats.weapons.Missiles).toEqual({ fired: 1, hits: 0 })
 })
 
 test('Phobos cuts off a firing solution and intercepts fire in either direction', () => {
@@ -149,7 +149,7 @@ test('Phobos cuts off a firing solution and intercepts fire in either direction'
   expect(guns.obstruction?.name).toBe('Phobos')
   guns.fire(true)
   const farSide = new Vector3(0, 0, -2 * moon.body.radius - 9.01)
-  guns.bolts.push({ kind: 'Enemy torpedo', at: farSide, velocity: new Vector3(0, 0, 4), life: 4 })
+  guns.bolts.push({ kind: 'Enemy rocket', at: farSide, velocity: new Vector3(0, 0, 4), life: 4 })
   ship.step(0.01)
   expect(guns.beam.length()).toBeCloseTo(9, 1)
   expect(guns.bolts).toHaveLength(0)

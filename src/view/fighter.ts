@@ -4,7 +4,7 @@ import { parts } from './hull.ts'
 
 /** Shrike, a split-tail interceptor. Bake the whole airframe into one draw. */
 export function shrike() {
-  const { add, geometry, box } = parts()
+  const { add, loose, box } = parts()
   const carbon = 0x182338, titanium = 0x637388, ceramic = 0xc3cfda, vermilion = 0xe23319
   const canopy = 0x175773, plasma = 0x48ceff, hot = 0xff9942
   function pod(tint: number, x: number, y: number, z: number, front: number, aft: number, length: number, height = 1) {
@@ -50,5 +50,5 @@ export function shrike() {
     pod(plasma, engine, 0, SHRIKE.engine.z, 0.101, 0.086, 0.04)
     for (let i = 0; i < 4; i++) box(carbon, engine, 0.13, -0.3 - i * 0.07, 0.13, 0.024, 0.031)
   }
-  return geometry()
+  return loose()
 }

@@ -85,7 +85,7 @@ test('recovery pauses with flight, keeps damage and starts the next attack witho
   expect(g.warningSource).toBeUndefined()
   ship.faceTarget()
   expect(ship.arcade.facing).toBe(false)
-  const fired = g.stats.weapons.Phasers.fired
+  const fired = g.stats.weapons.Laser.fired
   fly(ship, 2.2)
   expect(g.guard).toBe(72)
   ship.paused = true
@@ -99,7 +99,7 @@ test('recovery pauses with flight, keeps damage and starts the next attack witho
   expect(g.survival?.guardPoints).toBe(60)
   expect(g.survival?.streak).toBe(2)
   expect(scores).toHaveLength(0)
-  expect(g.stats.weapons.Phasers.fired).toBe(fired)
+  expect(g.stats.weapons.Laser.fired).toBe(fired)
   fly(ship, 18)
   expect(g.result).toBe('Shields down')
   expect(g.survival?.wave).toBe(2)
@@ -165,8 +165,8 @@ test('survival averages accuracy per weapon and caps the reward for waiting', ()
   const { weapons: g } = flight(), run = g.survival!
   g.stats.seconds = 300
   expect(run.score).toBe(0)
-  g.stats.weapons.Phasers = { fired: 8, hits: 4 }
-  g.stats.weapons['Photon torpedoes'] = { fired: 1, hits: 1 }
+  g.stats.weapons.Laser = { fired: 8, hits: 4 }
+  g.stats.weapons.Missiles = { fired: 1, hits: 1 }
   run.kill()
   run.kill()
   run.clear(60)

@@ -14,7 +14,7 @@ import { CAPACITY, SECTORS } from '../sim/shields.ts'
 import type { Ship } from '../sim/ship.ts'
 import type { Scan } from '../sim/survey.ts'
 import { percent } from '../sim/systems.ts'
-import { WEAPONS } from '../sim/weapons.ts'
+import { type Arm, LANCE, WEAPONS } from '../sim/weapons.ts'
 import { orbitalPage } from './orbital-kit.ts'
 import { Journal } from './journal.ts'
 import { BattleSetup } from './battle-setup.ts'
@@ -299,7 +299,7 @@ function combat(ship: Ship, setup: BattleSetup): Page {
   if (guns.drill && !custom) setup.open = false
   if (setup.open) return setup.read(ship)
   const block = ship.paused ? 'Resume flight to arm weapons.' : guns.block
-  const entries: Control[] = block ? [] : WEAPONS.map(text => ({ text, on: guns.selected === text, press: () => guns.select(text) }))
+  const entries: Control[] = block ? [] : (guns.drill ? WEAPONS : [...WEAPONS, LANCE] as const).map((text: Arm) => ({ text, on: guns.selected === text, press: () => guns.select(text) }))
   const actions: Control[] = []
   if (!block && guns.enemy && !guns.result) {
     entries.push({ text: guns.pinned ? 'Release target' : 'Lock target', on: !!guns.pinned, press: () => guns.togglePin() })
@@ -368,7 +368,7 @@ function combat(ship: Ship, setup: BattleSetup): Page {
       ...report, entries, actions,
       tip: block || guns.drillBlock || (custom ? ship.battleBlock(custom.site) || 'Retry the same battle or edit the setup. Safe weapons ends training.'
         : guns.ambush ? 'Retry with fresh cover or safe weapons to clear the field and stay at Vesta.'
-        : 'Weapon use and accuracy. Phasers count time on target. Each torpedo or laser bolt counts once.'),
+        : 'Weapon use and accuracy. The laser counts time on target. Each missile or slug counts once.'),
     }
   }
   const levels = shields ? SECTORS.map(side => side + ' ' + percent(shields.charge[side] / CAPACITY)).join(' · ') : ''
@@ -381,9 +381,10 @@ function combat(ship: Ship, setup: BattleSetup): Page {
       : guns.ambush ? 'Close the menu to resume. Avoid rocks during repairs. A collision counts against the next wave.'
       : 'Guard recovers ' + run.repairRate + ' points per second. The next wave attacks automatically.'),
   }
-  const info = guns.selected === 'Phasers' ? 'Hold to strip shields. Release to cool the emitters.'
-    : guns.selected === 'Photon torpedoes' ? 'Wait for green brackets to launch a guided shot. Aim for bare hull.'
-    : guns.selected === 'Burst lasers' ? 'Aim at the cyan diamond to lead a moving target. Hold to repeat.'
+  const info = guns.selected === 'Laser' ? 'Strips shields and burns deeper the longer it stays on bare hull. Weakens beyond 25 km. Point at a rocket to shoot it down.'
+    : guns.selected === 'Missiles' ? 'Launch with green brackets for a guided shot. Four tubes, each reloads in two seconds. Best against bare hull.'
+    : guns.selected === 'Railgun' ? 'Aim at the cyan diamond to lead a moving target. Slugs punch part of their damage through shields.'
+    : guns.selected === LANCE ? 'Fire once to light it, again to put it out. Destroys the navigation target.'
     : guns.survivalMode === 'Endless' ? 'After wave 5, Veterans fire faster and you recover less guard between waves.'
     : ship.canAmbush ? 'Both asteroid fights jump to Vesta. Choose a single ambush at your difficulty or three waves from Cadet to Veteran.'
     : 'Fire first to begin. In survival, chain kills without taking a hit to earn bonus points.'
@@ -393,16 +394,16 @@ function combat(ship: Ship, setup: BattleSetup): Page {
       : custom ? 'Custom battle · ' + custom.waves[0].difficulty
       : guns.ambush ? 'Asteroid ambush · ' + guns.difficulty
       : (guns.selected || 'Weapons safe') + (guns.fighters.length ? ' · ' + guns.difficulty : ''), entries, actions,
-    readout: guns.enemy ? guns.enemyName + ' · ' + guns.enemy.at.length().toFixed(2) + ' km · ' + left + guns.healthLabel + ' ' + guns.guard + '%'
+    readout: guns.selected === LANCE ? guns.status : guns.enemy ? guns.enemyName + ' · ' + guns.enemy.at.length().toFixed(2) + ' km · ' + left + guns.healthLabel + ' ' + guns.guard + '%'
       : !guns.drill && best?.wave ? record : 'Training targets and Vesta field rocks only',
     stats: run ? [['Score', run.score + ' pts'], ['Streak', String(run.streak)]]
-      : guns.selected ? [['Status', guns.status], ['Heat', percent(guns.heat)]]
+      : guns.selected === LANCE ? undefined : guns.selected ? [['Status', guns.status], ['Heat', percent(guns.heat)]]
       : ship.canAmbush && vesta.wave ? [['Vesta best', vesta.score + ' pts'], ['Wave / streak', vesta.wave + ' / ' + vesta.streak]] : undefined,
     tip: block || (shields ? levels + '. Close to resume. ' + (guns.waitingForShot ? 'Fire first to start the battle.' : 'Turn to let a damaged shield recharge.')
       : custom ? 'Close the menu to resume. ' + (guns.waitingForShot ? 'Fire first to start the battle.' : info)
       : guns.ambush ? 'Close the menu to resume. A collision costs 15 guard.' +
       (run ? ' Clear the wave without hitting a rock for 50 extra points.' : '') : '')
-      || guns.drillBlock || guns.coverHint || (guns.screenedBy ? 'A wingmate is covering your target. Strafe for a clear shot or switch to the escort.'
+      || guns.selected !== LANCE && guns.drillBlock || guns.coverHint || (guns.screenedBy ? 'A wingmate is covering your target. Strafe for a clear shot or switch to the escort.'
       : guns.tracking ? 'Assist follows near the bow. Steer to take over. Green brackets mean on target.' : info),
   }
 }

@@ -10,9 +10,8 @@ export function debrief(guns: Weapons) {
   for (const name of WEAPONS) {
     const { fired, hits } = weapons[name]
     if (!fired) continue
-    const label = name === 'Photon torpedoes' ? 'Torpedoes' : name === 'Burst lasers' ? 'Lasers' : name
-    const used = name === 'Phasers' ? fired.toFixed(1) + ' s' : fired
-    stats.push([label, used + ' · ' + percent(hits / fired)])
+    const used = name === 'Laser' ? fired.toFixed(1) + ' s' : fired
+    stats.push([name, used + ' · ' + percent(hits / fired)])
   }
   const best = run && records[run.mode]
   const difficulty = guns.custom?.waves[0].difficulty ?? guns.fighters[0]?.difficulty

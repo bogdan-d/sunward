@@ -5,6 +5,7 @@ import { canOrbit } from './propulsion.ts'
 import { Sandbox } from './sandbox.ts'
 import type { Ship } from './ship.ts'
 import { Vessel } from './vessel.ts'
+import { LANCE } from './weapons.ts'
 import type { State, World } from './world.ts'
 
 export type Source = 'Nightforge' | 'Asteria'
@@ -125,6 +126,9 @@ export class Nightforge {
   breakups = 0
   /** The jump in progress ends beside the station, where a stationary ship is easier to aim. */
   arriving = false
+  /** Why the last press of the ship's trigger did nothing. */
+  private refusal = ''
+  private refused = 0
 
   constructor(private readonly ship: Ship) {}
 
@@ -218,7 +222,17 @@ export class Nightforge {
     const { ship } = this, { target } = ship
     if (this.wound?.target !== target) this.wound = undefined
     this.shot = { source, target, time: 0, firing: false, hold: '' }
+    this.refused = 0
     if (source === 'Asteria' && !this.ahead(target)) this.turn()
+  }
+
+  /** One press lights the ship's own lance at the navigation target, the next puts it out. */
+  trigger() {
+    if (this.ship.paused) return
+    if (this.shot?.source === 'Asteria') return this.cease()
+    this.refusal = this.shot ? 'Nightforge is already firing.' : this.block('Asteria')
+    this.refused = this.refusal ? 3 : 0
+    this.fire('Asteria')
   }
 
   private turn() {
@@ -255,7 +269,7 @@ export class Nightforge {
   private advance(shot: Shot, dt: number) {
     const { ship, station } = this, { source, target } = shot, lance = LANCES[source]
     if (!target.exists || source === 'Nightforge' && (!station || station.lost) ||
-      source === 'Asteria' && (ship.weapons.block || ship.mothership)) return this.cease()
+      source === 'Asteria' && (ship.weapons.block || ship.weapons.drill || ship.mothership)) return this.cease()
     const aligned = source === 'Asteria' ? this.ahead(target) : this.aimStation(station!, target, dt)
     shot.hold = this.sight(source, target) || (aligned ? '' : 'Aligning with ' + target.body.name)
     if (shot.hold) {
@@ -279,6 +293,7 @@ export class Nightforge {
     }
     if (this.wound && !this.wound.target.exists) this.wound = undefined
     if (this.shot) this.advance(this.shot, dt)
+    this.refused = Math.max(0, this.refused - dt)
     const { wound } = this
     if (!wound) return
     if (wound.heat >= 1) {
@@ -300,10 +315,16 @@ export class Nightforge {
   get status() {
     const { shot, wound } = this
     if (wound && wound.heat >= 1) return wound.target.body.name + ' · Core meltdown · ' + Math.ceil(MELTDOWN - wound.collapse) + ' s'
+    if (this.refused) return 'Ship lance · ' + this.refusal
     if (!shot) return wound ? wound.target.body.name + ' · Core cooling · ' + Math.round(wound.heat * 100) + '%' : ''
     if (shot.hold) return 'Lance on hold · ' + shot.hold
     if (!shot.firing) return shot.source + ' · Lance charging'
     return shot.source + ' · Core heating · ' + Math.round((wound?.heat ?? 0) * 100) + '%'
+  }
+
+  /** What an armed lance is waiting for. It gives way to anything more pressing. */
+  get readiness() {
+    return this.ship.weapons.selected === LANCE ? 'Ship lance · ' + (this.block('Asteria') || 'Ready · ' + this.ship.target.body.name) : ''
   }
 
   page() {

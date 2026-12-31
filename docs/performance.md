@@ -91,3 +91,18 @@ These figures use the Quest 3 profile at fixed full resolution, both eyes, pause
 The heaviest view found is the chase camera 2.2 radii from the breakup, at 1.75 ms against 1.63 ms for the Great Red Spot flight in the same run. The fire thins out as you fly into it, so it never fills both eyes.
 
 The headset marches five steps through the fire instead of 18 and uses 96 pieces instead of 170. A worker cuts the crust. The gravity solver starts at the meltdown, not at the breakup, which keeps the longest flight step at the breakup near 2.6 ms on the desktop. Check frame pacing on a physical headset during the breakup and while flying through the debris.
+
+## Weapons
+
+Measured like Nightforge above: Quest 3 profile, fixed full resolution, both eyes, a squadron of three Shrikes over Earth. **Without** hides the opponents, shots and explosions in the same frame.
+
+| View | Draws | GPU | Without |
+| --- | ---: | ---: | ---: |
+| Squadron on station, chase | 48 | 0.85 ms | 0.83 ms |
+| Laser, chase | 48 | 0.86 ms | 0.83 ms |
+| Railgun, chase | 52 | 0.85 ms | 0.84 ms |
+| Missiles, chase | 46 | 0.89 ms | 0.83 ms |
+| Missiles, cockpit | 56 | 1.31 ms | 1.24 ms |
+| Three ships breaking up 1.4 km ahead | 52 | 1.71 ms | 1.51 ms |
+
+Every beam, trail, spark and fireball is one instanced draw of up to 640 quads. A wreck reuses the ship’s own mesh, and the vertex shader moves each part, so a breakup needs no extra geometry on the processor. The shaders are compiled when a weapon is armed.

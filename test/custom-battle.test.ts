@@ -15,7 +15,7 @@ function fly(ship: Ship, seconds: number, headset = false) {
   for (let i = 0; i < Math.round(seconds * 20); i++) ship.step(0.05, headset)
 }
 
-function incoming(ship: Ship, direction = new Vector3(0, 0, -1), kind: 'Enemy torpedo' | 'Return fire' = 'Enemy torpedo') {
+function incoming(ship: Ship, direction = new Vector3(0, 0, -1), kind: 'Enemy rocket' | 'Return fire' = 'Enemy rocket') {
   const at = direction.normalize().applyQuaternion(ship.attitude)
   ship.weapons.bolts.push({ kind, at, velocity: at.clone().negate(), life: 2 })
 }
@@ -137,7 +137,7 @@ test('a local countdown holds for the wrist menu and retries without changing th
   expect(g.stats.seconds).toBe(0)
   expect(g.remaining).toBe(3)
   fly(ship, 18)
-  expect(g.stats.weapons.Phasers.fired).toBe(0)
+  expect(g.stats.weapons.Laser.fired).toBe(0)
   expect(g.result).toBe('Shields down')
   g.toggleDrill('fighter')
   expect(g.guard).toBe(100)
@@ -154,7 +154,7 @@ test('a local countdown holds for the wrist menu and retries without changing th
 test('a lunar drone battle arms on arrival, retries in orbit and respects jump restrictions', () => {
   const ship = flight(), g = ship.weapons, home = ship.target
   const battle = { site: 'Lunar orbit', start: 'Countdown', waves: [{ opponents: 'Drones', difficulty: 'Cadet' }] } as const
-  g.select('Photon torpedoes')
+  g.select('Missiles')
   ship.rockets = true
   ship.flyBattle(battle)
   expect(ship.target).toBe(home)
@@ -166,7 +166,7 @@ test('a lunar drone battle arms on arrival, retries in orbit and respects jump r
   fly(ship, 0.05)
   expect(ship.host.body.id).toBe('moon')
   expect(ship.field).toBeNull()
-  expect(g.selected).toBe('Photon torpedoes')
+  expect(g.selected).toBe('Missiles')
   expect(g.drones).toHaveLength(3)
   expect(g.countdown).toBe(3)
   fly(ship, 11)
@@ -190,7 +190,7 @@ test('Vesta can hold fire for a single pilot shot, then retry with fresh cover',
   expect(rock).toBeDefined()
   ship.faceTarget()
   fly(ship, 1)
-  g.select('Photon torpedoes')
+  g.select('Missiles')
   g.fire(true)
   g.fire(false)
   fly(ship, 1)

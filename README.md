@@ -116,7 +116,8 @@ Try a lunar orbit. Select **Moon** under Navigation and press **Jump**. Set flig
 | Desktop | Flight control |
 |---|---|
 | Drag or arrows | Pitch and yaw |
-| `1` / `2` / `3` | Select phasers / photon torpedoes / burst lasers |
+| `1` / `2` / `3` | Select laser / railgun / missiles |
+| <kbd>`</kbd>, left of `1` | Fire or stop the ship lance at your navigation target |
 | `Y` or left mouse while captured | Hold to fire |
 | `4` / `5` | Start, end or retry the drone drill / fighter encounter |
 | `6` / `7` / `8` | Lock or release the marked enemy / select the next enemy / toggle Arcade tracking assist |
@@ -162,13 +163,13 @@ Press `6` to lock the marked opponent. A bar above the brackets and a double arr
 
 In Arcade, `Z` turns to face the enemy once. For help following it, press `8` or choose **Tracking assist** in **Ops → Combat**. This locks the enemy and gently follows it within 30° of the bow, more slowly in VR. Steer, switch targets or press `8` again to disengage. You still control movement and firing.
 
-- **Phasers** fire twin continuous beams. Strip the blue shield, then switch to a torpedo or keep the beams on the hull. Release to cool the emitters.
-- **Photon torpedoes** follow the target when you have a firing solution at launch. Green brackets indicate a clear shot. An enemy crossing the flight path can intercept the torpedo. Without a firing solution it flies straight, even with an enemy locked behind you. They take time to reach the target, deal splash damage and reload between launches.
-- **Burst lasers** fire three quick shots per tap. Aim at the cyan diamond to intercept a moving opponent. It predicts where the enemy will be if it holds its current velocity. Hold to repeat.
+- **Laser.** Light arrives at once, so there is nothing to lead. It strips shields quickly and cuts deeper the longer it stays on bare hull. It holds its focus out to 25 km, then weakens with distance. Point it at an incoming rocket and hold for about a third of a second to shoot the rocket down. Release to cool the emitters.
+- **Railgun.** Throws a slug at 14 km/s every half second, alternating barrels. Aim at the cyan diamond, which shows where a moving opponent will be when the slug arrives. The slug carries your ship’s own motion too. Almost a third of its punch goes straight through a shield. Hold to repeat.
+- **Missiles.** Cold gas throws a missile clear of the hull, then its motor lights and burns for under two seconds. Launch with green brackets and it steers itself, even if you turn away. Without them it flies straight. Its fuse goes off within 100 m of a target. The blast also damages anything within 850 m and destroys incoming rockets. Four tubes fire in quick succession and reload one at a time, two seconds each.
 
-In Arcade, click the sky to capture steering, then hold the left mouse button to fire. On a standard gamepad, X cycles weapons, RB fires and Y toggles drones. Use the D-pad up to challenge the selected number of fighters, left to lock or release an enemy, right for the next enemy and down for tracking assist. On a touchscreen, select targets in **Ops → Combat**, drag to aim and hold **Fire**. Custom steering keys take priority over weapon shortcuts. If you have assigned `Y`, use `End` to fire. Weapon sounds follow the **Bridge sound** setting in **Helm**.
+In Arcade, click the sky to capture steering, then hold the left mouse button to fire. On a standard gamepad, X cycles weapons and the ship lance, RB fires and Y toggles drones. Use the D-pad up to challenge the selected number of fighters, left to lock or release an enemy, right for the next enemy and down for tracking assist. On a touchscreen, select targets in **Ops → Combat**, drag to aim and hold **Fire**. Custom steering keys take priority over weapon shortcuts. If you have assigned `Y`, use `End` to fire. Weapon sounds follow the **Bridge sound** setting in **Helm**.
 
-In ordinary drills, opponents wait for your first shot. Strafe to dodge the drones’ pink bolts. Shrike has heavier shields and alternating wing launchers. It leads a moving ship, so watch for a pink glow and change course as the torpedo leaves the wing. Once launched, its torpedoes fly straight.
+In ordinary drills, opponents wait for your first shot. Strafe to dodge the drones’ pink tracers. Shrike has heavier shields and alternating wing launchers. It leads a moving ship, so watch for a pink glow and change course as the rocket leaves the wing. Its rockets are unguided and fly straight. A Shrike below a third of its hull vents propellant, and its turns get sluggish.
 
 **Tactical radar** takes the place of the star chart while armed. The white arrow is your ship, with the bow pointing up the display. The rings mark 1, 10 and 80 km. Red triangles mark enemies, green squares mark friendly craft and stations, amber dots mark practice rocks, and pink diamonds mark enemy shots. Stems connect contacts above and below you to the plane of the ship. The header shows the selected enemy’s height to the nearest 50 m. Chase and portrait views use a compact radar. Press `M` to hide or show it.
 
@@ -176,19 +177,19 @@ An amber arc and countdown warn of a predicted hit if you hold your course. The 
 
 **Cover.** Choose **Systems → Vesta fly-through**, wait for arrival, then arm a weapon to see the rocks as amber dots on the radar. Fly near a group of rocks and start a duel or squadron in **Ops → Combat**. Put a rock between you and an incoming shot to clear the warning. Both sides can destroy practice rocks, so cover can disappear. Leave room for the hull. Collision checks use spheres, so the very edge of an irregular rock can look slightly different from its hit area.
 
-Crossed amber brackets and **Covered** mean an obstacle blocks the shot. Your pin stays on the enemy, but laser lead and torpedo guidance are unavailable until the line clears. Strafe around the rock or aim at it and fire to break it up. Planets and moons block fire in both directions and remain intact. Training still requires 8 km of altitude above a world, but you can pass closer to practice rocks.
+Crossed amber brackets and **Covered** mean an obstacle blocks the shot. Your pin stays on the enemy, but the railgun lead and missile guidance are unavailable until the line clears. Strafe around the rock or aim at it and fire to break it up. Planets and moons block fire in both directions and remain intact. Training still requires 8 km of altitude above a world, but you can pass closer to practice rocks.
 
 Shrikes steer around moving rocks and planetary surfaces. If you hide, watch the radar for fighters flanking you from different directions. They wait for a clear launch path. **Taking cover** means a wounded fighter is trying to get behind a nearby rock. Catch it on the way out or break up the rock and land a hit to interrupt its shield recharge. In open space it retreats as usual.
 
 The combat display shows Shrike’s range and manoeuvre. Turn into a flanking pass to keep it in sight. **On your six** means Shrike is behind you. Press `Z` in Arcade or click the steering stick in VR to turn toward it. Each press turns at most 180° and leaves you in control. At high speed you may need another press.
 
-Shrike dodges incoming fire and retreats when its shield is low. If it gets clear for two seconds, it can recharge up to 65% before returning to attack. A hit interrupts the recharge. Use phasers to strip the shield and torpedoes to finish the exposed hull.
+Shrike dodges incoming fire and retreats when its shield is low. If it gets clear for two seconds, it can recharge up to 65% before returning to attack. A hit interrupts the recharge. Use the laser to strip the shield, then missiles or the railgun to finish the exposed hull.
 
-**Squadrons** stagger their torpedo launches and attack from different directions. Shrike 01 has red stripes, 02 gold and 03 violet. Their numbers stay the same as ships go down. When one breaks off, a wingmate can fly between you and the retreating fighter. If the display says **02 in way**, your lock still follows the original target but Shrike 02 can take the hit. Strafe for a clear shot or switch to the escort.
+**Squadrons** stagger their rocket launches and attack from different directions. Shrike 01 has red stripes, 02 gold and 03 violet. Their numbers stay the same as ships go down. When one breaks off, a wingmate can fly between you and the retreating fighter. If the display says **02 in way**, your lock still follows the original target but Shrike 02 can take the hit. Strafe for a clear shot or switch to the escort.
 
 **Guard** is your practice shield. Losing it ends the encounter and leaves your actual ship intact. Press `4` or `5` to retry, or `0` to clear the encounter and safe the weapons. Training runs in real time at every flight time setting. End it before saving a flight.
 
-After a win or loss, the cockpit and **Ops → Combat** show elapsed combat time, damage dealt to enemy shields and hull, damage taken by your practice defenses, and usage and accuracy for each weapon you fired. The timer starts when combat begins and stops during flight pauses. Phaser accuracy measures the share of beam time on target. Each laser bolt and torpedo counts once, even if a blast hits several enemies.
+After a win or loss, the cockpit and **Ops → Combat** show elapsed combat time, damage dealt to enemy shields and hull, damage taken by your practice defenses, and usage and accuracy for each weapon you fired. The timer starts when combat begins and stops during flight pauses. Laser accuracy measures the share of beam time on target. Each slug and missile counts once, even if a blast hits several enemies.
 
 #### Nightforge
 
@@ -197,6 +198,8 @@ Nightforge is a fictional station built around a captive star. Its lance melts a
 1. Pick any world, moon, spacecraft or the Sun as your navigation target.
 2. Open **Ops → Combat → Nightforge** and choose **Summon to …**. The station takes up a post with a clear shot and you jump in alongside.
 3. Choose **Fire Nightforge**. The lance charges for about four seconds and burns for five. **Fire ship lance** needs no station, but takes 18 seconds of steady burning. Keep the target within about 24° of the bow.
+
+**The ship lance has its own key.** Press <kbd>`</kbd>, left of `1`, to fire at your navigation target and again to stop. If it can’t fire, the display says why. On a gamepad, press X until **Ship lance** comes up, then RB. In VR, open **Ops → Combat**, choose **Ship lance** and pull the right trigger. B also cycles to it while a weapon is armed, and clicking the movement stick picks the next target. Pull again to stop. It stays off during combat training.
 
 **Line of sight.** Any body between the lance and its target blocks the beam. The page shows whether each lance has a clear line. If something drifts into the way or you turn too far, the beam stops and the core slowly cools. The shot resumes once the line is clear. After the core reaches 100%, nothing can stop the meltdown.
 
@@ -227,7 +230,7 @@ For example, try two Cadet Shrikes at Vesta, then three Standard drones with no 
 
 Each shield covers a quarter of the ship. Fore protects the bow, aft the rear, port the left and starboard the right. Your heading at impact determines which shield takes the hit. Open **Ops → Combat** to check all four. Turn a fresh shield toward the next shot while the damaged one recharges.
 
-Each sector holds 40 points. Drone shots cost 12, collisions at Vesta cost 15 and Shrike torpedoes cost 20. Any damage the shield cannot absorb reaches the practice hull. At zero hull the battle ends. Your ship’s flight systems are unaffected.
+Each sector holds 40 points. Drone shots cost 12, collisions at Vesta cost 15 and Shrike rockets cost 20. Any damage the shield cannot absorb reaches the practice hull. At zero hull the battle ends. Your ship’s flight systems are unaffected.
 
 After four seconds without a hit on that sector, it recovers four points per second, including during wave breaks. Hull repairs only happen between waves. Each cleared wave earns one point per remaining hull point before repairs. Hits on shields still break your streak.
 

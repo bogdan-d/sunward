@@ -598,7 +598,7 @@ export class Rig {
       const traffic = ship.trafficRange
       // Bring the chase model and its gun mounts to the same scale as nearby targets.
       const lock = ship.interior?.deck === 'Airlock'
-      const km = this.localKm = walker || lock ? 0.001 : clamp(Math.min(ship.clearance - 0.18, traffic - 0.5) / 10, 0.001, ship.weapons.selected ? 0.04 : 1)
+      const km = this.localKm = walker || lock ? 0.001 : clamp(Math.min(ship.clearance - 0.18, traffic - 0.5) / 10, 0.001, ship.weapons.armed ? 0.04 : 1)
       const metre = km * UNITS_PER_AU / AU
       this.eye.set(0, 0, metre).applyQuaternion(ship.view)
       this.observer.copy(walker?.position ?? ship.position)
@@ -621,9 +621,9 @@ export class Rig {
           // A headset looks level over the top of the ship, with the way ahead clear.
           this.hullOffset.set(0, (ship.chase ? -.3 : lerp(-.09, -.25, this.passageFraming)) * d, -d)
           const gap = Math.min(ground?.height ?? Infinity, traffic)
-          if (gap < 0.6 || ship.weapons.selected) {
+          if (gap < 0.6 || ship.weapons.armed) {
             // Ease from the distant chase model to an actual 60 m ship, then keep the lens above the ground.
-            this.pair.copy(this.hullOffset).applyQuaternion(ship.view).multiplyScalar(-km * (ship.weapons.selected ? 1 : 1 - smoothstep(gap, 0.36, 0.6)))
+            this.pair.copy(this.hullOffset).applyQuaternion(ship.view).multiplyScalar(-km * (ship.weapons.armed ? 1 : 1 - smoothstep(gap, 0.36, 0.6)))
             const lift = ground ? Math.max(0, -ground.height - ground.stand * 0.4 - this.pair.dot(ground.up)) : 0
             this.observer.add(this.pair)
             if (lift && ground) {

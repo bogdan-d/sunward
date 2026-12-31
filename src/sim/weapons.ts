@@ -1,16 +1,28 @@
 import { Quaternion, Vector3 } from 'three'
 import type { Battle, Wave } from './battle.ts'
 import { contact, Cover, type Obstacle, type Rock } from './cover.ts'
-import { DIFFICULTIES, Fighter, intercept, type Difficulty } from './fighter.ts'
+import { DIFFICULTIES, Fighter, GLOW, intercept, type Difficulty } from './fighter.ts'
 import { Shields, shieldSector } from './shields.ts'
 import type { Ship } from './ship.ts'
 import { Survival, type SurvivalMode } from './survival.ts'
 import type { State } from './world.ts'
 
-export const WEAPONS = ['Phasers', 'Photon torpedoes', 'Burst lasers'] as const
-export const RANGE = 80, LASER_SPEED = 36
-const hitDuration = 0.38
+export const WEAPONS = ['Laser', 'Railgun', 'Missiles'] as const
 export type Weapon = typeof WEAPONS[number]
+/** The planet-breaking lance shares the trigger, but never takes part in a battle. */
+export const LANCE = 'Ship lance'
+export type Arm = Weapon | typeof LANCE
+/** Kilometres, and kilometres per second on top of the ship's own velocity. */
+export const RANGE = 80, SLUG_SPEED = 14
+/** The mirrors keep the laser to a point this far out. Beyond, the same light spreads over a growing spot. */
+const FOCUS = 25
+/** Seconds of steady light on one spot before it burns at full depth. */
+const SOAK = 1.2
+export const TUBES = 4
+/** Cold gas throws a missile clear, then the motor lights. Speeds in km/s, accelerations in km/s². */
+export const MISSILE = { eject: 0.35, delay: 0.2, burn: 1.7, thrust: 13, agility: 34, trim: 2, fuze: 0.1, blast: 0.85, life: 9 }
+const RELOAD = 2, ROCKET_HULL = 20
+const hitDuration = 0.38
 type Trigger = 'key' | 'mouse' | 'gamepad' | 'touch' | 'controller' | 'pinch'
 export interface Drone {
   at: Vector3
@@ -19,53 +31,83 @@ export interface Drone {
   shield: number
   hull: number
   flash: number
+  /** Direction from the middle to the last hit, in its own axes. */
+  struck: Vector3
   reload: number
   lane: number
 }
 type Enemy = Drone | Fighter
 type Target = Enemy | Rock
-interface Bolt {
-  kind: 'Photon torpedoes' | 'Burst lasers' | 'Return fire' | 'Enemy torpedo'
+/** Exhaust hangs where the motor left it, newest point last. */
+export interface Wake { points: Vector3[]; hostile: boolean; fade: number; next: number }
+export interface Bolt {
+  kind: 'Missiles' | 'Railgun' | 'Return fire' | 'Enemy rocket'
   at: Vector3
   velocity: Vector3
-  guide?: Target
   life: number
+  age?: number
+  guide?: Target
+  /** Where the airframe points. A missile coasts sideways until its motor turns the path. */
+  heading?: Vector3
+  /** Barrel or tube it left from, for the picture. */
+  port?: number
+  wake?: Wake
+  hull?: number
 }
-interface Flash {
+const flashes = { Shield: 0.3, Impact: 0.45, Detonation: 1.1, Explosion: 1.4 }
+export interface Flash {
   at: Vector3
-  kind: 'Shield' | 'Impact' | 'Explosion' | 'Breakup'
-  attitude?: Quaternion
+  kind: keyof typeof flashes
+  /** Debris keeps the motion of whatever it came off. */
+  velocity: Vector3
+  /** The way the ejecta fly, back towards the shooter. */
+  spray: Vector3
   age: number
   duration: number
   size: number
 }
+/** A ship that has come apart. Its pieces drift on, there is no air to stop them. */
+export interface Wreckage { at: Vector3; velocity: Vector3; attitude: Quaternion; blow: Vector3; radius: number; slot: number; drone: boolean; age: number }
+export const WRECKAGE = 7
 const origin = new Vector3(), nose = new Vector3(), aim = new Vector3(), offset = new Vector3()
 const centre = new Vector3(), path = new Vector3(), drift = new Vector3(), relative = new Vector3()
 const sweep = new Vector3(), inverse = new Quaternion()
-const segment = new Vector3(), start = new Vector3()
+const segment = new Vector3(), start = new Vector3(), still = new Vector3(), ahead = new Vector3(0, 0, 1)
+const spinning = new Quaternion(), roll = new Quaternion()
+const inbound = (b: Bolt) => b.kind === 'Return fire' || b.kind === 'Enemy rocket'
+
+/** A drone keeps its gun on the pilot and turns slowly about it. */
+export function droneAttitude(d: Drone, time: number, out: Quaternion) {
+  out.setFromUnitVectors(ahead, start.copy(d.at).normalize().negate())
+  return out.multiply(roll.setFromAxisAngle(ahead, d.lane + time * 0.36))
+}
 
 function battleStats() {
   return {
     seconds: 0, dealt: 0, received: 0,
     // Measure a continuous beam in seconds, the other weapons in individual shots.
     weapons: {
-      Phasers: { fired: 0, hits: 0 },
-      'Photon torpedoes': { fired: 0, hits: 0 },
-      'Burst lasers': { fired: 0, hits: 0 },
+      Laser: { fired: 0, hits: 0 },
+      Railgun: { fired: 0, hits: 0 },
+      Missiles: { fired: 0, hits: 0 },
     },
   }
 }
 
-// Lasers leave at a fixed speed in the practice frame. The pilot's own motion
-// affects the range readout, but doesn't carry a bolt sideways after launch.
-function laserAim(t: Enemy, out: Vector3) {
-  const time = intercept(out.copy(t.at).negate(), t.velocity, LASER_SPEED)
-  if (time <= RANGE / LASER_SPEED) return out.copy(t.at).addScaledVector(t.velocity, time)
+/** Where to aim a slug. It carries the ship's own motion, so only the motion between the two ships counts. */
+function slugAim(t: Enemy, motion: Vector3, out: Vector3) {
+  segment.subVectors(t.velocity, motion)
+  const time = intercept(out.copy(t.at).negate(), segment, SLUG_SPEED)
+  if (time <= RANGE / SLUG_SPEED) return out.copy(t.at).addScaledVector(segment, time)
 }
 
 /** Ranges in km in a frame coasting with the pilot. Only practice targets participate in combat. */
 export class Weapons {
-  selected: Weapon | null = null
+  selected: Arm | null = null
+  /** A gun for fighting with is ready, so the sight and radar are up. */
+  get armed() { return !!this.selected && this.selected !== LANCE }
+  /** The weapon to enter a battle with. */
+  get gun(): Weapon { return this.selected && this.selected !== LANCE ? this.selected : WEAPONS[0] }
   readonly drones: Drone[] = []
   readonly fighters: Fighter[] = []
   fighterCount: 1 | 2 | 3 = 1
@@ -77,8 +119,15 @@ export class Weapons {
   stats = battleStats()
   readonly bolts: Bolt[] = []
   readonly flashes: Flash[] = []
+  readonly wreckage: Wreckage[] = []
+  readonly wakes: Wake[] = []
   readonly beam = new Vector3()
   beaming = false
+  /** The laser is burning down an incoming rocket. */
+  intercepting = false
+  private dwell = 0
+  /** What the laser is cutting into. */
+  burning?: Target
   blockedBy = ''
   private readonly cover = new Cover()
   obstruction?: Obstacle
@@ -87,7 +136,8 @@ export class Weapons {
   lock?: Target
   private focus?: Enemy
   private readonly prediction = new Vector3()
-  private readonly motion = new Vector3()
+  /** The ship's own velocity in the frame every fighter and shot shares. */
+  readonly motion = new Vector3()
   lead?: Vector3
   tracking = false
   get enemies(): readonly Enemy[] { return this.fighters.length ? this.fighters : this.drones }
@@ -149,8 +199,7 @@ export class Weapons {
   get vibration() {
     if (!this.selected) return 0
     if (this.hit > 0) return 0.8
-    if (this.torpedo > 1.2) return 0.6
-    return this.beaming ? 0.18 : this.rounds ? 0.32 : 0
+    return Math.max(this.beaming ? 0.18 : 0, this.recoil)
   }
   /** Practice hit points. In Tactical mode these are the hull behind the four shields. */
   guard = 100
@@ -179,9 +228,14 @@ export class Weapons {
   get warningInterval() { return 0.16 + 0.28 * Math.min(this.timeToImpact, 1.4) }
   heat = 0
   hot = false
-  torpedo = 0
-  private burst = 0
-  private rounds = 0
+  /** Missiles in their tubes. Empty tubes reload one at a time. */
+  tubes = TUBES
+  private loading = 0
+  private ripple = 0
+  /** Seconds until the capacitors can throw another slug. */
+  private capacitor = 0
+  /** The kick of the last shot, dying away from 1. */
+  recoil = 0
   private pulse = 0
   private engaged = false
   private droneReload = 1
@@ -192,7 +246,8 @@ export class Weapons {
   private readonly orbitalDrift = new Vector3()
   time = 0
   launches = 0
-  lasers = 0
+  slugs = 0
+  intercepts = 0
   explosions = 0
   hits = 0
 
@@ -214,6 +269,7 @@ export class Weapons {
 
   get status() {
     if (!this.selected) return 'Safe'
+    if (this.selected === LANCE) return this.ship.forge.status || this.ship.forge.readiness
     if (this.result || this.countdown) return 'Standby'
     if (this.survival?.recovery) return 'Recovery'
     if (this.blockedBy) return 'Hold fire'
@@ -221,9 +277,9 @@ export class Weapons {
     if (this.hot) return 'Cooling'
     const screen = this.screenedBy
     if (screen) return '0' + (screen.slot + 1) + ' in way'
-    if (this.beaming) return 'Firing'
-    if (this.selected === 'Photon torpedoes' && this.torpedo > 0) return 'Reload ' + this.torpedo.toFixed(1) + ' s'
-    if (this.selected === 'Burst lasers' && this.burst > 0) return this.rounds ? 'Firing' : 'Cycling'
+    if (this.beaming) return this.intercepting ? 'Intercepting' : this.beam.length() > 1.4 * FOCUS && this.lock ? 'Unfocused' : 'Firing'
+    if (this.selected === 'Missiles' && !this.tubes) return 'Loading ' + (RELOAD - this.loading).toFixed(1) + ' s'
+    if (this.selected === 'Railgun' && this.capacitor > 0) return 'Charging'
     return this.lock ? 'On target' : 'Ready'
   }
 
@@ -251,16 +307,18 @@ export class Weapons {
     this.tracking = !this.tracking
   }
 
-  select(weapon: Weapon) {
-    if (this.block || this.ship.paused || this.selected === weapon) return
+  select(weapon: Arm) {
+    if (this.block || this.ship.paused || this.selected === weapon || weapon === LANCE && this.drill) return
+    if (this.selected === LANCE) this.douse()
     this.beaming = this.tap = false
-    this.pulse = this.rounds = 0
+    this.pulse = 0
     this.selected = weapon
     this.obstruction = this.lock = this.lead = undefined
   }
 
   cycle() {
-    this.select(WEAPONS[this.selected ? (WEAPONS.indexOf(this.selected) + 1) % WEAPONS.length : 0]!)
+    const arms: readonly Arm[] = this.drill ? WEAPONS : [...WEAPONS, LANCE]
+    this.select(arms[this.selected ? (arms.indexOf(this.selected) + 1) % arms.length : 0]!)
   }
 
   cycleDifficulty() {
@@ -284,7 +342,7 @@ export class Weapons {
   release() {
     this.held.clear()
     this.beaming = this.tap = false
-    this.pulse = this.rounds = 0
+    this.pulse = 0
   }
 
   private ceaseFire() {
@@ -295,18 +353,26 @@ export class Weapons {
     this.obstruction = this.pinned = this.lock = this.focus = this.lead = undefined
     this.tracking = false
     this.bolts.length = 0
+    this.intercepting = false
+    this.burning = undefined
     this.threat = undefined
     this.timeToImpact = Infinity
   }
 
+  /** The trigger that lit the ship's lance is about to do something else. */
+  private douse() {
+    if (this.ship.forge.shot?.source === 'Asteria') this.ship.forge.cease()
+  }
+
   safe() {
+    this.douse()
     this.ceaseFire()
     if (this.ambush) this.ship.field = null
     this.selected = null
     this.custom = undefined
     this.shields = undefined
     this.survival = undefined
-    this.fighters.length = this.drones.length = this.flashes.length = this.targets.length = 0
+    this.fighters.length = this.drones.length = this.flashes.length = this.targets.length = this.wakes.length = this.wreckage.length = 0
     this.hit = 0
     this.warning.setScalar(0)
   }
@@ -318,7 +384,7 @@ export class Weapons {
       if (this.ambush) return this.ship.flyAmbush(this.survival ? 3 : 1)
     }
     if (this.drillBlock || this.ship.paused) return
-    this.prepare(this.selected ?? WEAPONS[0], opponent === 'survival')
+    this.prepare(this.gun, opponent === 'survival')
     if (opponent === 'survival') this.survival = new Survival(this.survivalMode, this.stats)
     this.deploy(this.survival?.current ?? (opponent === 'drones'
       ? { opponents: 'Drones', difficulty: 'Standard' }
@@ -346,7 +412,8 @@ export class Weapons {
     this.stats = battleStats()
     this.time = 0
     if (resetHeat) {
-      this.heat = this.torpedo = this.burst = 0
+      this.heat = this.loading = this.ripple = this.capacitor = 0
+      this.tubes = TUBES
       this.hot = false
     }
   }
@@ -384,7 +451,7 @@ export class Weapons {
         : new Vector3(lane * 1.28, lane * 0.3, lane ? -4.7 : -3.4)
       at.applyQuaternion(attitude)
       const reload = (1.8 + this.drones.length * 1.1) * this.droneReload
-      this.drones.push({ at, velocity: new Vector3(), radius: 0.18, shield: 60, hull: 100, flash: 0, reload, lane })
+      this.drones.push({ at, velocity: new Vector3(), radius: 0.18, shield: 60, hull: 100, flash: 0, struck: new Vector3(0, 0, 1), reload, lane })
     }
     this.focus = this.drones[0]
   }
@@ -408,8 +475,14 @@ export class Weapons {
   private acquire() {
     if (this.pinned && !this.pinned.hull) this.pin()
     this.focus = this.lock = undefined
-    const lasers = this.selected === 'Burst lasers'
-    const cone = this.selected === 'Photon torpedoes' ? 0.21 : this.selected === 'Phasers' ? 0.062 : 0.025
+    this.intercepting = false
+    if (this.selected === LANCE) {
+      this.obstruction = this.lead = undefined
+      this.blockedBy = ''
+      return
+    }
+    const slugs = this.selected === 'Railgun'
+    const cone = this.selected === 'Missiles' ? 0.21 : this.selected === 'Laser' ? 0.062 : 0.03
     let best = Infinity, closest = -Infinity
     for (const t of this.targets) {
       if (!t.radius || t.hull <= 0) continue
@@ -421,7 +494,7 @@ export class Weapons {
         closest = alignment
       }
       if (this.pinned && this.pinned !== t || range > RANGE || alignment <= 0) continue
-      const point = lasers && 'shield' in t ? laserAim(t, path) : at
+      const point = slugs && 'shield' in t ? slugAim(t, this.motion, path) : at
       if (!point) continue
       if (point !== at) alignment = nose.dot(point) / (point.length() || 1)
       if (alignment <= 0) continue
@@ -436,7 +509,7 @@ export class Weapons {
     }
     const enemy = this.enemy
     this.obstruction = undefined
-    this.lead = lasers && enemy ? laserAim(enemy, this.prediction) : undefined
+    this.lead = slugs && enemy ? slugAim(enemy, this.motion, this.prediction) : undefined
     if (enemy && this.cover.nearby.length) {
       const point = this.lead ?? enemy.at
       const obstacle = this.cover.first(origin, point)
@@ -447,22 +520,28 @@ export class Weapons {
       }
     }
     if (!this.lock) aim.copy(nose)
-    const limit = this.lock ? aim.length() : RANGE
+    // A rocket on its way in, close to the bow, matters more than the ship that fired it.
+    const { threat } = this
+    if (this.selected === 'Laser' && threat?.kind === 'Enemy rocket' && nose.dot(threat.at) > 0.998 * threat.at.length()) {
+      this.intercepting = true
+      aim.copy(threat.at)
+    }
+    const limit = this.lock || this.intercepting ? aim.length() : RANGE
     aim.normalize()
-    this.blockedBy = this.trafficAhead(this.selected === 'Photon torpedoes' ? nose : aim, limit)
+    this.blockedBy = this.trafficAhead(this.selected === 'Missiles' ? nose : aim, limit)
     if (this.blockedBy) this.lock = undefined
     if (this.target !== enemy) this.lead = undefined
   }
 
   private fraction = 1
-  private trace(from: Vector3, travel: Vector3, elapsed = 0, dt = 0) {
+  private trace(from: Vector3, travel: Vector3, elapsed = 0, dt = 0, fuze = 0) {
     let hit: Target | State | undefined = this.cover.first(from, travel, elapsed, -dt)?.source
     this.fraction = this.cover.fraction
     for (const t of this.enemies) {
       if (t.hull <= 0 || !t.radius) continue
       relative.subVectors(from, t.at).addScaledVector(t.velocity, dt)
       sweep.copy(travel).addScaledVector(t.velocity, -elapsed)
-      const fraction = contact(relative, sweep, t.radius)
+      const fraction = contact(relative, sweep, t.radius + fuze)
       if (fraction < this.fraction || !hit && fraction === 1) {
         this.fraction = fraction
         hit = t
@@ -471,32 +550,50 @@ export class Weapons {
     return hit
   }
 
-  private flash(at: Vector3, kind: Flash['kind'], size: number, attitude?: Quaternion) {
+  private flash(at: Vector3, kind: Flash['kind'], size: number, velocity = still, spray = still) {
     if (this.flashes.length >= 24) this.flashes.shift()
-    const duration = kind === 'Breakup' ? 1.5 : kind === 'Explosion' ? 0.72 : 0.24
-    this.flashes.push({ at: at.clone(), kind, size, attitude, age: 0, duration })
+    this.flashes.push({ at: at.clone(), kind, size, velocity: velocity.clone(), spray: spray.clone(), age: 0, duration: flashes[kind] })
   }
 
-  private damage(target: Target, point: Vector3, shields: number, hull: number) {
-    const shielded = 'shield' in target && target.shield > 0
+  /** Rocks move with their field, everything else carries its own velocity. */
+  private motionOf(t: Target) {
+    return 'shield' in t ? t.velocity : this.cover.nearby.find(o => o.source === t)?.velocity ?? still
+  }
+
+  /** `pierce` is the share of a hit on the hull that a shield cannot stop. */
+  private damage(target: Target, point: Vector3, shields: number, hull: number, pierce = 0, blow = still) {
+    const shielded = 'shield' in target && target.shield > 0, velocity = this.motionOf(target)
     if ('shield' in target) {
-      if ('lane' in target) target.flash = 0.16
+      if ('lane' in target) target.flash = GLOW
       else target.hit()
+      // Kept in the target's own axes, so the mark turns with the hull.
+      const attitude = 'lane' in target ? droneAttitude(target, this.time, spinning) : target.attitude
+      target.struck.subVectors(point, target.at).normalize().applyQuaternion(inverse.copy(attitude).invert())
       const stopped = Math.min(shields, target.shield)
       target.shield -= stopped
-      hull *= 1 - stopped / shields
+      if (stopped) hull *= pierce + (1 - pierce) * (1 - stopped / shields)
+      if (hull > 0 && target instanceof Fighter) target.leak.copy(target.struck)
       this.stats.dealt += stopped + Math.min(hull, target.hull)
     }
     target.hull = Math.max(0, target.hull - hull)
     if (!target.hull) {
       this.explosions++
-      if ('shield' in target) this.survival?.kill()
-      if (target instanceof Fighter) {
-        this.flash(target.at, 'Breakup', target.radius, target.attitude)
-      } else this.flash(this.location(target), 'Explosion', target.radius)
-      if (!('shield' in target)) target.radius = 0
-    } else if (!this.beaming || !this.flashes.some(f => f.age < 0.075)) {
-      this.flash(point, shielded ? 'Shield' : 'Impact', 0.085)
+      this.flash(this.location(target), 'Explosion', target.radius, velocity)
+      if ('shield' in target) {
+        this.survival?.kill()
+        const drone = 'lane' in target
+        if (this.wreckage.length >= 6) this.wreckage.shift()
+        this.wreckage.push({
+          at: target.at.clone(), velocity: target.velocity.clone(), radius: target.radius, drone, slot: drone ? 0 : target.slot, age: 0,
+          attitude: drone ? droneAttitude(target, this.time, new Quaternion()) : target.attitude.clone(),
+          blow: blow.clone().setLength(blow.lengthSq() ? 0.12 : 0),
+        })
+      } else target.radius = 0
+      if (this.burning === target) this.burning = undefined
+    } else if (!this.beaming) {
+      // Ejecta leave a hull along its surface normal, whichever way the shot came in.
+      segment.subVectors(point, this.location(target)).normalize()
+      this.flash(point, shielded ? 'Shield' : 'Impact', shielded ? 0.11 : 0.085 + 0.0009 * hull, velocity, segment)
     }
   }
 
@@ -524,21 +621,83 @@ export class Weapons {
     }
   }
 
+  /** Turn the speed relative to the target onto the line towards it, as fast as the thrusters allow, and burn along it. */
+  private steer(b: Bolt, elapsed: number) {
+    const { velocity, guide, heading } = b, age = b.age ?? 0
+    const burning = age >= MISSILE.delay && age < MISSILE.delay + MISSILE.burn
+    if (!heading) return
+    if (guide?.hull && guide.radius) {
+      const moving = this.motionOf(guide)
+      velocity.sub(moving)
+      path.subVectors(this.location(guide), b.at).normalize()
+      heading.lerp(path, 1 - Math.exp(-elapsed * 9)).normalize()
+      path.multiplyScalar(Math.max(velocity.length(), 0.6)).sub(velocity)
+      velocity.add(path.clampLength(0, (burning ? MISSILE.agility : MISSILE.trim) * elapsed)).add(moving)
+    }
+    if (burning) velocity.addScaledVector(heading, MISSILE.thrust * elapsed)
+  }
+
+  /** Leave exhaust behind a burning motor, and let it hang where it was in the frame the ships share. */
+  private trail(b: Bolt, elapsed: number) {
+    const age = b.age ?? 0, hostile = b.kind === 'Enemy rocket'
+    if (!hostile && (b.kind !== 'Missiles' || age < MISSILE.delay || age > MISSILE.delay + MISSILE.burn)) return
+    if (!b.wake) this.wakes.push(b.wake = { points: [], hostile, fade: 1, next: 0 })
+    const { wake } = b
+    wake.fade = 1
+    if ((wake.next -= elapsed) > 0) return
+    wake.next = 0.035
+    const old = wake.points.length > 13 ? wake.points.shift()! : new Vector3()
+    old.copy(b.at)
+    // Incoming shots still have this frame's share of the pilot's motion to take off.
+    if (hostile) old.sub(drift)
+    wake.points.push(old)
+  }
+
+  private fadeWakes(dt: number) {
+    for (let i = this.wakes.length - 1; i >= 0; i--) {
+      const wake = this.wakes[i]!
+      wake.fade -= dt * 1.8
+      if (wake.fade <= 0) this.wakes.splice(i, 1)
+      else for (const p of wake.points) p.sub(drift)
+    }
+  }
+
+  /** Fragments and the flash fall off with distance, and anything solid in between stops them. */
+  private detonate(at: Vector3, struck: Target | State | undefined, late: number, blow: Vector3) {
+    this.flash(at, 'Detonation', 0.3, struck && !('body' in struck) ? this.motionOf(struck) : still)
+    for (const other of this.targets) {
+      if (other === struck || !other.hull || !other.radius) continue
+      start.copy(this.location(other))
+      const scale = 1 - Math.max(0, start.distanceTo(at) - other.radius) / MISSILE.blast
+      if (scale <= 0) continue
+      const shield = this.cover.first(start, segment.subVectors(at, start), 0, late, 'shield' in other ? undefined : other)
+      if (!shield || this.cover.fraction >= 1 - 1e-6) this.damage(other, at, 34 * scale, 70 * scale)
+    }
+    for (const b of this.bolts) if (b.kind === 'Enemy rocket' && b.life > 0 && b.at.distanceTo(at) < MISSILE.blast) this.intercept(b)
+    if (struck && !('body' in struck)) this.damage(struck, at, 45, 120, 0, blow)
+  }
+
+  private intercept(b: Bolt) {
+    b.life = 0
+    this.intercepts++
+    if (this.threat === b) this.threat = undefined
+    this.flash(b.at, 'Impact', 0.16, b.velocity)
+  }
+
   private advanceBolts(dt: number) {
     this.threat = undefined
     this.timeToImpact = Infinity
     for (let i = this.bolts.length - 1; i >= 0; i--) {
       const b = this.bolts[i]!
-      const { at, velocity, guide, kind } = b
+      const { at, velocity, kind } = b
       const elapsed = Math.min(dt, b.life)
-      const incoming = kind === 'Return fire' || kind === 'Enemy torpedo'
+      const incoming = inbound(b)
       b.life -= elapsed
+      b.age = (b.age ?? 0) + elapsed
       // Translate outgoing shots to the same frame as the moving targets before guidance.
       if (!incoming) at.sub(drift)
-      if (guide?.hull && guide.radius) {
-        path.subVectors(this.location(guide), at).setLength(velocity.length())
-        velocity.lerp(path, 1 - Math.exp(-elapsed * 10)).setLength(8)
-      }
+      this.steer(b, elapsed)
+      this.trail(b, elapsed)
       path.copy(velocity).multiplyScalar(elapsed)
       if (incoming) path.addScaledVector(drift, -elapsed / dt)
       if (incoming) {
@@ -552,13 +711,13 @@ export class Weapons {
         const time = this.cover.fraction * span
         if (obstacle && time <= Math.min(1, pilot) * elapsed) {
           start.addScaledVector(velocity, time)
-          if (obstacle.rock) this.damage(obstacle.rock, start, 0, kind === 'Enemy torpedo' ? 36 : 12)
+          if (obstacle.rock) this.damage(obstacle.rock, start, 0, kind === 'Enemy rocket' ? 36 : 12)
           else this.flash(start, 'Impact', 0.18)
           b.life = 0
         } else if (pilot <= 1) {
           this.impact.copy(at).addScaledVector(path, pilot)
           if (!this.impact.lengthSq()) this.impact.copy(path).negate()
-          this.takeHit(kind === 'Enemy torpedo' ? 20 : 12)
+          this.takeHit(kind === 'Enemy rocket' ? 20 : 12)
           b.life = 0
         } else if (!obstacle && eta <= b.life && eta < this.timeToImpact) {
           this.threat = b
@@ -566,27 +725,16 @@ export class Weapons {
         }
         at.add(path)
       } else {
-        const target = this.trace(at, path, elapsed, dt)
+        const target = this.trace(at, path, elapsed, dt, kind === 'Missiles' ? MISSILE.fuze : 0)
         at.addScaledVector(path, this.fraction)
         if (target) {
           b.life = 0
           const before = this.stats.dealt
-          if (kind === 'Photon torpedoes') {
-            this.flash(at, 'Impact', 0.32)
-            // Check the blast before removing the rock that stopped the torpedo.
-            for (const other of this.targets) {
-              if (other === target || !other.hull || !other.radius) continue
-              start.copy(this.location(other))
-              const scale = 1 - Math.max(0, start.distanceTo(at) - other.radius) / 0.85
-              if (scale <= 0) continue
-              const shield = this.cover.first(start, segment.subVectors(at, start), 0, this.fraction * elapsed - dt, 'shield' in other ? undefined : other)
-              if (!shield || this.cover.fraction >= 1 - 1e-6) this.damage(other, at, 38 * scale, 80 * scale)
-            }
-            if (!('body' in target)) this.damage(target, at, 48, 150)
-          } else if ('body' in target) this.flash(at, 'Impact', 0.085)
-          else this.damage(target, at, 18, 30)
-          // A single torpedo can hit several enemies, even when it strikes a rock first.
-          if (this.stats.dealt > before) this.stats.weapons[kind].hits++
+          if (kind === 'Missiles') this.detonate(at, target, this.fraction * elapsed - dt, velocity)
+          else if ('body' in target) this.flash(at, 'Impact', 0.12, still, segment.copy(velocity).negate().normalize())
+          else this.damage(target, at, 34, 62, 0.3, velocity)
+          // A single missile can hit several enemies, even when it strikes a rock first.
+          if (this.stats.dealt > before && !inbound(b)) this.stats.weapons[kind as Weapon].hits++
         }
       }
       if (b.life <= 0) this.bolts.splice(i, 1)
@@ -617,51 +765,94 @@ export class Weapons {
   }
 
   private shoot(dt: number) {
-    const pressed = this.tap || this.held.size > 0
-    if (this.tap && this.selected === 'Phasers') this.pulse = 0.13
+    const pressed = this.tap || this.held.size > 0, tapped = this.tap, { selected } = this
+    if (tapped && selected === 'Laser') this.pulse = 0.13
     this.tap = false
     this.beaming = false
-    if (this.hot || this.result || this.blockedBy) {
-      this.pulse = this.rounds = 0
+    if (!selected) return
+    if (selected === LANCE) {
+      if (tapped) this.ship.forge.trigger()
       return
     }
-    if (this.selected === 'Phasers' && (pressed || this.pulse > 0)) {
-      this.beaming = true
+    if (this.hot || this.result || this.blockedBy) {
+      this.pulse = 0
+      return
+    }
+    if (selected === 'Laser' && (pressed || this.pulse > 0)) {
       this.pulse -= dt
       this.heat += dt * 0.51
-      this.beam.copy(aim).multiplyScalar(RANGE)
-      const target = this.trace(origin, this.beam)
-      this.beam.multiplyScalar(this.fraction)
-      if (target && !('body' in target)) this.damage(target, this.beam, 135 * dt, 61 * dt)
-      if (target && 'shield' in target) this.stats.weapons.Phasers.hits += dt
-    } else if (this.selected === 'Photon torpedoes' && pressed && !this.torpedo) {
-      this.bolts.push({ kind: this.selected, at: new Vector3(), velocity: nose.clone().multiplyScalar(8), guide: this.lock, life: RANGE / 8 })
+      this.burn(dt)
+    } else if (selected === 'Missiles' && pressed && this.tubes && !this.ripple) {
+      const port = TUBES - this.tubes--
+      this.bolts.push({
+        kind: selected, at: new Vector3(), velocity: nose.clone().multiplyScalar(MISSILE.eject).add(this.motion),
+        heading: nose.clone(), guide: this.lock, port, life: MISSILE.life,
+      })
       this.launches++
-      this.torpedo = 1.35
-      this.heat += 0.25
-    } else if (this.selected === 'Burst lasers' && (pressed || this.rounds) && !this.burst) {
-      if (!this.rounds) this.rounds = 3
-      this.bolts.push({ kind: this.selected, at: new Vector3(), velocity: aim.clone().multiplyScalar(LASER_SPEED), life: RANGE / LASER_SPEED })
-      this.lasers++
-      this.burst = --this.rounds ? 0.085 : 0.43
-      this.heat += 0.063
+      this.ripple = 0.45
+      this.recoil = 0.6
+      this.heat += 0.04
+    } else if (selected === 'Railgun' && pressed && !this.capacitor) {
+      this.bolts.push({
+        kind: selected, at: new Vector3(), velocity: aim.clone().multiplyScalar(SLUG_SPEED).add(this.motion),
+        port: this.slugs % 2, life: RANGE / SLUG_SPEED,
+      })
+      this.slugs++
+      this.capacitor = 0.5
+      this.recoil = 0.9
+      this.heat += 0.16
     } else return
-    if (this.drill) this.stats.weapons[this.selected].fired += this.selected === 'Phasers' ? dt : 1
+    if (this.drill) this.stats.weapons[selected].fired += selected === 'Laser' ? dt : 1
     this.engaged = true
     if (this.heat >= 1) {
       this.heat = 1
       this.hot = true
-      this.pulse = this.rounds = 0
+      this.pulse = 0
     }
+  }
+
+  /** Heat builds in bare metal while the spot stays on it. */
+  private soak(before: Target | undefined, dt: number) {
+    const target = this.burning
+    this.dwell = target && target === before && !('shield' in target && target.shield) ? this.dwell + dt : 0
+  }
+
+  /** Light arrives at once. It cuts deeper the longer it stays on one hull, and weakens with distance once out of focus. */
+  private burn(dt: number) {
+    this.beaming = true
+    this.beam.copy(aim).multiplyScalar(RANGE)
+    let target = this.trace(origin, this.beam), rocket: Bolt | undefined
+    for (const b of this.bolts) {
+      if (b.kind !== 'Enemy rocket') continue
+      const fraction = contact(start.copy(b.at).negate(), this.beam, 0.09)
+      if (fraction >= this.fraction) continue
+      this.fraction = fraction
+      rocket = b
+      target = undefined
+    }
+    this.beam.multiplyScalar(this.fraction)
+    this.burning = target && !('body' in target) ? target : undefined
+    const focus = Math.min(1, (FOCUS / this.beam.length()) ** 2)
+    if (rocket) {
+      rocket.hull = (rocket.hull ?? ROCKET_HULL) - 61 * focus * dt
+      if (rocket.hull <= 0) this.intercept(rocket)
+    }
+    if (this.burning) this.damage(this.burning, this.beam, 135 * focus * dt, 61 * focus * (0.6 + 0.9 * Math.min(1, this.dwell / SOAK)) * dt)
+    if (rocket || target && 'shield' in target) this.stats.weapons.Laser.hits += dt
   }
 
   step(dt: number, impulse: Vector3, previous: ReadonlyMap<State, Vector3>) {
     if (this.selected && (this.block || this.drill && this.drillBlock)) this.safe()
-    if (!this.selected && !this.heat && !this.torpedo && !this.burst) return
+    if (!this.selected && !this.heat && !this.capacitor && !this.ripple && this.tubes === TUBES) return
     this.heat = Math.max(0, this.heat - dt * (this.hot ? 0.39 : 0.21))
     if (this.heat < 0.26) this.hot = false
-    this.torpedo = Math.max(0, this.torpedo - dt)
-    this.burst = Math.max(0, this.burst - dt)
+    this.ripple = Math.max(0, this.ripple - dt)
+    this.capacitor = Math.max(0, this.capacitor - dt)
+    this.recoil *= Math.exp(-dt * 9)
+    if (this.tubes < TUBES && (this.loading += dt) >= RELOAD) {
+      this.loading = 0
+      this.tubes++
+    }
     if (!this.selected) return
     this.time += dt
     this.hit = Math.max(0, this.hit - dt)
@@ -703,10 +894,16 @@ export class Weapons {
     this.motion.copy(drift).divideScalar(dt)
     for (let i = this.flashes.length - 1; i >= 0; i--) {
       const f = this.flashes[i]!
-      f.at.sub(drift)
+      f.at.addScaledVector(f.velocity, dt).sub(drift)
       f.age += dt
       if (f.age > f.duration) this.flashes.splice(i, 1)
     }
+    for (let i = this.wreckage.length - 1; i >= 0; i--) {
+      const w = this.wreckage[i]!
+      w.at.addScaledVector(w.velocity, dt).sub(drift)
+      if ((w.age += dt) > WRECKAGE) this.wreckage.splice(i, 1)
+    }
+    this.fadeWakes(dt)
     if (run?.recovery) return this.updateWarning()
     if (!this.engaged && this.timedStart && !this.countdown && !this.result) this.engaged = true
     if (this.fighters.length) {
@@ -720,9 +917,13 @@ export class Weapons {
       }
       for (const f of this.fighters) if (f.hull) f.at.addScaledVector(f.velocity, dt).sub(drift)
     } else this.dronesStep(dt)
+    this.beaming = false // the last frame's beam has nothing to do with what the shots hit
     this.advanceBolts(dt)
     this.acquire()
+    const { burning } = this
+    this.burning = undefined
     if (!this.countdown && (!this.drill || this.remaining)) this.shoot(dt)
+    this.soak(burning, dt)
     if (this.drill && this.engaged && !recovering) this.stats.seconds += dt
     if (this.target && !this.target.hull || this.obstruction?.radius === 0) this.acquire()
     if (this.drill && (!this.guard || !this.remaining)) {

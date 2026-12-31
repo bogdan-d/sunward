@@ -10,11 +10,11 @@ The [five exploration phases](docs/exploration.md) are implemented. The [physica
 
 ## Space combat
 
-- [x] Equip the ship with sustained phasers, guided photon torpedoes and burst lasers. Give each weapon a distinct firing pattern, sound and cockpit readout.
+- [x] Equip the ship with a laser, a railgun and guided missiles. Give each weapon a distinct firing pattern, sound and cockpit readout.
 - [x] Let pilots engage practice drones and break up the rocks in the Vesta field. Keep controls available on desktop and in VR.
 - [x] **2A** — Add an optional duel with Shrike, a shielded fighter with twin engines, wing launchers and a visible breakup on destruction.
 - [x] **2B** — Give Shrike pursuit, interception, strafing, evasive manoeuvres, shield recovery and attacks from behind.
-- [x] **2C.1** — Lock and cycle opponents, lead burst lasers, read range and relative speed, and optionally track enemies in Arcade.
+- [x] **2C.1** — Lock and cycle opponents, lead the railgun, read range and relative speed, and optionally track enemies in Arcade.
 - [x] **2C.2** — Show a 3D radar, contact heights, incoming fire and directional hits. Give collision warnings through spatial audio and controller vibration.
 - [x] **2D.1** — Choose Cadet, Standard or Veteran fighter tactics. Show combat duration, damage and per-weapon accuracy after a duel or drone drill.
 - [x] **2D.2** — Fight two or three individually marked Shrikes. Coordinate flanking passes, stagger launches and have wingmates cover a retreating fighter.
@@ -30,13 +30,13 @@ The [five exploration phases](docs/exploration.md) are implemented. The [physica
 - [x] **3A.2** — Show shield strength around the radar and a hull bar in the cockpit. Distinguish shield hits from hull damage with directional flashes, sound and controller pulses. Balance the remaining charge from the keyboard, cockpit or wrist menu.
 - [ ] On Quest 3, check that Tactical battles hold 72 fps, that the radar shows a depleted sector clearly and that you can tell a shield hit from a hull breach by feel. Balance from the cockpit and wrist menu without firing.
 - [ ] On Quest 3, type a preset name on the wrist keyboard, replay a mixed lineup at Vesta and check that the launch trigger stays clear of the first shot. Check frame rate across wave changes and the readability of guard and score in the cockpit.
-- [ ] Check the 72 fps baseline, radar readability and tracking comfort on a physical Quest 3. Cycle drones and a trio of fighters, switch to a covering wingmate and dodge a rear torpedo. Check that the warning clears and that sound and controller pulses match the approach. At Vesta, check the opening radar warning, the wrist menu pause and the final wave among the rocks.
+- [ ] Check the 72 fps baseline, radar readability and tracking comfort on a physical Quest 3. Cycle drones and a trio of fighters, switch to a covering wingmate and dodge a rear rocket. Shoot a rocket down with the laser, and check the brightness of a ship breaking up close by. Check that the warning clears and that sound and controller pulses match the approach. At Vesta, check the opening radar warning, the wrist menu pause and the final wave among the rocks.
 
 ### Combat enhancements on hold
 
 Keep subsystem damage and power management in custom battles with **Tactical** defenses. Leave Guard, regular challenges and free exploration unchanged. When work resumes, start with 3B.1.
 
-- [ ] **3B.1 — Engines and weapons.** Apply subsystem damage only when a hit penetrates a shield. Aft hits weaken acceleration and boost, while damage to manoeuvring thrusters slows turns and strafing. Forward hits make phasers generate more heat, slow torpedo reloads and reduce the burst laser firing rate. Make penalties progressive and predictable so a damaged ship stays controllable.
+- [ ] **3B.1 — Engines and weapons.** Apply subsystem damage only when a hit penetrates a shield. Aft hits weaken acceleration and boost, while damage to manoeuvring thrusters slows turns and strafing. Forward hits make the laser generate more heat, slow missile reloads and reduce the railgun’s firing rate. Make penalties progressive and predictable so a damaged ship stays controllable.
 - [ ] **3B.2 — Sensors, shields and damage reports.** Reduce radar range and targeting assistance when sensors take damage. Slow shield regeneration when generators take damage. Highlight affected components on a cockpit schematic, sound critical warnings, summarise damage in the battle report and allow partial repairs between waves.
 - [ ] **3C — Power management and repairs.** Let reactor damage limit available power. Route power between engines, weapons and shields, reinforce individual sectors and perform emergency repairs in flight. Offer Attack, Defense, Escape and Balanced presets on the cockpit controls and VR wrist menu.
 - [ ] **4 — Fleet battles.** Add larger enemy ships, capital ship encounters and allied fighters.

@@ -473,7 +473,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
     const recovery = ship.rockets ? 'Reset flight in Lab' : 'Jump to return to orbit'
     const light = ship.missions.light, warning = light.departure(ship)
     const incoming = !walking && ship.events.alert
-    const state = ship.paused ? (ship.interior ? '' : warning || 'Flight paused') : ship.wormhole?.active ? ship.wormhole.status : ship.jumpTime ? 'Jump   /   ' + ship.jumpingTo : ship.impact ? 'Contact with ' + ship.impact.body.name + ' · ' + recovery : ship.forge.status || s.warning || s.offline ? s.status : ship.lab.message ||
+    const state = ship.paused ? (ship.interior ? '' : warning || 'Flight paused') : ship.wormhole?.active ? ship.wormhole.status : ship.jumpTime ? 'Jump   /   ' + ship.jumpingTo : ship.impact ? 'Contact with ' + ship.impact.body.name + ' · ' + recovery : ship.forge.status ? ship.forge.status : s.warning || s.offline ? s.status : ship.lab.message ||
       (!ship.interior && ship.ice && (ship.ice.tracking ? ship.ice.guidance(ship) + ' · ' + ship.ice.status : ship.ice.status)) ||
       (ship.visitor.approaching ? 'Matching the visitor · Steer to abort' : ship.visitor.locked && !ship.interior ?
         ship.samples.cargo ? 'Holding · Ops → Science → Science lab' : 'Holding · Leave seat and take lift to Airlock' : '') ||
@@ -489,7 +489,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
       (landing && ship.rate === 1 && (ship.ground?.height ?? Infinity) > 100 ? 'Landing on ' + ship.target.body.name + ' · Try 10× or 100×' : blastStatus(ship) || flightConditions(ship)) ||
       incoming ||
       (s.maintenance.fault && !ship.interior ? s.maintenance.status + ' · See Systems' : '') ||
-      (ship.lost.stage === 'recovered' && !ship.walker && !ship.interior && ship.landed && ship.host.body.id === 'mars' ? 'Tape ready · Ops → Signal → The Lost Expedition' : '')
+      (ship.lost.stage === 'recovered' && !ship.walker && !ship.interior && ship.landed && ship.host.body.id === 'mars' ? 'Tape ready · Ops → Signal → The Lost Expedition' : '') || ship.forge.readiness
     const warpLabel = drive.active ? 'Drop warp' : 'Warp'
     if (warp.textContent !== warpLabel) warp.textContent = warpLabel
     if (status.textContent !== state) status.textContent = state
@@ -603,7 +603,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
       if (setting.value !== g) setting.value = g
       mark(rotation, ship.rotationAssist)
       mark(instruments, ship.instruments)
-      const mapName = ship.weapons.selected ? 'Tactical radar' : 'Star chart'
+      const mapName = ship.weapons.armed ? 'Tactical radar' : 'Star chart'
       if (chart.textContent !== mapName) chart.textContent = mapName
       mark(chart, ship.chart)
       const audio = app.stage.vessel!.audio

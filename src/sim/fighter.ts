@@ -15,7 +15,9 @@ const pilot = new Vector3(), radial = new Vector3(), across = new Vector3(), ver
 const course = new Vector3(), aim = new Vector3(), bank = new Vector3(), relative = new Vector3()
 const change = new Vector3(), separation = new Vector3()
 const waypoint = new Vector3(), tangent = new Vector3(), offset = new Vector3()
-const torpedoSpeed = 3.6
+const rocketSpeed = 3.6
+/** Seconds a hit keeps glowing on a hull or shield. */
+export const GLOW = 0.45
 type Maneuver = 'Standby' | 'Strafing' | 'Pursuit' | 'Flanking' | 'On your six' | 'Evading' | 'Breaking off' | 'Covering'
 
 // Earliest intercept at constant velocity. The launch position is relative to the target.
@@ -34,6 +36,9 @@ export class Fighter {
   readonly at: Vector3
   private readonly up: Vector3
   readonly velocity = new Vector3()
+  /** Direction from the middle to the last hit, and to the last hole in the hull, in its own axes. */
+  readonly struck = new Vector3(0, 0, 1)
+  readonly leak = new Vector3(0, 0, 1)
   private readonly approach = new Vector3()
   private readonly lastPilot = new Vector3()
   shield = SHRIKE.shield
@@ -54,7 +59,9 @@ export class Fighter {
   private rounding = false
 
   get tactic() { return this.charging ? 'Recharging' : this.shelter ? 'Taking cover' : this.rounding ? 'Flanking' : this.maneuver }
-  get flash() { return Math.max(0, 0.16 - this.sinceHit) }
+  /** Below a third of its hull the drives lose propellant and the turns get sluggish. */
+  get crippled() { return this.hull < SHRIKE.hull / 3 }
+  get flash() { return Math.max(0, GLOW - this.sinceHit) }
   get thrust() { return Math.min(1, this.velocity.length() / 2.4) }
 
   constructor(pilot: Quaternion, occupied: boolean, readonly difficulty: Difficulty, readonly slot: number, private readonly reloadScale = 1) {
@@ -242,7 +249,7 @@ export class Fighter {
       this.velocity.clampLength(0, Math.max(4.6, course.length()))
       cover.avoid(this.at, this.radius, course, tangent.copy(across).multiplyScalar(this.sweep))
     }
-    this.velocity.add(course.sub(this.velocity).clampLength(0, (boost ? 12 : 6) * dt))
+    this.velocity.add(course.sub(this.velocity).clampLength(0, (boost ? 12 : 6) * (this.crippled ? 0.6 : 1) * dt))
     // Leave room for a flyby even when the pilot reverses a high-speed boost.
     const closing = radial.dot(pilot) - radial.dot(this.velocity)
     const limit = Math.max(0, range - 1.1) * 3
@@ -288,7 +295,7 @@ export class Fighter {
     if (this.charging) this.shield = Math.min(SHRIKE.shield * 0.65, this.shield + 34 * dt)
 
     const attack = !blocked && next !== 'Breaking off' && next !== 'Evading', skill = tactics[this.difficulty]
-    // A torpedo inherits the launcher's motion, including a fast pursuit or a sideways pass.
+    // A rocket inherits the launcher's motion, including a fast pursuit or a sideways pass.
     relative.subVectors(pilot, this.velocity)
     if (this.difficulty === 'Cadet') relative.addScaledVector(pilot, -0.5)
     if (this.difficulty === 'Veteran') {
@@ -296,7 +303,7 @@ export class Fighter {
       relative.add(change.subVectors(pilot, this.lastPilot).multiplyScalar(0.23 / dt).clampLength(0, 0.32))
       this.lastPilot.copy(pilot)
     }
-    const lead = intercept(this.at, relative, torpedoSpeed)
+    const lead = intercept(this.at, relative, rocketSpeed)
     if (attack) aim.copy(relative).multiplyScalar(Math.min(lead, 2)).sub(this.at)
     else aim.copy(this.velocity)
     bank.copy(vertical).addScaledVector(across, -this.velocity.dot(across) * 0.25)
@@ -309,14 +316,14 @@ export class Fighter {
     this.reload = Math.max(aligned ? 0 : 0.7 * skill.reaction, this.reload - dt)
     if (!this.reload) {
       const at = this.muzzle(new Vector3())
-      const arrival = intercept(at, relative, torpedoSpeed)
+      const arrival = intercept(at, relative, rocketSpeed)
       if (arrival < 4) {
-        const velocity = relative.clone().multiplyScalar(arrival).sub(at).setLength(torpedoSpeed).add(this.velocity)
+        const velocity = relative.clone().multiplyScalar(arrival).sub(at).setLength(rocketSpeed).add(this.velocity)
         if (cover.first(offset.subVectors(at, drift), waypoint.copy(velocity).multiplyScalar(arrival), arrival, -dt)) {
           this.reload = 0.2 * skill.reaction
           return
         }
-        shot = { kind: 'Enemy torpedo' as const, at, velocity, life: 4 }
+        shot = { kind: 'Enemy rocket' as const, at, velocity, life: 4 }
         this.side *= -1
         const reload = skill.reload * this.reloadScale
         this.reload = reload

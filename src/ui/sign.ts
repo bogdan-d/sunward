@@ -5,6 +5,7 @@ import { massLabel, relativeVelocity } from '../sim/experiment.ts'
 import { distance, number } from './dom.ts'
 import { readings, acceleration } from '../sim/observe.ts'
 import { starTemperature } from '../sim/thermal.ts'
+import { LANCE } from '../sim/weapons.ts'
 import { terrain } from '../view/terrain.ts'
 import { aftermath } from '../sim/aftermath.ts'
 import { diskReadings } from './disk.ts'
@@ -154,12 +155,17 @@ export function sign(app: App) {
         sticks ? 'In binoculars, tilt the right stick up or down to zoom.' : 'In binoculars, pinch left to zoom and right to exit.',
         sticks ? 'A or X toggles the menu. B or Y returns to the bridge.' : 'Choose Board ship to return to the bridge.',
       ]
+      else if (app.ship?.weapons.selected === LANCE) text = [
+        (sticks ? 'Right trigger fires the ship lance at ' : 'Pinch empty space with your right hand to fire the ship lance at ') + app.ship.target.body.name + '. ' + (sticks ? 'Pull it again to stop.' : 'Pinch again to stop.'),
+        'It needs a clear line of sight and 18 seconds of steady burning. ' + (sticks ? 'Click the movement stick for the next target.' : 'Choose another target in Ops → Combat → Nightforge.'),
+        sticks ? 'B switches weapons. X opens the menu.' : 'Pinch with your left hand to show or hide the menu.',
+      ]
       else if (app.ship?.weapons.selected) text = [
         app.ship.chase ? sticks ? 'X opens the menu. Hold the left trigger to fly where you point. Right trigger fires along the bow. B switches weapons.'
           : 'Pinch and hold with your left hand to fly where you point. Pinch empty space with your right hand to fire.'
           : sticks ? 'X opens the menu. Right trigger fires along the bow. B switches weapons. Hold A to rise and left trigger to descend.'
           : 'Pinch empty space with your right hand to fire. Pinch with your left to show or hide the menu.',
-        'Use Ops → Combat to lock a target or safe weapons. Green brackets guide torpedoes. Lead lasers with the cyan diamond.',
+        'Use Ops → Combat to lock a target or safe weapons. Green brackets guide missiles. Aim the railgun at the cyan diamond. Point the laser at a rocket to shoot it down.',
         ...(sticks ? ['In training, click the movement stick for the next target.' + (app.ship.manualArcade ? ' Click the steering stick to face it.' : '')] : []),
         ...(app.ship.manualArcade ? ['Tracking assist follows near the bow. Steer to take over.'] : []),
         'Pink diamonds are enemy shots. Strafe until the amber countdown clears. A red arc marks a hit.',

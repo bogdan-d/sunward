@@ -8,7 +8,7 @@ import lamps from './glsl/lamps.glsl?raw'
 const ink = 0x0d1523, pad = 0x283646, bronzeEdge = 0xdd9c5d
 const shadow = 0x182637, graphite = 0x394857, steel = 0x728396, pearl = 0xc3cbd2, bronze = 0xae6332
 const ice = 0x48ceff, ember = 0xff9942, white = 0xfff0ce
-const beam = 0xd7f0ff, flood = 0xfff3cf
+const lens = 0x1c5a4e, beam = 0xd7f0ff, flood = 0xfff3cf
 const vane = 0x647987, annunciator = 0xffad48, heatSink = 0x3fe3ff
 
 /** Bake the plates, ribs and running lights together. Each view costs one draw per eye. */
@@ -30,6 +30,16 @@ export function parts() {
   const oval = (c: number, x: number, y: number, z: number, w: number, h: number, d: number) =>
     add(new SphereGeometry(1, 32, 16).scale(w, h, d).translate(x, y, z), c)
   const geometry = () => mergeGeometries(pieces)
+  /** The same, with the middle of every piece and a random number on its vertices, for a hull that can come apart. */
+  function loose() {
+    for (const [i, g] of pieces.entries()) {
+      g.computeBoundingSphere()
+      const { x, y, z } = g.boundingSphere!.center, n = g.getAttribute('position').count, part = new BufferAttribute(new Float32Array(4 * n), 4)
+      for (let k = 0; k < n; k++) part.setXYZW(k, x, y, z, (i * .618034 + .13) % 1)
+      g.setAttribute('part', part)
+    }
+    return geometry()
+  }
   const mesh = (exterior: boolean) => new Mesh(geometry(), paint({
     uniforms: {
       sun: { value: new Vector3() }, tintSun: { value: new Color() }, exterior: { value: exterior },
@@ -124,7 +134,7 @@ export function parts() {
         gl_FragColor = vec4(coat.a > .5 ? lamp : hull,1.);
       }`,
   }))
-  return { add, box, oval, geometry, mesh }
+  return { add, box, oval, geometry, loose, mesh }
 }
 
 // Port and starboard share a mount. Keep the emitter faces registered with the beams in chase view.
@@ -133,11 +143,26 @@ export const banks = {
   Kestrel: new Vector3(0.41, 0.107, -1.314),
 }
 
+/** The muzzle of each railgun and the four belly tubes, in the same units. */
+export const barrel = new Vector3(0.075, 0.028, -0.27)
+export const tubes = [new Vector3(-0.2, -0.13, -1.06), new Vector3(0.2, -0.13, -1.06), new Vector3(-0.31, -0.12, -0.98), new Vector3(0.31, -0.12, -0.98)]
+
+/** A laser telescope beside a railgun: two bare rails with the slug between them, held apart by insulated clamps. */
 function emitters({ x, y, z }: Vector3, { add, box }: ReturnType<typeof parts>) {
+  for (const sign of [-1, 1]) {
+    const gun = sign * (x + barrel.x), rise = y + barrel.y
+    for (const side of [-1, 1]) {
+      box(steel, gun + side * 0.0165, rise, z - 0.055, 0.0125, 0.03, 0.43)
+      box(bronzeEdge, gun + side * 0.009, rise, z - 0.055, 0.004, 0.018, 0.426)
+    }
+    for (let i = 0; i < 5; i++) box(i % 2 ? graphite : shadow, gun, rise, z + 0.13 - i * 0.083, 0.062, 0.052, 0.021)
+    box(graphite, gun, rise - 0.008, z + 0.2, 0.098, 0.085, 0.17)
+    box(bronze, gun, rise + 0.037, z + 0.2, 0.05, 0.012, 0.12)
+  }
   for (const sign of [-1, 1]) {
     box(graphite, sign * x, y - 0.023, z + 0.104, 0.14, 0.076, 0.236)
     box(steel, sign * x, y + 0.01, z + 0.13, 0.1, 0.066, 0.18)
-    for (const [radius, depth, tint] of [[0.048, 0.078, bronze], [0.039, 0.046, ink], [0.025, 0.026, ember]] as const) {
+    for (const [radius, depth, tint] of [[0.048, 0.078, bronze], [0.041, 0.046, ink], [0.03, 0.026, lens]] as const) {
       add(new CylinderGeometry(radius, radius, 0.055, 12).rotateX(Math.PI / 2).translate(sign * x, y, z + depth), tint)
     }
   }
