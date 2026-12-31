@@ -19,8 +19,8 @@ import { WEATHER } from './weather.ts'
 import { PORTS, routeOpen, Wormhole } from './wormhole.ts'
 
 function reserves(s: Systems) {
-  const { simulation, shields, cooling, shield, energy, hull, kelvin, cutout } = s
-  return { simulation, shields, cooling, shield, energy, hull, kelvin, cutout, fuel: s.tank.fuel }
+  const { simulation, shield, energy, hull, kelvin, cutout } = s
+  return { simulation, ...s.switches, shield, energy, hull, kelvin, cutout, fuel: s.tank.fuel, maintenance: s.maintenance.save() }
 }
 
 function pose(s: Ship | Vessel) {
@@ -100,6 +100,7 @@ function replenish(s: Systems, data: ReturnType<typeof reserves>) {
   check(flags(simulation, shields, cooling, cutout) && [shield, energy, hull].every(x => bounded(x, 0, 1)))
   check(bounded(kelvin, 295, 1800) && bounded(fuel, 0, s.tank.capacity))
   Object.assign(s, { simulation, shields, cooling, shield, energy, hull, kelvin, cutout })
+  if (data.maintenance !== undefined) check(s.maintenance.restore(data.maintenance))
   s.tank.fuel = fuel
 }
 

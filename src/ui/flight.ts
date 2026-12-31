@@ -381,7 +381,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
           fieldActions.replaceChildren(...page.actions.map(key => action(key, key, () => app.ship?.interior?.interact(key))))
         }
       }
-      const tip = page ? '' : spacewalkHint(visitor)
+      const tip = page && (FINGERS || !visitor.tools.active) ? '' : spacewalkHint(visitor)
       if (hint.textContent !== tip) hint.textContent = tip
       if (hint.hidden === !!tip) hint.hidden = !tip
       if (controls !== visitor.controls) {
@@ -462,11 +462,12 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
       (ship.docking?.manual ? portGuide(ship) : ship.docking ? ship.docking.phase + ' · ' + ship.docking.target.name + ' · ' + distance(ship.docking.target.range(ship)) : '') ||
       (ship.burn ? burnStatus(ship.burn) : '') ||
       (ship.mothership?.lost ? 'Asteria lost · Reset flight in Lab' : '') ||
-      (landing && ship.rate === 1 && (ship.ground?.height ?? Infinity) > 100 ? 'Landing on ' + ship.target.body.name + ' · Try 10× or 100×' : blastStatus(ship) || flightConditions(ship))
+      (landing && ship.rate === 1 && (ship.ground?.height ?? Infinity) > 100 ? 'Landing on ' + ship.target.body.name + ' · Try 10× or 100×' : blastStatus(ship) || flightConditions(ship)) ||
+      (s.maintenance.fault && !ship.interior ? s.maintenance.status + ' · See Systems' : '')
     const warpLabel = drive.active ? 'Drop warp' : 'Warp'
     if (warp.textContent !== warpLabel) warp.textContent = warpLabel
     if (status.textContent !== state) status.textContent = state
-    status.classList.toggle('event', ship.missions.signal.locked || !!ship.moored || !!ship.docking || !!ship.burn || !!ship.lab.message && state === ship.lab.message || state.startsWith('Landing on') || !!state && state === flightConditions(ship))
+    status.classList.toggle('event', !!s.maintenance.fault || ship.missions.signal.locked || !!ship.moored || !!ship.docking || !!ship.burn || !!ship.lab.message && state === ship.lab.message || state.startsWith('Landing on') || !!state && state === flightConditions(ship))
     const camera = ship.external ? 'Cockpit' : 'Chase', time = ship.paused ? 'Resume' : 'Pause'
     if (view.textContent !== camera) view.textContent = camera
     if (pause.textContent !== time) pause.textContent = time
@@ -495,6 +496,8 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
       if (flightHelp.textContent !== passHint(ship)) flightHelp.textContent = passHint(ship)
       mark(shields, s.shields)
       mark(cooling, s.cooling)
+      shields.disabled = s.maintenance.fault === 'shields'
+      cooling.disabled = s.maintenance.fault === 'cooling'
       shields.hidden = cooling.hidden = !s.simulation
       field.disabled = !!ship.jumpTime || !ship.world.get('vesta').exists
       field.hidden = lock && !ship.field
@@ -564,7 +567,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
         const label = ship.docking && !meeting ? 'Abort docking' : 'Dock with Asteria'
         if (dock.textContent !== label) dock.textContent = label
       }
-      const info = !home ? ship.launchBlock : home.lost ? 'Asteria lost · Reset flight in Lab' :
+      const info = !home ? [ship.launchBlock, ship.shuttle.maintenance.fault && 'Kestrel · ' + ship.shuttle.maintenance.status].filter(Boolean).join(' · ') : home.lost ? 'Asteria lost · Reset flight in Lab' :
         distance(home.range(ship)) + ' · ' + (home.speed(ship) * 1000).toFixed(1) + ' m/s relative'
       if (shuttleInfo.value !== info) shuttleInfo.value = info
       if (thrust.valueAsNumber !== ship.power) thrust.valueAsNumber = ship.power

@@ -102,6 +102,7 @@ The [adventure checklist](docs/adventures.md) holds the tasks and playthrough ch
 - [ ] Check the physical cockpit, wrist menu and deck transitions on the headset. Repeat the recording outside Asteria.
 - [ ] On Quest 3, cycle Asteria’s airlock, check glove alignment and wrist text, test braking and winch return in both modes and record frame times during the spacewalk.
 - [ ] In The Silent Freighter, record frame times while taking the second bearing and approaching the wreck. Check flashlight shadows in both eyes, sign legibility, handrail reach and the return route.
+- [ ] Try a cooling drill on Quest 3. Check both hands on the tool rack, the reach of the cutter and welder across the hatch, and grip release while braking near a rail.
 
 ## Completed follow-ups
 

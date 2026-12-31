@@ -85,6 +85,13 @@ export function blastStatus(ship: Ship) {
 }
 
 export function systemHint(ship: Ship) {
+  if (ship.systems.maintenance.fault) {
+    if (ship.moored) return 'Choose Repair and recharge in Ops → Traffic.'
+    if (ship.mothership) return 'Dock at a station for repairs. If you return to Asteria, dock her at a station to service both craft.'
+    if (ship.field && ship.field.nearest < 30) return 'Choose Clear practice field at the helm before starting a spacewalk.'
+    return ship.systems.maintenance.circuit.powered ? 'Take the lift to the airlock and service the panel beside the hatch.' :
+      'Take the aft lift to Engineering for diagnostics or dock at a station for repairs.'
+  }
   if (ship.rockets) return 'No warp or jumps. Use burns for transfers. Land to refuel.'
   if (ship.finiteFuel) return ship.mothership ? 'Refuel on the ground or dock to transfer fuel.' : 'Land to refuel. Coasting uses no fuel.'
   return ship.systems.simulation ? 'Power and cooling are finite. Coast to recharge.' : 'Unlimited power and protection. Try the practice field at Vesta.'
@@ -98,10 +105,10 @@ export function telemetry({ systems: s, field }: Ship) {
     ['Fuel', value(s.tank.fuel) + ' t'], ['Δv left', value(s.tank.budget) + ' km/s'],
   )
   if (s.simulation) rows.push(
-    ['Hull', percent(s.hull)], ['Shield', s.shields ? percent(s.shield) : 'Off'],
+    ['Hull', percent(s.hull)], ['Shield', s.maintenance.fault === 'shields' ? 'Fault' : s.shields ? percent(s.shield) : 'Off'],
     ['Power', percent(s.energy)], ['Generation', (s.generation * 100).toFixed(1) + '%/s'],
     ['Demand', (s.draw * 100).toFixed(1) + '%/s'], ['Temperature', Math.round(s.kelvin) + ' K'],
-    ['Cooling', Math.round(s.coolingRate / 1000) + ' kW/m²'],
+    ['Cooling', s.maintenance.fault === 'cooling' ? 'Passive only' : Math.round(s.coolingRate / 1000) + ' kW/m²'],
   )
   rows.push(['Irradiance', value(space.flux / 1000) + ' kW/m²'], ['Tidal stress', value(space.tides) + ' g'])
   if (space.density) rows.push(['Airspeed', value(space.airspeed) + ' m/s'], ['Dynamic p.', value(space.pressure / 1000) + ' kPa'],

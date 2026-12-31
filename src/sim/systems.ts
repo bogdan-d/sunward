@@ -1,17 +1,19 @@
 import { MathUtils } from 'three'
 import { Exposure } from './hazards.ts'
+import { Maintenance } from './maintenance.ts'
 import { IMPULSE, Tank } from './propulsion.ts'
 import { SOLAR_FLUX } from './world.ts'
 
 const fraction = (n: number) => MathUtils.clamp(n, 0, 1)
+const HEAT_DAMAGE = 950
 export const percent = (n: number) => Math.round(n * 100) + '%'
 
 /** Reserves are fractions of capacity. The power plant and damage thresholds are fictional. */
 export class Systems {
   readonly space = new Exposure()
+  readonly maintenance = new Maintenance()
+  readonly switches = { shields: true, cooling: true }
   simulation = false
-  shields = true
-  cooling = true
   shield = 1
   energy = 1
   hull = 1
@@ -25,6 +27,12 @@ export class Systems {
   private remaining = 0
 
   constructor(dry = 1200) { this.tank = new Tank(dry) }
+
+  // The instruments show actual availability. Repairs preserve the pilot's switch settings.
+  get shields() { return this.switches.shields && this.maintenance.fault !== 'shields' }
+  set shields(on: boolean) { if (this.maintenance.fault !== 'shields') this.switches.shields = on }
+  get cooling() { return this.switches.cooling && this.maintenance.fault !== 'cooling' }
+  set cooling(on: boolean) { if (this.maintenance.fault !== 'cooling') this.switches.cooling = on }
 
   get offline() { return this.cutout || this.tank.empty }
   get lost() { return this.hull <= 0 }
@@ -53,6 +61,7 @@ export class Systems {
     if (this.energy < 0.15) return 'Power low'
     if (this.shields && this.shield < 0.2) return 'Shields low'
     if (this.radiation > 0.5) return this.space.belts > 0.5 ? 'Radiation belts' : 'Stellar radiation'
+    if (this.maintenance.fault) return this.maintenance.status
     if (this.space.density) return 'Atmosphere'
     if (this.hull < 1) return 'Hull damaged'
     return this.simulation ? 'Systems nominal' : 'Exploration'
@@ -66,6 +75,7 @@ export class Systems {
 
   restore(keepSwitches = false) {
     this.space.clearAir()
+    this.maintenance.service()
     if (!keepSwitches) this.shields = this.cooling = true
     this.cutout = false
     this.energy = this.shield = this.hull = 1
@@ -101,12 +111,18 @@ export class Systems {
     const incident = (0.38 * space.flux + space.heating) * (this.protected ? 0.34 : 1)
     const heat = 240000 * engine + incident
     const excess = Math.max(0, this.kelvin - 295)
+    const wasHot = this.kelvin >= HEAT_DAMAGE
     this.coolingRate = (active ? Math.min(340000, 1800 * excess) : 0) + 1.7e-7 * (this.kelvin ** 4 - 295 ** 4)
     this.kelvin = MathUtils.clamp(this.kelvin + seconds * (heat - this.coolingRate) / 60000, 295, 1800)
 
     this.absorb(rock + space.ejecta + space.particles + seconds * (
       Math.max(0, this.radiation - 0.025) * 0.026 + Math.max(0, space.pressure / 3e6 - 1) * 0.1))
-    this.hull = fraction(this.hull - seconds * (Math.max(0, this.kelvin - 950) / 14000 + Math.max(0, space.tides - 0.15) * 0.09))
+    this.hull = fraction(this.hull - seconds * (Math.max(0, this.kelvin - HEAT_DAMAGE) / 14000 + Math.max(0, space.tides - 0.15) * 0.09))
+    // Let the shields take the initial blow. A hot loop trips only on crossing into heat damage.
+    if (!this.lost) {
+      if (rock >= 0.35) this.maintenance.fail('shields')
+      else if (!wasHot && this.kelvin >= HEAT_DAMAGE) this.maintenance.fail('cooling')
+    }
     this.cutout = this.lost || this.kelvin >= 1120 || this.energy < 0.025 ||
       (this.cutout && (this.kelvin > 780 || this.energy < 0.2))
   }

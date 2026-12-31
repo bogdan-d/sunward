@@ -107,6 +107,7 @@ export class Spacewalk {
 
   recall() {
     if (this.returning) return
+    this.cabin.tools.stow()
     this.holds.reset()
     this.boots.active = false
     this.returning = true
@@ -163,7 +164,8 @@ export class Spacewalk {
     else {
       wish.copy(v.move).clampLength(0, 1).applyEuler(a)
       const before = vel.length()
-      const cruise = v.boarding && this.stable && !v.fast && p.z < -13 ? 1.65 : 5
+      const precision = v.boarding && p.z < -13 || v.tools.active && this.distance < 6
+      const cruise = precision && this.stable && !v.fast ? 1.65 : 5
       if (this.brake || wish.lengthSq()) this.drifting = false
       if (this.brake || this.stable && !this.drifting && !wish.lengthSq()) {
         vel.setLength(Math.max(0, before - dt * (this.brake ? 6 : 2.8)))

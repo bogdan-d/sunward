@@ -80,6 +80,12 @@ export function sign(app: App) {
         'Move toward the amber ring on the left scope. It turns green when centred.',
         'Let go to match velocity. Approach slowly for automatic capture. Abort docking returns to free flight.',
       ]
+      else if (visitor?.tools.active && visitor.suit.distance < 10) text = [
+        'Turn to face the hatch. The rack is on the right, the service panel on the left.',
+        sticks ? 'Point and trigger to take a tool. Aim it at the panel and trigger to work. Squeeze to carry a tool only while held.' :
+          'Pinch a tool, then point it at the panel and pinch to work.',
+        'Stow a tool to change it. Use the wrist menu for the same actions.',
+      ]
       else if (visitor?.eva) text = sticks ? [
         'A or X closes the menu. Fly and strafe with the left stick. Turn, rise and descend with the right.',
         'Click and hold the right stick, then tilt to pitch or roll. Click the left stick for light.',

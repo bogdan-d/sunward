@@ -558,7 +558,8 @@ export class Ship {
     if (this.moored) return 'Undock first'
     if (this.drive.active || this.jumpTime) return 'Exit warp first'
     if (this.impact || this.systems.offline) return 'Systems offline'
-    if (this.walker || this.planner || this.landed || this.clearance < 30) return 'Climb above 30 km'
+    if (this.walker || this.planner || this.landed || this.bodyClearance < 30) return 'Climb above 30 km'
+    if (this.clearance < 30) return 'Rocks nearby · Clear practice field'
     if (this.autopilot || this.burn || this.assist !== 'coast') return 'Set the helm to Coast'
     const impact = this.navigation.coastImpact
     if (impact < 60) return 'Unsafe trajectory'

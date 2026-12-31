@@ -1,5 +1,5 @@
 import { CylinderGeometry, Group, Mesh, SRGBColorSpace, TorusGeometry, type Material, type ShaderMaterial, type WebGLRenderer } from 'three'
-import { BAY, CONSOLE, DECKS, DOOR, HANGAR, LIFT, LIFT_PANEL, POWER, type Interior } from '../sim/interior.ts'
+import { BAY, CONSOLE, DECKS, DIAGNOSTIC_PANEL, DOOR, HANGAR, LIFT, LIFT_PANEL, POWER, type Interior } from '../sim/interior.ts'
 import { percent } from '../sim/systems.ts'
 import { Board } from '../ui/board.ts'
 import { airlock } from './airlock.ts'
@@ -134,9 +134,11 @@ function serviceDeck(width: number, front: number, ceiling: number, panelX = 0) 
       box(bronze, s * (width - 0.249), -0.179, z, 0.06, 0.043, depth / 10 - 0.1)
     }
   }
-  box(steel, panelX, -0.817, CONSOLE.z - 0.14, 0.466, 0.87, 0.27)
-  box(ink, panelX, CONSOLE.y, CONSOLE.z - 0.09, 1.422, 1.171, 0.163)
-  for (const s of [-1, 1]) box(gold, panelX + s * 0.672, CONSOLE.y, CONSOLE.z, 0.031, 1.124, 0.03)
+  for (const x of panelX ? [panelX] : [0, DIAGNOSTIC_PANEL.x]) {
+    box(steel, x, -0.817, CONSOLE.z - 0.14, 0.466, 0.87, 0.27)
+    box(ink, x, CONSOLE.y, CONSOLE.z - 0.09, 1.422, 1.171, 0.163)
+    for (const s of [-1, 1]) box(gold, x + s * 0.672, CONSOLE.y, CONSOLE.z, 0.031, 1.124, 0.03)
+  }
   return frame
 }
 
@@ -232,18 +234,67 @@ function bay(material: Material) {
   } }
 }
 
+function diagnostics(display: Board, v: Interior) {
+  const m = v.ship.systems.maintenance, { circuit, fault } = m
+  const page = m.page('Engineering')
+  display.write([page.readout, circuit.save(), fault].join(), c => {
+    const amber = '#ffae68', green = '#8ef9be', cyan = '#91dbff'
+    c.fillStyle = '#061420'
+    c.fillRect(0, 0, 620, 520)
+    display.line('SERVICE    /    02', 30, 45, 28, cyan)
+    display.line(m.status, 260, 45, 32, fault ? amber : green, 330)
+    display.line(page.readout, 30, 108, 32, '#f3f5ff', 560)
+    const bus = !fault || circuit.powered
+    c.lineWidth = 6
+    for (const i of [0, 1]) {
+      const y = 172 + i * 77
+      const pulses = i ? [27, 27, 78] : [78, 27, 27]
+      const color = !fault || i && bus ? green : circuit.open ? i ? cyan : amber : '#415160'
+      display.line(i ? 'B' : 'A', 33, y, 34, color)
+      c.beginPath()
+      c.moveTo(86, y + 13)
+      let x = 136
+      if (circuit.open) for (const width of pulses) {
+        c.lineTo(x, y + 13)
+        c.lineTo(x, y - 14)
+        c.lineTo(x += width, y - 14)
+        c.lineTo(x, y + 13)
+        x += 26
+      }
+      c.lineTo(420, y + 13)
+      c.strokeStyle = color
+      c.stroke()
+      const state = !fault ? 'READY' : !circuit.open ? 'SCAN' : !i ? 'LIVE' : bus ? '28 V' : 'OPEN'
+      display.line(state, 464, y, 31, color)
+    }
+    if (!page.actions.length) {
+      display.line('HULL ACCESS    /    FORWARD AIRLOCK', 30, 397, 30, cyan)
+      display.line('Service panel     ←     Hatch     →     Tool rack', 30, 455, 30, green, 560)
+    }
+    page.actions.forEach((action, i) => {
+      const y = 500 * (DIAGNOSTIC_PANEL.top + i * DIAGNOSTIC_PANEL.row)
+      c.fillStyle = '#153447'
+      c.fillRect(23, y, 574, 83)
+      display.line(action, 51, y + 39, 38, '#ebfbff')
+      display.line('→', 536, y + 39, 38, cyan)
+    })
+  })
+}
+
 function writeConsole(display: Board, v: Interior) {
   const s = v.ship.systems, hangar = v.deck === 'Shuttle bay'
   display.mesh.position.x = hangar ? HANGAR.x : 0
   const door = v.aperture === 1 ? 'Doors open' : v.aperture === 0 ? 'Doors closed' : v.open ? 'Opening' : 'Closing'
   const values = 'Power  ' + percent(s.energy) + '     ·     Hull  ' + percent(s.hull) + '     ·     ' + Math.round(s.kelvin) + ' K'
   const ready = hangar ? v.ship.launchBlock || (v.aperture === 1 ? 'Ready to launch' : 'Open bay doors to launch') : ''
-  const state = hangar ? [door, v.open, v.lights, ready] : [s.status, s.simulation, s.cooling, s.shields, values]
+  const shuttle = v.ship.shuttle.maintenance
+  const bay = shuttle.fault ? shuttle.status : door
+  const state = hangar ? [bay, v.open, v.lights, ready] : [s.status, s.simulation, s.cooling, s.shields, values]
   display.write(state.join(), c => {
     c.fillStyle = '#071523'
     c.fillRect(0, 0, 620, 520)
     display.line(hangar ? 'KESTREL' : 'POWER', 32, 52, 33, '#86daff')
-    display.line(hangar ? door : s.status, 210, 52, 33, s.warning ? '#ff8e63' : '#f2fbff', 382)
+    display.line(hangar ? bay : s.status, 210, 52, 33, (hangar ? shuttle.fault : s.warning) ? '#ff8e63' : '#f2fbff', 382)
     const keys = hangar ? BAY : POWER
     keys.forEach((key, i) => {
       const y = 500 * (CONSOLE.top + i * CONSOLE.row), active = v.active(key)
@@ -289,7 +340,7 @@ export function decks(renderer: WebGLRenderer, material: ShaderMaterial) {
   }
   let rooms: ReturnType<typeof build> | undefined
   let hangar: ReturnType<typeof bay> | undefined
-  let plant: Mesh | undefined, field: Mesh | undefined
+  let plant: Mesh | undefined, field: Mesh | undefined, diagnostic: Board | undefined
   let lock: ReturnType<typeof airlock> | undefined
   function update(visitor: Interior | undefined, time: number) {
     hatch.slide(visitor?.door ?? 0)
@@ -310,14 +361,19 @@ export function decks(renderer: WebGLRenderer, material: ShaderMaterial) {
     }
     if (hangar) hangar.root.visible = shown === 'Shuttle bay'
     if (shown === 'Engineering' && visitor) {
-      if (!plant || !field) {
+      if (!plant || !field || !diagnostic) {
         plant = new Mesh(machinery(), material)
+        const { x, y, z, width } = DIAGNOSTIC_PANEL
+        diagnostic = screen(renderer, 620, 520, width)
+        diagnostic.mesh.position.set(x, y, z)
         field = new Mesh(rotor(), material)
         field.position.set(0, 0.75, -4.13)
-        root.add(plant, field)
+        root.add(plant, field, diagnostic.mesh)
       }
+      diagnostics(diagnostic, visitor)
       field.rotation.y = time * 0.74
     }
+    if (diagnostic) diagnostic.mesh.visible = shown === 'Engineering'
     if (plant && field) {
       plant.visible = shown === 'Engineering'
       field.visible = plant.visible && !visitor?.ship.systems.offline

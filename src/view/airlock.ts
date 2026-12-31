@@ -288,7 +288,7 @@ function collar() {
   }
   rod(kit, gold, 'x', 0, -1.62, -3.88, 0.019, 1.86)
   box(ink, 0, 1.52, -3.79, 1.1, 0.3, 0.05)
-  gauge(kit, -1.5, -3.8, -1)
+  gauge(kit, -1.19, -3.8, -1)
   // Tether anchor
   box(bronze, -0.9, -0.36, -3.8, 0.09, 0.14, 0.08)
   add(new TorusGeometry(0.04, 0.011, 6, 18).translate(-0.84, -0.36, -3.79), gold)

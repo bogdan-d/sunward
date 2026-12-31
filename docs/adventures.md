@@ -1,6 +1,6 @@
 # Sunward adventure plan
 
-**Next up — 13C, tools and repairs.** Tick each item here when it works in the game. The [project checklist](../FOLLOWUP.md) tracks the other work.
+**Next up — 13D, walkable space stations.** Tick each item here when it works in the game. The [project checklist](../FOLLOWUP.md) tracks the other work.
 
 The first adventure starts with a weak distress call above Saturn’s rings. A freighter is drifting with its lights flickering and a breach in its hull. Nobody answers. The pilot has to leave Asteria, board the wreck and discover why something in the cargo hold is still drawing power.
 
@@ -34,9 +34,9 @@ Keep adventures optional. A pilot can ignore a signal and keep flying. Preserve 
 
 ### 13C — Tools and repairs
 
-- [ ] **13C.1 — Diagnose and reconnect.** Scan a failed panel, open it, follow the circuit and reconnect power. Make the result visible in the room and on the relevant instrument. Use this interaction aboard the freighter first.
-- [ ] **13C.2 — Cut, weld and replace.** Free jammed doors with a cutter, repair damaged fittings with a welding torch and carry spare parts to their sockets. Let VR pilots handle tools directly. Give desktop and touch players precise ways to aim, attach and release them.
-- [ ] **13C.3 — Emergency maintenance.** Add repair missions after collisions or overheating. Link local faults to actual ship functions. Include damage from incoming fire when [combat work resumes](../FOLLOWUP.md#combat-enhancements-on-hold).
+- [x] **13C.1 — Diagnose and reconnect.** Scan a failed panel, open it, follow the circuit and reconnect power. Make the result visible in the room and on the relevant instrument. Use this interaction aboard the freighter first.
+- [x] **13C.2 — Cut, weld and replace.** Free jammed doors with a cutter, repair damaged fittings with a welding torch and carry spare parts to their sockets. Let VR pilots handle tools directly. Give desktop and touch players precise ways to aim, attach and release them.
+- [x] **13C.3 — Emergency maintenance.** Add repair missions after collisions or overheating. Link local faults to actual ship functions. Include damage from incoming fire when [combat work resumes](../FOLLOWUP.md#combat-enhancements-on-hold).
 
 **Repair check.** Diagnose a fault in Engineering, locate the same component outside and repair it. Return to the bridge and use the restored system. Check that leaving a repair half finished keeps the fault visible.
 

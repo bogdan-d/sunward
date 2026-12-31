@@ -272,6 +272,11 @@ export function evaGear(renderer: WebGLRenderer) {
       right.mesh.rotation.set(-.08, .27*span, .89, 'YXZ')
       left.squeeze.value = right.squeeze.value = suit.brake ? .84 : .14 + sway * 20
       if (suit.holds.active) right.squeeze.value = 1
+      if (visitor.tools.held) right.mesh.rotation.set(-.08, .24, -1.35, 'YXZ')
+    }
+    if (visitor.tools.held) {
+      const carrying = vr && visitor.tools.hand === 'left' ? left : right
+      carrying.squeeze.value = 1
     }
     if (time >= refreshed && time - refreshed < .1) return
     refreshed = time

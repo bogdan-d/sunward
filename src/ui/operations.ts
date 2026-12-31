@@ -14,7 +14,7 @@ import { BattleSetup } from './battle-setup.ts'
 import { debrief } from './debrief.ts'
 import { records } from './survival-records.ts'
 import { day, distance, h, mark, number } from './dom.ts'
-import { arrival } from './systems.ts'
+import { arrival, systemHint } from './systems.ts'
 import { recoilReport } from './stellar.ts'
 
 interface Control { text: string; value?: string; press: () => void; on?: boolean; dismiss?: boolean }
@@ -352,6 +352,7 @@ export class Operations {
   private selected?: Scan
   private monitor = false
   private evidence = false
+  private repair = false
   private study?: Study
   private readonly setup = new BattleSetup()
 
@@ -360,6 +361,7 @@ export class Operations {
       this.page = text
       this.monitor = false
       this.evidence = false
+      this.repair = false
       this.setup.open = false
     } }))
     const content = this.page === 'Signal' ? this.adventure(ship) : this.page === 'Science' ? this.science(ship) : this.page === 'Missions' ? this.missions(ship)
@@ -394,6 +396,23 @@ export class Operations {
   private missions(ship: Ship): Page {
     const { missions } = ship, { active, stage, completed } = missions
     const actions: Control[] = [], entries: Control[] = []
+    const maintenance = ship.systems.maintenance
+    if (!maintenance.fault) this.repair = false
+    if (this.repair) {
+      const readout = maintenance.circuit.powered ? maintenance.page('Panel').readout : 'Diagnostic required'
+      entries.push({ text: 'Back to missions', press: () => this.repair = false })
+      if (ship.moored) actions.push({ text: 'Repair and recharge', press: () => ship.service() })
+      else if (!ship.mothership && !ship.jumpTime && !ship.missions.signal.approaching) {
+        if (ship.field) actions.push({ text: 'Clear practice field', press: () => ship.flyField() })
+        actions.push({ text: 'Leave seat', press: () => ship.changeSeat(), dismiss: true })
+      } else actions.push({ text: 'Find station', press: () => this.page = 'Traffic' })
+      return { title: ship.name + ' · ' + maintenance.status, readout, tip: systemHint(ship),
+        entries, actions, labels: ['Maintenance', 'Next step'] }
+    }
+    if (maintenance.fault) entries.push({ text: 'Repair · ' + maintenance.status, press: () => this.repair = true })
+    if (!ship.mothership && ship.shuttle.maintenance.fault) {
+      entries.push({ text: 'Kestrel · ' + ship.shuttle.maintenance.status, press: () => this.page = 'Traffic' })
+    }
     if (!active) {
       for (const job of EXPEDITIONS) {
         if (ship.jumpTime || !missions.available(ship, job)) continue

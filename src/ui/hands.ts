@@ -26,7 +26,8 @@ const TURN = 2.6
 /** How far a pinched hand has to pull before that means turning, metres at the far end of its ray. */
 const PULL = 0.12
 
-type Target = { button: Button } | { world: BodyId } | { station: Control } | { deck: Contact } | { map: { u: number; v: number } } | null
+type ToolTarget = { tool: string; hand: 'left' | 'right' }
+type Target = { button: Button } | { world: BodyId } | { station: Control } | ToolTarget | { deck: Contact } | { map: { u: number; v: number } } | null
 interface Held {
   /** what it was pointing at when it was pressed */
   target: Target
@@ -87,7 +88,44 @@ export function hands(app: App, menu: Panel) {
   }
   const wheel = new Map<XRInputSource, { angle: number; steer: number }>()
   let rail: XRInputSource | undefined
+  // A grip can stay down across several trigger presses.
+  const toolPress = new Map<XRInputSource, ToolTarget>()
+  let toolGrip: XRInputSource | undefined
   let menuWasOpen = false
+
+  function toolHand({ source }: Hand) {
+    const tools = app.ship?.interior?.tools, side = source.handedness
+    if (!tools?.active || menu.open || !headset.visible || app.ship?.paused || source === rail || side === 'none') return
+    if (!tools.held || tools.hand === side) return side
+  }
+
+  let toolMissing = 0
+  function resetTools() {
+    toolMissing = 0
+    toolPress.clear()
+    toolGrip = undefined
+    const tools = app.ship?.interior?.tools
+    if (tools?.held) tools.stow()
+  }
+
+  function trackTools(dt: number) {
+    const tools = app.ship?.interior?.tools
+    for (const source of toolPress.keys()) {
+      const hand = headset.hands.find(h => h.source === source)
+      if (!hand || !toolHand(hand)) toolPress.delete(source)
+    }
+    if (!tools?.held) { toolGrip = undefined; toolMissing = 0; return }
+    if (toolGrip?.handedness !== tools.hand) toolGrip = undefined
+    const hand = headset.hands.find(h => toolGrip ? h.source === toolGrip : h.source.handedness === tools.hand)
+    // A latched tool survives a brief tracking gap. A grip relies on a continuous squeeze.
+    if (!hand) {
+      toolMissing += dt
+      if (toolGrip || toolMissing > 1) resetTools()
+      return
+    }
+    toolMissing = 0
+    if (toolHand(hand)) tools.point(hand.at, hand.ahead)
+  }
 
   function resetRail() {
     app.ship?.interior?.suit.holds.reset()
@@ -126,7 +164,9 @@ export function hands(app: App, menu: Panel) {
     return Math.atan2(-p.y, p.x)
   }
   function grab(hand: Hand) {
-    if (!menu.open && !neutral && app.ship?.interior?.suit.holds.grab(hand.touch, hand.wrist)) {
+    const v = app.ship?.interior
+    if (v?.tools.held && v.tools.hand === hand.source.handedness) return false
+    if (!menu.open && !neutral && v?.suit.holds.grab(hand.touch, hand.wrist)) {
       // The newest grip takes the load. Keep the old squeeze consumed until its button comes up.
       rail = hand.source
       if (!rail.hand) deck.consumed.set(rail, true)
@@ -177,6 +217,11 @@ export function hands(app: App, menu: Panel) {
     if (app.ship) {
       if (app.ship.planning) return { target: null, range: REACH }
       if (app.ship.interior && !menu.open) {
+        const side = toolHand(hand)
+        if (side) {
+          const tool = app.ship.interior.tools.pick(at, ahead)
+          if (tool) return { target: { tool: tool.key, hand: side }, range: tool.range }
+        }
         const hit = app.ship.interior.pick(at, ahead)
         return { target: hit ?? null, range: hit?.range ?? REACH }
       }
@@ -197,11 +242,11 @@ export function hands(app: App, menu: Panel) {
     return { target: world && (world !== app.focus || app.wide) ? { world } : null, range: REACH }
   }
 
-  function press(target: Target) {
+  function press(target: Target, source: XRInputSource) {
     if (!target) return
     if ('button' in target) {
       if (throwing.source) throwing.end(throwing.source, false)
-      menu.press(target.button)
+      menu.press(target.button, source.handedness === 'none' ? undefined : source.handedness)
     } else if ('station' in target) app.ship?.interior?.use(target.station)
     else if ('map' in target) app.ship?.walker?.map?.pick(target.map.u, target.map.v)
     else if ('world' in target) void app.visit(target.world)
@@ -225,6 +270,11 @@ export function hands(app: App, menu: Panel) {
       // A menu action can hide the panel on selectstart, before the trigger comes back up.
       if (menu.open && !hand.source.hand) menuTriggers.add(hand.source)
       const { walker } = app.ship ?? {}
+      if (target && 'tool' in target) {
+        toolPress.set(hand.source, target)
+        pulse(hand.source, .4, 20)
+        return
+      }
       if (hand.source.hand && grab(hand)) return
       if (walker && !walker.vehicle && !walker.map && !menu.open && !hand.source.hand && hand.source.handedness === 'right') {
         walker.binoculars()
@@ -246,10 +296,17 @@ export function hands(app: App, menu: Panel) {
       }
       if (target) pulse(hand.source, 0.5, 20)
       if (hand.source.hand) hold(hand, target, false)
-      else press(target) // at once, as the finger is sure of itself
+      else press(target, hand.source) // at once, as the finger is sure of itself
     })
     // a pinch counts once it is over, as it may yet turn into a pull; if the hand is lost, only its end is announced
     session.addEventListener('select', (e) => {
+      const target = toolPress.get(e.inputSource)
+      if (target) {
+        toolPress.delete(e.inputSource)
+        const hand = find(e)
+        if (hand && same(target, aim(hand).target)) app.ship?.interior?.tools.use(target.tool, target.hand)
+        return
+      }
       if (e.inputSource.hand) releaseRail(e.inputSource, true)
       if (e.inputSource.hand) deck.pinch(e.inputSource)
       if (throwing.source === e.inputSource) {
@@ -263,10 +320,11 @@ export function hands(app: App, menu: Panel) {
           if (e.inputSource.handedness === 'left') walker.cycleZoom()
           else walker.binoculars()
         } else if (app.ship && !h.target) menu.show(!menu.open)
-        else press(h.target)
+        else press(h.target, e.inputSource)
       }
     })
     session.addEventListener('selectend', (e) => {
+      toolPress.delete(e.inputSource)
       if (e.inputSource.hand) releaseRail(e.inputSource, false)
       if (e.inputSource.hand && e.inputSource.handedness === 'right') app.ship?.weapons.fire(false, 'pinch')
       if (e.inputSource.hand) wheel.delete(e.inputSource)
@@ -279,6 +337,19 @@ export function hands(app: App, menu: Panel) {
       if (!hand || session.visibilityState !== 'visible') return
       if (hand.source.hand && app.ship?.interior?.eva) return
       if (app.ship) {
+        const tools = app.ship.interior?.tools
+        if (tools?.active && !tools.held && !neutral) {
+          const { target } = aim(hand)
+          if (target && 'tool' in target && target.tool.startsWith('Take ')) {
+            tools.use(target.tool, target.hand)
+            if (tools.held && tools.hand === target.hand) {
+              toolGrip = hand.source
+              deck.consumed.set(toolGrip, true)
+              pulse(toolGrip, .4, 22)
+            }
+            return
+          }
+        }
         if (grab(hand)) return
         const handle = deck.hit(hand)
         if (handle) deck.begin(hand, handle, true)
@@ -290,6 +361,11 @@ export function hands(app: App, menu: Panel) {
       if (rig.roam && held.size === 1 && held.delete(e.inputSource)) drag.release()
     })
     session.addEventListener('squeezeend', (e) => {
+      if (toolGrip === e.inputSource) {
+        const tools = app.ship?.interior?.tools
+        if (tools?.held && tools.hand === toolGrip.handedness) tools.stow()
+        toolGrip = undefined
+      }
       if (!e.inputSource.hand) releaseRail(e.inputSource, false)
       wheel.delete(e.inputSource)
       deck.end(e.inputSource, true)
@@ -297,6 +373,7 @@ export function hands(app: App, menu: Panel) {
     })
     session.addEventListener('visibilitychange', () => {
       if (session.visibilityState === 'visible') return
+      resetTools()
       resetRail()
       rig.roam?.stop()
       stop()
@@ -307,6 +384,7 @@ export function hands(app: App, menu: Panel) {
       if (throwing.source) throwing.end(throwing.source, false)
     })
     session.addEventListener('end', () => {
+      resetTools()
       resetRail()
       resetPull()
       wheel.clear()
@@ -566,7 +644,12 @@ export function hands(app: App, menu: Panel) {
       const { group, beam, dot } = ray, hand = headset.hands[i]
       group.visible = dot.visible = false
       if (!hand || (app.ship?.walker?.magnification ?? 1) > 1) return void (ray.on = null)
-      if (rim(hand) !== undefined || !menu.open && (rail === hand.source || app.ship?.interior?.suit.holds.near(hand.touch))) {
+      const casting = shot?.source === hand.source
+      const { target: on, range, spot } = casting || held.get(hand.source)?.pulling
+        ? { target: null, range: casting ? shot.range : REACH, spot: casting } : aim(hand)
+      const side = toolHand(hand), tool = on && 'tool' in on
+      const aiming = tool || side && app.ship?.interior?.tools.held
+      if (rim(hand) !== undefined || !menu.open && !aiming && (rail === hand.source || app.ship?.interior?.suit.holds.near(hand.touch))) {
         dot.visible = true
         dot.position.copy(hand.touch)
         dot.material.color.set(rail === hand.source || wheel.has(hand.source) ? '#ffad4d' : '#81e7ff')
@@ -574,17 +657,14 @@ export function hands(app: App, menu: Panel) {
         ray.on = null
         return
       }
-      const casting = shot?.source === hand.source
-      const { target: on, range, spot } = casting || held.get(hand.source)?.pulling
-        ? { target: null, range: casting ? shot.range : REACH, spot: casting } : aim(hand)
       const contact = on && 'deck' in on ? on.deck : null
       const station = app.ship?.interior?.controls && (!app.ship.interior.eva || app.ship.interior.boarding)
-      group.visible = !contact?.direct && (!app.ship || menu.open || !!app.ship.walker?.map || !!station || !!contact)
+      group.visible = !contact?.direct && (!app.ship || menu.open || !!app.ship.walker?.map || !!station || !!contact || !!side)
       group.position.copy(hand.at)
       group.quaternion.setFromUnitVectors(AHEAD, hand.ahead)
       beam.scale.set(1, 1, range)
-      dot.visible = !!spot || range < REACH || !!(app.ship && hand.source.hand)
-      dot.material.color.set(spot && app.draft ? colorOf(templateOf(app.draft)) : contact ? stage.vessel?.arms.held.has(contact.control) ? '#ffae5d' : '#81e7ff' : INK)
+      dot.visible = !!spot || range < REACH || !!tool || !!(app.ship && hand.source.hand)
+      dot.material.color.set(spot && app.draft ? colorOf(templateOf(app.draft)) : tool ? '#81e7ff' : contact ? stage.vessel?.arms.held.has(contact.control) ? '#ffae5d' : '#81e7ff' : INK)
       if (contact?.direct || (!group.visible && hand.source.hand)) dot.position.copy(hand.touch)
       else dot.position.copy(hand.at).addScaledVector(hand.ahead, range)
       dot.scale.setScalar((spot ? 0.009 : 0.005) * dot.position.distanceTo(headset.face))
@@ -635,6 +715,8 @@ export function hands(app: App, menu: Panel) {
   }
 
   function suspend() {
+    toolPress.clear()
+    if (toolGrip) resetTools()
     resetRail()
     deck.reset()
     wheel.clear()
@@ -698,6 +780,7 @@ export function hands(app: App, menu: Panel) {
       if (headset.aligning) return suspend()
       sticks(dt)
       trackRail()
+      trackTools(dt)
       feedback(dt)
       if (!throwing.source && !app.ship) pull(dt)
     },
@@ -710,6 +793,7 @@ function same(a: NonNullable<Target>, b: Target) {
   if ('deck' in a) return 'deck' in b && a.deck.control === b.deck.control
   if ('world' in a) return 'world' in b && a.world === b.world
   if ('station' in a) return 'station' in b && a.station === b.station
+  if ('tool' in a) return 'tool' in b && a.tool === b.tool && a.hand === b.hand
   if ('map' in a) return 'map' in b
   return 'button' in b && a.button.text === b.button.text && a.button.y === b.button.y
 }

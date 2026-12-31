@@ -22,6 +22,7 @@ import { freighter, type Freighter } from './freighter.ts'
 import { decks } from './decks.ts'
 import { DOOR } from '../sim/interior.ts'
 import { BOW } from '../sim/spacewalk.ts'
+import { workshop } from './maintenance.ts'
 import { type Exterior, spacewalk } from './spacewalk.ts'
 import { burnStatus } from '../ui/burn.ts'
 import { blastStatus, braking } from '../ui/systems.ts'
@@ -216,6 +217,8 @@ export class Starship {
   private readonly cabin = new Group()
   private fitting?: ReturnType<typeof spacewalk>
   private exterior?: Exterior
+  private assembling?: ReturnType<typeof workshop>
+  private tools?: Exterior
   private readonly decks: ReturnType<typeof decks>
   private readonly ship = cruiser()
   private shuttle?: ReturnType<typeof kestrel>
@@ -315,7 +318,8 @@ export class Starship {
     else this.cabin.position.setScalar(0)
     if (this.cabin.visible) this.decks.update(visitor, this.time)
     // Spread the one-time build over the lift ride. A direct entry still works on the first frame.
-    if (!this.exterior && (visitor?.destination === 'Airlock' || visitor?.deck === 'Airlock')) {
+    const atLock = visitor && (visitor.destination === 'Airlock' || visitor.deck === 'Airlock')
+    if (!this.exterior && atLock) {
       this.fitting ??= spacewalk(this.renderer, this.ship)
       let step = this.fitting.next()
       while (visitor.eva && !step.done) step = this.fitting.next()
@@ -332,6 +336,24 @@ export class Starship {
       this.exterior.root.visible = true
       this.exterior.update(visitor, headset, this.time)
     } else if (this.exterior) this.exterior.root.visible = false
+    // A routine spacewalk never needs to allocate a workshop. Prepare it on the first repair trip.
+    if (!this.tools && atLock && this.exterior && pilot.systems.maintenance.fault) {
+      this.assembling ??= workshop(this.renderer)
+      let step = this.assembling.next()
+      while (visitor.eva && !step.done) step = this.assembling.next()
+      if (step.done) {
+        this.tools = step.value
+        this.assembling = undefined
+        this.cabin.add(this.tools.root)
+        if (!visitor.eva && this.renderer.extensions.has('KHR_parallel_shader_compile')) {
+          void this.renderer.compileAsync(this.tools.root, rig.camera)
+        }
+      }
+    }
+    if (this.tools) {
+      if (visitor?.eva) this.tools.update(visitor, headset, this.time)
+      else this.tools.root.visible = false
+    }
     this.globe.update(pilot.planner, vr)
     this.fieldMap.update(pilot.walker, vr, this.landscape)
     this.arms.root.visible = helm.visible && !pilot.planner

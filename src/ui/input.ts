@@ -22,7 +22,15 @@ export function pointer(app: App, canvas: HTMLCanvasElement, field: HTMLElement,
     const { ship } = app, { camera } = rig
     if (!ship || ship.external || ship.walker || !stage.vessel) return null
     ray.set(2 * e.clientX / stage.width - 1, 1 - 2 * e.clientY / stage.height, 0.5).unproject(camera)
-    if (ship.interior) return ship.interior.pick(origin, ray.sub(camera.position).normalize().applyQuaternion(inverse.copy(ship.view).invert()))
+    if (ship.interior) {
+      ray.sub(camera.position).normalize().applyQuaternion(inverse.copy(ship.view).invert())
+      const tools = ship.interior.tools
+      if (tools.active) {
+        const hit = tools.point(origin, ray)
+        if (hit) return { tool: hit.key }
+      }
+      return ship.interior.pick(origin, ray)
+    }
     ray.sub(camera.position).normalize().applyQuaternion(inverse.copy(ship.attitude).invert())
     if (ship.planner) return stage.vessel.globe.hit(origin, ray)
     const hit = stage.vessel.chartHit(origin, ray)
@@ -128,7 +136,8 @@ export function pointer(app: App, canvas: HTMLCanvasElement, field: HTMLElement,
     }
     if (app.ship) {
       const hit = moved <= 5 && targetAt(e)
-      if (hit && 'station' in hit) app.ship.interior?.use(hit.station)
+      if (hit && 'tool' in hit) app.ship.interior?.tools.use(hit.tool, 'right')
+      else if (hit && 'station' in hit) app.ship.interior?.use(hit.station)
       else if (hit && app.ship.planner) stage.vessel?.globe.pick(app.ship.planner, hit.point)
       else if (hit && 'control' in hit) {
         if (hit.control === 'Balance shields') app.ship.weapons.balanceShields()
@@ -380,6 +389,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
         else if (v.eva && key === 'm') v.use('Mag boots')
         else if (v.eva && key === ' ' && v.suit.holds.active) v.use('Push off')
         else if (v.eva && key === 'f') v.use('Helmet light')
+        else if (v.eva && key === 'x') v.tools.stow()
         else if (/^(?:[wasd]|arrow(up|down|left|right)|shift)$/.test(key) || v.eva && /^[qezc ]$/.test(key)) {
           if (eva !== 'paused') { held.add(key); steer() }
         }

@@ -348,6 +348,20 @@ Choose **Dock with Asteria** under **Helm** or on the VR **Flight** panel. Start
 
 For the last 500 m, approach from astern at under 10 m/s and choose **Helm → Manual docking**. Guidance holds your heading. Use **W/S** to advance or back away, **A/D** to slide and **Q/E** to move down or up. In VR use the left stick for approach and slide, the right stick vertically or the triggers for lift. Touch has six direction buttons. Release to match velocity. Centre the port before advancing through the last 12 m. The guide turns green when aligned and the shuttle slows for capture. **Abort docking** returns full control.
 
+### Tools and repairs
+
+Take the aft lift to **Engineering** and approach the consoles. In either flight mode, choose **Shield drill** or **Cooling drill** to practice. Simulation also trips the shield relay after a hard asteroid strike or the coolant pump when heat starts damaging the hull. Check **Systems** or **Ops → Missions** for a fault. Exploration keeps its unlimited protection.
+
+Scan the failed panel, open it and match the return signal on the diagnostic display. Reconnect it to power the external controls. Coast in a safe orbit, cycle out and turn to face the hatch. The tool rack is on your right and the damaged access panel is on your left. Stay within 2.4 metres of the equipment.
+
+1. Take the cutter across the hatch and cut the jammed latch.
+2. Stow the cutter and use the welder to seal the fitting.
+3. Carry the spare to the socket, fit it and run the circuit test.
+
+Click or tap the tool and the spot you want to work on. **X** stows a tool. In VR, point and use the trigger or pinch. You can also hold the grip to carry a tool and release it to stow it. The on-screen and wrist menus offer the same actions within reach.
+
+Returning to the airlock stows your tool. Unfinished work stays in your flight save. **Repair and recharge** at a station can finish the job, including repairs to Kestrel. Changing flight mode resets the ship’s reserves and faults.
+
 ### The Silent Freighter
 
 Open **Ops → Signal** at the helm or on your VR wrist menu. Turn on **Listen** to hear the transmission. Jump to a listening point, sweep the dish until the signal reaches 90% and record the bearing. Repeat from another point. **Tune assist** aims the antenna for you. You can mute the receiver and return later.

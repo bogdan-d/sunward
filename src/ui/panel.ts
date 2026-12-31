@@ -45,7 +45,7 @@ interface Button {
   hint?: string
   on?: boolean
   disabled?: boolean
-  press: () => void
+  press: (hand?: 'left' | 'right') => void
 }
 
 /** Pixels, 29 to a degree. Whatever can be pressed is two and a half degrees high, which a hand can hit. */
@@ -164,15 +164,15 @@ export function panel(app: App, saves: FlightSaves) {
       if (ship.interior) {
         const visitor = ship.interior
         const field = visitor.field
-        if (field) column(left, half, field.actions.map(text => ({ text, press: () => visitor.interact(text) })))
+        if (field) column(left, half, field.actions.map(text => ({ text, press: hand => visitor.interact(text, hand) })))
         if (visitor.controls) column(right, half, visitor.controls.map(key => ({
           text: key, on: visitor.active(key), disabled: visitor.disabled(key),
           hint: key === 'Launch Kestrel' ? ship.launchBlock || (visitor.aperture < 1 ? 'Open doors' : '') :
-            (key === 'Shields' || key === 'Active cooling') && visitor.disabled(key) ? 'Simulation only' : '',
+            (key === 'Shields' || key === 'Active cooling') && visitor.disabled(key) ? ship.systems.simulation ? 'Repair required' : 'Simulation only' : '',
           press: () => { visitor.use(key); if (visitor.inLift || !ship.interior || key === 'Return to hatch' && !ship.paused) board.mesh.visible = false },
         })))
         if (field) {
-          column(left, half, [null, null, null, null,
+          column(left, half, [null, null, null, null, visitor.seatBlocked ? null : seat,
             { text: ship.paused ? 'Resume flight' : 'Pause flight', press: () => ship.paused = !ship.paused },
             { text: 'Recenter', press: () => headset.recenter() },
             { text: 'Leave VR', press: () => headset.leave() }])
@@ -366,8 +366,8 @@ export function panel(app: App, saves: FlightSaves) {
           ship.preparing ? { text: 'Cancel flight request', press: () => ship.cancelPass() } :
             ship.canJump && !ship.weapons.drill ? { text: 'Weather flights', press: () => routes = 'weather' } : null,
           { text: 'Wormholes', press: () => routes = 'wormhole' },
-          s.simulation ? { text: 'Shields', on: s.shields, press: () => s.shields = !s.shields } : null,
-          s.simulation ? { text: 'Active cooling', on: s.cooling, press: () => s.cooling = !s.cooling } : null,
+          s.simulation ? { text: 'Shields', disabled: s.maintenance.fault === 'shields', on: s.shields, press: () => s.shields = !s.shields } : null,
+          s.simulation ? { text: 'Active cooling', disabled: s.maintenance.fault === 'cooling', on: s.cooling, press: () => s.cooling = !s.cooling } : null,
           ship.world.get('vesta').exists && (!lock || ship.field) ? { text: ship.field ? 'Clear practice field' : 'Vesta fly-through', press: () => ship.flyField() } : null,
           s.lost && !ship.rockets ? { text: 'Recover in orbit', press: () => ship.jump() } : null,
         ].filter(b => b !== null))
@@ -960,8 +960,8 @@ export function panel(app: App, saves: FlightSaves) {
       glow.scale.set(b.w * s, height(b) * s, 1)
       glow.position.set((b.x + b.w / 2 - WIDTH / 2) * s, (HEIGHT / 2 - b.y - height(b) / 2) * s, 0.0005)
     },
-    press(b: Button) {
-      b.press()
+    press(b: Button, hand?: 'left' | 'right') {
+      b.press(hand)
       draw()
     },
     tick(dt: number, casting: boolean) {

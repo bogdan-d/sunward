@@ -163,6 +163,7 @@ export function flightManual(app: App, closePanels: () => void) {
       ['Hull', 'G grabs or releases a nearby rail. Move to pull along it. Space pushes off. M attaches or releases magnetic boots. Follow the gold tether home.'],
       ['Spacewalk', 'WASD to move, Q/E to descend or rise, Shift for speed. Drag or use arrows to look, Z/C to roll. Turn off Stabilize to coast.'],
       ['Suit', 'Space brakes relative to Asteria. F toggles the light. R guides you back to the hatch.'],
+      ['Repair', 'Start a drill or check a fault in Engineering. Outside, face the airlock. Click a tool on the right, then the service panel on the left. X stows the tool.'],
       ['L', 'Lower / retract landing gear'], ['B', 'Walk outside / board ship'], ['U', 'Lift off into a hover'],
     ].flatMap(([k, label]) => [h('dt', {}, k!), h('dd', {}, label!)]))
   }

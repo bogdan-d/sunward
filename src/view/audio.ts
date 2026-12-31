@@ -200,6 +200,7 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
   let suit: ReturnType<typeof lifeSupport> | undefined
   let lamp = false, stableSuit = false, taut = false
   let latch = false, footfall = 0
+  let pulse = 0
   let radio: AudioBuffer | undefined, carrier: AudioBufferSourceNode | undefined
   let nextCall = 0, nextKnock = 0, lastEvidence = ''
   let cargo: ReturnType<typeof speaker> | undefined
@@ -292,6 +293,14 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
     pumping = venting
     if (visitor?.eva) {
       const s = visitor.suit, tension = s.taut
+      const tools = visitor.tools
+      if (tools.pulse > pulse) {
+        play(foley, ctx.destination, 0, .24, volume * .33)
+        if (tools.aim && tools.aim.x > 0 && tools.held) {
+          play(foley, ctx.destination, 1, .72, volume * .49).playbackRate.value = ship.systems.maintenance.tool === 'Cutter' ? 1.24 : .88
+        }
+      }
+      pulse = tools.pulse
       const attached = s.boots.active || s.holds.active
       if (!suit) {
         smooth(main.gain, 0, t)
