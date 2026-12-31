@@ -1,6 +1,7 @@
 .suit-bar { position: absolute; top: max(4dvh, 12px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; padding: 0 10px; white-space: nowrap; color: #e4f3fc; background: #041423df; border: 1px solid #6facc064; border-radius: 9px; }
 .suit-bar > div:not(.sheet) { display: flex; align-items: center; }
 .suit-bar.aboard-bar { flex-direction: column; width: max-content; }
+.aboard-bar.on-station { top: auto; bottom: max(4dvh, 12px); }
 .aboard-bar > div:not(.sheet) { max-width: 94vw; justify-content: center; flex-wrap: wrap; }
 .aboard-bar > div[hidden] { display: none; }
 .aboard-bar > div:not(:first-child) { border-top: 1px solid #6facc044; }
@@ -33,6 +34,9 @@
   .field-console strong + p { display: inline; margin-inline-start: .65em; }
   .aboard-bar .eva-readout { padding-block: 0; }
 }
+.eva-pad.on-station > div:last-child button:nth-child(-n+2),
+.eva-pad.on-foot > div:first-child button:is(:first-child, :nth-child(3)),
+.eva-pad.on-foot > div:last-child button:last-child { visibility: hidden; }
 .eva-pad button:active { background: #12658d; }
 @media (max-height: 500px) {
   .aboard-bar:has(.eva-readout:not([hidden])) { top: 5px; font-size: 15px; }

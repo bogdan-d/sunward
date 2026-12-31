@@ -80,6 +80,15 @@ export function sign(app: App) {
         'Move toward the amber ring on the left scope. It turns green when centred.',
         'Let go to match velocity. Approach slowly for automatic capture. Abort docking returns to free flight.',
       ]
+      else if (visitor?.station.aboard && !sticks) text = [
+        'Use controllers to move through the station.',
+        'Pinch empty space to open the menu. Choose Return to ship to get back to the airlock.',
+      ]
+      else if (visitor?.station.aboard) text = [
+        'Move with the left stick and turn with the right. Hold right grip to move faster.',
+        visitor.station.floating ? 'Use the right stick to rise or descend and the left grip to brake.' : 'The transfer lift leads back to the docks.',
+        'Move close to crew or step into the lift. Open the wrist menu with A or X to interact.',
+      ]
       else if (visitor?.tools.active && visitor.suit.distance < 10) text = [
         'Turn to face the hatch. The rack is on the right, the service panel on the left.',
         sticks ? 'Point and trigger to take a tool. Aim it at the panel and trigger to work. Squeeze to carry a tool only while held.' :
@@ -98,9 +107,10 @@ export function sign(app: App) {
       ]
       else if (visitor) text = [
         sticks ? 'Use the left stick to walk and the right to turn. Hold the right grip to walk faster.' : 'Use controllers to walk. Pinch empty space to show or hide the menu.',
+        visitor.station.linked ? 'Cycle out connects to the station. Walk through the pressurized link. Cycle in on return.' :
         visitor.location === 'Airlock' ? 'Cycle out to vent the chamber. Walk through the open hatch or choose Cycle in to stay aboard.' :
           'Take the aft lift to the airlock for a spacewalk. Asteria keeps flying while you explore.',
-        ...(sticks ? [visitor.seatBlocked ? 'A or X toggles the menu. Restore pressure before taking the helm.' : 'Press B or Y to return to the helm. A or X opens the menu.'] : []),
+        ...(sticks ? [visitor.seatBlocked ? 'A or X toggles the menu. Seal the airlock before taking the helm.' : 'Press B or Y to return to the helm. A or X opens the menu.'] : []),
       ]
       else if (app.ship?.driving) text = [
         sticks ? 'Use the left stick to drive, reverse and steer. Squeeze the left grip to brake and the right for high speed.' : 'Use controllers to drive Lynx.',

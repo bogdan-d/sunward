@@ -164,6 +164,9 @@ export function panel(app: App, saves: FlightSaves) {
       if (ship.interior) {
         const visitor = ship.interior
         const field = visitor.field
+        const home = visitor.station.linked && !visitor.airlock.sealed && !headset.hands.some(h =>
+          h.source.handedness === 'left' && !h.source.hand && h.source.gamepad) ?
+          { text: 'Return to ship', press: () => visitor.station.returnToShip() } : visitor.seatBlocked ? null : seat
         if (field) column(left, half, field.actions.map(text => ({ text, press: hand => visitor.interact(text, hand) })))
         if (visitor.controls) column(right, half, visitor.controls.map(key => ({
           text: key, on: visitor.active(key), disabled: visitor.disabled(key),
@@ -172,14 +175,14 @@ export function panel(app: App, saves: FlightSaves) {
           press: () => { visitor.use(key); if (visitor.inLift || !ship.interior || key === 'Return to hatch' && !ship.paused) board.mesh.visible = false },
         })))
         if (field) {
-          column(left, half, [null, null, null, null, visitor.seatBlocked ? null : seat,
+          column(left, half, [null, null, null, null, home,
             { text: ship.paused ? 'Resume flight' : 'Pause flight', press: () => ship.paused = !ship.paused },
             { text: 'Recenter', press: () => headset.recenter() },
             { text: 'Leave VR', press: () => headset.leave() }])
           return list
         }
         column(left, half, [
-          visitor.seatBlocked ? null : seat,
+          home,
           { text: 'Recenter', press: () => headset.recenter() },
           { text: 'Snap turns  ·  30°', on: ship.snapTurns, press: () => ship.snapTurns = !ship.snapTurns },
           { text: 'Motion vignette', on: ship.vignette, press: () => ship.vignette = !ship.vignette },
@@ -825,6 +828,7 @@ export function panel(app: App, saves: FlightSaves) {
           const v = app.ship.interior
           if (lock) board.paragraph(lock, PAD + 22, 100 + 10 * ROW, 40, INK)
           const tip = v.eva ? app.ship.paused ? 'Resume flight to continue your spacewalk.' : 'Use Mag boots near the plating. Grip a rail and pull. B or Y brings you home.' :
+            v.station.linked ? 'Cycle out connects to the station without venting. Step back inside and cycle in before returning to the helm.' :
             lock ? 'Cycle out opens the hatch. Cancel cycle reverses it while the doors are moving or pressure changes.' :
             v.inLift ? 'Choose a deck and turn around when the doors open.' :
             v.location === 'Shuttle bay' ? 'Walk around the rails to inspect Kestrel or use the control panel to your left.' :

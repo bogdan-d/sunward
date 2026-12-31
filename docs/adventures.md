@@ -1,6 +1,6 @@
 # Sunward adventure plan
 
-**Next up — 13D, walkable space stations.** Tick each item here when it works in the game. The [project checklist](../FOLLOWUP.md) tracks the other work.
+**Phase 13 and 14A are playable.** Tick each item here when it works in the game. The [project checklist](../FOLLOWUP.md) tracks the other work.
 
 The first adventure starts with a weak distress call above Saturn’s rings. A freighter is drifting with its lights flickering and a breach in its hull. Nobody answers. The pilot has to leave Asteria, board the wreck and discover why something in the cargo hold is still drawing power.
 
@@ -42,9 +42,9 @@ Keep adventures optional. A pilot can ignore a signal and keep flying. Preserve 
 
 ### 13D — Walkable space stations
 
-- [ ] **13D.1 — Dock and cross.** Extend [station docking](../README.md#orbital-traffic) so the pilot can walk through the docking corridor and airlocks without a loading screen, then return and undock.
-- [ ] **13D.2 — Explore.** Connect the fixed docking spine to rotating habitats. Move between zero gravity and artificial gravity to visit observation decks, hangars, engineering and living quarters.
-- [ ] **13D.3 — Meet the residents.** Find crew and missions aboard stations. Connect workshops and fuel depots to the ship’s existing repair and refuelling services. Add resupply points.
+- [x] **13D.1 — Dock and cross.** Extend [station docking](../README.md#orbital-traffic) so the pilot can walk through the docking corridor and airlocks without a loading screen, then return and undock.
+- [x] **13D.2 — Explore.** Connect the fixed docking spine to rotating habitats. Move between zero gravity and artificial gravity to visit observation decks, hangars, engineering and living quarters.
+- [x] **13D.3 — Meet the residents.** Find crew and missions aboard stations. Connect workshops and fuel depots to the ship’s existing repair and refuelling services. Add resupply points.
 
 **Docking check.** Walk from Asteria into a rotating habitat, refuel at the station and return through the docking spine. Verify the fuel level at the helm and undock while the station continues along its orbit.
 

@@ -27,7 +27,7 @@ const TURN = 2.6
 const PULL = 0.12
 
 type ToolTarget = { tool: string; hand: 'left' | 'right' }
-type Target = { button: Button } | { world: BodyId } | { station: Control } | ToolTarget | { deck: Contact } | { map: { u: number; v: number } } | null
+type Target = { button: Button } | { world: BodyId } | { station: Control } | { talk: string } | ToolTarget | { deck: Contact } | { map: { u: number; v: number } } | null
 interface Held {
   /** what it was pointing at when it was pressed */
   target: Target
@@ -222,7 +222,17 @@ export function hands(app: App, menu: Panel) {
           const tool = app.ship.interior.tools.pick(at, ahead)
           if (tool) return { target: { tool: tool.key, hand: side }, range: tool.range }
         }
-        const hit = app.ship.interior.pick(at, ahead)
+        const visitor = app.ship.interior, crew = visitor.station.near
+        if (crew) {
+          const to = V.set(crew.x, 0, crew.z).sub(visitor.position).sub(W.copy(at).applyEuler(visitor.angles))
+          const ray = W.copy(ahead).applyEuler(visitor.angles)
+          const range = to.dot(ray)
+          if (range > 0) {
+            to.addScaledVector(ray, -range)
+            if (Math.hypot(to.x, to.z) < .41 && Math.abs(to.y) < .7) return { target: { talk: crew.id }, range }
+          }
+        }
+        const hit = visitor.pick(at, ahead)
         return { target: hit ?? null, range: hit?.range ?? REACH }
       }
       if (app.ship.walker?.map) {
@@ -247,7 +257,8 @@ export function hands(app: App, menu: Panel) {
     if ('button' in target) {
       if (throwing.source) throwing.end(throwing.source, false)
       menu.press(target.button, source.handedness === 'none' ? undefined : source.handedness)
-    } else if ('station' in target) app.ship?.interior?.use(target.station)
+    } else if ('talk' in target) menu.show(true)
+    else if ('station' in target) app.ship?.interior?.use(target.station)
     else if ('map' in target) app.ship?.walker?.map?.pick(target.map.u, target.map.v)
     else if ('world' in target) void app.visit(target.world)
   }
@@ -462,7 +473,7 @@ export function hands(app: App, menu: Panel) {
           const vertical = -stick(gamepad.axes[3] ?? 0)
           const across = -stick(gamepad.axes[2] ?? 0)
           const clicked = gamepad.buttons[3]?.pressed
-          if (ship.interior?.eva && !clicked) lift = vertical
+          if ((ship.interior?.eva || ship.interior?.station.floating) && !clicked) lift = vertical
           else pitch = vertical
           if (clicked && (ship.interior?.eva || !ship.walker && !ship.manualArcade)) roll = across
           else yaw = across
@@ -563,15 +574,15 @@ export function hands(app: App, menu: Panel) {
       if (ship.interior) {
         const v = ship.interior
         if (menu.open || v.eva && ship.paused) {
-          neutral = v.eva
+          neutral = v.eva || v.station.aboard
           return v.stop()
         }
         const gaze = V.set(0, 0, -1).applyQuaternion(headset.orientation)
         const angle = Math.atan2(-gaze.x, -gaze.z)
-        v.move.set(x * Math.cos(angle) + y * Math.sin(angle), v.eva ? lift : 0, y * Math.cos(angle) - x * Math.sin(angle))
+        v.move.set(x * Math.cos(angle) + y * Math.sin(angle), v.eva || v.station.floating ? lift : 0, y * Math.cos(angle) - x * Math.sin(angle))
         v.turn.set(v.eva ? pitch : 0, yaw, v.eva ? roll : 0)
         v.fast = boost
-        if (v.eva) v.suit.brake = brake
+        if (v.eva || v.station.floating) v.suit.brake = brake
         deck.apply(ship)
         return
       }
@@ -658,7 +669,7 @@ export function hands(app: App, menu: Panel) {
         return
       }
       const contact = on && 'deck' in on ? on.deck : null
-      const station = app.ship?.interior?.controls && (!app.ship.interior.eva || app.ship.interior.boarding)
+      const station = app.ship?.interior?.station.near || app.ship?.interior?.controls && (!app.ship.interior.eva || app.ship.interior.boarding)
       group.visible = !contact?.direct && (!app.ship || menu.open || !!app.ship.walker?.map || !!station || !!contact || !!side)
       group.position.copy(hand.at)
       group.quaternion.setFromUnitVectors(AHEAD, hand.ahead)
@@ -792,6 +803,7 @@ function same(a: NonNullable<Target>, b: Target) {
   if (!b) return false
   if ('deck' in a) return 'deck' in b && a.deck.control === b.deck.control
   if ('world' in a) return 'world' in b && a.world === b.world
+  if ('talk' in a) return 'talk' in b && a.talk === b.talk
   if ('station' in a) return 'station' in b && a.station === b.station
   if ('tool' in a) return 'tool' in b && a.tool === b.tool && a.hand === b.hand
   if ('map' in a) return 'map' in b

@@ -91,7 +91,7 @@ export class Ship {
 
   get view() {
     if (this.planner) return this.attitude
-    return this.walker?.attitude ?? this.camera.setFromEuler(this.interior?.angles ?? this.angles).premultiply(this.attitude)
+    return this.walker?.attitude ?? this.camera.setFromEuler(this.interior?.angles ?? this.angles).premultiply(this.interior?.station.attitude ?? this.attitude)
   }
 
   centerView() {
@@ -114,7 +114,7 @@ export class Ship {
   gear = false
   headlights = true
   landingLights = true
-  readonly suit = { visor: true, reflections: true, lamp: false, steady: false }
+  readonly suit = { visor: true, reflections: true, lamp: false, steady: false, reserve: false }
   steadyRover = true
   grabWheel = false
   readonly weather: Record<'earth' | 'mars' | 'titan', WeatherMode> = { earth: 'Local', mars: 'Local', titan: 'Local' }
@@ -1152,7 +1152,10 @@ export class Ship {
       if (moored) {
         moored.place(this, moored.captureRange(this))
         this.primary = moored.host
-        if (moored.lost) this.moored = undefined
+        if (moored.lost) {
+          if (this.interior?.station.linked) this.interior = undefined
+          this.moored = undefined
+        }
         this.bodyClearance = this.altitude
         ground?.sample(this)
       } else if (ground) {

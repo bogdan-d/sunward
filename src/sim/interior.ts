@@ -4,6 +4,7 @@ import { station as instrumentAt } from './investigation.ts'
 import { hullDistance } from './plating.ts'
 import type { Ship } from './ship.ts'
 import { Airlock, BOW, HATCH, Spacewalk } from './spacewalk.ts'
+import { Station } from './station.ts'
 import { Tools } from './tools.ts'
 
 const vertical = new Vector3(0, 1, 0), step = new Vector3()
@@ -44,6 +45,7 @@ export class Interior {
   aperture = 0
   readonly airlock = new Airlock(this)
   readonly suit = new Spacewalk(this)
+  readonly station = new Station(this)
   readonly tools = new Tools(this)
   eva = false
   destination?: Deck
@@ -59,6 +61,7 @@ export class Interior {
   }
 
   get field() {
+    if (this.station.aboard) return this.station.page
     if (this.boarding && !this.suit.returning && this.position.z < -17) {
       const p = this.local.subVectors(this.position, breach)
       const hold = p.z < -16
@@ -70,16 +73,18 @@ export class Interior {
 
   interact(key: string, hand?: Tools['hand']) {
     if (!this.field?.actions.includes(key)) return
+    if (this.station.aboard) return this.station.use(key)
     if (this.boarding && this.position.z < -17 && key !== 'Stow tool') this.ship.missions.story.use(key, this.local)
     else this.tools.use(key, hand)
   }
 
   get inLift() { return !this.eva && this.position.z >= LIFT + 0.4 }
-  get location() { return this.eva ? 'Spacewalk' : this.inLift ? 'Lift' : this.position.z > DOOR ? 'Passage' : this.deck }
+  get location() { return this.station.aboard ? this.station.room : this.eva ? 'Spacewalk' : this.inLift ? 'Lift' : this.position.z > DOOR ? 'Passage' : this.deck }
   get seatBlocked() { return this.eva || !this.airlock.sealed }
   get originZ() { return this.deck === 'Airlock' ? BOW : 0 }
 
   get controls(): readonly Control[] | undefined {
+    if (this.station.aboard) return
     if (this.eva) return SUIT
     if (this.location === 'Airlock') return LOCK_CONTROLS
     if (this.inLift) return DECKS
@@ -201,6 +206,7 @@ export class Interior {
   }
 
   stop() {
+    this.station.stop()
     this.suit.brake = false
     this.move.setScalar(0)
     this.turn.setScalar(0)
@@ -230,6 +236,7 @@ export class Interior {
     if (!dt) return
     this.tools.step(dt)
     if (this.eva) return this.suit.step(dt)
+    if (this.station.aboard) return this.station.step(dt)
     const lock = this.deck === 'Airlock'
     if (lock) {
       this.airlock.step(dt)
@@ -262,6 +269,6 @@ export class Interior {
     const z = clamp(p.z + step.z, front, this.airlock.sealed ? 8.16 : 1.92)
     if (Math.abs(p.x) <= this.width(z)) p.z = z
     p.y = 0.32 + (bridge ? 0.075 * (1 - smoothstep(Math.hypot(p.x, p.z), 0.9, 1.24)) : 0)
-    if (lock && p.z <= HATCH) this.suit.launch()
+    if (lock && p.z <= HATCH && !this.station.linked) this.suit.launch()
   }
 }

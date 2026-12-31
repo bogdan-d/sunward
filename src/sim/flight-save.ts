@@ -106,11 +106,11 @@ function replenish(s: Systems, data: ReturnType<typeof reserves>) {
 
 function restoreExploration(ship: Ship, data: ReturnType<typeof exploration>) {
   const { suit, marsDust, steadyRover, grabWheel, snapTurns, vignette, sensitivity, rover, logs } = data
-  const { visor, reflections, lamp, steady } = suit
-  check(flags(visor, reflections, lamp, steady, steadyRover, grabWheel, snapTurns, vignette))
+  const { visor, reflections, lamp, steady, reserve = false } = suit
+  check(flags(visor, reflections, lamp, steady, reserve, steadyRover, grabWheel, snapTurns, vignette))
   const { earth = 'Local', titan = 'Local' } = data
   check([marsDust, earth, titan].every(mode => WEATHER.includes(mode)) && bounded(sensitivity, 0.25, 2))
-  Object.assign(ship.suit, { visor, reflections, lamp, steady })
+  Object.assign(ship.suit, { visor, reflections, lamp, steady, reserve })
   Object.assign(ship, { steadyRover, grabWheel, snapTurns, vignette, sensitivity })
   Object.assign(ship.weather, { mars: marsDust, earth, titan })
   if (rover) {

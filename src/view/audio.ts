@@ -284,7 +284,9 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
       }
     } else lastEvidence = ''
     const lock = visitor?.deck === 'Airlock' && !visitor.eva ? visitor.airlock : null
-    const moving = !!lock && lock.outer > 0 && lock.outer < 1
+    const station = visitor?.station
+    const moving = !!lock && lock.outer > 0 && lock.outer < 1 || !!station?.aboard &&
+      (station.door > 0 && station.door < 1 || station.gate > 0 && station.gate < 1 || station.rim > 0 && station.rim < 1)
     const venting = !!lock && lock.pressure > 0 && lock.pressure < 1
     if (moving && !actuating) play(foley, main, 1, 1, .48)
     if (venting && !pumping) play(foley, main, 1.12, .59, .25).playbackRate.value = .35
@@ -319,8 +321,9 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
       return suit.update(visitor, t, volume)
     }
     if (suit) { suit.stop(); suit = undefined }
-    if (headset.on) direction.multiplyQuaternions(ship.view, headset.orientation).invert().multiply(ship.attitude)
-    else direction.copy(ship.view).invert().multiply(ship.attitude)
+    direction.copy(ship.view)
+    if (headset.on) direction.multiply(headset.orientation)
+    direction.invert().multiply(station?.attitude ?? ship.attitude)
     listener.setScalar(0)
     if (ship.interior) listener.copy(ship.interior.position)
     if (headset.on) listener.add(headset.face)

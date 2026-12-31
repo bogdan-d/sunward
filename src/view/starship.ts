@@ -22,6 +22,8 @@ import { freighter, type Freighter } from './freighter.ts'
 import { decks } from './decks.ts'
 import { DOOR } from '../sim/interior.ts'
 import { BOW } from '../sim/spacewalk.ts'
+import { station } from './station.ts'
+import { ringAngle } from '../sim/station.ts'
 import { workshop } from './maintenance.ts'
 import { type Exterior, spacewalk } from './spacewalk.ts'
 import { burnStatus } from '../ui/burn.ts'
@@ -37,6 +39,26 @@ import { develops, paint } from './paint.ts'
 
 const cyan = '#77e6ff', amber = '#ffae5d', chalk = '#e2f5fc', grey = '#7d9bac'
 const relative = new Vector3(), bearing = new Vector3(), inverse = new Quaternion()
+
+/** Advance one batch per frame, finishing synchronously only if someone arrives early. */
+class Fitting {
+  private work?: Generator<void, Exterior>
+  model?: Exterior
+  constructor(private readonly build: () => Generator<void, Exterior>) {}
+
+  install(parent: Group, renderer: WebGLRenderer, stage: Stage, needed: boolean) {
+    this.work ??= this.build()
+    let step = this.work.next()
+    while (needed && !step.done) step = this.work.next()
+    if (!step.done) return
+    this.model = step.value
+    this.work = undefined
+    parent.add(this.model.root)
+    if (!needed && renderer.extensions.has('KHR_parallel_shader_compile')) {
+      void renderer.compileAsync(this.model.root, stage.rig.camera)
+    }
+  }
+}
 
 function severity(ship: Ship) {
   const alert = ship.alert
@@ -215,10 +237,9 @@ export class Starship {
   private readonly last = new Quaternion()
   private readonly helm = bridge()
   private readonly cabin = new Group()
-  private fitting?: ReturnType<typeof spacewalk>
-  private exterior?: Exterior
-  private assembling?: ReturnType<typeof workshop>
-  private tools?: Exterior
+  private readonly hull = new Fitting(() => spacewalk(this.renderer, this.ship))
+  private readonly tools = new Fitting(() => workshop(this.renderer))
+  private readonly station = new Fitting(() => station(this.renderer))
   private readonly decks: ReturnType<typeof decks>
   private readonly ship = cruiser()
   private shuttle?: ReturnType<typeof kestrel>
@@ -308,7 +329,7 @@ export class Starship {
       this.legs.mesh.material = ship.material
     }
     root.position.copy(eye)
-    root.quaternion.copy(pilot.external || pilot.walker ? pilot.view : pilot.attitude)
+    root.quaternion.copy(pilot.external || pilot.walker ? pilot.view : pilot.interior?.station.attitude ?? pilot.attitude)
     root.scale.setScalar(eye.length())
     ship.visible = pilot.external || !!pilot.walker
     this.cabin.visible = !ship.visible
@@ -317,51 +338,38 @@ export class Starship {
     if (pilot.interior) this.cabin.position.copy(pilot.interior.position).negate()
     else this.cabin.position.setScalar(0)
     if (this.cabin.visible) this.decks.update(visitor, this.time)
-    // Spread the one-time build over the lift ride. A direct entry still works on the first frame.
-    const atLock = visitor && (visitor.destination === 'Airlock' || visitor.deck === 'Airlock')
-    if (!this.exterior && atLock) {
-      this.fitting ??= spacewalk(this.renderer, this.ship)
-      let step = this.fitting.next()
-      while (visitor.eva && !step.done) step = this.fitting.next()
-      if (step.done) {
-        this.exterior = step.value
-        this.fitting = undefined
-        this.cabin.add(this.exterior.root)
-        if (!visitor.eva && this.renderer.extensions.has('KHR_parallel_shader_compile')) {
-          void this.renderer.compileAsync(this.exterior.root, rig.camera)
-        }
+    const linked = visitor?.station.linked && (visitor.airlock.departing || visitor.airlock.outer > 0)
+    if (visitor && pilot.moored) {
+      if (!this.station.model) this.station.install(this.cabin, this.renderer, stage, !!linked)
+    } else if (visitor && (visitor.destination === 'Airlock' || visitor.deck === 'Airlock')) {
+      if (!this.hull.model) this.hull.install(this.cabin, this.renderer, stage, visitor.eva)
+      if (this.hull.model && !this.tools.model && pilot.systems.maintenance.fault) {
+        this.tools.install(this.cabin, this.renderer, stage, visitor.eva)
       }
     }
-    if (visitor?.eva && this.exterior) {
-      this.exterior.root.visible = true
-      this.exterior.update(visitor, headset, this.time)
-    } else if (this.exterior) this.exterior.root.visible = false
-    // A routine spacewalk never needs to allocate a workshop. Prepare it on the first repair trip.
-    if (!this.tools && atLock && this.exterior && pilot.systems.maintenance.fault) {
-      this.assembling ??= workshop(this.renderer)
-      let step = this.assembling.next()
-      while (visitor.eva && !step.done) step = this.assembling.next()
-      if (step.done) {
-        this.tools = step.value
-        this.assembling = undefined
-        this.cabin.add(this.tools.root)
-        if (!visitor.eva && this.renderer.extensions.has('KHR_parallel_shader_compile')) {
-          void this.renderer.compileAsync(this.tools.root, rig.camera)
-        }
-      }
+    const hub = this.station.model, exterior = this.hull.model, service = this.tools.model
+    if (hub) {
+      hub.root.visible = !!linked
+      if (linked) hub.update(visitor, headset, this.time)
     }
-    if (this.tools) {
-      if (visitor?.eva) this.tools.update(visitor, headset, this.time)
-      else this.tools.root.visible = false
+    if (exterior) {
+      exterior.root.visible = !!visitor?.eva
+      if (visitor?.eva) exterior.update(visitor, headset, this.time)
+    }
+    if (service) {
+      if (visitor?.eva) service.update(visitor, headset, this.time)
+      else service.root.visible = false
     }
     this.globe.update(pilot.planner, vr)
     this.fieldMap.update(pilot.walker, vr, this.landscape)
     this.arms.root.visible = helm.visible && !pilot.planner
     if (this.arms.root.visible) this.arms.update(pilot, vr, dt, this.guide.cue)
     const shade = this.shade.material.uniforms
-    const rate = this.last.angleTo(pilot.view) / Math.max(dt, 0.001)
-    this.last.copy(pilot.view)
-    const stride = pilot.interior ? pilot.interior.move.length() * 0.56
+    // The car and the floor stay still to the pilot as the wheel turns beneath them.
+    const facing = visitor && pilot.moored ? inverse.setFromEuler(visitor.angles) : pilot.view
+    const rate = this.last.angleTo(facing) / Math.max(dt, 0.001)
+    this.last.copy(facing)
+    const stride = visitor ? visitor.station.transit ? 0 : visitor.move.length() * 0.56
       : pilot.paused ? 0 : pilot.walker ? Math.min(0.65, pilot.walker.velocity.length() * 270) : 0.6 * pilot.arcade.load
     const dim = vr && pilot.vignette ? Math.min(0.9, Math.max(stride, rate * 1.6)) : 0
     shade.amount!.value += (dim - shade.amount!.value) * (1 - Math.exp(-dt * 8))
@@ -474,6 +482,7 @@ export class Starship {
     for (const model of this.traffic.values()) model.root.visible = false
     if (this.capsule) this.capsule.visible = false
     for (const port of pilot.traffic) {
+      if (linked && port === pilot.moored) continue
       if (port.lost || port.range(pilot) > (port.role === 'Station' ? 160 : 50)) continue
       let craft = this.traffic.get(port.name)
       if (!craft) {
@@ -487,7 +496,7 @@ export class Starship {
       model.position.subVectors(port.position, rig.observer).applyQuaternion(inverse).divideScalar(rig.localKm)
       model.scale.setScalar(0.001 / rig.localKm)
       model.quaternion.multiplyQuaternions(inverse, port.attitude)
-      if (ring) ring.rotation.z = (pilot.world.ut * 86400 % 72) * Math.PI / 36
+      if (ring) ring.rotation.z = ringAngle(pilot.world.ut)
       for (const part of pieces) {
         const u = part.material.uniforms
         u.sun!.value.copy(light).applyQuaternion(inverse.copy(port.attitude).invert()).applyQuaternion(inverse.copy(part.quaternion).invert())

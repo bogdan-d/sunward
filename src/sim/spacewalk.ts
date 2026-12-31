@@ -29,6 +29,7 @@ export class Airlock {
 
   get unsafe() {
     const { ship } = this.cabin
+    if (this.cabin.station.linked) return ''
     if (ship.weapons.drill || ship.docking || ship.planning) return 'Finish manoeuvre first'
     const { signal } = ship.missions
     // At tether range the two frames must stay aligned for a safe crossing.
@@ -42,6 +43,11 @@ export class Airlock {
   get cycling() { return this.departing ? this.outer < 1 : !this.sealed }
 
   get status() {
+    if (this.cabin.station.linked) {
+      const mode = this.sealed ? this.block || 'Docked' : this.departing ?
+        this.cabin.door ? 'Closing inner hatch' : this.outer < 1 ? 'Opening link' : 'Walk to station' : 'Sealing link'
+      return mode + ' · 100%'
+    }
     const mode = this.sealed ? this.block || 'Ready' :
       this.departing ? this.cabin.door ? 'Closing inner hatch' : this.pressure ? 'Venting' : this.outer < 1 ? 'Opening outer hatch' : this.unsafe ? 'Step back · ' + this.unsafe : 'Walk out' :
         this.outer ? 'Closing outer hatch' : 'Pressurizing'
@@ -59,8 +65,8 @@ export class Airlock {
     if (this.departing && this.cabin.position.z > HATCH + .45 && this.block) this.cycle(false)
     if (this.departing && this.cabin.door) return
     if (!this.departing && this.outer > 0) this.outer = Math.max(0, this.outer - dt)
-    else if (this.departing && !this.pressure) this.outer = Math.min(1, this.outer + dt)
-    else this.pressure = clamp(this.pressure + (this.departing ? -dt : dt) / 3, 0, 1)
+    else if (this.departing && (this.cabin.station.linked || !this.pressure)) this.outer = Math.min(1, this.outer + dt)
+    else if (!this.cabin.station.linked) this.pressure = clamp(this.pressure + (this.departing ? -dt : dt) / 3, 0, 1)
   }
 }
 
@@ -97,7 +103,7 @@ export class Spacewalk {
     const range = home + ' ' + this.distance.toFixed(1) + ' m · ' + this.velocity.length().toFixed(1) + ' m/s'
     const pct = (v: number) => Math.ceil(v * 100) + '%'
     return range + ' · Line ' + this.cable.toFixed(0) + ' m' + (this.cabin.ship.systems.simulation
-      ? ' · O₂ ' + pct(this.oxygen) + ' · Fuel ' + pct(this.propellant) + ' · Cell ' + pct(this.battery) : '')
+      ? ' · O₂ ' + pct(this.oxygen) + ' · Fuel ' + pct(this.propellant) + ' · Cell ' + pct(this.battery) + (this.cabin.ship.suit.reserve ? ' · Reserve' : '') : '')
   }
 
   reel(out: boolean) {
@@ -139,7 +145,11 @@ export class Spacewalk {
     if (simulation) {
       this.oxygen = Math.max(0, this.oxygen - dt / 1200)
       this.battery = Math.max(0, this.battery - dt / (this.lamp ? 900 : 1800))
-      if (Math.min(this.oxygen, this.battery, this.propellant) <= .02) this.recall()
+      const low = Math.min(this.oxygen, this.battery, this.propellant)
+      if (low <= .1 && v.ship.suit.reserve) {
+        this.oxygen = this.battery = this.propellant = 1
+        v.ship.suit.reserve = false
+      } else if (low <= .02) this.recall()
     }
     previous.copy(p)
     const vel = this.velocity

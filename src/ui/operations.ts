@@ -34,14 +34,16 @@ function traffic(ship: Ship): Page {
   const { contact, docking, moored } = ship
   if (moored) {
     const s = ship.systems
-    const actions = [
+    const actions: Control[] = [
       { text: 'Refuel', press: () => ship.refuel() },
       { text: 'Repair and recharge', press: () => ship.service() },
       { text: 'Undock', press: () => ship.undock() },
     ]
+    if (!ship.mothership) actions.unshift({ text: 'Leave seat', press: () => ship.changeSeat(), dismiss: true })
     return { title: 'Docked · ' + moored.name, entries: [], actions,
       readout: 'Fuel ' + percent(s.tank.fraction) + ' · Hull ' + percent(s.hull) + ' · Power ' + percent(s.energy),
-      tip: ship.missions.receipt || 'Undock to drift clear at 1.5 m/s. The station stays on your tracker.' }
+      tip: ship.missions.receipt || (ship.mothership ? 'Return in Asteria to visit the station on foot.' :
+        'Leave your seat and take the aft lift to the Airlock. Cycle out to enter the pressurized docking spine.') }
   }
   const entries = ship.traffic.filter(c => !c.lost).map(c => ({
     text: c.name + ' · ' + c.host.body.name, on: c === contact, press: () => ship.track(c),

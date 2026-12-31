@@ -593,7 +593,7 @@ export class Rig {
       this.observer.copy(walker?.position ?? ship.position)
       if (ship.interior) {
         this.pair.copy(ship.interior.position)
-        this.pair.z -= ship.interior.originZ
+        ship.interior.station.observer(this.pair)
         this.observer.addScaledVector(this.pair.applyQuaternion(ship.attitude), .001)
       }
       if (ship.external || walker) {

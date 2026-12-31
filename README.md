@@ -380,6 +380,19 @@ Choose **Dock at station** within 15 km at less than 250 m/s relative speed, or 
 
 Three ships fly separate elliptical orbits under the same gravity as your ship. Look for **Osprey**, a survey ship with wide solar panels near Earth, **Tern**, a lunar courier, and **Kite**, a freighter hauling cargo at Mars. Track one in **Ops**, then use **Rendezvous** or **Jump to craft** to match its motion 120 m away. These ships have no docking ports.
 
+### Visiting a station
+
+For a first visit, open **Ops → Traffic** in Asteria, choose **Aurora** near Earth, then **Jump to station** and **Dock at station**. Once docked, choose **Leave seat**, take the aft lift to **Airlock** and select **Cycle out**. The sealed link stays pressurized. Walk through it to enter the docks. Kestrel can use station services from the cockpit. Board on foot from Asteria.
+
+The four stations share a layout and crew. In the zero-gravity docks, use `W A S D` to move, `Q E` to descend or rise and Space to brake. On touchscreens use the movement pad. In VR, use the left stick to move, the right to turn and change height, and the left grip to brake. Approach a crew member to see their services. In VR, point at them and pull the trigger or open the wrist menu with A or X. If you lose the left controller, use **Return to ship** in that menu. With hand tracking, pinch empty space to open it.
+
+- Facing the transfer lift, visit the **hangar** on the left to refuel both ships and the **workshop** on the right for repairs.
+- Step inside the lift and choose **Ride to habitat**. The floor takes your weight as the lift reaches the rotating wheel. The **observation lounge** shows a live panorama of the horizon. At 1× it sweeps with the wheel. At higher speeds the display stabilizes the view.
+- Facing the panorama, turn left for **crew quarters**. The quartermaster issues one emergency EVA pack at a time. In Simulation it automatically replenishes oxygen, battery and propellant once when any reaches 10%. An unused pack stays in your flight save.
+- Turn right for the **research lab**. Ask about the detector calibration and finish it before returning to the helm. The research lead and watch officer also offer local expeditions and rescues where available. Accepting a rescue starts its three-hour clock immediately at your selected flight rate. At higher speeds you can choose **Set flight to 1×** with the watch officer.
+
+To leave, enter the lift, select **Ride to docks** and follow the docking spine back to Asteria. Step fully inside the airlock and **Cycle in**. Once the outer hatch seals, choose **Take seat** and **Ops → Undock**.
+
 ### Planetary scans
 
 Select a planet, moon or small body, then open **Ops → Science**. Fly within six radii of the centre (20 km for the smallest targets). Point the bow within 18° of the centre or use **Aim scanner** to track it automatically. Start a scan and hold the target for three seconds. The left instrument shows alignment and progress. Losing sight of the target suspends the exposure. Changing worlds or jumping cancels it.

@@ -19,7 +19,8 @@ import { distance, FINGERS, h, mark } from './dom.ts'
 
 function spacewalkHint(v: Interior) {
   if (!v.eva) return v.location === 'Airlock' && v.airlock.departing && v.airlock.outer === 1 ?
-    v.airlock.unsafe ? 'Back away from the hatch to let it close' : 'Walk through the hatch to start a spacewalk · Cycle in to stay aboard' : ''
+    v.station.linked ? 'Walk through the pressurized link to ' + v.ship.moored!.name + ' · Cycle in to seal the hatch' :
+      v.airlock.unsafe ? 'Back away from the hatch to let it close' : 'Walk through the hatch to start a spacewalk · Cycle in to stay aboard' : ''
   if (v.ship.paused) return 'Resume flight to continue your spacewalk'
   if (v.suit.returning) return 'Returning to Asteria · The airlock will pressurize automatically'
   if (v.suit.holds.active) return FINGERS ? 'Move to pull along the rail · Push off to drift' : 'WASD pull along rail · G release · Space push off'
@@ -300,7 +301,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
     ]
     const jet = (label: string, axis: 'x' | 'y' | 'z' | 'roll', sign: number) => press(label, on => {
       const v = app.ship?.interior
-      if (!v?.eva) return
+      if (!v || on && !v.eva && !v.station.aboard) return
       const vector = axis === 'roll' ? v.turn : v.move
       const key = axis === 'roll' ? 'z' : axis
       if (on || vector[key] === sign) vector[key] = on ? sign : 0
@@ -309,8 +310,8 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
       h('div', {}, jet('Down', 'y', -1), jet('Fwd', 'z', -1), jet('Up', 'y', 1),
         jet('Left', 'x', -1), jet('Back', 'z', 1), jet('Right', 'x', 1)),
       h('div', {}, jet('Roll ↶', 'roll', 1), jet('Roll ↷', 'roll', -1),
-        press('Fast', on => { if (app.ship?.interior?.eva) app.ship.interior.fast = on }),
-        press('Brake', on => { if (app.ship?.interior?.eva) app.ship.interior.suit.brake = on })))
+        press('Fast', on => { if (app.ship?.interior) app.ship.interior.fast = on }),
+        press('Brake', on => { if (app.ship?.interior) app.ship.interior.suit.brake = on })))
     element.append(jets)
     const trim = (label: string, axis: 'x' | 'y' | 'z', sign: number) => press(label, on => {
       const ship = app.ship
@@ -354,13 +355,19 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
     if (ship.planner || ship.planning) return handbook.tick(true)
     element.classList.toggle('docking', !!ship.docking?.manual)
     const walking = !!ship.walker || !!ship.interior
-    const flying = !!ship.interior?.eva && !ship.paused && !ship.interior.suit.returning
+    const station = ship.interior?.station
+    const flying = station?.aboard || !!ship.interior?.eva && !ship.paused && !ship.interior.suit.returning
     if (jets && jets.hidden === flying) jets.hidden = !flying
-    if (touch) element.classList.toggle('spacewalk', !!ship.interior?.eva)
+    if (touch) {
+      element.classList.toggle('spacewalk', !!ship.interior?.eva || !!station?.aboard)
+      jets?.classList.toggle('on-station', !!station?.aboard)
+      jets?.classList.toggle('on-foot', !!station?.aboard && !station.floating)
+    }
     if (touch) element.classList.toggle('wide-cockpit', !walking && app.stage.rig.camera.fov > 69)
     if (cabin.hidden === !!ship.interior) cabin.hidden = !ship.interior
     if (ship.interior) {
       const visitor = ship.interior
+      cabin.classList.toggle('on-station', visitor.station.aboard && !FINGERS)
       const { location, destination, inLift } = visitor
       const label = destination ? 'To ' + destination : location === 'Bridge' ? 'Bridge · Lift aft' : location
       if (room.textContent !== label) room.textContent = label
@@ -372,7 +379,8 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
       const page = visitor.field
       fieldPanel.hidden = !page
       if (page) {
-        const heading = page.title + ' · ' + page.readout
+        const title = visitor.station.aboard && !visitor.station.near ? ship.moored!.name : page.title
+        const heading = title + ' · ' + page.readout
         if (fieldTitle.textContent !== heading) fieldTitle.textContent = heading
         if (fieldNote.textContent !== page.tip) fieldNote.textContent = page.tip
         const actions = page.actions.join('|')
@@ -381,7 +389,9 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
           fieldActions.replaceChildren(...page.actions.map(key => action(key, key, () => app.ship?.interior?.interact(key))))
         }
       }
-      const tip = page && (FINGERS || !visitor.tools.active) ? '' : spacewalkHint(visitor)
+      const tip = !FINGERS && visitor.station.aboard ? visitor.station.floating ?
+        'WASD move · Q/E down/up · Space brake · Shift fast' : 'WASD walk · Drag or arrows to look · Shift run' :
+        page && (FINGERS || !visitor.tools.active) ? '' : spacewalkHint(visitor)
       if (hint.textContent !== tip) hint.textContent = tip
       if (hint.hidden === !!tip) hint.hidden = !tip
       if (controls !== visitor.controls) {
@@ -458,7 +468,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
     const state = ship.paused ? (ship.interior ? '' : 'Flight paused') : ship.wormhole?.active ? ship.wormhole.status : ship.jumpTime ? 'Jump   /   ' + ship.jumpingTo : ship.impact ? 'Contact with ' + ship.impact.body.name + ' · ' + recovery : s.warning || s.offline ? s.status : ship.lab.message ||
       (ship.missions.signal.approaching ? 'Matching drift · Steer to abort' : ship.missions.signal.locked && !ship.interior ?
         'Holding near Vesper · Leave the helm to explore · Ops → Signal for evidence' : '') ||
-      (ship.moored ? ship.missions.receipt || 'Docked · ' + ship.moored.name + ' · Ops for services' : '') ||
+      (ship.moored && !ship.interior ? ship.missions.receipt || 'Docked · ' + ship.moored.name + (ship.mothership ? ' · Ops for services' : ' · Leave seat and take the lift to Airlock') : '') ||
       (ship.docking?.manual ? portGuide(ship) : ship.docking ? ship.docking.phase + ' · ' + ship.docking.target.name + ' · ' + distance(ship.docking.target.range(ship)) : '') ||
       (ship.burn ? burnStatus(ship.burn) : '') ||
       (ship.mothership?.lost ? 'Asteria lost · Reset flight in Lab' : '') ||

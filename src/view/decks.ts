@@ -379,7 +379,7 @@ export function decks(renderer: WebGLRenderer, material: ShaderMaterial) {
       field.visible = plant.visible && !visitor?.ship.systems.offline
     }
     // Its shaders are its own. Draw it behind the closed lift doors first, where a pause while they link goes unnoticed.
-    const chamber = !!visitor && visitor.deck === 'Airlock' && (visitor.eva || shown === 'Airlock' || visitor.inLift)
+    const chamber = !!visitor && visitor.deck === 'Airlock' && !visitor.station.habitat && (visitor.eva || shown === 'Airlock' || visitor.inLift)
     if (chamber) {
       if (!lock) {
         lock = airlock(material, (w, h, size) => screen(renderer, w, h, size))

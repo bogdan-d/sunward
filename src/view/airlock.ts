@@ -329,7 +329,7 @@ function finish({ uniforms: { sun, tintSun, time, alert, ripple } }: ShaderMater
   return paint({
     uniforms: {
       sun: sun!, tintSun: tintSun!, time: time!, alert: alert!, ripple: ripple!, signal: { value: new Color() },
-      pressure: { value: 1 }, outer: { value: 0 }, beacon: { value: 0 }, flow: { value: 0 }, helmet: { value: 0 },
+      pressure: { value: 1 }, daylightOpen: { value: true }, outer: { value: 0 }, beacon: { value: 0 }, flow: { value: 0 }, helmet: { value: 0 },
     },
     vertexShader: `
       attribute vec4 tint;
@@ -356,6 +356,7 @@ function finish({ uniforms: { sun, tintSun, time, alert, ripple } }: ShaderMater
       varying vec2 trim;
       uniform vec3 sun, tintSun, signal;
       uniform float time, alert, ripple, pressure, outer, beacon, flow, helmet;
+      uniform bool daylightOpen;
 
       float within(float x, float low, float high, float soft) {
         return smoothstep(low-soft,low+soft,x) * (1.-smoothstep(high-soft,high+soft,x));
@@ -377,13 +378,13 @@ function finish({ uniforms: { sun, tintSun, time, alert, ripple } }: ShaderMater
         float pulse = .8 + .2*ripple*sin(time*3.4), house = mix(.2,1.,air);
         vec3 bulbs = vec3(1.,.91,.77);
         if (alert > .5) bulbs = mix(bulbs, alert > 1.5 ? vec3(1.,.05,.02) : vec3(1.,.4,.08), .78*pulse);
-        float key = max(0.,dot(N,sun)), day = inside ? daylight() : 1.;
+        float key = max(0.,dot(N,sun)), day = !daylightOpen ? 0. : inside ? daylight() : 1.;
         float edge = pow(1.-max(0.,dot(N,V)),4.);
         vec3 light = tintSun * vec3(1.,.93,.82) * key * day * (inside ? 2.2 : 1.), shine = vec3(0.);
 
         if (inside) {
           light += vec3(.42,.62,1.) * (.13 + .4*up) * mix(.4,1.,air);
-          light += tintSun * outer * max(0.,-sun.z) * vec3(.10,.11,.12);
+          if (daylightOpen) light += tintSun * outer * max(0.,-sun.z) * vec3(.10,.11,.12);
           // Two rows of work lights
           for (int i = 0; i < 2; i++) {
             vec2 d = vec2(i == 0 ? -.62 : .62, 1.56) - at.xy;
@@ -501,6 +502,8 @@ const DETAIL: Record<typeof LOCK_CONTROLS[number], string> = {
   'Cycle out': 'Vent, then open the hatch', 'Cycle in': 'Close up and fill with air', 'Cancel cycle': 'Reverse safely',
 }
 
+const LINK_DETAIL = { ...DETAIL, 'Cycle out': 'Open to station', 'Cycle in': 'Seal docking link' }
+
 /** The chamber, its hatch and the hull around them, in the frame of the captain's seat. */
 export function airlock(cabin: ShaderMaterial, screen: (width: number, height: number, metres: number) => Board) {
   const pieces = [chamber(), leaf(-1), leaf(1), collar(), shell()]
@@ -547,7 +550,8 @@ export function airlock(cabin: ShaderMaterial, screen: (width: number, height: n
       sign.line('Pressure', 738, 184, 44, '#8ba6bb', 250)
     })
     const keys = LOCK_CONTROLS.map(key => v.disabled(key) ? 'off' : v.active(key) ? 'on' : 'ready')
-    controls.write([state, pressure, tint, keys].join(), c => {
+    const detail = v.station.linked ? LINK_DETAIL : DETAIL
+    controls.write([state, pressure, tint, keys, v.station.linked].join(), c => {
       c.fillStyle = '#071523'
       c.fillRect(0, 0, controls.width, controls.height)
       controls.line('AIRLOCK', 26, 46, 40, '#8ee2ff', 200)
@@ -563,7 +567,7 @@ export function airlock(cabin: ShaderMaterial, screen: (width: number, height: n
         c.fillStyle = on ? '#ffb970' : off ? '#2b4155' : '#8ee2ff'
         c.fillRect(18, y, 9, unit * LOCK_PANEL.row - 18)
         controls.line(key, 50, y + 68, 60, on ? '#ffd7a6' : off ? '#74889b' : '#edfbff', 370)
-        controls.line(DETAIL[key], 50, y + 131, 35, off ? '#5b7084' : '#aecfdd', 370)
+        controls.line(detail[key], 50, y + 131, 35, off ? '#5b7084' : '#aecfdd', 370)
       })
     })
   }
@@ -574,6 +578,7 @@ export function airlock(cabin: ShaderMaterial, screen: (width: number, height: n
     const flow = lock.sealed ? 0 : lock.departing ? 1 : -1
     u.signal!.value.lerp(lock.sealed ? SAFE : lock.cycling ? MOVING : CLEAR, 1 - Math.exp(-7 * dt))
     u.beacon!.value = MathUtils.damp(u.beacon!.value, lock.cycling ? 1 : 0, 5, dt)
+    u.daylightOpen!.value = !v.station.linked
     u.pressure!.value = lock.pressure
     u.outer!.value = MathUtils.smootherstep(lock.outer, 0, 1)
     u.flow!.value = flow

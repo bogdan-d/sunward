@@ -237,10 +237,10 @@ export function keyboard(app: App, hooks: KeyHooks) {
       if (ship.planner || ship.planning || ship.walker?.map) { held.clear(); return }
       if (ship.interior) {
         const v = ship.interior
-        v.move.set(axis('d', 'a'), v.eva ? axis('e', 'q') : 0, axis('s', 'w'))
+        v.move.set(axis('d', 'a'), v.eva || v.station.floating ? axis('e', 'q') : 0, axis('s', 'w'))
         v.turn.set(axis('arrowup', 'arrowdown'), axis('arrowleft', 'arrowright'), v.eva ? axis('z', 'c') : 0)
         v.fast = held.has('shift')
-        if (v.eva) v.suit.brake = held.has(' ')
+        if (v.eva || v.station.floating) v.suit.brake = held.has(' ')
         return
       }
       ship.thrust.set(axis('d', 'a'), axis('e', 'q'), axis('s', 'w'))
@@ -390,7 +390,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
         else if (v.eva && key === ' ' && v.suit.holds.active) v.use('Push off')
         else if (v.eva && key === 'f') v.use('Helmet light')
         else if (v.eva && key === 'x') v.tools.stow()
-        else if (/^(?:[wasd]|arrow(up|down|left|right)|shift)$/.test(key) || v.eva && /^[qezc ]$/.test(key)) {
+        else if (/^(?:[wasd]|arrow(up|down|left|right)|shift)$/.test(key) || v.eva && /^[qezc ]$/.test(key) || v.station.floating && /^[qe ]$/.test(key)) {
           if (eva !== 'paused') { held.add(key); steer() }
         }
         else return

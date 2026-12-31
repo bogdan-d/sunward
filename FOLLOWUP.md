@@ -85,7 +85,7 @@ Track field instruments and sample analysis in [Phase 15](docs/adventures.md#pha
 
 ## Adventure roadmap
 
-The [adventure checklist](docs/adventures.md) holds the tasks and playthrough checks. Build 13A and 13B first, then [The Silent Freighter](docs/adventures.md#14a--the-silent-freighter) before finishing repairs and stations.
+The [adventure checklist](docs/adventures.md) holds the tasks and playthrough checks. Phase 13 and [The Silent Freighter](docs/adventures.md#14a--the-silent-freighter) are playable. Pair the remaining adventures with their required environments.
 
 | Phase | Focus |
 | --- | --- |
@@ -103,6 +103,7 @@ The [adventure checklist](docs/adventures.md) holds the tasks and playthrough ch
 - [ ] On Quest 3, cycle Asteria’s airlock, check glove alignment and wrist text, test braking and winch return in both modes and record frame times during the spacewalk.
 - [ ] In The Silent Freighter, record frame times while taking the second bearing and approaching the wreck. Check flashlight shadows in both eyes, sign legibility, handrail reach and the return route.
 - [ ] Try a cooling drill on Quest 3. Check both hands on the tool rack, the reach of the cutter and welder across the hatch, and grip release while braking near a rail.
+- [ ] Visit Aurora on Quest 3. Check the first walk to the airlock, lift transitions, crew selection and the comfort of the rotating panorama at 1×. Check the stabilized view at 100×.
 
 ## Completed follow-ups
 
