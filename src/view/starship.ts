@@ -3,7 +3,7 @@ import type { Ship } from '../sim/ship.ts'
 import { G, IMPULSE } from '../sim/propulsion.ts'
 import { warpSpeed } from '../sim/warp.ts'
 import { Board } from '../ui/board.ts'
-import { FlightControls } from '../ui/flight-controls.ts'
+import { flightControls } from '../ui/flight-controls.ts'
 import { FlightGuide } from '../ui/flight-guide.ts'
 import { records } from '../ui/survival-records.ts'
 import { distance, FINGERS } from '../ui/dom.ts'
@@ -260,7 +260,7 @@ export class Starship {
   readonly fieldMap: FieldMap
   private readonly swarm = rocks()
   private combat?: CombatView
-  readonly inputs = new FlightControls(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+  readonly inputs = flightControls()
   readonly audio = new BridgeAudio(this.inputs)
   readonly guide = new FlightGuide(this.inputs)
   get vibration() { return this.inputs.settings.vibration }

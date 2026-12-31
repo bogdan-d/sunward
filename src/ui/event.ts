@@ -64,6 +64,8 @@ function build(app: App, adjust?: (preset: Scenario) => void, edit?: () => void)
     }
     actions.push({ text: spec.id === 'impact-replay' ? 'Play again' : 'Replay', press: () => { clock.seconds = clock.rate < 0 ? clock.duration : 0; clock.play() } })
     if (!local.helm) actions.push({ text: app.roaming ? 'Leave free flight' : 'Free flight', press: () => void app.toggleRoam() })
+    // Only a headset has the ship to look at.
+    if (local.helm && app.stage.headset.on) actions.push({ text: local.craft ? 'Cockpit view' : 'Chase view', press: () => encounter.seat(!local.craft) })
     actions.push({ text: local.helm ? 'Exit ship' : 'Take the helm', press: () => void app.pilot() },
       { text: spec.id === 'impact-replay' ? 'Return to experiment' : 'Return to solar system', press: () => app.leaveEncounter() })
     return {

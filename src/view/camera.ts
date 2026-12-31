@@ -1,4 +1,4 @@
-import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
+import { MathUtils, PerspectiveCamera, Quaternion, Vector3 } from 'three'
 import { body, type Body, type BodyId } from '../data/bodies.ts'
 import { ease } from '../ease.ts'
 import { LOOKS } from '../data/looks.ts'
@@ -9,6 +9,7 @@ import type { Ship } from '../sim/ship.ts'
 import { lightsAt } from './lighting.ts'
 import { level } from './seat.ts'
 import { Roam, type Landmark } from './roam.ts'
+import { SurveyCraft } from './survey.ts'
 
 const { clamp, damp, lerp, smoothstep } = MathUtils
 const lessMotion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -24,6 +25,8 @@ const SUN = body('sun')
 /** the scale at which nothing is real, to compare with */
 const MODEL = new Scale()
 const MAX_PITCH = 1.54
+/** A survey ship is steered along the axes of the scene, so that it keeps its course while its nose comes round. */
+const STILL = new Quaternion()
 /** Vertical field of view, degrees. */
 const FOV = 40
 /** Radians the view turns for a drag across the height of the window: about half way round. */
@@ -65,8 +68,8 @@ const RHO = 1.35
 export class Rig {
   readonly camera = new PerspectiveCamera(FOV, 1, 1e-6, 1e7)
   panoramaFov = 0
-  /** Orbit a point outside the solar model, in the encounter's own units. */
-  local?: { pivot: Vector3; near: number; far: number; helm: boolean; orbit?(target: Vector3, eye: Vector3): void }
+  /** Orbit a point outside the solar model, in the encounter's own units. At the helm `craft` is the ship seen from behind, or null on the bridge. */
+  local?: { pivot: Vector3; near: number; far: number; helm: boolean; craft?: SurveyCraft | null; orbit?(target: Vector3, eye: Vector3): void }
   /** what the camera looks at, in drawn coordinates; the origin everything is rendered relative to */
   readonly target = new Vector3()
   /** A point on the orbital plane picked by panning, independent of any moving body. */
@@ -190,6 +193,11 @@ export class Rig {
     this.roam = new Roam(this.target.clone().add(this.eye), from, this.world, drawn)
   }
 
+  /** At the helm of a survey, sit on the bridge or look over the ship from behind. */
+  seat(chase: boolean) {
+    if (this.local) this.local.craft = chase ? new SurveyCraft(this.now.yaw, this.now.pitch) : null
+  }
+
   /** Find the centre again without leaving our position. */
   faceCentre() {
     if (!this.roam) return
@@ -197,6 +205,9 @@ export class Rig {
     const turn = Math.atan2(back.x, back.z) - this.now.yaw
     this.goal.yaw = this.now.yaw + Math.atan2(Math.sin(turn), Math.cos(turn))
     this.goal.pitch = clamp(Math.asin(back.y), -MAX_PITCH, MAX_PITCH)
+    if (!this.local?.craft) return
+    this.local.craft.place(this.goal.yaw, this.goal.pitch)
+    this.recalled = true // a headset goes dark for the turn
   }
 
   turn(dx: number, dy: number) {
@@ -673,8 +684,16 @@ export class Rig {
       const quick = calm.headset ? 40 : 14 // what is held in a hand must not lag behind it
       now.yaw = damp(now.yaw, goal.yaw, quick, dt)
       now.pitch = damp(now.pitch, goal.pitch, quick, dt)
+      const craft = this.local?.craft
+      if (craft) {
+        if (this.recalled) craft.place(now.yaw, now.pitch)
+        craft.step(dt)
+        const back = this.pair.set(0, 0, 1).applyQuaternion(craft.tail.attitude)
+        now.yaw = goal.yaw = Math.atan2(back.x, back.z)
+        now.pitch = goal.pitch = Math.asin(clamp(back.y, -1, 1))
+      }
       if (this.roam) {
-        const gap = this.roam.move(dt, view, this.farthest, calm.headset)
+        const gap = this.roam.move(dt, craft ? STILL : view, this.farthest, calm.headset)
         if (this.local) this.roam.position.clampLength(0, this.local.far)
         // Keep the headset's scale steady until the nearest surface is outside arm's reach.
         now.reach = goal.reach = clamp(now.reach, gap, 2 * gap)

@@ -12,6 +12,7 @@ import { blastReadings, stellarReadings } from './stellar.ts'
 import { noteFor } from '../data/notes.ts'
 import { Board, EMBER, INK, sidePanel, SOFT } from './board.ts'
 import { orbitMonitor } from './timeline.ts'
+import { flightControls } from './flight-controls.ts'
 
 const MARGIN = 40
 
@@ -196,6 +197,13 @@ export function sign(app: App) {
         'A or X hides the menu. With it hidden, left trigger lowers the ship and right raises it.',
         'Hold a trigger on a lever to grab it. Seat has lessons and comfort settings. Y switches the view. B exits the ship.',
       ]
+      else if (app.encounter?.local.craft) text = [
+        (sticks ? 'Hold a trigger and' : 'Pinch and hold, then') + ' point where you want to fly. Let go to stop.',
+        ...(sticks ? [(flightControls().settings.swapSticks ? 'Or move with the right stick and turn with the left.' : 'Or move with the left stick and turn with the right.') + ' Right grip boosts.',
+          'A or X shows or hides this menu. Y switches between chase and cockpit view. B exits the ship.']
+          : ['A quick pinch in empty space shows or hides this menu. Choose Cockpit view in it to sit on the bridge.']),
+        'You slow down near a world. Change flight speed in View.',
+      ]
       else if (app.roaming) text = [
         ...(sticks
           ? ['Left stick to fly or strafe. Right stick to turn left or right, rise or descend.',
@@ -203,7 +211,7 @@ export function sign(app: App) {
             'Spread both grips to fly forward. Bring them together to back away.']
           : ['Pinch and pull to turn. Spread both hands apart to fly forward, or bring them together to back away.']),
         'You slow down near a world. Change flight speed in View.',
-        app.encounter ? 'B or Y returns to your observation.' : 'Pick a world to follow it again.',
+        app.encounter?.local.helm ? sticks ? 'Y switches to chase view. B exits the ship.' : 'Choose Chase view or Exit ship in the menu.' : app.encounter ? 'B or Y returns to your observation.' : 'Pick a world to follow it again.',
       ]
       else if (aiming && app.tool === 'move') text = ['Point to the destination and press the trigger or pinch to move there. Velocity stays the same.']
       else if (aiming && app.tool === 'push') text = ['Hold the trigger or pinch, then move your hand to add velocity in that direction. Release to apply.']

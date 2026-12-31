@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { Vector3 } from 'three'
 import { Ship } from '../src/sim/ship.ts'
 import { World } from '../src/sim/world.ts'
+import { SurveyCraft } from '../src/view/survey.ts'
 
 const DT = 1 / 72
 
@@ -136,4 +137,15 @@ test('the chosen view outlasts a walk and a new encounter, and a screen keeps it
   expect(ship.external).toBeTrue()
   ship.step(DT, false)
   expect(ship.chase).toBeUndefined()
+})
+
+test('a survey ship flies where a hand points, with the view level behind it', () => {
+  const craft = new SurveyCraft(0.6, 0.3), { attitude } = craft.tail
+  const level = new Vector3(0, 1, 0).applyQuaternion(attitude)
+  const way = craft.course = new Vector3(1, 0.6, -1).normalize().applyQuaternion(attitude)
+  for (let i = 0; i < 4 / DT; i++) craft.step(DT)
+  expect(new Vector3(0, 0, -1).applyQuaternion(craft.hull).angleTo(way)).toBeLessThan(0.01)
+  expect(new Vector3(0, 1, 0).applyQuaternion(attitude).angleTo(level)).toBeLessThan(1e-3)
+  const lead = way.clone().applyQuaternion(attitude.clone().invert())
+  expect(Math.abs(Math.atan2(lead.x, -lead.z))).toBeLessThan(0.12)
 })

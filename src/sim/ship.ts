@@ -1477,7 +1477,7 @@ export class Ship {
     if (course) {
       this.angular.setScalar(0)
       this.arcade.facing = this.arcade.leveling = false
-      const { pitch, yaw } = this.chase!.towards(this, course, dt)
+      const { pitch, yaw } = this.chase!.towards(this.attitude, course, dt, this.sensitivity, this.hovering)
       this.steer(pitch, yaw)
     } else this.steer(this.angular.x * dt, this.angular.y * dt, this.angular.z * dt)
     // Speed up the trajectory alone. Sticks and head tracking still respond in real time.

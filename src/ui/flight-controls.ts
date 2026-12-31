@@ -30,6 +30,10 @@ export interface Preferences {
   chase: boolean
 }
 
+let shared: FlightControls | undefined
+/** The profile of this device. */
+export const flightControls = () => shared ??= new FlightControls(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+
 /** One device profile shared by the cockpit, the VR board and the keyboard. */
 export class FlightControls {
   keys = defaults()

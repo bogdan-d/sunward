@@ -1,11 +1,11 @@
-import { Group, Scene, SRGBColorSpace, Vector3 } from 'three'
+import { Group, Quaternion, Scene, SRGBColorSpace, Vector3 } from 'three'
 import type { Encounter, EncounterId } from '../../data/encounters.ts'
 import { Playback } from '../../sim/encounter.ts'
 import { Board, EMBER, INK, SOFT } from '../../ui/board.ts'
-import { bridge } from '../hull.ts'
+import { bridge, cruiser, exhaust } from '../hull.ts'
 import { QUEST } from '../headset.ts'
 import { order } from '../loader.ts'
-import { develops, disposeModel } from '../paint.ts'
+import { blend, develops, disposeModel } from '../paint.ts'
 import type { Landmark } from '../roam.ts'
 import type { Stage } from '../stage.ts'
 import { galaxyCore } from '../../sim/galaxy.ts'
@@ -47,9 +47,12 @@ export async function prepare(id: EncounterId): Promise<() => Model> {
   }
 }
 
+const inverse = new Quaternion()
+
 class SurveyBridge {
   readonly root = new Group()
   private readonly helm = bridge()
+  private hull?: { ship: ReturnType<typeof cruiser>; jets: ReturnType<typeof exhaust> }
   private readonly strip: Board
   private elapsed = 1
 
@@ -60,8 +63,6 @@ class SurveyBridge {
     mesh.material.onBeforeCompile = develops
     mesh.material.transparent = false
     mesh.material.depthTest = mesh.material.depthWrite = true
-    mesh.rotation.x = .37
-    mesh.position.set(0,-.529,-.989)
     this.root.add(this.helm, mesh)
     this.helm.material.uniforms.sun!.value.set(.64,.45,-.62)
     this.helm.material.uniforms.tintSun!.value.setRGB(.37,.54,.79)
@@ -79,7 +80,36 @@ class SurveyBridge {
       root.quaternion.copy(rig.camera.quaternion)
       root.scale.setScalar(rig.distance * .01)
     }
-    const thrust = rig.roam!.input.length()
+    const thrust = rig.roam!.input.length(), { craft } = visit.local
+    this.helm.visible = !craft
+    // The same places as aboard the ship in the solar system.
+    if (craft) strip.mesh.position.set(0,-.72,-.94)
+    else strip.mesh.position.set(0,-.529,-.989)
+    strip.mesh.rotation.x = craft ? -.6 : .37
+    if (craft && !this.hull) {
+      const ship = cruiser(), jets = exhaust()
+      blend(jets.material, true)
+      ship.position.set(0,-.96,-3.2)
+      ship.scale.setScalar(.78)
+      ship.material.uniforms.tintSun!.value.setRGB(.74,.8,.9)
+      ship.add(jets)
+      root.add(ship)
+      this.hull = { ship, jets }
+    }
+    if (this.hull) {
+      const { ship, jets } = this.hull, u = ship.material.uniforms
+      ship.visible = !!craft
+      if (craft) {
+        ship.quaternion.copy(craft.tail.attitude).invert().multiply(craft.hull)
+        // Light it from over the pilot's shoulder, wherever the scene itself is bright.
+        u.sun!.value.set(.5,.7,.51).applyQuaternion(inverse.copy(ship.quaternion).invert())
+        u.power!.value = thrust
+        u.time!.value = jets.material.uniforms.time!.value += dt
+        jets.visible = thrust > .02
+        jets.scale.z = .09 + Math.min(1, thrust) * .62
+        jets.material.uniforms.power!.value = Math.min(1, thrust)
+      }
+    }
     this.helm.material.uniforms.power!.value = thrust
     this.helm.material.uniforms.time!.value = visit.clock.seconds
     if ((this.elapsed += dt) < .24) return
@@ -93,7 +123,8 @@ class SurveyBridge {
     const map = strip.mesh.material.map!
     map.offset.x = compact ? .234 : 0
     map.repeat.x = 1 - map.offset.x * 2
-    strip.mesh.scale.x = compact ? .54 : 1
+    strip.mesh.scale.setScalar(visit.local.craft ? .5 : 1)
+    if (compact) strip.mesh.scale.x = .54
     strip.write([first,second,third,pace,compact,visit.clock.status].join('|'), () => {
       const centre = 720
       strip.ink.textAlign = 'center'
@@ -157,6 +188,7 @@ export class EncounterView {
     else local.pivot.fromArray(pivot ?? [0,0,0])
     local.near = Math.max(.05,1.08 * this.spec.radius)
     local.helm = false
+    local.craft = undefined
     const back = this.eye.fromArray(eye)
     if (pivot !== 'primary') back.sub(local.pivot)
     // Wide systems need more horizontal room, especially beside the guide on a tablet.
@@ -181,6 +213,7 @@ export class EncounterView {
       restore()
       Object.assign(this.clock, time)
       this.local.helm = false
+      this.local.craft = undefined
       this.cut = true
       return
     }
@@ -188,6 +221,12 @@ export class EncounterView {
     this.docks.push({ restore: rig.suspend(), seconds, paused, rate })
     this.local.helm = helm
     rig.detach(null, this.landmarks)
+    this.cut = true
+  }
+
+  /** On the bridge or behind the ship. */
+  seat(chase: boolean) {
+    this.stage.rig.seat(chase)
     this.cut = true
   }
 

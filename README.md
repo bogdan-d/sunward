@@ -89,7 +89,7 @@ Pause to compare different models at the same instant.
 - In **The stellar nursery**, choose **After 2,500 years**. Compare the **Dense core** and **Diffuse core**, then advance to **Outflows**.
 - In **The final dance**, choose **Remnant** and switch between the three mass pairs. Compare their ejecta at **Kilonova**. These are illustrative outcomes.
 
-**Take the helm** (`J`) opens Asteria’s survey bridge. These visits use free-flight controls and a local instrument strip. The regular mission, combat and fuel systems stay in the solar system. Drag to turn, fly with `W A S D`, move down and up with `Q E`, and hold Shift to boost. Use the pad on touch screens. In VR, fly with the left stick and turn or change altitude with the right. **Exit ship** (`J`, or B or Y in VR) restores the observation at the instant you boarded. **Free flight** (`F`) gives you an unobstructed view.
+**Take the helm** (`J`) opens Asteria’s survey bridge. These visits use free-flight controls and a local instrument strip. The regular mission, combat and fuel systems stay in the solar system. Drag to turn, fly with `W A S D`, move down and up with `Q E`, and hold Shift to boost. Use the pad on touch screens. In VR you fly from behind the ship as in the solar system: hold a trigger or a pinch and point, or use the thumbsticks. Press Y for the bridge, where the left stick flies and the right turns or changes altitude. **Exit ship** (`J`, or B in VR) restores the observation at the instant you boarded. **Free flight** (`F`) gives you an unobstructed view.
 
 ### Flying Asteria
 

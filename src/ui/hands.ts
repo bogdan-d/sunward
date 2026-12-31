@@ -12,6 +12,7 @@ import { paint } from '../view/paint.ts'
 import type { Contact } from '../view/armrests.ts'
 import { deckInput, pulse } from './deck.ts'
 import { Board, INK } from './board.ts'
+import { flightControls } from './flight-controls.ts'
 import { worldAt } from './input.ts'
 import type { Button, Panel } from './panel.ts'
 import { planetNames } from './planetNames.ts'
@@ -59,6 +60,7 @@ export function hands(app: App, menu: Panel) {
   let zoomed = false
   /** the hand that flies the ship from behind, towards where it points */
   let pilotHand: Hand | undefined
+  let flown: ReturnType<typeof survey>
 
   const rays = [0, 1].map(() => {
     const beam = new Mesh(new CylinderGeometry(0.0009, 0.0009, 1, 6, 1, true).translate(0, 0.5, 0).rotateX(-Math.PI / 2), new MeshBasicMaterial({ vertexColors: true, blending: AdditiveBlending, transparent: true, depthWrite: false, depthTest: false }))
@@ -252,6 +254,7 @@ export function hands(app: App, menu: Panel) {
       return touch ? { target: { deck: touch }, range: touch.range } : { target: null, range: REACH }
     }
     if (throwing.source) return { target: null, range: REACH }
+    if (survey()) return { target: null, range: SIGHT }
     if (app.aiming) {
       const range = throwing.range(hand)
       return { target: null, range: range ?? REACH, spot: range !== null }
@@ -341,7 +344,7 @@ export function hands(app: App, menu: Panel) {
         if (walker && walker.magnification > 1) {
           if (e.inputSource.handedness === 'left') walker.cycleZoom()
           else walker.binoculars()
-        } else if (app.ship && !h.target) menu.show(!menu.open)
+        } else if ((app.ship || survey()) && !h.target) menu.show(!menu.open)
         else press(h.target, e.inputSource)
       }
     })
@@ -375,7 +378,7 @@ export function hands(app: App, menu: Panel) {
         if (grab(hand)) return
         const handle = deck.hit(hand)
         if (handle) deck.begin(hand, handle, true)
-      } else if (!throwing.source) hold(hand, null, true)
+      } else if (!throwing.source && !survey()) hold(hand, null, true)
     })
     // A cancelled squeeze (e.g. lost tracking) sends only squeezeend.
     session.addEventListener('squeeze', (e) => {
@@ -398,6 +401,7 @@ export function hands(app: App, menu: Panel) {
       resetTools()
       resetRail()
       rig.roam?.stop()
+      rest()
       stop()
       stage.vessel?.audio.silence(true)
       wheel.clear()
@@ -413,6 +417,7 @@ export function hands(app: App, menu: Panel) {
       wheel.clear()
       stop()
       if (app.ship) app.ship.prefersChase = false
+      if (app.encounter) app.encounter.local.craft = undefined
       deck.reset()
       if (throwing.source) throwing.end(throwing.source, false)
       if (app.aiming) void app.aim(null)
@@ -457,6 +462,31 @@ export function hands(app: App, menu: Panel) {
     else rig.turn(moved.x * TURN, -moved.y * TURN)
   }
 
+  /** Asteria on a visit to an encounter, seen from behind. */
+  const survey = () => app.encounter?.local.craft
+
+  function rest() {
+    const craft = survey()
+    if (!craft) return
+    craft.course = undefined
+    craft.pitch = craft.yaw = 0
+  }
+
+  /** Take the helm of a survey in the view chosen last, and remember another one. */
+  function takeHelm() {
+    const visit = app.encounter, { settings } = flightControls()
+    if (visit?.local.helm) {
+      if (visit.local.craft === undefined) visit.seat(settings.chase)
+      else if (!!visit.local.craft !== settings.chase) flightControls().adjust({ chase: !!visit.local.craft })
+    }
+    if (flown === survey()) return
+    flown = survey()
+    // Grips and triggers that are still down mean something else in the other view.
+    resetPull()
+    rig.roam?.stop()
+    for (const { source } of headset.hands) menuTriggers.add(source)
+  }
+
   /** Fly the ship from behind to where a hand points, as long as it holds the trigger or a pinch. */
   function point(ship: Ship, hand: Hand, power: number) {
     pilotHand = hand
@@ -491,9 +521,10 @@ export function hands(app: App, menu: Panel) {
     const steering = steerWheel()
     pilotHand = undefined
     if (ship) ship.course = undefined
-    const pointing = !!ship?.chase && !menu.open && !ship.paused && !ship.inspecting && !ship.docking?.manual && !ship.secured
+    const craft = survey()
+    const pointing = !!craft && !menu.open || !!ship?.chase && !menu.open && !ship.paused && !ship.inspecting && !ship.docking?.manual && !ship.secured
     let guide = pointing ? pinching(dt) : undefined, power = 1
-    if (!ship && hands.length && hands.every((h) => h.source.hand)) menu.show(true) // they have no button to bring it back with
+    if (!ship && !craft && hands.length && hands.every((h) => h.source.hand)) menu.show(true) // they have no button to bring it back with
     // the first two axes are for touchpads, which these controllers do not have
     for (const source of xr.getSession()!.inputSources) {
       const { gamepad, handedness, hand } = source
@@ -539,6 +570,20 @@ export function hands(app: App, menu: Panel) {
           else lift += (right ? 1 : -1) * trigger
         }
         if (right && weapons && !menu.open && gamepad.buttons[4]?.pressed) lift += 1
+      } else if (craft) {
+        const trigger = stick(gamepad.buttons[0]?.value ?? 0)
+        if (!trigger) menuTriggers.delete(source)
+        else if (!pointing || !headset.visible) menuTriggers.add(source)
+        else if (!menuTriggers.has(source) && (!guide || trigger > power)) { guide = tracked; power = trigger }
+        const right = handedness === 'right'
+        if (right) boost = !!gamepad.buttons[1]?.pressed
+        if (right !== flightControls().settings.swapSticks) {
+          yaw = -stick(gamepad.axes[2] ?? 0)
+          pitch = -stick(gamepad.axes[3] ?? 0)
+        } else {
+          x = stick(gamepad.axes[2] ?? 0)
+          y = stick(gamepad.axes[3] ?? 0)
+        }
       } else if (handedness === 'right') {
         yaw = stick(gamepad.axes[2] ?? 0)
         pitch = -stick(gamepad.axes[3] ?? 0)
@@ -593,6 +638,9 @@ export function hands(app: App, menu: Panel) {
       else if (ship?.walker && ship.walker.magnification > 1) ship.walker.binoculars()
       else if (ship?.walker) ship.walk()
       else if (ship) { void app.pilot(); menu.show(true) }
+      else if (key === 'left 5' && app.encounter?.local.helm) {
+        app.encounter.seat(!craft)
+      }
       else if (app.encounter || app.roaming && app.guided) {
         if (app.roaming) void app.toggleRoam()
         else app.leaveEncounter()
@@ -690,6 +738,19 @@ export function hands(app: App, menu: Panel) {
       return
     }
     if (throwing.source || !headset.visible) return
+    if (craft !== survey()) return // they have just left it
+    if (craft && rig.roam) {
+      const { settings } = flightControls(), { input } = rig.roam
+      craft.sensitivity = settings.sensitivity
+      craft.pitch = gentle(settings.inverted ? -pitch : pitch) * 1.15 * craft.sensitivity
+      craft.yaw = gentle(yaw) * 1.15 * craft.sensitivity
+      craft.course = guide?.ahead.clone().applyQuaternion(craft.tail.attitude)
+      pilotHand = guide
+      if (craft.course) input.copy(craft.course).multiplyScalar(power)
+      else input.set(x, 0, boost && !x && !y ? -1 : y).applyQuaternion(craft.hull)
+      rig.roam.boost = boost
+      return
+    }
     const turn = dt * Math.PI / 3
     if (rig.roam) {
       rig.roam.input.set(x, pitch, y)
@@ -710,7 +771,7 @@ export function hands(app: App, menu: Panel) {
       group.visible = dot.visible = false
       if (!hand || (app.ship?.walker?.magnification ?? 1) > 1) return void (ray.on = null)
       const casting = shot?.source === hand.source
-      const { target: on, range, spot } = casting || !app.ship && held.get(hand.source)?.pulling
+      const { target: on, range, spot } = casting || !app.ship && !survey() && held.get(hand.source)?.pulling
         ? { target: null, range: casting ? shot.range : REACH, spot: casting } : aim(hand)
       const side = toolHand(hand), tool = on && 'tool' in on
       const aiming = tool || side && app.ship?.interior?.tools.held
@@ -789,6 +850,7 @@ export function hands(app: App, menu: Panel) {
     wheel.clear()
     resetPull()
     rig.roam?.stop()
+    rest()
     const ship = app.ship
     if (ship) {
       ship.wristMenu = true
@@ -845,12 +907,13 @@ export function hands(app: App, menu: Panel) {
         deck.reset()
         resetPull()
       }
+      takeHelm()
       if (headset.aligning) return suspend()
       sticks(dt)
       trackRail()
       trackTools(dt)
       feedback(dt)
-      if (!throwing.source && !app.ship) pull(dt)
+      if (!throwing.source && !app.ship && !survey()) pull(dt)
     },
     show,
   }
@@ -868,4 +931,5 @@ function same(a: NonNullable<Target>, b: Target) {
 }
 
 const AHEAD = new Vector3(0, 0, -1), Q = new Quaternion(), V = new Vector3(), W = new Vector3(), T = new Vector3()
+const gentle = (axis: number) => axis * Math.sqrt(Math.abs(axis))
 const stick = (axis: number) => Math.sign(axis) * Math.max(0, (Math.abs(axis) - 0.15) / 0.85)
