@@ -45,7 +45,7 @@ You slow down near a world and speed up in open space. Use `−` and `+` to adju
 
 ### Discover
 
-Open **Discover** on screen or on your wrist. Browse 28 dated Moments, 31 editable scenarios and eight encounters. On screen, search by name, world or year and filter by topic. **Timeline** sorts dated events by their highlights. **Nearby** suggests visits connected to the selected world and its moons. **Surprise me** picks from the current list and takes you straight to the highlight of a dated event.
+Open **Discover** on screen or on your wrist. Browse 28 dated Moments, 31 editable scenarios and nine encounters. On screen, search by name, world or year and filter by topic. **Timeline** sorts dated events by their highlights. **Nearby** suggests visits connected to the selected world and its moons. **Surprise me** picks from the current list and takes you straight to the highlight of a dated event.
 
 Use **Free flight** to look around and **F** to return on desktop. In a headset use **Discover → Leave free flight** or B/Y. **Take the helm** gives the ship its own clock. Leave the ship to return to the view and time you left behind. The headset has a magnified view for the three telescope Moments, including **Pale Blue Dot**.
 
@@ -87,6 +87,8 @@ The story starts over Earth’s night in 2027, at six months per second. Cities 
 
 Fly to Mercury and break it up with the lance or Nightforge, and the builders no longer need to dig. The swarm then grows half as fast again. The change stays when you leave the ship, and **Mend Mercury** undoes it.
 
+Once the swarm is finished, **On to Type III** leads to [the galactic age](#encounters-beyond-the-solar-system).
+
 Throwing something in or changing a world ends the timeline and starts an ordinary experiment. See [what is modelled](docs/exploration.md#the-climb).
 
 ### Close encounters between planets
@@ -99,7 +101,7 @@ Open **Discover → Scenarios**. Use **Adjust setup** to change one parameter, t
 
 ### Encounters beyond the solar system
 
-Open **Discover → Encounters** on screen or on your wrist. Catch a pulsar beam, fly over an accretion disk, visit a nursery of young stars, watch a magnetar flare, follow a neutron star merger, skim an orphan world’s auroras, fly inside a planetary nebula or watch two galaxies collide. Try **In the disk** to ride with a galaxy as its neighbour passes.
+Open **Discover → Encounters** on screen or on your wrist. Catch a pulsar beam, fly over an accretion disk, visit a nursery of young stars, watch a magnetar flare, follow a neutron star merger, skim an orphan world’s auroras, fly inside a planetary nebula or watch two galaxies collide or see a whole galaxy settled star by star. Try **In the disk** to ride with a galaxy as its neighbour passes.
 
 Choose a viewpoint, pause at a landmark or drag the time bar. **Slower** and **Faster** change local playback from reverse through slow motion to double speed. **Return to solar system** restores the original view, experiment and clock. See [encounter models and limits](docs/exploration.md#encounter-models-and-limits) for what the simulations measure.
 
@@ -107,6 +109,7 @@ Pause to compare different models at the same instant.
 
 - In **The dark heart**, choose **Photon ring**. Switch from **Straight rays** to **Lensing only** to see light bend around the hole, then **Full relativity** to see the disk’s brightness and colour change.
 - In **The stellar nursery**, choose **After 2,500 years**. Compare the **Dense core** and **Diffuse core**, then advance to **Outflows**.
+- In **The galactic age**, choose **From home** or **Overview** and compare the three kinds of ships at the same point of their journey. The panel shows how many years each has taken. At a tenth of light speed a dark bubble crosses the galaxy in about 4 million years, Type III. Ships **Like today’s probes**, at the speed of Voyager 1, need about 630 million, and the turning galaxy winds their wave into a spiral. **Infrared** shows what the eye no longer sees.
 - In **The final dance**, choose **Remnant** and switch between the three mass pairs. Compare their ejecta at **Kilonova**. These are illustrative outcomes.
 
 **Take the helm** (`J`) opens Asteria’s survey bridge. These visits use free-flight controls and a local instrument strip. The regular mission, combat and fuel systems stay in the solar system. Drag to turn, fly with `W A S D`, move down and up with `Q E`, and hold Shift to boost. Use the pad on touch screens. In VR you fly from behind the ship as in the solar system: hold a trigger or a pinch and point, or use the thumbsticks. Press Y for the bridge, where the left stick flies and the right turns or changes altitude. **Exit ship** (`J`, or B in VR) restores the observation at the instant you boarded. **Free flight** (`F`) gives you an unobstructed view.

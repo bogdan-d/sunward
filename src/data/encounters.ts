@@ -1,4 +1,4 @@
-export type EncounterId = 'lighthouse' | 'heart' | 'nursery' | 'magnetar' | 'dance' | 'orphan' | 'dying' | 'collision'
+export type EncounterId = 'lighthouse' | 'heart' | 'nursery' | 'magnetar' | 'dance' | 'orphan' | 'dying' | 'collision' | 'galactic-age'
 type Position = [number, number, number]
 
 export interface Encounter {
@@ -13,6 +13,8 @@ export interface Encounter {
   cues?: [label: string, seconds: number, view?: number][]
   /** Switch the model at the same instant, leaving the observer and playback alone. */
   choices?: readonly string[]
+  /** Offer to show heat instead of light. */
+  infrared?: boolean
 }
 
 export const ENCOUNTERS: Encounter[] = [
@@ -64,5 +66,12 @@ export const ENCOUNTERS: Encounter[] = [
     description: 'Two spiral galaxies meet. Gravity stretches the disks into tidal tails before the pair settles into one galaxy.',
     views: [['Overview',[2,36,23],[1,0,0]], ['Edge on',[0,-7.7,15.2],'primary'], ['In the disk',[3.8,.8,.15],'primary','fixed'], ['Tidal tails',[17,67,40]], ['Nuclei',[4,21,14]]],
     cues: [['First pass',10.4,4], ['Longest tails',24,3], ['Second pass',38.2,4], ['Remnant',55,4]],
+  },
+  {
+    id: 'galactic-age', title: 'The galactic age', duration: 60, radius: 0, infrared: true,
+    description: 'An imagined civilisation spreads from the Sun and builds a swarm around star after star. Each goes dark to the eye but shines on in infrared. Fast ships cross the galaxy while it has barely turned. With slow ones the turning galaxy does half the work.',
+    choices: ['10% of light speed', '1% of light speed', 'Like today’s probes'],
+    views: [['Overview',[0,23,17]], ['From home',[11.6,2.2,3.1],[8.2,0,0],'fixed'], ['Edge on',[3,2.4,26]], ['The centre',[2.6,2,4.2],undefined,'fixed']],
+    cues: [['First ships',3,1], ['A dark bubble',11,0], ['Nearly all',46,0], ['Type III',56,0]],
   },
 ]

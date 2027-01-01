@@ -1,5 +1,6 @@
 import type { App, Viewpoint } from '../app.ts'
 import { body } from '../data/bodies.ts'
+import { ENCOUNTERS } from '../data/encounters.ts'
 import { MOMENTS, momentPeak } from '../data/moments.ts'
 import { TODAY, TYPE_ONE, TYPE_TWO, whenCovered } from '../sim/climb.ts'
 import { dateToUt, utToDate } from '../sim/clock.ts'
@@ -66,6 +67,7 @@ function build(app: App, adjust?: (preset: Scenario) => void, edit?: () => void)
     spec.choices?.forEach((text, i) => actions.push({
       text, on: encounter.choice === i, press: () => { encounter.choose(i); app.onChange() },
     }))
+    if (spec.infrared && !local.helm) actions.push({ text: 'Infrared', on: encounter.infrared, press: () => { encounter.infrared = !encounter.infrared; app.onChange() } })
     for (const [text, seconds, view] of spec.cues ?? []) {
       actions.push({ text, press: () => app.encounterView(view ?? encounter.view, seconds) })
     }
@@ -203,6 +205,7 @@ function build(app: App, adjust?: (preset: Scenario) => void, edit?: () => void)
     if (late) actions.push(choice('Daylight for Earth', 'window'), choice('Steer heat past Earth', 'steered'),
       { text: 'Infrared', on: app.infrared, press: () => { app.infrared = !app.infrared; app.onChange() } })
     actions.push(choice('Slower pace', 'patient'))
+    if (app.world.ut >= climb.when(TYPE_TWO)) actions.push({ text: 'On to Type III', press: () => void app.explore(ENCOUNTERS.find(e => e.id === 'galactic-age')!) })
     if (choices.cracked !== undefined) actions.push({ text: 'Mend Mercury', press: () => app.steerClimb({ cracked: undefined }) })
     const { ut } = app.world, share = climb.coverage(ut)
     if (app.infrared && late) description = 'Heat instead of light. ' + (share > .9 ? 'The Sun is hidden, but the swarm around it shines at 510 °C.' : share ? 'Every collector shines at 510 °C, though the Sun still outshines them all.' : 'So far only the Sun and its planets show.')

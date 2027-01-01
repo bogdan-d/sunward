@@ -122,3 +122,13 @@ Measured like Nightforge above. **Without** hides the swarm and the collectors i
 | Mercury, 2085 | 84 | 133,732 | 1.20 ms | 1.12 ms |
 | Infrared, 2086 | 124 | 132,948 | 1.25 ms | 1.24 ms |
 | Flying beside the ring, 2048 | 54 | 370,568 | 1.66 ms | 1.38 ms |
+
+The galactic age was measured in the same way against the galactic collision, which it resembles.
+
+| View, both eyes | Draws | Points | GPU |
+| --- | ---: | ---: | ---: |
+| Galactic collision, for comparison | 28 | 147,440 | 1.19 ms |
+| Overview | 28 | 147,360 | 1.29 ms |
+| From home | 28 | 147,360 | 1.31 ms |
+| The centre | 28 | 147,360 | 1.33 ms |
+| Infrared | 28 | 147,360 | 1.38 ms |

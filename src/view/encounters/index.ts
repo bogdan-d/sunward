@@ -10,6 +10,7 @@ import type { Landmark } from '../roam.ts'
 import type { Stage } from '../stage.ts'
 import { galaxyCore } from '../../sim/galaxy.ts'
 import { collision } from './galaxy.ts'
+import { galacticAge } from './settlement.ts'
 import { dying, nursery } from './nebula.ts'
 import { heart } from './dark.ts'
 import { dance, lighthouse, magnetar } from './neutron.ts'
@@ -22,6 +23,8 @@ export interface Model {
   choose?(index: number): void
   /** Compose with the user's orbit and return the distance to the nearest surface. */
   orbit?(view: number, seconds: number, pivot: Vector3, back: Vector3, width: number, headset: boolean): number
+  /** Where the thing in view is now, if it moves. Also what a ship turns to face. */
+  centre?(view: number, seconds: number, out: Vector3): void
   update(seconds: number, eye: Vector3, headset: boolean): void
   reading(seconds: number, eye: Vector3): string
   landmarks?: Landmark[]
@@ -35,6 +38,10 @@ export async function prepare(id: EncounterId): Promise<() => Model> {
     case 'collision': {
       const saved = await order({ kind: 'galaxy', count: QUEST ? 6144 : 16384, url: '' })
       return () => collision(saved)
+    }
+    case 'galactic-age': {
+      const data = await order({ kind: 'settlement', count: QUEST ? 6144 : 16384, url: '' })
+      return () => galacticAge(data)
     }
     case 'heart': {
       const rays = await order({ kind: 'rays', url: '' })
@@ -154,6 +161,7 @@ export class EncounterView {
   private cabin?: SurveyBridge
   view = 0
   choice = 0
+  infrared = false
   cut = true
 
   constructor(private readonly stage: Stage, readonly spec: SceneSpec, private readonly model: Model) {
@@ -192,7 +200,7 @@ export class EncounterView {
     const back = this.eye.fromArray(eye)
     if (pivot !== 'primary') back.sub(local.pivot)
     // Wide systems need more horizontal room, especially beside the guide on a tablet.
-    const span = this.spec.id === 'collision' ? 1.55 : this.spec.id === 'heart' ? 1.23 : 1
+    const span = this.spec.id === 'collision' || this.spec.id === 'galactic-age' ? 1.55 : this.spec.id === 'heart' ? 1.23 : 1
     const width = rig.camera.aspect - (innerWidth > 860 || innerHeight <= 520 ? 300 / innerHeight : 0)
     const fit = framing === 'fixed' ? 1 : headset.on ? .82 : Math.max(1, Math.min(5, span / Math.max(.25,width)))
     const reach = Math.max(local.near, back.length() * fit)
@@ -233,6 +241,7 @@ export class EncounterView {
   tick(dt: number) {
     this.clock.tick(dt)
     if (this.spec.views[this.view]![2] === 'primary') galaxyCore(this.clock.seconds, false, this.local.pivot)
+    this.model.centre?.(this.view, this.clock.seconds, this.local.pivot)
   }
 
   reading() { return this.model.reading(this.clock.seconds, this.eye) }

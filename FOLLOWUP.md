@@ -73,7 +73,7 @@ See [The Climb](README.md#the-climb).
 - [ ] On Quest 3, check that the closed swarm and a flight among the collectors or beside Earth’s ring hold 72 fps, and that the fast years are comfortable to watch.
 - [x] Show Type I on Earth from 2027, with spreading lights, an orbital ring to fly beside and lights on the Moon.
 - [x] Take Mercury apart as the swarm grows. Add an infrared view, a slower pace over centuries, and let the lance or Nightforge break Mercury up to speed things along.
-- [ ] Show Type III as a wave of dimming stars across the galaxy encounter.
+- [x] Show Type III as a wave of dimming stars that crosses a galaxy, with ships of three speeds.
 
 ## Physics and missions
 

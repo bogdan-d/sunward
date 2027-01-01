@@ -93,6 +93,7 @@ const encounters: Record<EncounterId, [theme: Theme, summary: string]> = {
   orphan: ['Deep space', 'Explore a rogue planet with no sun by the light of auroras and lava fields.'],
   dying: ['Deep space', 'Travel through the expanding shells of a planetary nebula to find the white dwarf inside.'],
   collision: ['Deep space', 'Watch gravity stretch two spiral galaxies into long tidal tails as they merge.'],
+  'galactic-age': ['Deep space', 'Follow settlers from star to star as a whole galaxy goes dark and climbs to Type III on the Kardashev scale.'],
 }
 
 function card(title: string) {

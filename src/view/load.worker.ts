@@ -3,9 +3,10 @@ import { shape, type Shape } from './shape.ts'
 import { tables, type Tables } from './tables.ts'
 import type { Fracture } from './shards.ts'
 import type { GalaxySamples } from '../sim/galaxy.ts'
+import type { Settlement } from '../sim/settlement.ts'
 
 /** Decode and shrink maps, build small worlds and make noise for the headset off the main thread. */
-export type Order = { url: string } & ({ kind: 'map'; widest: number } | { kind: 'shape' } | { kind: 'fieldSounds' } | { kind: 'noise' } | { kind: 'rays' } | { kind: 'galaxy'; count: number } | { kind: 'fracture'; cut: [detail: number, plates: number, chunks: number] })
+export type Order = { url: string } & ({ kind: 'map'; widest: number } | { kind: 'shape' } | { kind: 'fieldSounds' } | { kind: 'noise' } | { kind: 'rays' } | { kind: 'galaxy'; count: number } | { kind: 'settlement'; count: number } | { kind: 'fracture'; cut: [detail: number, plates: number, chunks: number] })
 
 export interface Goods {
   map: ImageBitmap
@@ -14,6 +15,7 @@ export interface Goods {
   noise: Tables
   rays: Uint16Array<ArrayBuffer>
   galaxy: GalaxySamples
+  settlement: Settlement
   fracture: Fracture
 }
 export type Delivery = { id: number; goods: Goods[keyof Goods] } | { id: number; error: string }
@@ -42,6 +44,10 @@ addEventListener('message', async ({ data }: MessageEvent<Order & { id: number }
       sample(60)
       return postMessage({ id, goods: { population, checkpoints } } satisfies Delivery,
         { transfer: [population.buffer, ...checkpoints.map(c => c.buffer)] })
+    }
+    if (data.kind === 'settlement') {
+      const goods = (await import('../sim/settlement.ts')).settle(data.count)
+      return postMessage({ id, goods } satisfies Delivery, { transfer: [goods.stars, goods.kinds, goods.seeds, goods.arrivals].map(a => a.buffer) })
     }
     if (data.kind === 'fracture') {
       const goods = (await import('./shards.ts')).fracture(...data.cut)

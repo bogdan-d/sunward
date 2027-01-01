@@ -842,7 +842,7 @@ export class App {
       ...this.savedView(), origin: this.origin?.view, originalShadow: this.originalShadow,
       climb: this.world.climb?.choices,
       comparison: this.history?.comparison, slow: this.slow, gear: this.clock.gear, ut: this.world.ut,
-      encounter: encounter && { view: encounter.view, seconds: encounter.clock.seconds, rate: encounter.clock.rate, helm: encounter.local.helm, choice: encounter.choice },
+      encounter: encounter && { view: encounter.view, seconds: encounter.clock.seconds, rate: encounter.clock.rate, helm: encounter.local.helm, choice: encounter.choice, infrared: encounter.infrared },
     }
   }
 
@@ -850,6 +850,7 @@ export class App {
     const { camera, viewpoint, encounter } = saved, { stage, world, clock } = this
     if (encounter && this.encounter) {
       this.encounter.choose(encounter.choice)
+      this.encounter.infrared = !!encounter.infrared && !!this.encounter.spec.infrared
       // Before core selection, the first nursery view was Clouds.
       const clouds = this.encounter.spec.id === 'nursery' && encounter.view === 0 && encounter.choice === undefined
       this.encounter.recall(clouds ? 3 : encounter.view, encounter.seconds, encounter.rate, camera, encounter.helm)
@@ -1381,7 +1382,7 @@ export class App {
   // --- every frame ---
 
   step(dt: number, beforeRender?: () => void) {
-    const { climb } = this.world, warm = this.infrared && !this.encounter && !this.ship && climb?.progress(this.world.ut) === 1
+    const { climb } = this.world, warm = this.encounter ? this.encounter.infrared && !this.encounter.local.helm : this.infrared && !this.ship && climb?.progress(this.world.ut) === 1
     infrared.value = MathUtils.damp(infrared.value, warm ? 1 : 0, 9, dt)
     if (infrared.value < 0.004) infrared.value = 0
     if (this.encounter) this.encounter.tick(dt)
