@@ -46,9 +46,8 @@ Keep subsystem damage and power management in custom battles with **Tactical** d
 
 ### Arcade flight challenges
 
-- [ ] Mark a lunar course along crater rims and valleys. Add optional timing, personal records, difficulty settings and instant restarts.
-- [ ] Add a moving asteroid slalom, a run through Saturn’s ring ice and a canyon course through Valles Marineris.
-- [ ] Build courses around gravity assists and let pilots race a ghost of their best flight.
+- [x] Mark courses over the lunar Apennines, through Noctis Labyrinthus and through Saturn’s ring ice, with timing, personal records, levels, instant restarts and a ghost of the best run. See [Races](README.md#races).
+- [ ] Add a moving asteroid slalom and courses around gravity assists.
 
 ### Atmospheric flight and weather
 

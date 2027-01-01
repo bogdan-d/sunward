@@ -314,8 +314,7 @@ export class Nightforge {
 
   /** One line for the windscreen and the cockpit display. */
   get status() {
-    const { shot, wound } = this, { defense } = this.ship
-    if (defense.status) return defense.status
+    const { shot, wound } = this
     if (wound && wound.heat >= 1) return wound.target.body.name + ' · Core meltdown · ' + Math.ceil(MELTDOWN - wound.collapse) + ' s'
     if (this.refused) return 'Ship lance · ' + this.refusal
     if (!shot) return wound ? wound.target.body.name + ' · Core cooling · ' + Math.round(wound.heat * 100) + '%' : ''

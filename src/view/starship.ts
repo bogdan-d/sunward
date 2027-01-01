@@ -16,6 +16,7 @@ import { CombatView } from './combat.ts'
 import { Chart, engineering } from './chart.ts'
 import { lightsAt, starColor } from './lighting.ts'
 import { bridge, cruiser, exhaust, kestrel, undercarriage } from './hull.ts'
+import { clock } from '../sim/race.ts'
 import { Reentry } from './reentry.ts'
 import { lifeboat, trafficModel } from './outpost.ts'
 import { freighter, type Freighter } from './freighter.ts'
@@ -85,15 +86,15 @@ function instruments(board: Board, ship: Ship, throttle: number) {
     ? ship.ground.height : ship.altitude))
   const pin = ship.waypoint
   const craft = ship.docking?.target ?? ship.contact
-  const gate = ship.wormhole
-  const range = gate?.active ? gate.progress > 0 ? Math.floor(gate.progress * 100) + '%'
+  const gate = ship.wormhole, race = ship.race && !ship.race.over && !ship.jumpTime ? ship.race : undefined
+  const range = race ? distance(ship.targetBearing(relative).length()) : gate?.active ? gate.progress > 0 ? Math.floor(gate.progress * 100) + '%'
     : distance(Math.max(0, relative.subVectors(position, gate.near.host.position).distanceTo(gate.near.offset) - gate.near.radius))
     : craft ? distance(craft.range(ship)) : pin && ground ? distance(pin.range(ground)) : distance(position.distanceTo(target.position))
-  const destination = gate?.active ? 'WORMHOLE   /   ' + gate.far.host.body.name.toUpperCase() : craft ? 'NAV   /   ' + craft.name.toUpperCase()
+  const destination = race ? 'GATE   /   ' + (race.next + 1) + ' OF ' + race.gates.length : gate?.active ? 'WORMHOLE   /   ' + gate.far.host.body.name.toUpperCase() : craft ? 'NAV   /   ' + craft.name.toUpperCase()
     : pin ? 'SITE   /   ' + (pin.hazard || pin.name || target.body.name).toUpperCase() : 'NAV   /   ' + target.body.name.toUpperCase()
   const alert = danger && danger.seconds < 120
   const drag = ship.systems.simulation && ship.systems.space.density > 0
-  const state = ship.planner ? 'SURVEY' : ship.paused ? 'PAUSED' : ship.systems.offline ? 'OFFLINE' : gate?.active ? 'TRANSIT' : ship.jumpTime ? 'JUMP' : ship.impact ? 'CONTACT'
+  const state = ship.planner ? 'SURVEY' : ship.paused ? 'PAUSED' : ship.systems.offline ? 'OFFLINE' : gate?.active ? 'TRANSIT' : ship.jumpTime ? 'JUMP' : ship.impact ? 'CONTACT' : race ? race.time < 0 ? 'READY' : clock(race.total)
     : ship.moored ? 'DOCKED' : ship.landed ? 'LANDED' : ship.burn ? ship.burn.delay ? 'ARMED' : 'BURN' : ship.docking ? ship.docking.phase.toUpperCase() : ship.autopilot ? ship.autopilot.phase.toUpperCase()
     : drive.active ? 'WARP' : ship.brake ? 'BRAKING' : ship.hovering ? 'HOVER'
     : ship.arcade.active ? ship.arcade.dodging ? 'DODGE' : ship.boost ? 'BOOST' : !v ? 'HOLDING' : ship.thrust.lengthSq() ? 'CRUISE' : 'SLOWING'
@@ -102,10 +103,10 @@ function instruments(board: Board, ship: Ship, throttle: number) {
   const warning = level || ship.brake || ship.paused
   const issue = ship.alert?.toUpperCase() ?? 'DRIVES OFFLINE'
   const blast = blastStatus(ship)
-  const power = Math.round(throttle * 16)
+  const power = Math.round((race ? race.tank : throttle) * 16)
   const departure = ship.missions.light.departure(ship)
   const message = gate?.active ? gate.status : ship.impact ? ship.rockets ? 'Reset flight in Lab' : 'Jump to recover' : ship.jumpTime ? target.body.gm ? 'Orbit insertion' : 'Rendezvous'
-    : ship.forge.status ? ship.forge.status
+    : ship.notice ? ship.notice
     : ship.systems.warning || ship.systems.offline ? ship.systems.status
     : departure ? departure
     : ship.missions.light.active && ship.contact === ship.missions.light.port && !ship.docking ? ship.missions.light.status
@@ -130,7 +131,7 @@ function instruments(board: Board, ship: Ship, throttle: number) {
     : ship.autopilot ? 'Auto · ' + ship.autopilot.command
     : drive.active ? drive.limitedBy ? 'Limited · ' + drive.limitedBy.body.name : 'Manual warp'
     : drive.droppedAt ? 'Warp cut · ' + drive.droppedAt.body.name : speed(Math.abs(closing)) + (closing < -0.0005 ? ' receding' : ' closing')
-  const engine = drive.active ? 'SET   ' + warpSpeed(drive.requested) : ship.manualArcade && !ship.autopilot && !ship.burn && !ship.docking
+  const engine = race ? 'BOOST' : drive.active ? 'SET   ' + warpSpeed(drive.requested) : ship.manualArcade && !ship.autopilot && !ship.burn && !ship.docking
     ? 'ARCADE    ' + ship.arcade.speed + '×' : (ship.acceleration / G).toFixed(1) + ' g' + (ship.rotationAssist ? '    AUTO ROT' : '    FREE ROT')
   const stop = ship.systems.offline ? 'Drives offline' : drive.active ? 'Impulse · ' + speed(v)
     : ship.ice?.tracking ? ship.ice.guidance(ship)

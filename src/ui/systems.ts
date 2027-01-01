@@ -5,6 +5,8 @@ import type { Interior } from '../sim/interior.ts'
 import { percent } from '../sim/systems.ts'
 import { lagoon, polar, tripBlock, type Trip } from '../sim/expeditions.ts'
 import { canFlyPass, type Pass } from '../sim/weather.ts'
+import { Race, raceBlock, type Track } from '../sim/race.ts'
+import { bestRun, keepRun, settings } from './race-records.ts'
 import { distance, duration } from './dom.ts'
 
 const number = new Intl.NumberFormat('en', { maximumSignificantDigits: 3 })
@@ -45,6 +47,26 @@ export async function flyPass(app: App, pass: Pass | Trip) {
     }
   } catch {
     if (app.ship === ship && ship.preparing === request) app.notice('Terrain unavailable. Try the flight again when connected.')
+  } finally {
+    if (ship.preparing === request) ship.preparing = undefined
+  }
+}
+
+/** Load the ground if the track has any, and go to the start line against the best run so far. */
+export async function startRace(app: App, track: Track) {
+  const { ship } = app, vessel = app.stage.vessel, { level } = settings
+  if (!ship || !vessel || ship.preparing || raceBlock(ship, track)) return
+  const request = ship.preparing = { route: track, controller: new AbortController() }
+  try {
+    const { world } = track, here = ship.race?.track === track ? ship.race.heights : ship.ground?.host.body.id === world ? ship.ground.heights : undefined
+    const heights = track.id === 'ice' ? undefined : here ?? await vessel.landscape.restoreMap(world, request.controller)
+    if (app.ship !== ship || ship.preparing !== request || raceBlock(ship, track)) return
+    ship.preparing = undefined
+    const race = new Race(track, level, heights, bestRun(track, level), ship.world.get(world))
+    race.onFinish = (run) => { if (run) keepRun(track, level, run) }
+    ship.enter(race)
+  } catch {
+    if (app.ship === ship && ship.preparing === request) app.notice('Terrain unavailable. Try again when connected.')
   } finally {
     if (ship.preparing === request) ship.preparing = undefined
   }

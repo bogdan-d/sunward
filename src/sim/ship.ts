@@ -11,6 +11,7 @@ import { Umbra } from './umbra.ts'
 import { Collectors } from './collectors.ts'
 import { Nightforge } from './nightforge.ts'
 import { Defense, ROCK, Threat, Vantage } from './defense.ts'
+import { daylight, Grid, type Race } from './race.ts'
 import { keepOffRing, LiftRide, RING, RingPort, ringPorts } from './orbital-ring.ts'
 import { Sandbox } from './sandbox.ts'
 import { LostExpedition } from './rift.ts'
@@ -156,7 +157,7 @@ export class Ship {
   lost = new LostExpedition()
   umbra = new Umbra()
   private pass?: { route: Pass | Trip; heights?: Heights }
-  preparing?: { route: Pass | Trip; controller: AbortController }
+  preparing?: { route: { title: string }; controller: AbortController }
   cancelPass() {
     this.preparing?.controller.abort()
     this.preparing = undefined
@@ -217,6 +218,7 @@ export class Ship {
     // The lance burns a world, whatever craft or landing site the pilot is tracking.
     const { shot } = this.forge
     if (shot?.source === 'Asteria') return out.subVectors(shot.target.position, this.position)
+    if (this.race && !this.race.over) return this.race.place(this, this.race.gates[this.race.next]!.at, out).sub(this.position)
     const craft = this.docking?.target ?? (this.defense.burning ? this.defense.body : this.contact)
     if (craft) return out.subVectors(craft.position, this.position)
     if (this.defense.aims(this)) return out.subVectors(this.defense.body!.position, this.position)
@@ -315,6 +317,20 @@ export class Ship {
   forge = new Nightforge(this)
   collectors = new Collectors()
   defense = new Defense()
+  race?: Race
+  /** What the pilot has to know now, above all else that is going on. */
+  get notice() { return this.race?.status || this.defense.status || this.forge.status }
+  /** Go to the start line. Right away if the pilot only wants another try. */
+  enter(race: Race) {
+    const again = this.race?.track === race.track && !this.jumpTime
+    this.target = this.world.get(race.track.world)
+    const date = again ? undefined : daylight(this.world, race.track)
+    race.outside = this.external
+    this.jump(new Grid(race, this.target), date)
+    if (!this.jumpTime) return
+    this.race = race
+    if (again) { this.emerge(); this.finishJump() }
+  }
   /** down or up along a lift of the ring around Earth */
   ride?: LiftRide
   rideLift() {
@@ -327,7 +343,8 @@ export class Ship {
   }
   /** Stay beside things that are not in orbit, instead of falling past them. */
   standBy(at?: Vessel) {
-    if (at instanceof RingPort) this.rendezvous(at)
+    if (at instanceof Grid) at.race.ready(this)
+    else if (at instanceof RingPort) this.rendezvous(at)
     else if (at instanceof Threat || at instanceof Vantage) {
       if (this.arcadeMode) this.arcade.hold()
       else if (at instanceof Threat) this.rendezvous(at)
@@ -1066,6 +1083,27 @@ export class Ship {
     else this.weapons.beginBattle(jump.weapon, jump.battle)
   }
 
+  /** The middle of a jump, when the ship is where it leads to. */
+  private emerge() {
+    const port = this.jumpPort
+    this.jumpPort = undefined
+    this.arrived = port
+    if (this.later !== undefined) this.leap(this.later)
+    this.later = undefined
+    if (port && !port.lost) {
+      if (this.impact || this.systems.lost) this.systems.restore()
+      port.place(this, port.standoff)
+      this.transfer(port.host)
+      if (port instanceof RingIce) {
+        this.ice = port
+        port.sweep(this, 0)
+      }
+    } else {
+      this.orbit()
+      this.wormhole?.place(this, false)
+    }
+  }
+
   get canJump() { return !this.rockets && !this.moored && !this.walker && !this.interior && !this.jumpTime && destination(this.target) }
 
   /** A jump changes orbit at the midpoint. It never gives the ship a superluminal velocity. */
@@ -1073,7 +1111,7 @@ export class Ship {
     if (!this.canJump || port?.lost) return
     this.lynx.depart()
     this.releaseHold()
-    this.pass = this.ride = undefined
+    this.pass = this.ride = this.race = undefined
     this.wormhole = undefined
     this.weapons.safe()
     if (port !== this.contact) this.contact = undefined
@@ -1123,7 +1161,7 @@ export class Ship {
     this.forge = new Nightforge(this)
     this.collectors = new Collectors()
     this.defense = new Defense()
-    this.ride = undefined
+    this.ride = this.race = undefined
     this.missions = new Missions()
     this.moored = undefined
     this.planning = undefined
@@ -1465,25 +1503,7 @@ export class Ship {
     if (this.jumpTime) {
       if (this.wormhole?.active) return this.crossWormhole(this.wormhole, dt)
       const elapsed = this.jumpTime + dt
-      if (this.jumpTime < 1 && elapsed >= 1) {
-        const port = this.jumpPort
-        this.jumpPort = undefined
-        this.arrived = port
-        if (this.later !== undefined) this.leap(this.later)
-        this.later = undefined
-        if (port && !port.lost) {
-          if (this.impact || this.systems.lost) this.systems.restore()
-          port.place(this, port.standoff)
-          this.transfer(port.host)
-          if (port instanceof RingIce) {
-            this.ice = port
-            port.sweep(this, 0)
-          }
-        } else {
-          this.orbit()
-          this.wormhole?.place(this, false)
-        }
-      }
+      if (this.jumpTime < 1 && elapsed >= 1) this.emerge()
       if (elapsed >= 2) this.finishJump()
       else this.jumpTime = elapsed
       return
@@ -1691,6 +1711,7 @@ export class Ship {
     this.missions.signal.step(this, dt)
     this.visitor.step(this, dt)
     this.defense.step(this, dt)
+    this.race?.step(this, dt, strike > 0)
     this.missions.lock(this, dt)
     // Both endpoints of a radio bearing must refer to the same instant, including Arcade drift.
     this.events.step(seconds, dt)

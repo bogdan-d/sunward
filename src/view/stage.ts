@@ -22,6 +22,7 @@ import { Headset } from './headset.ts'
 import type { EncounterView } from './encounters/index.ts'
 import type { ForgeView } from './nightforge.ts'
 import type { DefenseView } from './defense.ts'
+import type { RaceView } from './race.ts'
 import type { SwarmView } from './swarm.ts'
 import type { OrbitalRing } from './orbital-ring.ts'
 import type { Starship } from './starship.ts'
@@ -160,6 +161,8 @@ export class Stage {
   private forge?: ForgeView
   private threat?: DefenseView
   private tracking = false
+  private track?: RaceView
+  private marking = false
   private fitting = false
   private collectors?: SwarmView
   private building = false
@@ -774,6 +777,7 @@ export class Stage {
     this.collision.update(this, world, this.scene)
     this.updateForge(dt)
     this.updateThreat(dt)
+    this.updateRace(dt)
     this.updateSwarm(dt)
     const earth = this.planets.get('earth')!
     earth.city = this.planets.get('moon')!.city = world.climb?.progress(world.ut) ?? 0
@@ -1024,6 +1028,27 @@ export class Stage {
     }).catch(() => { this.tracking = false })
   }
 
+  /** The gates of a race. */
+  private updateRace(dt: number) {
+    const race = this.rig.ship?.race
+    if (!race || this.rig.ship!.jumpTime) {
+      this.track?.hide()
+      if (!race) return
+    } else if (this.track) return this.track.update(this, race, dt)
+    if (this.marking) return
+    this.marking = true
+    void import('./race.ts').then(async ({ RaceView }) => {
+      const view = new RaceView()
+      this.blending(view.group, this.headset.on)
+      this.headset.pace.excuse(4)
+      await this.prepareModel(view.group)
+      this.track = view
+      view.hide()
+      this.blending(view.group, this.headset.on) // the headset may have gone on in the meantime
+      this.scene.add(view.group)
+    }).catch(() => { this.marking = false })
+  }
+
   /** The swarm around the Sun, on its way as soon as the timeline is opened. */
   private updateSwarm(dt: number) {
     if (!this.world.climb) {
@@ -1050,7 +1075,7 @@ export class Stage {
   /** Whether anything that belongs to the scene is still being loaded or built. */
   get loading() {
     if (this.encounter) return false
-    return !!this.world.climb && !this.collectors || !!this.rig.ship?.forge.station && !this.forge || !!this.rig.ship?.defense.active && !this.threat
+    return !!this.world.climb && !this.collectors || !!this.rig.ship?.forge.station && !this.forge || !!this.rig.ship?.defense.active && !this.threat || !!this.rig.ship?.race && !this.track
       || [...this.planets.values()].some((view) => view.isDetailed && view.isLoading)
   }
 

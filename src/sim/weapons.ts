@@ -269,7 +269,7 @@ export class Weapons {
 
   get status() {
     if (!this.selected) return 'Safe'
-    if (this.selected === LANCE) return this.ship.forge.status || this.ship.forge.readiness
+    if (this.selected === LANCE) return this.ship.notice || this.ship.forge.readiness
     if (this.result || this.countdown) return 'Standby'
     if (this.survival?.recovery) return 'Recovery'
     if (this.blockedBy) return 'Hold fire'

@@ -153,6 +153,10 @@ A fictional timeline in [climb.ts](../src/sim/climb.ts). Every figure follows fr
 - **Breakup.** 40 pieces hold 80% of the mass and leave at up to a few metres per second, the lighter ones faster. Their sizes and speeds are made up. Pieces under 60 m burst in the air.
 - **Impact.** The crater and the reach of the blast follow [Collins, Melosh and Marcus (2005)](https://doi.org/10.1111/j.1945-5100.2005.tb00157.x). The cloud is an illustration, and nothing changes on Earth afterwards.
 
+### Races
+
+The tracks in [race.ts](../src/sim/race.ts) lie on the measured terrain that the ship also lands on. Its points are 3.8 km apart on the Moon and 7.4 km on Mars, with invented detail in between, so real cliffs look like slopes. A search picked gates with as much climbing and diving as a pilot can follow. The ice of the third track is the same patch as in the [ring passage](../README.md#saturn-and-titan). Speeds are made up.
+
 ### Timing and reconstruction limits
 
 - **Telescope.** The headset uses a fixed magnified field, with live directions and relative angular sizes for Venus, Jupiter and Saturn. Unresolved points, reflections in the optics, field stars and details in Saturn’s rings are illustrative. Voyager 1 looks back at [the exposure time](https://www.jpl.nasa.gov/images/pia23645-pale-blue-dot-revisited/). The transit and conjunction buttons use the closest separation in Sunward’s simultaneous geometric positions. Light time and orbital approximations account for differences of about six minutes from the [NASA transit table](https://eclipse.gsfc.nasa.gov/OH/transit12.html) and [JPL’s conjunction example, pp. 34–35](https://naif.jpl.nasa.gov/naif/wgc_easy_usage_example.pdf#page=34).

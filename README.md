@@ -465,6 +465,18 @@ Jump to Anvil and choose how to stop it:
 
 **Skip to the encounter** jumps to the day itself. A miss carries you past Earth beside the rock, and a strike is shown from above the place it hits. **Watch it untouched** shows the same day without your work. The mission needs every world in its true place, so reset the flight first if you changed any. See [how the paths are computed](docs/exploration.md#planetary-defense).
 
+### Races
+
+At Asteria’s helm, open **Ops → Missions → Races** and choose a track. You need **Arcade flight**, with simulation and fuel limits off.
+
+- **Hadley run** crosses the lunar Apennines, whose peaks rise four kilometres, and ends at the landing site of Apollo 15.
+- **Labyrinth of Night** dives into the canyons of Noctis Labyrinthus on Mars and climbs out of them again.
+- **Ring ice** is a loop through the drifting ice of Saturn’s A ring. Hitting a block costs you your speed.
+
+Fly through every gate. The bright one is next, and the last one is gold. A gate you miss adds five seconds. Speed no longer depends on your distance to the ground, but scraping along it slows you down. Boost drains in three seconds, and a clean gate gives back almost a third of it. The bar on the dashboard shows what is left.
+
+Your best run on each track returns as a ghost, and the time at every gate is compared with it. Press `R` or choose **Restart** to try again at once. **Level** changes the speed and the size of the gates, and each level keeps its own best time in this browser. The flight moves on to a date when the Sun stands well over the track.
+
 ### Saturn and Titan
 
 Take the helm (`J`) and open **Ops → Science → Saturn & Titan** on screen or on your wrist.

@@ -12,6 +12,7 @@ import { blastForecast } from '../sim/hazards.ts'
 import { EXPEDITIONS, FIELD_RADIUS, RESCUES } from '../sim/missions.ts'
 import { LiftRide } from '../sim/orbital-ring.ts'
 import { LIGHT_SPEED } from '../sim/relativity.ts'
+import { clock, PENALTY, raceBlock, type Track, TRACKS } from '../sim/race.ts'
 import { CAPACITY, SECTORS } from '../sim/shields.ts'
 import type { Ship } from '../sim/ship.ts'
 import type { Scan } from '../sim/survey.ts'
@@ -22,6 +23,8 @@ import { Journal } from './journal.ts'
 import { BattleSetup } from './battle-setup.ts'
 import { debrief } from './debrief.ts'
 import { records } from './survival-records.ts'
+import { bestRun, nextLevel, settings as race_ } from './race-records.ts'
+import { startRace } from './systems.ts'
 import { day, distance, h, mark, number } from './dom.ts'
 import { arrival, flyPass, systemHint } from './systems.ts'
 import { recoilReport } from './stellar.ts'
@@ -431,6 +434,7 @@ export class Operations {
   private expedition?: 'visitor' | 'ice' | 'lost' | 'dark' | 'echoes' | 'defense'
   private repair = false
   private forge = false
+  private races = false
   private study?: Study
   private readonly setup = new BattleSetup()
 
@@ -445,6 +449,7 @@ export class Operations {
       this.sciencePage = undefined
       this.repair = false
       this.forge = false
+      this.races = false
       this.setup.open = false
     } }))
     const content = this.page === 'Events' ? this.events(ship) : this.page === 'Signal' ? this.adventure(ship) : this.page === 'Science' ? this.science(ship) : this.page === 'Missions' ? this.missions(ship)
@@ -628,6 +633,38 @@ export class Operations {
       () => { this.page = 'Science'; this.monitor = true })
   }
 
+  private racing(ship: Ship): Page {
+    const { race } = ship, entries: Control[] = [], actions: Control[] = []
+    // Stay with the races once one is over.
+    if (race) this.races = true
+    const back = { text: 'Back to missions', press: () => { this.races = false; ship.race = undefined } }
+    const level = { text: 'Level · ' + race_.level, press: nextLevel }
+    const again = (track: Track) => () => void startRace(this.app, track)
+    if (race) {
+      const { track } = race, block = raceBlock(ship, track), best = bestRun(track, race.level)
+      if (!block && !ship.jumpTime) entries.push({ text: 'Restart', dismiss: true, press: again(track) })
+      if (race.over) {
+        entries.push({ ...level })
+        actions.push({ text: 'Other tracks', press: () => { ship.race = undefined; this.races = true } })
+      }
+      actions.push(race.over ? back : { text: 'Leave race', press: () => { ship.race = undefined; this.races = true } })
+      const gap = race.gap
+      return { title: track.title + ' · ' + race.level, labels: ['Race', 'Track'], entries, actions,
+        readout: block && !ship.jumpTime ? block : race.status.replace(track.title + ' · ', ''),
+        stats: [['Time', clock(race.total)], ['Best', best ? clock(best.time) : '—'], ['Missed', race.missed.size + ' · +' + race.penalty + ' s'], ['Gap', gap === undefined ? '—' : (gap < 0 ? '−' : '+') + Math.abs(gap).toFixed(1) + ' s']],
+        tip: race.over ? race.record ? 'This run is your ghost from now on.' : 'The ghost keeps the better run.'
+          : 'Fly through every gate. A gate you miss costs ' + PENALTY + ' seconds. Boost drains, and clean gates fill it up again.' }
+    }
+    for (const track of TRACKS) {
+      const best = bestRun(track, race_.level)
+      if (!raceBlock(ship, track)) entries.push({ text: track.title + ' · ' + (best ? clock(best.time) : 'No time yet'), dismiss: true, press: again(track) })
+    }
+    actions.push(level, back)
+    const block = TRACKS.map((track) => raceBlock(ship, track)).find((text) => text)
+    return { title: 'Races', labels: ['Tracks', 'Settings'], entries, actions, readout: entries.length ? 'Three tracks · ' + race_.level : 'Not now',
+      tip: ship.preparing ? 'Surveying the track…' : !entries.length && block ? block : 'Over the mountains of the Moon, in and out of the canyons of Mars and through the ice of Saturn’s rings, against the ghost of your best run.' }
+  }
+
   private missions(ship: Ship): Page {
     const { missions } = ship, { active, stage, completed } = missions
     const actions: Control[] = [], entries: Control[] = []
@@ -644,6 +681,7 @@ export class Operations {
       return { title: ship.name + ' · ' + maintenance.status, readout, tip: systemHint(ship),
         entries, actions, labels: ['Maintenance', 'Next step'] }
     }
+    if (this.races || ship.race) return this.racing(ship)
     if (maintenance.fault) entries.push({ text: 'Repair · ' + maintenance.status, press: () => this.repair = true })
     if (!ship.mothership && ship.shuttle.maintenance.fault) {
       entries.push({ text: 'Kestrel · ' + ship.shuttle.maintenance.status, press: () => this.page = 'Traffic' })
@@ -663,6 +701,7 @@ export class Operations {
           this.evidence = missions.story.complete
         } })
       }
+      entries.push({ text: 'Races', press: () => this.races = true })
       return { title: missions.receipt || 'Flight assignments', readout: completed.size + Number(missions.story.complete) + ' of ' + (EXPEDITIONS.length + RESCUES.length + 1) + ' completed',
         tip: ship.jumpTime ? 'Arriving…' : 'Expeditions need a scan and a surface beacon. Choosing an SOS starts a three-hour rescue window in flight time.',
         entries, actions }

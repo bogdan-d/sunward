@@ -2,6 +2,7 @@ import { Quaternion, Vector3 } from 'three'
 import type { App } from '../app.ts'
 import type { BodyId } from '../data/bodies.ts'
 import { WEAPONS } from '../sim/weapons.ts'
+import { startRace } from './systems.ts'
 import { DRAG } from '../view/camera.ts'
 import type { Drawn } from '../view/stage.ts'
 
@@ -460,6 +461,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
       else if (key === 'm') ship.chart = !ship.chart
       else if (key === 'c') ship.centerView()
       else if (key === 'n') ship.instruments = !ship.instruments
+      else if (key === 'r' && ship.race && !ship.jumpTime) void startRace(app, ship.race.track)
       else if (key === 'r' && ship.manualArcade) ship.levelFlight()
       else if (key === 'r') ship.rotationAssist = !ship.rotationAssist
       else if (key === 'i') ship.setAssist(ship.assist === 'damp' ? 'coast' : 'damp')

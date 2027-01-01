@@ -276,7 +276,7 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
   let guns: AudioBuffer | undefined, beam: ReturnType<typeof bed> | undefined
   let tactical: ReturnType<typeof speaker> | undefined, nextChirp = 0
   let listening: Ship | undefined
-  let rumble: ReturnType<typeof bed> | undefined, breakups = 0
+  let rumble: ReturnType<typeof bed> | undefined, breakups = 0, beats = -1
   let launches = 0, lasers = 0, hits = 0, explosions = 0, countdown = 0
   let hydro: ReturnType<typeof hydrophone> | undefined
   let wheels: ReturnType<typeof traction> | undefined
@@ -298,6 +298,22 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
   let gear: boolean | undefined, landed = false, lastClick = -1
   let actuator: AudioBufferSourceNode | undefined
   let atmosphere = false, warp = false, jumping = false, crossing = false, guiding = '', inOrbit = false, phase = '', alert: Announcement | null = null
+
+  /** Short bell tones, one after the other, for a race. */
+  function chime(tones: number[], seconds: number) {
+    tones.forEach((tone, i) => {
+      const source = ctx.createOscillator(), gain = ctx.createGain(), start = ctx.currentTime + .09 * i
+      source.type = 'triangle'
+      source.frequency.value = tone
+      gain.gain.setValueAtTime(0, start)
+      gain.gain.linearRampToValueAtTime(.16, start + .008)
+      gain.gain.exponentialRampToValueAtTime(.0005, start + seconds)
+      source.connect(gain).connect(main)
+      source.onended = () => { source.disconnect(); gain.disconnect() }
+      source.start(start)
+      source.stop(start + seconds + .02)
+    })
+  }
 
   function play(buffer: AudioBuffer, out: AudioNode, offset: number, seconds: number, level: number) {
     const source = ctx.createBufferSource(), gain = ctx.createGain()
@@ -611,6 +627,15 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
       rumble = undefined
     }
     breakups = blows
+    const { race } = ship, beat = race && race.time < 0 ? Math.ceil(-race.time) : race?.splits.length ? 10 + race.splits.length : race ? 0 : -1
+    if (race && ship === listening && beat !== beats) {
+      if (race.time < 0) { if (beat <= 3) chime([440], .18) }
+      else if (!beat) chime([880], .5)
+      else if (race.over) chime(race.record ? [523, 659, 784, 1047] : [523, 659, 784], .5)
+      else if (race.missed.has(race.next - 1)) chime([196, 185], .3)
+      else chime([659, 988], .22)
+    }
+    beats = beat
     listening = ship
     launches = w.launches
     lasers = w.slugs
