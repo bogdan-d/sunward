@@ -259,7 +259,9 @@ function frame(t: number, headset?: XRFrame) {
   }
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && !stage.headset.on) stage.vessel?.audio.silence(true)
+  if (!document.hidden || stage.headset.on) return
+  stage.vessel?.audio.silence(true)
+  app.score?.silence()
 })
 stage.renderer.setAnimationLoop(frame)
 

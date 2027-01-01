@@ -10,6 +10,7 @@ import { Voyage } from './voyage.ts'
 import { Umbra } from './umbra.ts'
 import { Collectors } from './collectors.ts'
 import { Nightforge } from './nightforge.ts'
+import { keepOffRing, LiftRide, RING, RingPort, ringPorts } from './orbital-ring.ts'
 import { Sandbox } from './sandbox.ts'
 import { LostExpedition } from './rift.ts'
 import { Titan } from './titan.ts'
@@ -311,6 +312,21 @@ export class Ship {
   echoes = new Echoes()
   forge = new Nightforge(this)
   collectors = new Collectors()
+  /** down or up along a lift of the ring around Earth */
+  ride?: LiftRide
+  rideLift() {
+    this.setAssist('coast')
+    this.ride = LiftRide.board(this)
+    if (!this.ride) return
+    this.arcade.hold()
+    // The best of it is the horizon.
+    this.levelFlight()
+  }
+  /** Nothing at a station of the ring is in orbit. Stay beside it instead of falling. */
+  private standBy() {
+    const port = this.traffic.find((craft) => craft instanceof RingPort && craft.range(this) < 1)
+    if (port) this.rendezvous(port)
+  }
   missions = new Missions()
   readonly carrier = new Systems()
   readonly shuttle = new Systems(12)
@@ -533,7 +549,7 @@ export class Ship {
     const home = [here, world.get('earth'), ...world.states].find(destination)
     if (!home) throw new Error('No world available for orbit')
     this.primary = this.destination = home
-    this.traffic = network(world)
+    this.traffic = [...network(world), ...ringPorts(world)]
     this.lab = new FlightLab(this, departure ?? { home: home.body.id, start: world.ut, frame: world.sandbox?.snapshot() })
     for (const s of world.states) this.previous.set(s, new Vector3())
     this.orbit()
@@ -763,6 +779,7 @@ export class Ship {
     // From behind the ship the view eases from the dock's horizon to that of the world below.
     if (this.chase) this.inspecting = false
     else this.centerView()
+    this.standBy()
   }
 
   steer(pitch: number, yaw: number, roll = 0) {
@@ -1023,6 +1040,7 @@ export class Ship {
       else this.setAssist('hold')
     }
     this.pass = undefined
+    this.standBy()
     const jump = this.trainingJump
     this.trainingJump = undefined
     if (!jump || jump === 'practice') return
@@ -1042,7 +1060,7 @@ export class Ship {
     if (!this.canJump || port?.lost) return
     this.lynx.depart()
     this.releaseHold()
-    this.pass = undefined
+    this.pass = this.ride = undefined
     this.wormhole = undefined
     this.weapons.safe()
     if (port !== this.contact) this.contact = undefined
@@ -1077,7 +1095,7 @@ export class Ship {
     this.scouting = new Scouting()
     this.voyage = new Voyage()
     this.lab.endPass()
-    this.traffic = network(this.world)
+    this.traffic = [...network(this.world), ...ringPorts(this.world)]
     this.survey.cancel()
     this.survey.log.clear()
     this.finds.clear()
@@ -1090,6 +1108,7 @@ export class Ship {
     this.echoes = new Echoes()
     this.forge = new Nightforge(this)
     this.collectors = new Collectors()
+    this.ride = undefined
     this.missions = new Missions()
     this.moored = undefined
     this.planning = undefined
@@ -1278,6 +1297,22 @@ export class Ship {
       }
       if (this.systems.simulation) this.systems.hull = 0
     }
+  }
+
+  /** The ring around Earth stops a hull that flies into it without the help of the arcade controls. */
+  private grazeRing() {
+    const { world } = this, earth = world.get('earth')
+    if (!world.climb || !earth.exists || this.secured) return 0
+    const at = relative.subVectors(this.position, earth.position)
+    if (Math.abs(at.length() - earth.body.radius - RING.altitude) > 60 || !keepOffRing(world, at)) return 0
+    this.position.addVectors(earth.position, at)
+    const held = world.motion('earth').add(delta.set(0, 2 * Math.PI / 86_164, 0).applyQuaternion(earth.spin).cross(at))
+    const speed = held.distanceTo(this.velocity)
+    this.velocity.copy(held)
+    // Lying on it does no harm.
+    if (speed < 0.02) return 0
+    this.lab.say('The ring around Earth is in the way')
+    return Math.min(1, speed / 3)
   }
 
   /** One shared drift, including while exploring a surface. Captures can shift the experiment origin. */
@@ -1515,6 +1550,7 @@ export class Ship {
     // Leave an untouched orbit or lab trajectory alone until the first manual translation.
     if (this.leavingIce && (!arcade || !(this.thrust.lengthSq() || this.boost))) this.leavingIce = false
     const moving = arcade && !this.leavingIce && (this.arcade.active || this.thrust.lengthSq() > 0 || this.brake || accelerating)
+    if (!moving) this.ride = undefined
     if (moving) {
       if (!this.arcade.active) {
         this.refresh = 0
@@ -1569,7 +1605,7 @@ export class Ship {
     }
     if (this.hovering) this.ground!.rotateWithGround(this.attitude)
     this.checkPath(seconds)
-    let strike = 0
+    let strike = moving ? 0 : this.collectors.strike(this) + this.grazeRing()
     if (this.field && !this.field.host.exists) {
       if (this.field.ambush) guns.safe()
       this.field = null

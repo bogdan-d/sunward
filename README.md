@@ -82,8 +82,13 @@ The story starts over Earth’s night in 2027, at six months per second. Cities 
 - **Daylight for Earth** keeps a gap in the swarm that follows Earth. Turn it off and Earth goes dark with the other planets.
 - **Steer heat past Earth** decides where the captured energy goes. All of it leaves the swarm again as infrared heat. Without steering, a dark Earth stays at about 34 °C and one that keeps its daylight heats to about 80 °C. With both the daylight and the heat gone, its oceans freeze within a few years.
 - **Slower pace** tells the same story over 300 years.
+- **Music** grows with the civilisation and falls dark with the Sun. It starts with the sound setting of the ship. Turn it off or on under **Choices**. Aboard your ship, **Bridge sound** turns it off together with everything else.
 
-**Take the helm** starts where you are looking. From the swarm you fly among the collectors, with mirrors 120 km apart below you and the Sun overhead. Fly along them, or through a gap to the dark side. From Earth you start beside the ring, 1,000 km up, once its first pieces are in place.
+The guide sorts its buttons into **Places**, **Dates** and **Choices**.
+
+**Take the helm** starts where you are looking. From the swarm you fly among the collectors, with mirrors 120 km apart below you and the Sun overhead. They are solid. Look for a dark gap in the honeycomb to slip through to the dark side. Without the arcade controls a collision throws you back and can damage the ship.
+
+From Earth you start beside the ring, 1,000 km up, once its first pieces are in place. It is solid too, and carries three stations, **Halo**, **Nimbus** and **Aureole**. Open **Ops → Traffic** to rendezvous and dock, then walk aboard as at [any station](#visiting-a-station). Within 400 km of a lift, **Ride a lift down** takes you along its cable to the ground in under a minute, and **Ride a lift up** back to the top of the ring. Touch the controls to take over on the way.
 
 Fly to Mercury and break it up with the lance or Nightforge, and the builders no longer need to dig. The swarm then grows half as fast again. The change stays when you leave the ship, and **Mend Mercury** undoes it.
 

@@ -20,6 +20,11 @@ export class Vessel {
   constructor(readonly name: string, public host: State, readonly port = 0.023, readonly portY = -0.00166,
     readonly clearance = 0.065) {}
 
+  /** Where to fly to on the way to it, if something stands in between. */
+  way(_ship: Ship, out: Vector3) { return out.copy(this.position) }
+  /** What pulls on it unopposed. */
+  fall(world: World, out: Vector3) { return gravityAt(world, this, out) }
+
   drift(world: World, seconds: number) {
     if (this.lost) return
     this.start.subVectors(this.position, this.host.position)
@@ -90,7 +95,7 @@ export class Docking {
     up.normalize()
     const r = goal.subVectors(target.position, host.position).length()
     const margin = Math.min(host.body.radius * 1.12 + 15, (r + host.body.radius) / 2)
-    const gap = offset.subVectors(target.position, ship.position).length()
+    const gap = target.way(ship, offset).sub(ship.position).length()
     const thrust = Math.min(0.25, ship.systems.thrust)
     const speed = Math.min(Math.sqrt(0.36 * thrust * gap), gap / Math.max(4, seconds * 2.5), 95)
     const radial = offset.normalize().dot(up)
@@ -112,7 +117,7 @@ export class Docking {
       this.phase = 'Intercept'
       point(ship, offset, dt)
       out.copy(target.velocity).sub(ship.velocity).addScaledVector(offset, speed)
-      gravityAt(ship.world, target, force)
+      target.fall(ship.world, force)
     }
     return out.addScaledVector(force.sub(gravity), seconds).clampLength(0, seconds * thrust)
   }
@@ -137,7 +142,7 @@ export class Docking {
       const stop = gap.z - (hold ? 12 : 0)
       if (axis.z < 0) axis.z = stop > 0 ? trim(axis.z, stop) : 0
       axis.applyQuaternion(target.attitude).multiplyScalar(0.001)
-      gravityAt(ship.world, target, force).sub(gravity)
+      target.fall(ship.world, force).sub(gravity)
       return out.copy(target.velocity).sub(ship.velocity).add(axis).addScaledVector(force, seconds)
     }
     const p = relative.subVectors(ship.position, target.position).applyQuaternion(rotation.copy(target.attitude).invert())
@@ -155,7 +160,7 @@ export class Docking {
       : align ? 'Aligning' : range > 0.012 ? 'Approach' : 'Final approach'
     const limit = Math.min(0.095, Math.sqrt(0.006 * range), range / Math.max(3, 2 * seconds))
     axis.copy(error).setLength(limit)
-    gravityAt(ship.world, target, force).sub(gravity)
+    target.fall(ship.world, force).sub(gravity)
     const braking = target.speed(ship) > 0.09 ? 0.25 : 0.012
     return out.copy(target.velocity).sub(ship.velocity).add(axis).addScaledVector(force, seconds).clampLength(0, seconds * braking)
   }

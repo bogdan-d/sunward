@@ -134,6 +134,11 @@ export function galacticAge(data: Settlement) {
       // Everyone knows the way by the time the galaxy is settled.
       home.strength.value = clamp(1 - elapsed(seconds) * 1.6, 0, 1) * (1 - .7 * infrared.value)
     },
+    standing(seconds: number) {
+      const { all } = share(ship, seconds)
+      const type = galacticType(all)
+      return { type, level: type - 2, dark: all }
+    },
     reading(seconds: number) {
       const { all } = share(ship, seconds), n = Math.floor(Math.log10(all * GALAXY)), type = Math.floor(galacticType(all) * 100 + 1e-6) / 100
       const watts = (all * GALAXY / 10 ** n).toFixed(1) + ' × 10' + String(n).replace(/\d/g, (d) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[+d]!) + ' W'

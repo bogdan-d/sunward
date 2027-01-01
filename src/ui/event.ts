@@ -28,14 +28,28 @@ function powers(x: number) {
 interface Action {
   text: string
   on?: boolean
+  /** opens a page of other buttons */
+  tab?: boolean
   press: () => void
 }
+
+/** The page of buttons that is open, for guides with more of them than anyone wants to see at once. */
+const open = new Map<string, string>()
+function pages(app: App, title: string, all: Record<string, Action[]>): Action[] {
+  const names = Object.keys(all), now = all[open.get(title) ?? ''] ? open.get(title)! : names[0]!
+  return [...names.map((name): Action => ({ text: name, on: name === now, tab: true, press: () => { open.set(title, name); app.onChange() } })), ...all[now]!]
+}
+/** What the view that is open is called. */
+const named = (views: Action[]) => views.find((view) => view.on)?.text ?? 'Arrival'
+const music = (app: App): Action[] => app.score ? [{ text: 'Music', on: app.score.on, press: () => { app.score!.toggle(); app.onChange() } }] : []
 
 export interface Guide {
   title: string
   date: string
   description: string
   reading: () => string
+  /** the view that is open, where the buttons for the views may not be on show */
+  view?: string
   actions: Action[]
 }
 
@@ -48,7 +62,7 @@ export function guide(app: App, adjust?: (preset: Scenario) => void, edit?: () =
   if (app.moment && !app.encounter && !app.world.climb) actions.push({ text: 'What if?', press: () => app.whatIf() })
   if (!app.encounter && (!app.gathering || app.trial)) actions.push({ text: app.roaming ? 'Leave free flight' : 'Free flight', press: () => void app.toggleRoam() })
   if (item) {
-    const view = app.encounter?.local.helm ? 'Survey' : app.roaming ? 'Free flight' : actions.find(a => a.on)?.text ?? 'Arrival'
+    const view = app.encounter?.local.helm ? 'Survey' : app.roaming ? 'Free flight' : event.view ?? actions.find(a => a.on)?.text ?? 'Arrival'
     if (!app.findingEvent || app.encounter) actions.push({
       text: 'Bookmark', press: () => void app.library.save(app.trial ? 'What if · ' + view : view),
     })
@@ -59,6 +73,7 @@ export function guide(app: App, adjust?: (preset: Scenario) => void, edit?: () =
 
 function build(app: App, adjust?: (preset: Scenario) => void, edit?: () => void): Guide | undefined {
   const encounter = app.encounter
+  let shown: string | undefined
   if (encounter) {
     const { spec, clock, local } = encounter
     const actions: Action[] = spec.views.map(([text], i) => ({
@@ -68,9 +83,12 @@ function build(app: App, adjust?: (preset: Scenario) => void, edit?: () => void)
       text, on: encounter.choice === i, press: () => { encounter.choose(i); app.onChange() },
     }))
     if (spec.infrared && !local.helm) actions.push({ text: 'Infrared', on: encounter.infrared, press: () => { encounter.infrared = !encounter.infrared; app.onChange() } })
-    for (const [text, seconds, view] of spec.cues ?? []) {
-      actions.push({ text, press: () => app.encounterView(view ?? encounter.view, seconds) })
-    }
+    const cues = (spec.cues ?? []).map(([text, seconds, view]): Action => ({ text, press: () => app.encounterView(view ?? encounter.view, seconds) }))
+    if (spec.id === 'galactic-age') {
+      shown = named(actions)
+      const places = actions.splice(0, spec.views.length), ships = actions.splice(0)
+      actions.push(...pages(app, spec.title, { Places: places, Moments: cues, Choices: [...ships, ...music(app)] }))
+    } else actions.push(...cues)
     actions.push({ text: spec.id === 'impact-replay' ? 'Play again' : 'Replay', press: () => { clock.seconds = clock.rate < 0 ? clock.duration : 0; clock.play() } })
     if (!local.helm) actions.push({ text: app.roaming ? 'Leave free flight' : 'Free flight', press: () => void app.toggleRoam() })
     // Only a headset has the ship to look at.
@@ -78,7 +96,7 @@ function build(app: App, adjust?: (preset: Scenario) => void, edit?: () => void)
     actions.push({ text: local.helm ? 'Exit ship' : 'Take the helm', press: () => void app.pilot() },
       { text: spec.id === 'impact-replay' ? 'Return to experiment' : 'Return to solar system', press: () => app.leaveEncounter() })
     return {
-      title: spec.title, description: spec.description, date: spec.id === 'impact-replay' ? 'Impact · Reconstruction' : 'Encounter · Illustration',
+      view: shown, title: spec.title, description: spec.description, date: spec.id === 'impact-replay' ? 'Impact · Reconstruction' : 'Encounter · Illustration',
       reading: () => encounter.reading(), actions,
     }
   }
@@ -197,16 +215,19 @@ function build(app: App, adjust?: (preset: Scenario) => void, edit?: () => void)
     const choice = (text: string, key: 'window' | 'steered' | 'patient'): Action => ({ text, on: choices[key], press: () => app.steerClimb({ [key]: !choices[key] }) })
     // Go to a date, and to the place where something is going on at that time.
     const stop = (text: string, stage: number, camera?: Viewpoint) => jump(text, climb.when(stage), true, camera)
-    actions.push(view('Earth by night', 'detail'), view('Earth by day', 'orbit'), view('The Moon', 'partner'), view('The swarm', 'arrival'))
-    if (late && !headset.on) actions.push(view('Sun from Earth', 'camera'))
+    const places = [view('Earth by night', 'detail'), view('Earth by day', 'orbit'), view('The Moon', 'partner'), view('The swarm', 'arrival')]
+    if (late && !headset.on) places.push(view('Sun from Earth', 'camera'))
     const sun = home ? 'arrival' : undefined
-    actions.push(stop('Today', TODAY, 'detail'), stop('Type I', TYPE_ONE, 'detail'), stop('First bands', dateToUt(Date.UTC(2062, 0, 1)), sun),
-      stop('1% captured', whenCovered(.01), sun), stop('Half captured', whenCovered(.5), sun), stop('Type II', TYPE_TWO, sun))
-    if (late) actions.push(choice('Daylight for Earth', 'window'), choice('Steer heat past Earth', 'steered'),
+    const dates = [stop('Today', TODAY, 'detail'), stop('Type I', TYPE_ONE, 'detail'), stop('First bands', dateToUt(Date.UTC(2062, 0, 1)), sun),
+      stop('1% captured', whenCovered(.01), sun), stop('Half captured', whenCovered(.5), sun), stop('Type II', TYPE_TWO, sun)]
+    const change: Action[] = []
+    if (late) change.push(choice('Daylight for Earth', 'window'), choice('Steer heat past Earth', 'steered'),
       { text: 'Infrared', on: app.infrared, press: () => { app.infrared = !app.infrared; app.onChange() } })
-    actions.push(choice('Slower pace', 'patient'))
-    if (app.world.ut >= climb.when(TYPE_TWO)) actions.push({ text: 'On to Type III', press: () => void app.explore(ENCOUNTERS.find(e => e.id === 'galactic-age')!) })
-    if (choices.cracked !== undefined) actions.push({ text: 'Mend Mercury', press: () => app.steerClimb({ cracked: undefined }) })
+    change.push(choice('Slower pace', 'patient'), ...music(app))
+    if (app.world.ut >= climb.when(TYPE_TWO)) places.push({ text: 'On to Type III', press: () => void app.explore(ENCOUNTERS.find(e => e.id === 'galactic-age')!) })
+    if (choices.cracked !== undefined) change.push({ text: 'Mend Mercury', press: () => app.steerClimb({ cracked: undefined }) })
+    shown = named(places)
+    actions.push(...pages(app, moment.title, { Places: places, Dates: dates, Choices: change }))
     const { ut } = app.world, share = climb.coverage(ut)
     if (app.infrared && late) description = 'Heat instead of light. ' + (share > .9 ? 'The Sun is hidden, but the swarm around it shines at 510 °C.' : share ? 'Every collector shines at 510 °C, though the Sun still outshines them all.' : 'So far only the Sun and its planets show.')
       + ' This is how astronomers look for such swarms around other stars.'
@@ -268,7 +289,7 @@ function build(app: App, adjust?: (preset: Scenario) => void, edit?: () => void)
   actions.push(fly)
   if (moment) actions.push({ text: 'Leave moment', press: () => app.dismiss() })
   return {
-    title: moment?.title ?? app.scenario!.preset.name,
+    view: shown, title: moment?.title ?? app.scenario!.preset.name,
     date: moment?.scene === 'climb' ? '2027–' + utToDate((climb?.when(TYPE_TWO) ?? TYPE_TWO) + .1).getUTCFullYear() + ' · Imagined future' : moment?.scene === 'impact' ? '16–22 July 1994 UTC' : moment ? eventDate.format(new Date(moment.peak ?? moment.when)) + ' UTC' : 'Experiment',
     description: description ?? (blackout ? 'Try 1 minute per second. Repeat with a different offset and compare runs at the same time.' : alignment.description),
     reading: () => {

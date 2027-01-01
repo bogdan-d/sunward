@@ -161,7 +161,7 @@ function lines() {
         at = mix(ground, top, power ? along * along : along);
         vec4 a4 = modelViewMatrix * vec4(ground, 1.), b4 = modelViewMatrix * vec4(top, 1.), p = modelViewMatrix * vec4(at, 1.);
         vec3 side = normalize(cross(b4.xyz - a4.xyz, p.xyz));
-        float thin = -p.z * ${HAIR * 1.3}, w = max(power ? mix(.0035, .0008, along) : .00006, thin);
+        float thin = -p.z * ${HAIR * 1.3}, w = max(power ? mix(.0035, .0008, along) : .000004, thin);
         p.xyz += side * w * across;
         // A beam is only ever a hint. Wide ones close to the eye would veil everything.
         strength = power ? step(kind.y, stations) * min(1., 5. * thin / w) : step(.001, lifts);

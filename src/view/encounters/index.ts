@@ -18,6 +18,9 @@ import { orphan } from './orphan.ts'
 
 export type SceneSpec = Omit<Encounter, 'id'> & { id: EncounterId | 'impact-replay' }
 
+/** Where a civilisation is on the Kardashev scale, how far through its story from 0 to 1, and how much light it has put out. */
+export interface Standing { type: number; level: number; dark: number }
+
 export interface Model {
   group: Group
   choose?(index: number): void
@@ -27,6 +30,8 @@ export interface Model {
   centre?(view: number, seconds: number, out: Vector3): void
   update(seconds: number, eye: Vector3, headset: boolean): void
   reading(seconds: number, eye: Vector3): string
+  /** The civilisation in view, for its music */
+  standing?(seconds: number): Standing
   landmarks?: Landmark[]
   dispose?(): void
 }
@@ -245,6 +250,7 @@ export class EncounterView {
   }
 
   reading() { return this.model.reading(this.clock.seconds, this.eye) }
+  get standing() { return this.model.standing?.(this.clock.seconds) }
 
   recall(view: number, seconds: number, rate: number, camera: ReturnType<Stage['rig']['bookmark']>, helm: boolean) {
     this.clock.seek(seconds)

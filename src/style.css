@@ -77,6 +77,8 @@ body:has(.label.guided):not([data-quiet])::after { opacity: 1; }
 .label.guided .actions button { padding: 6px 10px; margin: 0; text-decoration: none; border: 1px solid #a2dcf536; background: #05131bd9; border-radius: 6px; }
 .label.guided .actions button:is(:hover, [aria-pressed='true']) { color: #fff; background: #173c50; border-color: var(--tone); }
 .label.guided .actions button[aria-pressed='true'] { box-shadow: inset 0 -2px var(--tone); }
+.label.guided .actions .tab { flex: 1 1 28%; background: none; border-width: 0 0 1px; border-radius: 0; color: var(--soft); }
+.label.guided .actions .tab[aria-pressed='true'] { background: none; border-color: var(--tone); }
 .label.guided .line { color: var(--soft); }
 .label .line { font-size: 18px; line-height: 1.36; margin: 12px 0 18px; text-wrap: pretty; }
 .label dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 16px; margin-bottom: 18px; }

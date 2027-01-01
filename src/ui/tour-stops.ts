@@ -112,7 +112,7 @@ export function headsetTour(app: App, changed: () => void) {
       // The view of it is built in the meantime.
       await wait(() => (forge.wound?.heat ?? 0) > 0.7 && !stage.loading)
     } },
-    climb('Beside Earth’s ring', TYPE_ONE + 365, 'detail', true),
+    climb('Beside Earth’s ring', TYPE_ONE + 365 + 4 / 24, 'detail', true), // an hour when a station of the ring is on the night side
     climb('The swarm, half built', whenCovered(0.5), 'arrival'),
     climb('The finished swarm', TYPE_TWO + 365, 'arrival'),
     climb('Flying among the mirrors', TYPE_TWO + 365, 'arrival', true),

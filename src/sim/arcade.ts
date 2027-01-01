@@ -4,7 +4,7 @@ import type { State } from './world.ts'
 import type { Vessel } from './vessel.ts'
 import { LIGHT_SPEED } from './relativity.ts'
 import { airAltitude, densityAt, surfaceMotion } from './hazards.ts'
-import { ringGap } from './orbital-ring.ts'
+import { keepOffRing, RingPort, ringGap } from './orbital-ring.ts'
 import { cloudRadius, oblateClouds, stormAt, variableWeather } from './weather.ts'
 
 export type Bearing = 'target' | 'wormhole' | 'event' | 'signal'
@@ -13,6 +13,7 @@ const right = new Vector3(1, 0, 0), rotation = new Quaternion()
 const wish = new Vector3(), away = new Vector3(), axis = new Vector3()
 const level = new Quaternion(), basis = new Matrix4(), zero = new Vector3()
 const approachSpeed = .019
+const came = new Vector3()
 const pitchLimit = Math.PI / 2 - 0.0001
 
 /** Manual exploration drive. Like warp, travel is separate from the velocity handed back to orbital flight. */
@@ -33,6 +34,7 @@ export class ArcadeFlight {
   private readonly offset = new Vector3()
   private frame?: State | Vessel
   private rotating = false
+  private ring = Infinity
   private gustPhase = 0
 
   get load() {
@@ -170,8 +172,10 @@ export class ArcadeFlight {
     }
     // Drift with the collectors around the Sun, slowly enough to see them go by.
     // Slow down beside the ring around Earth, and turn with it.
-    const ring = ringGap(ship)
+    const ring = this.ring = ringGap(ship)
     gap = Math.min(gap, Math.max(1.5, ring))
+    // A station of the ring turns with Earth, and what hovers beside it has to do the same.
+    if (this.frame instanceof RingPort) this.frame = this.frame.host
     const swarm = ship.collectors.gap(ship)
     if (ship.collectors.anchor && swarm < anchorGap && 'body' in this.frame) this.frame = ship.collectors.anchor
     gap = Math.min(gap, swarm)
@@ -184,7 +188,7 @@ export class ArcadeFlight {
       }
     }
     this.rotating = ground?.host === this.frame && ground.height < (ground.host.body.id === 'earth' ? 200 : 50) ||
-      ring < 200 && 'body' in this.frame && this.frame.body.id === 'earth' ||
+      ring < 400 && 'body' in this.frame && this.frame.body.id === 'earth' ||
       this.frame === ship.host && oblateClouds(ship.host) && anchorGap < ship.host.body.radius * .3
     return Math.max(0, Math.min(gap, ship.field?.nearest ?? Infinity, ship.weapons.pace))
   }
@@ -193,7 +197,7 @@ export class ArcadeFlight {
   move(ship: Ship, dt: number, headset: boolean) {
     this.active = true
     this.gustPhase += dt * 1.7
-    const gap = this.clearance(ship)
+    const gap = this.clearance(ship), ring = this.ring
     wish.copy(ship.thrust).clampLength(0, 1)
     const boost = ship.boost && !ship.brake
     if (this.leg && (boost || ship.brake || wish.lengthSq() || !ship.ice?.tracking)) this.leg = undefined
@@ -256,7 +260,24 @@ export class ArcadeFlight {
       const descent = Math.max(0, gap - 0.01) * Math.min(1.5, 0.25 / dt)
       if (inward > descent) this.velocity.addScaledVector(outward, inward - descent)
     }
+    const start = came.copy(offset)
     offset.addScaledVector(this.velocity, dt)
+    if (frame === ship.collectors.anchor && ship.collectors.contain(ship, start, offset)) ship.collectors.warn(ship)
+    const earth = ship.world.get('earth')
+    if (ship.ride && earth.exists) {
+      if (boost || ship.brake || ship.thrust.lengthSq() || ship.ride.done) ship.ride = undefined
+      else {
+        this.frame = earth
+        this.rotating = true
+        offset.subVectors(ship.position, earth.position).applyQuaternion(rotation.copy(earth.spin).invert())
+        const { ground } = ship
+        ship.ride.move(earth.body.radius, offset, dt, ground?.host === earth ? Math.max(0, ground.radius(away.copy(offset).normalize()) - earth.body.radius) : 0)
+        this.velocity.setScalar(0)
+        return
+      }
+    }
+    if (ring < 2000 && keepOffRing(ship.world, offset.add(away.subVectors(frame.position, earth.position)))) this.velocity.setScalar(0)
+    if (ring < 2000) offset.sub(away.subVectors(frame.position, earth.position))
     if (this.rotating && 'body' in frame) {
       const ground = ship.ground
       offset.applyQuaternion(rotation.copy(frame.spin).invert())

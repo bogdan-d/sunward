@@ -405,6 +405,7 @@ export function hands(app: App, menu: Panel) {
       rest()
       stop()
       stage.vessel?.audio.silence(true)
+      app.score?.silence()
       wheel.clear()
       deck.reset()
       resetPull()

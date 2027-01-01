@@ -1,7 +1,7 @@
 import { BackSide, BoxGeometry, BufferGeometry, CircleGeometry, CylinderGeometry, Float32BufferAttribute, FrontSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, CustomBlending, SphereGeometry, Vector2, Vector3, Vector4, type ShaderMaterial } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { AXES, BANDS, FULL, POLES, RADIUS, WINDOW } from '../sim/climb.ts'
-import { CELL, REPEAT, ROW, type Collectors } from '../sim/collectors.ts'
+import { CELL, Collectors, REPEAT, ROW } from '../sim/collectors.ts'
 import { AU, SECONDS_PER_DAY, type World } from '../sim/world.ts'
 import { body } from '../data/bodies.ts'
 import { noiseGlsl } from './noise.ts'
@@ -406,7 +406,7 @@ export class SwarmView {
     // The honeycomb at the eye. The view from a headset or a chase camera leans out by far less than one cell.
     const x = eye.dot(east) / CELL + phase.x, y = eye.dot(north) / CELL + phase.y, height = eye.dot(out)
     u.uCells.value = RADIUS / CELL
-    u.uFill.value = field.material.uniforms.fill!.value = clamp(0.62 + 0.5 * share, 0, 0.985)
+    u.uFill.value = field.material.uniforms.fill!.value = Collectors.fill(share)
     u.uPhase.value.set(euclideanModulo(x, REPEAT), euclideanModulo(y, REPEAT * ROW))
     u.uEast.value.copy(east)
     u.uNorth.value.copy(north)

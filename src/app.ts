@@ -6,7 +6,7 @@ import { Library } from './discovery.ts'
 import { ease } from './ease.ts'
 import { Clock, dateToUt, EARLIEST, LATEST, utToDate } from './sim/clock.ts'
 import { AXES, Climb, POLES, RADIUS, TYPE_ONE, TYPE_TWO, type Choices } from './sim/climb.ts'
-import { RING } from './sim/orbital-ring.ts'
+import { RING, RingPort } from './sim/orbital-ring.ts'
 import { sampleAt } from './sim/history.ts'
 import { impactRecord, type ImpactRecord } from './sim/impact-record.ts'
 import { impactLaunch, type PlannedImpact, previousImpact } from './sim/impact-plan.ts'
@@ -25,6 +25,8 @@ import { AU, SECONDS_PER_DAY, World } from './sim/world.ts'
 import { calm, type Rig, type Shot } from './view/camera.ts'
 import type { HeadsetMode } from './view/headset.ts'
 import { infrared } from './view/infrared.ts'
+import type { Score } from './view/score.ts'
+import type { Standing } from './view/encounters/index.ts'
 import { Stage } from './view/stage.ts'
 import { EventViews } from './view/event-views.ts'
 import { shoemakerShot, TRAIN_EXTENT } from './view/shoemaker.ts'
@@ -79,6 +81,17 @@ export class App {
   get aiming() { return this.draft?.id ?? null }
   editing = false
   slow = false
+  /** Where the civilisation in view stands, for its music */
+  get standing(): Standing | undefined {
+    if (this.encounter) return this.encounter.standing
+    const { climb, ut } = this.world
+    if (!climb) return
+    const type = climb.kardashev(ut)
+    return { type, level: (type - 0.73) / 1.27, dark: climb.coverage(ut) }
+  }
+  /** plays along with it. Comes with the first civilisation there is. */
+  score?: Score
+  private composing = false
   /** show the heat of things instead of their light, while the timeline runs */
   infrared = false
   get history() { return this.world.sandbox?.recording ?? null }
@@ -365,21 +378,28 @@ export class App {
     return true
   }
 
-  /** Beside the ring around Earth, low over the night with the Sun about to rise. */
+  /** Beside the ring around Earth, low over the night with the Sun about to rise. A station is ahead if there is one in such a place. */
   private boardRing(ship: NonNullable<Rig['ship']>) {
     const { world } = this, earth = world.get('earth'), sun = earth.position.clone().negate().applyQuaternion(earth.spin.clone().invert())
-    const dawn = Math.atan2(-sun.z, sun.x) - 1.95
-    // Start where the ring is laid already, next to a lift.
-    const step = 2 * Math.PI / RING.lifts, turn = Math.round(dawn / step) * step + 0.01
+    const noon = Math.atan2(-sun.z, sun.x), lift = 2 * Math.PI / RING.lifts
+    // One to four hours before sunrise down on the ground.
+    const port = ship.traffic.find((craft) => craft instanceof RingPort && Math.abs(MathUtils.euclideanModulo(noon - craft.lift * lift, 2 * Math.PI) - 2.2) < 0.45)
+    // Start a few kilometres short of it, or of the nearest lift.
+    const turn = (port instanceof RingPort ? port.lift : Math.round((noon - 1.95) / lift)) * lift - 0.0016
     const out = new Vector3(Math.cos(turn), 0, -Math.sin(turn)), ahead = new Vector3(-Math.sin(turn), 0, -Math.cos(turn)), north = new Vector3(0, 1, 0)
     for (const v of [out, ahead, north]) v.applyQuaternion(earth.spin)
-    const at = earth.position.clone().addScaledVector(out, earth.body.radius + RING.altitude + 26).addScaledVector(north, 34)
+    const at = earth.position.clone().addScaledVector(out, earth.body.radius + RING.altitude + 13).addScaledVector(north, 15)
     // The ring turns once a day.
     const velocity = world.motion('earth').addScaledVector(ahead, 2 * Math.PI / 86164 * (earth.body.radius + RING.altitude))
     ship.arrive(earth, at, velocity, at.clone().add(ahead))
-    ship.attitude.setFromRotationMatrix(new Matrix4().lookAt(at, at.clone().addScaledVector(ahead, 10).addScaledVector(out, -2.2).addScaledVector(north, -1.6), out))
-    ship.arcade.hold()
-    ship.setAssist('hold') // for a pilot who flies without arcade controls
+    ship.attitude.setFromRotationMatrix(new Matrix4().lookAt(at, at.clone().addScaledVector(ahead, 10).addScaledVector(out, -1.7).addScaledVector(north, -2.6), out))
+    // Arriving has put new craft in place of the old ones.
+    const near = port && ship.traffic.find(({ name }) => name === port.name)
+    ship.track(near)
+    ship.arcade.enabled = this.stage.vessel!.inputs.settings.arcade
+    if (ship.arcadeMode) ship.arcade.hold()
+    else if (near) ship.rendezvous(near)
+    else ship.setAssist('hold')
   }
 
   private disembark() {
@@ -1394,6 +1414,19 @@ export class App {
     this.stage.update(dt)
     beforeRender?.()
     this.stage.render()
+    this.playAlong(dt)
+  }
+
+  private playAlong(dt: number) {
+    const { standing, score } = this, { headset } = this.stage, aboard = !!this.ship || !!this.encounter?.local.helm
+    // Aboard, one button turns off all there is to hear.
+    if (score) return score.update(this.ship && !this.stage.vessel?.audio.enabled ? undefined : standing, aboard, headset.on ? !headset.visible : document.hidden, dt)
+    if (!standing || this.composing) return
+    this.composing = true
+    void Promise.all([import('./view/score.ts'), import('./ui/flight-controls.ts')]).then(([{ Score }, { flightControls }]) => {
+      this.score = new Score(flightControls().settings.sound)
+      this.onChange()
+    }, () => { this.composing = false })
   }
 
   private stepSystem(dt: number) {

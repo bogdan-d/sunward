@@ -74,6 +74,8 @@ See [The Climb](README.md#the-climb).
 - [x] Show Type I on Earth from 2027, with spreading lights, an orbital ring to fly beside and lights on the Moon.
 - [x] Take Mercury apart as the swarm grows. Add an infrared view, a slower pace over centuries, and let the lance or Nightforge break Mercury up to speed things along.
 - [x] Show Type III as a wave of dimming stars that crosses a galaxy, with ships of three speeds.
+- [x] Make the mirrors and the ring solid, dock at the ring, ride its lifts, add music and sort the guide’s buttons.
+- [ ] Listen to the music of The Climb on speakers and in the headset, and check its volume against the ship’s sounds.
 
 ## Physics and missions
 

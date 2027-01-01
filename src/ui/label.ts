@@ -247,7 +247,7 @@ export function label(app: App, configure: (preset: Scenario) => void, change: (
       live.push({ row: readout, value: event.reading })
       element.replaceChildren(h('p', { class: 'date' }, event.date), h('h1', { class: 'event' }, event.title),
         readout, h('div', { class: 'actions' }, ...event.actions.map(a => h('button', {
-          on: { click: a.press }, attr: a.on == null ? {} : { 'aria-pressed': String(a.on) },
+          on: { click: a.press }, attr: a.on == null ? {} : { 'aria-pressed': String(a.on) }, class: a.tab ? 'tab' : '',
         }, a.text))), h('p', { class: 'line' }, event.description))
     } else if (app.moment) {
       const m = app.moment

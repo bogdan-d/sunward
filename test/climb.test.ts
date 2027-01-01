@@ -2,8 +2,8 @@ import { expect, test } from 'bun:test'
 import { Vector3 } from 'three'
 import { body } from '../src/data/bodies.ts'
 import { AXES, banded, bandsAt, Climb, COLLECTOR_KELVIN, coverage, FULL, kardashev, power, RADIUS, TODAY, TYPE_ONE, TYPE_TWO, whenCovered, WINDOW } from '../src/sim/climb.ts'
-import { CELL } from '../src/sim/collectors.ts'
-import { besideRing, RING } from '../src/sim/orbital-ring.ts'
+import { CELL, Collectors, DEEP, lot, ROW } from '../src/sim/collectors.ts'
+import { besideRing, PORTS, RING, RingPort } from '../src/sim/orbital-ring.ts'
 import { readFlight, resumeFlight, saveFlight } from '../src/sim/flight-save.ts'
 import { sourcesAt } from '../src/sim/light.ts'
 import { Sandbox } from '../src/sim/sandbox.ts'
@@ -109,13 +109,55 @@ test('a ship that stops among the collectors stays beside the same one as they c
   expect(Math.abs(ship.collectors.height(ship) - height)).toBeLessThan(1)
 })
 
-test('a pilot can fly through the mirrors in seconds, and is not held up where there are none', () => {
+/** Fly straight away from the Sun for some seconds, from a place over the honeycomb. */
+function outward(x: number, y: number, seconds = 12) {
+  const { world, ship } = aboard()
+  ship.step(1 / 72)
+  const { east, north } = ship.collectors
+  ship.position.addScaledVector(east, x * CELL).addScaledVector(north, y * CELL)
+  ship.step(1 / 72)
+  ship.attitude.setFromUnitVectors(new Vector3(0, 0, -1), ship.collectors.out.clone())
+  ship.thrust.set(0, 0, -1)
+  for (let i = 0; i < 72 * seconds; i++) ship.step(1 / 72)
+  return { world, ship, height: ship.collectors.height(ship) }
+}
+
+test('mirrors stop a ship, and it gets to the dark side through a gap', () => {
+  const held: boolean[] = []
+  for (let i = 0; i < 24; i++) {
+    const x = .37 * i, y = .61 * (i % 7), { ship, height } = outward(x, y, 8)
+    // Which cell that is over, as the shaders see it.
+    const [cx, cy] = over(ship), below = Math.floor(cy / ROW), mirror = [below, below + 1].some((row) => {
+      const odd = ((row % 2) + 2) % 2, column = 2 * Math.round(cx - odd / 2) + odd, u = Math.abs(cx - column / 2), v = Math.abs(cy - row * ROW)
+      return Math.max(u, .5 * u + ROW * v) < .476 && lot(column, row) < Collectors.fill(1)
+    })
+    held.push(mirror)
+    if (mirror) expect(height).toBeCloseTo(-DEEP, 1)
+    else expect(height).toBeGreaterThan(200)
+  }
+  expect(held.filter(Boolean).length).toBeWithin(12, 24)
+  // An empty cell, found the way the picture finds it.
+  let gap: [number, number] | undefined
   const { ship } = aboard()
   ship.step(1 / 72)
-  ship.attitude.setFromUnitVectors(new Vector3(0, 0, -1), new Vector3(1, 0, 0))
-  ship.thrust.set(0, 0, -1)
-  for (let i = 0; i < 72 * 6; i++) ship.step(1 / 72)
-  expect(ship.collectors.height(ship)).toBeGreaterThan(500)
+  const [px, py] = over(ship)
+  for (let r = 0; r < 30 && !gap; r++) for (let c = r % 2; c < 60 && !gap; c += 2) if (lot(c, r) >= Collectors.fill(1)) gap = [c / 2 - px, r * ROW - py]
+  expect(outward(...gap!).height).toBeGreaterThan(200)
+})
+
+test('a hull that coasts into a mirror is thrown back and damaged', () => {
+  const { ship } = aboard()
+  ship.step(1 / 72)
+  ship.setArcade(false)
+  ship.systems.mode(true)
+  ship.velocity.copy(ship.collectors.anchor!.velocity).addScaledVector(ship.collectors.out, 30)
+  const shield = ship.systems.shield
+  for (let i = 0; i < 72 * 30; i++) ship.step(1 / 72)
+  expect(ship.collectors.height(ship)).toBeLessThan(0)
+  expect(ship.systems.shield + ship.systems.hull).toBeLessThan(shield + 1)
+})
+
+test('nobody is held up where there are no mirrors', () => {
   // Over the pole of the first ring there is nothing yet in 2050, nor in the gap for Earth once all is finished.
   const above = aboard(TODAY + 23 * 365.25), clear = (s: Ship, d: Vector3) => {
     s.position.copy(d.normalize().multiplyScalar(RADIUS - 400))
@@ -304,4 +346,199 @@ test('a ship that stops beside the ring turns with it and does not race past', (
   ship.thrust.set(0, 0, -1)
   for (let i = 0; i < 72; i++) ship.step(1 / 72)
   expect(ship.arcade.velocity.length()).toBeLessThan(120)
+})
+
+/** Hovering over the ring at a lift, a little to the north. */
+function besideLift(up: number, north: number, lift = 0) {
+  const world = at(TYPE_ONE), ship = new Ship(world, 'earth'), earth = world.get('earth'), a = lift / RING.lifts * 2 * Math.PI
+  const out = new Vector3(Math.cos(a), 0, -Math.sin(a)).applyQuaternion(earth.spin), pole = new Vector3(0, 1, 0).applyQuaternion(earth.spin)
+  ship.arrive(earth, earth.position.clone().addScaledVector(out, earth.body.radius + RING.altitude + up).addScaledVector(pole, north), world.motion('earth'))
+  ship.arcade.enabled = true
+  ship.arcade.hold()
+  ship.step(1 / 72)
+  return { world, ship, out, pole }
+}
+
+test('the ring around Earth is solid from every side', () => {
+  for (const [up, north] of [[40, 0], [-40, 3], [0, 60], [0, -60]] as const) {
+    const { ship, out, pole } = besideLift(up, north, 1.5)
+    ship.attitude.setFromUnitVectors(new Vector3(0, 0, -1), out.multiplyScalar(-up).addScaledVector(pole, -north).normalize())
+    ship.thrust.set(0, 0, -1)
+    for (let i = 0; i < 72 * 20; i++) ship.step(1 / 72)
+    const here = besideRing(ship)!
+    expect(Math.abs(here.up) > RING.thick / 2 || Math.abs(here.north) > RING.half).toBeTrue()
+    // Still on the side it came from, right at the wall.
+    expect(Math.sign(up || north)).toBe(Math.sign(up ? here.up : here.north))
+  }
+})
+
+test('ships dock at a station on the ring, which stays over its lift', () => {
+  const { world, ship } = besideLift(14, 2, PORTS[0][1]), port = ship.traffic.find((c) => c instanceof RingPort)!
+  expect(port.name).toBe('Halo')
+  ship.setArcade(false)
+  ship.velocity.copy(port.velocity)
+  ship.dock(port)
+  expect(ship.docking).toBeDefined()
+  for (let i = 0; i < 72 * 1200 && !ship.moored; i++) ship.step(1 / 72)
+  expect(ship.moored).toBe(port)
+  ship.rate = 100
+  for (let i = 0; i < 720; i++) ship.step(1 / 72)
+  const local = port.position.clone().sub(world.get('earth').position).applyQuaternion(world.get('earth').spin.clone().invert())
+  expect(Math.atan2(-local.z, local.x)).toBeCloseTo(0, 6)
+  expect(ship.position.distanceTo(port.position)).toBeLessThan(.2)
+  // Before the ring is there, so are its stations.
+  expect(new Ship(at(TODAY + 365), 'earth').traffic.some((c) => c instanceof RingPort)).toBeFalse()
+})
+
+test('a lift leads down to the sea and up again, and lets go at a touch', () => {
+  const { world, ship } = besideLift(20, 30), earth = world.get('earth'), height = () => ship.position.distanceTo(earth.position) - earth.body.radius
+  ship.rideLift()
+  let fastest = 0, last = height()
+  for (let i = 0; i < 72 * 51; i++) {
+    ship.step(1 / 72)
+    fastest = Math.max(fastest, Math.abs(height() - last) * 72)
+    last = height()
+  }
+  expect(ship.ride).toBeUndefined()
+  expect(height()).toBeWithin(.7, 2)
+  // Nothing jumps on the way.
+  expect(fastest).toBeLessThan(70)
+  ship.rideLift()
+  expect(ship.ride!.down).toBeFalse()
+  for (let i = 0; i < 72 * 20; i++) ship.step(1 / 72)
+  expect(height()).toBeGreaterThan(50)
+  ship.thrust.set(0, 0, -1)
+  ship.step(1 / 72)
+  expect(ship.ride).toBeUndefined()
+})
+
+test('a lift can be taken from a hold or after undocking, and a jump ends the ride', () => {
+  const { ship } = besideLift(14, 2), port = ship.traffic.find((c) => c instanceof RingPort)!
+  ship.setAssist('hold')
+  ship.rideLift()
+  for (let i = 0; i < 72 * 20; i++) ship.step(1 / 72)
+  expect(besideRing(ship)!.up).toBeLessThan(-50)
+  ship.target = ship.world.get('mars')
+  ship.jump()
+  for (let i = 0; i < 72 * 3; i++) ship.step(1 / 72)
+  expect(ship.ride).toBeUndefined()
+  ship.target = ship.world.get('earth')
+  ship.jump(port)
+  for (let i = 0; i < 72 * 3; i++) ship.step(1 / 72)
+  ship.dock(port)
+  for (let i = 0; i < 72 * 1200 && !ship.moored; i++) ship.step(1 / 72)
+  expect(ship.moored).toBe(port)
+  ship.undock()
+  ship.rideLift()
+  for (let i = 0; i < 72 * 20; i++) ship.step(1 / 72)
+  expect(besideRing(ship)!.up).toBeLessThan(-50)
+})
+
+test('a lift goes around the ring on the side it was boarded from and ends above it', () => {
+  for (const [up, north] of [[0, -60], [6, 0], [12, -5], [0, 60], [-9, 3]] as const) {
+    const { ship } = besideLift(up, north), side = north < 0 ? -1 : 1
+    const check = () => {
+      const here = besideRing(ship)!
+      expect(Math.abs(here.up) > RING.thick / 2 || Math.abs(here.north) > RING.half).toBeTrue()
+    }
+    for (const down of [true, false]) {
+      ship.rideLift()
+      expect(ship.ride!.down).toBe(down)
+      while (ship.ride) { ship.step(1 / 72); check() }
+    }
+    const here = besideRing(ship)!
+    expect(here.up).toBeCloseTo(13, 1)
+    expect(here.north * side).toBeCloseTo(RING.half + 4, 1)
+  }
+})
+
+test('a ship stays beside a ring station after a jump and after undocking, whoever flies it', () => {
+  for (const arcade of [true, false]) {
+    const { ship } = besideLift(14, 2), port = ship.traffic.find((c) => c instanceof RingPort)!
+    ship.setArcade(arcade)
+    ship.jump(port)
+    for (let i = 0; i < 72 * 120; i++) ship.step(1 / 72)
+    expect(ship.position.distanceTo(port.position)).toBeLessThan(.3)
+    ship.dock(port)
+    for (let i = 0; i < 72 * 1200 && !ship.moored; i++) ship.step(1 / 72)
+    expect(ship.moored).toBe(port)
+    ship.undock()
+    for (let i = 0; i < 72 * 120; i++) ship.step(1 / 72)
+    expect(ship.position.distanceTo(port.position)).toBeWithin(.15, .3)
+  }
+})
+
+test('the way to a ring station leads around the ring', () => {
+  for (const [up, north, lift] of [[-12, 0, 0], [-12, -6, .05], [-250, 24, .1], [6, 0, .2]] as const) {
+    const { world, ship } = besideLift(up, north, lift), port = ship.traffic.find((c) => c instanceof RingPort)!, hull = ship.systems.hull
+    ship.setArcade(false)
+    ship.velocity.copy(world.motion('earth'))
+    ship.rendezvous(port)
+    for (let i = 0; i < 72 * 900 && ship.docking && ship.docking.phase !== 'On station'; i++) ship.step(1 / 72)
+    expect(ship.docking?.phase).toBe('On station')
+    expect(ship.systems.hull).toBe(hull)
+  }
+})
+
+test('the ring stops a ship that coasts into it', () => {
+  for (const [up, north] of [[40, 0], [-40, 3], [0, 60]] as const) {
+    const { world, ship, out, pole } = besideLift(up, north, 1.5)
+    ship.setArcade(false)
+    ship.velocity.copy(world.motion('earth')).addScaledVector(out, -up / 10).addScaledVector(pole, -north / 10)
+    for (let i = 0; i < 72 * 15; i++) ship.step(1 / 72)
+    const here = besideRing(ship)!
+    expect(Math.abs(here.up) > RING.thick / 2 || Math.abs(here.north) > RING.half).toBeTrue()
+    expect(Math.sign(up || north)).toBe(Math.sign(up ? here.up : here.north))
+  }
+})
+
+test('a ship docked at a ring station stays where it is when Earth breaks up', () => {
+  const { world, ship } = besideLift(14, 2), port = ship.traffic.find((c) => c instanceof RingPort)!, earth = world.get('earth').position.clone()
+  ship.setArcade(false)
+  ship.velocity.copy(port.velocity)
+  ship.dock(port)
+  for (let i = 0; i < 72 * 1200 && !ship.moored; i++) ship.step(1 / 72)
+  expect(ship.moored).toBe(port)
+  ship.shatter(world.get('earth'))
+  for (let i = 0; i < 20; i++) ship.step(1 / 72)
+  expect(ship.position.distanceTo(earth)).toBeLessThan(100_000)
+  expect(ship.impact).toBeNull()
+})
+
+test('mirrors hold a flight along them and a fast one at 100×', () => {
+  const sunward = (height: number) => {
+    const { world, ship } = aboard(TYPE_TWO + 50), { out } = ship.collectors
+    ship.step(1 / 72)
+    const anchor = ship.collectors.anchor!
+    ship.position.copy(anchor.position).addScaledVector(out, height)
+    ship.velocity.copy(anchor.velocity)
+    return { world, ship }
+  }
+  {
+    // Nose a little down, along the mirrors and over the seams between them.
+    const { ship } = sunward(-20), { east, out } = ship.collectors
+    ship.arcade.enabled = true
+    ship.arcade.hold()
+    ship.attitude.setFromUnitVectors(new Vector3(0, 0, -1), east.clone().addScaledVector(out, .12).normalize())
+    ship.thrust.set(0, 0, -1)
+    let halted = 0
+    for (let i = 0; i < 72 * 30; i++) {
+      const before = ship.position.clone().sub(ship.collectors.anchor!.position)
+      ship.step(1 / 72)
+      const moved = ship.position.clone().sub(ship.collectors.anchor!.position).sub(before).dot(ship.collectors.east)
+      if (i > 72 && Math.abs(moved) < .05) halted++
+    }
+    expect(halted).toBeLessThan(5)
+  }
+  let held = 0
+  for (let i = 0; i < 12; i++) {
+    const { ship } = sunward(-60), { out, anchor, east } = ship.collectors
+    ship.setArcade(false)
+    ship.rate = 100
+    ship.position.addScaledVector(east, 370 * i)
+    ship.velocity.copy(anchor!.velocity).addScaledVector(out, 30)
+    for (let k = 0; k < 40; k++) ship.step(1 / 72)
+    if (ship.collectors.height(ship) < 0) held++
+  }
+  expect(held).toBeGreaterThan(9)
 })

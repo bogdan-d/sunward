@@ -9,6 +9,7 @@ import { PASSES, WEATHER, canFlyPass } from '../sim/weather.ts'
 import { isHole, massLabel, SOLAR_GM } from '../sim/experiment.ts'
 import { blastForecast } from '../sim/hazards.ts'
 import { EXPEDITIONS, FIELD_RADIUS, RESCUES } from '../sim/missions.ts'
+import { LiftRide } from '../sim/orbital-ring.ts'
 import { LIGHT_SPEED } from '../sim/relativity.ts'
 import { CAPACITY, SECTORS } from '../sim/shields.ts'
 import type { Ship } from '../sim/ship.ts'
@@ -105,6 +106,7 @@ function traffic(ship: Ship): Page {
       tip: ship.missions.receipt || (ship.mothership ? 'Return in Asteria to visit the station on foot.' :
         'Leave your seat and take the aft lift to the Airlock. Cycle out to enter the pressurized docking spine.') }
   }
+  const lift = ship.ride ? undefined : LiftRide.near(ship)
   const entries = ship.traffic.filter(c => !c.lost).map(c => ({
     text: c.name + ' · ' + c.host.body.name, on: c === contact, press: () => ship.track(c),
   }))
@@ -146,6 +148,11 @@ function traffic(ship: Ship): Page {
       }
     }
   }
+  if (ship.ride) {
+    title = 'Riding a lift'
+    readout = distance(ship.ride.height) + ' above the sea'
+    tip = 'Look around. Touch the controls to take over.'
+  } else if (lift && !docking) actions.push({ text: lift.down ? 'Ride a lift down' : 'Ride a lift up', press: () => ship.rideLift(), dismiss: true })
   return { entries, actions, title, readout, tip }
 }
 
