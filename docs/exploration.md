@@ -153,6 +153,16 @@ A fictional timeline in [climb.ts](../src/sim/climb.ts). Every figure follows fr
 - **Breakup.** 40 pieces hold 80% of the mass and leave at up to a few metres per second, the lighter ones faster. Their sizes and speeds are made up. Pieces under 60 m burst in the air.
 - **Impact.** The crater and the reach of the blast follow [Collins, Melosh and Marcus (2005)](https://doi.org/10.1111/j.1945-5100.2005.tb00157.x). The cloud is an illustration, and nothing changes on Earth afterwards.
 
+### Nearby stars
+
+[neighbours.ts](../src/sim/neighbours.ts) holds nine systems.
+
+- **Measured.** Positions, distances, stars, orbital periods, distances from the star and masses come from the [NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu/) as of January 2027, and Alpha Centauri from [Akeson et al. (2021)](https://doi.org/10.3847/1538-3881/abfaff). Most planets were found by their pull on the star. That gives only a least mass, except around Gliese 876 and Epsilon Eridani, where the tilt of the orbits is known. Their radii are the archive’s estimates from the mass. The size and temperature of Teegarden’s Star are from [Zechmeister et al. (2019)](https://doi.org/10.1051/0004-6361/201935460), as they fit its light better. Only the sizes of TRAPPIST-1’s planets are measured.
+- **Made up.** Surfaces, air and terrain are borrowed from our own worlds. Where the planets are along their orbits is invented, and all orbits lie in one plane. Planets within a quarter of an AU always show their star the same face, as tides should have made them.
+- **Light.** Colours are adapted to each star, as your eyes would be. Without that, everything around a red dwarf would look orange.
+- **The Sun from there.** Its direction and brightness are right. The other stars stay where we see them from Earth, though the nearest would have moved.
+- **Travel.** The jump is fiction. The times at 1 g follow the relativistic rocket, speeding up for one half of the way and slowing down for the other.
+
 ### Races
 
 The tracks in [race.ts](../src/sim/race.ts) lie on the measured terrain that the ship also lands on. Its points are 3.8 km apart on the Moon and 7.4 km on Mars, with invented detail in between, so real cliffs look like slopes. A search picked gates with as much climbing and diving as a pilot can follow. The ice of the third track is the same patch as in the [ring passage](../README.md#saturn-and-titan). Speeds are made up.

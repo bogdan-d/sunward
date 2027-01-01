@@ -5,6 +5,8 @@ import type { Interior } from '../sim/interior.ts'
 import { percent } from '../sim/systems.ts'
 import { lagoon, polar, tripBlock, type Trip } from '../sim/expeditions.ts'
 import { canFlyPass, type Pass } from '../sim/weather.ts'
+import { crossTo, starBlock, type System, systemHere } from '../sim/neighbours.ts'
+import { saveBlock, saveFlight } from '../sim/flight-save.ts'
 import { Race, raceBlock, type Track } from '../sim/race.ts'
 import { bestRun, keepRun, settings } from './race-records.ts'
 import { distance, duration } from './dom.ts'
@@ -50,6 +52,34 @@ export async function flyPass(app: App, pass: Pass | Trip) {
   } finally {
     if (ship.preparing === request) ship.preparing = undefined
   }
+}
+
+/** To another star, or from one to the next. The flight at home waits as it is. */
+export function crossOver(app: App, system: System) {
+  const { ship } = app
+  if (!ship || crossingBlock(ship)) return
+  // Going on from another star does not change what waits at home.
+  ship.home ??= JSON.stringify(saveFlight(ship))
+  crossTo(ship, system)
+}
+
+/** Why the ship cannot set out. What waits at home has to be fit to be saved. */
+export const crossingBlock = (ship: Ship) => starBlock(ship) || (!ship.home ? saveBlock(ship) : systemHere(ship.world) ? '' : 'Another flight still waits. Return to it or give it up first.')
+
+/** Back to the flight that was left at home, to the minute. */
+export function comeHome(app: App) {
+  const { ship } = app
+  if (!ship || starBlock(ship)) return
+  const { home } = ship
+  ship.cross('the Sun', () => {
+    if (!home) {
+      // A flight that was saved out here by itself. The jump is over where the pilot is concerned.
+      ship.jumpTime = 0
+      return ship.lab.run('Reset flight')
+    }
+    const failed = () => { if (app.ship === ship) ship.lab.say('No connection home · Try again later') }
+    void app.loadFlight(JSON.parse(home)).then((done) => { if (done) app.ship!.paused = false; else failed() }, failed)
+  })
 }
 
 /** Load the ground if the track has any, and go to the start line against the best run so far. */

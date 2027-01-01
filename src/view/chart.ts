@@ -100,6 +100,9 @@ export class Chart {
     const { worlds, paths, dots } = this
     const centre = ship.world.get(ship.world.sandbox?.centreId ?? 'sun')
     let index = 0, cursor = 0
+    // The planets of a red dwarf lie so close to it that they need a chart of their own scale.
+    const far = centre.body.system ? Math.max(...ship.world.states.map(({ exists, position }) => exists ? position.distanceTo(centre.position) : 0)) : 0
+    const stretch = far ? Math.max(1, 12 * AU / far) : 1
     for (const state of ship.world.states) {
       const { body, position } = state
       const planet = body.kind === 'planet'
@@ -109,7 +112,7 @@ export class Chart {
       }
       const point = dots.get(state) ?? new Vector3()
       dots.set(state, point)
-      const r = radius(point.subVectors(position, centre.position).length())
+      const r = radius(stretch * point.subVectors(position, centre.position).length())
       point.setLength(r)
       if (state === ship.target && body.parent) point.y += 0.017
       if (planet && cursor < paths.count) {
@@ -126,7 +129,7 @@ export class Chart {
     }
     while (cursor < paths.count) paths.setXYZ(cursor++, 0, 0, 0)
     const here = ship.position.clone().sub(centre.position)
-    here.setLength(radius(here.length())).y += 0.034
+    here.setLength(radius(stretch * here.length())).y += 0.034
     worlds.setMatrixAt(index, matrix.makeScale(0.005, 0.009, 0.005).setPosition(here))
     worlds.setColorAt(index++, color.setRGB(0.12, 2, 4))
     worlds.count = index

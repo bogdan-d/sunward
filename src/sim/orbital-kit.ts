@@ -89,6 +89,7 @@ export class OrbitalKit {
     if (ship.mothership || ship.secured) return 'Return to Asteria and lift off or undock.'
     if (ship.impact || ship.systems.offline || ship.systems.lost) return 'Restore ship systems.'
     if (ship.jumpTime || ship.drive.active || ship.docking || ship.weapons.drill || ship.planning || ship.planner) return 'Return to free flight.'
+    if (host.body.system) return 'The kit is made for the worlds of the Sun.'
     const r = ship.position.distanceTo(host.position)
     if (!canStudy(host) || !canOrbit(host) || r > 6 * host.body.radius || r < host.body.radius + 1)
       return 'Enter orbit around a planet, moon or dwarf planet.'

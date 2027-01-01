@@ -189,7 +189,7 @@ export class Exposure {
   }
 
   sweep(world: World, s: State, start: Vector3, end: Vector3, seconds: number) {
-    const b = s.body, rings = LOOKS[templateOf(b)]?.rings
+    const b = s.body, rings = b.system ? undefined : LOOKS[templateOf(b)]?.rings
     if (rings) {
       pole.set(0, 1, 0).applyQuaternion(s.spin)
       this.particles += ringStrike(start, end, seconds, b.gm!, rings)

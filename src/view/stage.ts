@@ -42,6 +42,7 @@ import { Scale } from './scale.ts'
 import { SectorView } from './sector.ts'
 import { Shoemaker } from './shoemaker.ts'
 import { Sky } from './sky.ts'
+import { homeward, sunFrom, systemHere } from '../sim/neighbours.ts'
 import { SunView } from './sun.ts'
 import { Ejecta } from './supernova.ts'
 import { Textures } from './textures.ts'
@@ -743,6 +744,8 @@ export class Stage {
     this.bendLight()
     this.cutaway.update(dt)
     this.sky.glow.value = smoothstep(this.camera.fov, 1, 22)
+    const system = rig.ship ? systemHere(world) : undefined
+    this.sky.sol(system && homeward(world, W), system ? sunFrom(system) : 0)
     // a headset counts depth in whole numbers, too few of them for the real distances between tiny things and planets
     this.sky.last = this.renderer.capabilities.reversedDepthBuffer && !(this.headset.on && this.scale.realism > 0.3)
 
@@ -761,6 +764,8 @@ export class Stage {
       view.lighting.update(world)
       // At metre scale the particle field replaces the edge-on ring sheet.
       if (id === 'saturn') view.localIce = !!rig.ship?.ice
+      // A planet elsewhere borrows a surface, but no rings.
+      if (d.body.system) view.localIce = true
       if (id === 'jupiter') view.cloudSurvey = rig.ship?.cloudSurvey ?? 0
       const birth = d.body.remnant === 'fragment' ? world.sandbox?.spinSince(id) : undefined
       const embers = birth == null ? 0 : 0.48 * (1 - smoothstep(Math.abs(world.ut - birth), 0, 0.12))

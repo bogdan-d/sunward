@@ -1,4 +1,4 @@
-import { AdditiveBlending, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, Group, InterleavedBuffer, InterleavedBufferAttribute, LineSegments, Mesh, Points, Vector4, type ShaderMaterial, type IUniform, type Texture, type WebGLCubeRenderTarget } from 'three'
+import { AdditiveBlending, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, Group, InterleavedBuffer, InterleavedBufferAttribute, LineSegments, Mesh, Points, Vector3, Vector4, type ShaderMaterial, type IUniform, type Texture, type WebGLCubeRenderTarget } from 'three'
 import { paint } from './paint.ts'
 import type { Textures } from './textures.ts'
 
@@ -37,6 +37,8 @@ export class Sky {
   readonly map: IUniform<Texture | null> = { value: null }
   private cube: WebGLCubeRenderTarget | null = null
   private readonly milkyWay: Mesh
+  /** our own Sun as one star among the others, with a fine ring around it */
+  private readonly home: Points<BufferGeometry, ShaderMaterial>
   private stars: Points | null = null
 
   /**
@@ -48,7 +50,7 @@ export class Sky {
   }
 
   private get parts() {
-    return [this.milkyWay, ...(this.stars ? [this.stars] : []), this.figures]
+    return [this.milkyWay, ...(this.stars ? [this.stars] : []), this.figures, this.home]
   }
 
   constructor(private readonly textures: Textures, private readonly scale: IUniform<number>) {
@@ -86,7 +88,33 @@ export class Sky {
       }),
     )
     this.figures.visible = false
-    this.group.add(this.milkyWay, this.figures)
+    this.home = new Points(
+      new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(3), 3)),
+      paint({
+        uniforms: { uScale: this.scale, uDir: { value: new Vector3() }, uBright: { value: 1 } },
+        vertexShader: `uniform float uScale; uniform vec3 uDir; ${FAR} void main() { gl_Position = far(uDir); gl_PointSize = 34. * uScale; }`,
+        fragmentShader: `
+          uniform float uBright;
+          void main() {
+            float r = length(gl_PointCoord * 2. - 1.);
+            vec3 star = vec3(1.9, 1.7, 1.3) * uBright * exp(-r * r * 90.);
+            vec3 ring = vec3(.55, .42, .16) * smoothstep(.07, .0, abs(r - .86));
+            gl_FragColor = vec4(star + ring, 1.);
+          }`,
+        ...backdrop,
+      }),
+    )
+    this.home.visible = false
+    this.group.add(this.milkyWay, this.figures, this.home)
+  }
+
+  /** Show where the Sun is, and how bright by its magnitude, or nothing when this is its own system. */
+  sol(direction?: Vector3, magnitude = 0) {
+    this.home.visible = !!direction
+    if (!direction) return
+    const u = this.home.material.uniforms
+    u.uDir!.value.copy(direction)
+    u.uBright!.value = 1.2 * 10 ** (-.13 * magnitude)
   }
 
   async load() {

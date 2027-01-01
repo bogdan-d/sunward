@@ -98,6 +98,7 @@ export function saveFlight(ship: Ship) {
     ice: ship.ice && { ...pose(ship.ice), tracking: ship.ice.tracking, time: ship.ice.time, broken: ship.ice.rocks.flatMap((r, i) => r.broken ? [i] : []) },
     visitor: ship.visitor.save(),
     // A world moved by gravity ends the mission, also while the flight is paused.
+    home: ship.home,
     defense: world.sandbox ? undefined : ship.defense.save(),
     forge: ship.forge.save(),
     adventure: { signal: ship.missions.signal.save(), story: ship.missions.story.save() },
@@ -349,6 +350,10 @@ export function resumeFlight(world: World, file: ReturnType<typeof readFlight>, 
         ship.survey.start()
         ship.survey.progress = exposure
       }
+    }
+    if (d.home !== undefined) {
+      check(typeof d.home === 'string' && d.home.length < 4e6)
+      ship.home = d.home
     }
     if (d.defense !== undefined) check(ship.defense.restore(ship, d.defense))
     if (d.burn) {

@@ -122,7 +122,7 @@ export class Sandbox {
   formation?: Formation
   bombardment?: number[]
   baseline?: Balance
-  constructor(world: World, { formation, planets }: { formation?: Formation; planets?: number } = {}) {
+  constructor(world: World, { formation, planets, system }: { formation?: Formation; planets?: number; system?: Mass[] } = {}) {
     this.ut = world.ut
     this.formation = formation
     this.solarNorth.applyQuaternion(world.get('sun').spin)
@@ -132,7 +132,10 @@ export class Sandbox {
       exact.climb = world.climb
       exact.update(this.ut, true)
     }
-    if (planets) {
+    if (system) {
+      this.masses.push(...system)
+      for (const { id } of system) this.spin.set(id, this.ut)
+    } else if (planets) {
       this.masses.push(...planetSystems(exact, planets))
       this.model = 'Fine Newtonian'
       this.baseline = balance(this.masses, this.ut)
@@ -955,6 +958,8 @@ export class Sandbox {
   get origin() { return this.centre.p }
   get originVelocity() { return this.centre.v }
   get centreId(): BodyId { return this.centre.id }
+  /** The star system it is about, if that is not ours. Also once its star is gone. */
+  get system() { return this.masses.find((m) => m.system)?.system }
   get centreGm() { return this.centre.gm }
   spinSince(id: BodyId) { return this.spin.get(id) }
 

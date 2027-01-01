@@ -256,7 +256,7 @@ export class Landscape {
     u.uOcean!.value = body.id === 'earth' && this.ocean.value ? smoothstep(conditions(body)?.liquid ?? 2.6e6, 3e5, 2.6e6) : 0
     // Metres swept in a fixed 5 ms exposure. Frame-time jitter must not modulate the waves.
     u.uWaveBlur!.value = ship.paused || plan ? 0 : ground.lateral * 5
-    u.uTint!.value.set(body.id === 'earth' ? 0x9d926e : colorOf(body.id)).multiplyScalar(0.62)
+    u.uTint!.value.set(body.id === 'earth' ? 0x9d926e : colorOf(body.system ? body.template! : body.id)).multiplyScalar(0.62)
     const lamp = lightsAt(ship.world, ship.position)[0]
     const sun: Vector3 = u.uSun!.value
     if (lamp) {
@@ -279,7 +279,7 @@ export class Landscape {
     const kind = groundKind(body.template ?? body.id)
     u.uIce!.value = kind === 'ice'
     u.uVolcanic!.value = kind === 'volcanic'
-    u.uLava!.value = body.id === 'io'
+    u.uLava!.value = (body.template ?? body.id) === 'io'
     u.uHeadlights!.value = ship.headlights && !ship.systems.lost && ground.height < 0.6
     u.uLandingLights!.value = ship.landingLights && ship.gear && !ship.systems.lost && ground.height < 0.6
     if (!this.drill && ship.samples.field?.core.world === body.id) {

@@ -195,6 +195,7 @@ export class FlightEvents {
     if (this.storyRadio) return 'Mute the receiver in Ops → Signal to listen for local events.'
     if (this.ship.missions.active) return 'Finish the current assignment in Ops → Missions to receive local calls.'
     if (!e && this.alert && this.records[0]) return this.records[0].detail
+    if (!e && this.ship.host.body.system) return 'Nobody calls this far from home.'
     if (!e) return this.busy ? 'Return to free flight to listen.' : 'Search now or wait for a local signal. Calls expire in flight time.'
     if (e.deferred) return 'The clock is still running. Resume to investigate or ignore to close the signal.'
     if (this.blocked) return this.blocked + ' blocks the guidance beam. Approach the station or wait for a clear line of sight.'

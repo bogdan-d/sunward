@@ -10,6 +10,7 @@ import { Voyage } from './voyage.ts'
 import { Umbra } from './umbra.ts'
 import { Collectors } from './collectors.ts'
 import { Nightforge } from './nightforge.ts'
+import { homeward } from './neighbours.ts'
 import { Defense, ROCK, Threat, Vantage } from './defense.ts'
 import { daylight, Grid, type Race } from './race.ts'
 import { keepOffRing, LiftRide, RING, RingPort, ringPorts } from './orbital-ring.ts'
@@ -365,13 +366,21 @@ export class Ship {
   /** where the jump in progress has ended, and the date it leads to if that is not today */
   private arrived?: Vessel
   private later?: number
+  private crossing?: { title: string; go: () => void }
+  /** the flight that waits at home while this one is at another star, as it would be saved */
+  home?: string
+  /** Jump to another star. `go` puts everything there in place, half way through. */
+  cross(title: string, go: () => void) {
+    this.jump()
+    if (this.jumpTime) this.crossing = { title, go }
+  }
   get systems() { return this.mothership ? this.shuttle : this.carrier }
   get name() { return this.mothership ? 'Kestrel' : 'Asteria' }
   get hullMetres() { return this.mothership ? 2.65 : 17.5 }
   get approachingCrater() { return this.pass?.route === polar }
   get approachingLake() { return this.pass?.route === lagoon }
   get approachingCamp() { return this.pass?.route.id === 'europa' }
-  get jumpingTo() { return this.pass?.route.title ?? this.jumpPort?.name ?? this.target.body.name }
+  get jumpingTo() { return this.crossing?.title ?? this.pass?.route.title ?? this.jumpPort?.name ?? this.target.body.name }
   wormhole?: Wormhole
 
   get canOpenWormhole() {
@@ -1085,6 +1094,11 @@ export class Ship {
 
   /** The middle of a jump, when the ship is where it leads to. */
   private emerge() {
+    const { crossing } = this
+    if (crossing) {
+      this.crossing = undefined
+      return crossing.go()
+    }
     const port = this.jumpPort
     this.jumpPort = undefined
     this.arrived = port
@@ -1122,6 +1136,7 @@ export class Ship {
     this.ice = undefined
     this.leavingIce = false
     this.jumpPort = port
+    this.crossing = undefined
     this.later = date
     this.forge.arriving = false
     if (port !== this.visitor.body || !port) this.visitor.active = false
@@ -1602,6 +1617,7 @@ export class Ship {
       const { facing } = this.arcade, near = this.wormhole?.near
       const bearing = facing === 'event' && this.canFaceEvent ? this.events.direction
         : facing === 'signal' && this.ice?.tracking ? this.ice.signalDirection(ahead)
+        : facing === 'home' ? homeward(this.world, ahead)
         : facing === 'wormhole' && near ? ahead.subVectors(near.host.position, this.position).add(near.offset) : undefined
       if (facing !== 'target' && !bearing || this.arcade.face(this, dt, headset ? 1 : 4, bearing)) this.arcade.facing = false
     }

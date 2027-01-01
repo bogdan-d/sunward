@@ -465,6 +465,14 @@ Jump to Anvil and choose how to stop it:
 
 **Skip to the encounter** jumps to the day itself. A miss carries you past Earth beside the rock, and a strike is shown from above the place it hits. **Watch it untouched** shows the same day without your work. The mission needs every world in its true place, so reset the flight first if you changed any. See [how the paths are computed](docs/exploration.md#planetary-defense).
 
+### Nearby stars
+
+At Asteria’s helm, open **Ops → Missions → Nearby stars** and choose one of nine real systems between 4 and 41 light years away, from Proxima Centauri to TRAPPIST-1. **Jump there** takes you across in seconds, on the same day. The page also shows how long light takes, and how long a ship would that keeps up 1 g: years fewer for its crew than for everyone at home.
+
+There, the page lists the star and its known planets with their mass, radius, year, light and the temperature they would have without air. Most radii are estimates. Step through them with **Next world** and jump to the one you like. Nobody has seen these planets, so their surfaces are borrowed from worlds of our own system. You can land on the rocky ones and walk there, in the gravity that fits their mass and size.
+
+**Face the Sun** turns the ship towards home. A fine ring marks the Sun among the stars, where it is bright enough to see with the naked eye from all nine. **Return to the Sun** brings back the flight you left, just as it was. Samples and beacons stay where you went. See [what is known and what is not](docs/exploration.md#nearby-stars).
+
 ### Races
 
 At Asteria’s helm, open **Ops → Missions → Races** and choose a track. You need **Arcade flight**, with simulation and fuel limits off.

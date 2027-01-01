@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import { body, isBodyId, type BodyId } from '../data/bodies.ts'
+import { body, isBodyId, type BodyId, type Template } from '../data/bodies.ts'
 import { EARLIEST, LATEST, utToDate } from './clock.ts'
 import { datum, groundKind, landable } from './elevation.ts'
 import { fieldClear, fieldSites } from './expeditions.ts'
@@ -13,7 +13,7 @@ export const LAB_ACTIONS = ['Analyse sample', 'Next core', 'Recall without core'
 export type LabAction = typeof LAB_ACTIONS[number]
 type Specimen = 'Blue seam' | 'Copper crust'
 type Core = { point: [number, number, number]; ut: number; height: number; slope: number } &
-  ({ world: BodyId; site: string } | { world: 'visitor'; site: Specimen })
+  ({ world: BodyId; site: string; look?: Template } | { world: 'visitor'; site: Specimen })
 type Container = 'Drill' | 'Suit' | 'Kestrel' | 'Asteria' | 'Analyser'
 type Cargo = { core: Core; in: Container; progress: number }
 const capacity = 64
@@ -33,9 +33,9 @@ export function assay(core: Core) {
     const mix = core.site === 'Blue seam' ? [69, 24, 7] : [8, 39, 53]
     return ['Ice', 'Glass', 'Copper'].map((name, i) => ({ name, amount: mix[i]! }))
   }
-  const kind = groundKind(world)
+  const ground = core.look ?? world, kind = groundKind(ground)
   const bands = kind === 'ice' ? ['Water ice', 'Salts', 'Rock'] : kind === 'volcanic' ? ['Basalt', 'Sulphur', 'Ash'] :
-    world === 'mars' ? ['Silicates', 'Iron oxides', 'Clay'] : ['Silicates', 'Glass', 'Oxides']
+    ground === 'mars' ? ['Silicates', 'Iron oxides', 'Clay'] : ['Silicates', 'Glass', 'Oxides']
   const vein = .5 + .5 * Math.sin(x * 91 + z * 173 + y * 61 + height * 8)
   const a = Math.round(47 + 28 * vein + 8 * Math.abs(y)), b = Math.round((100 - a) * (.28 + Math.min(.56, slope / 40)))
   return bands.map((name, i) => ({ name, amount: [a, b, 100 - a - b][i]! }))
@@ -114,7 +114,7 @@ export class Samples {
       if (ground.waterAt(this.local) || station && arc(this.local, station.local, b.radius) < .001 ||
         !fieldClear(fieldSites(b.id), this.local, b.radius, .35) ||
         ground.rover && arc(this.local, ground.rover.up, b.radius) < .003) continue
-      const core: Core = { world: b.id, point: this.local.toArray(), ut: world.ut, site: source(w, this.local),
+      const core: Core = { world: b.id, point: this.local.toArray(), ut: world.ut, site: source(w, this.local) || (b.system ? b.name : ''), look: b.system ? b.template : undefined,
         height: ground.radius(this.local) - datum(b, this.local), slope: ground.slopeAt(this.local, normal, .0005) }
       this.cargo = { core, in: 'Drill', progress: 0 }
       return w.say('Drill deployed · Stay within 4 m to collect the core.', 1)
@@ -161,7 +161,7 @@ export class Samples {
     if (cargo) {
       if (cargo.in === 'Drill') {
         actions.push('Recall without core')
-        return { title, readout: this.status + ' · ' + (cargo.core.world === 'visitor' ? 'Visitor' : body(cargo.core.world).name),
+        return { title, readout: this.status + ' · ' + (cargo.core.world === 'visitor' ? 'Visitor' : cargo.core.look ? cargo.core.site : body(cargo.core.world).name),
           tip: 'Land near the drill using Journal → Equipment. Collect the core on foot. Remote recall discards the core.', actions }
       }
       if (ship.mothership) return { title, readout: this.status, tip: 'Dock with Asteria to use the analyser.', actions }
@@ -195,8 +195,8 @@ export class Samples {
   snapshot() { return { cargo: this.cargo && { ...this.cargo }, records: [...this.records], discoveries: [...this.discoveries] } }
 
   load(data: ReturnType<Samples['snapshot']>) {
-    const valid = ({ world, point, ut, height, slope, site }: Core) =>
-      (isBodyId(world) || world === 'visitor' && (site === 'Blue seam' || site === 'Copper crust')) && Array.isArray(point) &&
+    const valid = ({ world, point, ut, height, slope, site, ...core }: Core) =>
+      (!('look' in core) || core.look === undefined || isBodyId(core.look as string)) && (isBodyId(world) || world === 'visitor' && (site === 'Blue seam' || site === 'Copper crust')) && Array.isArray(point) &&
       point.length === 3 && point.every(Number.isFinite) && Math.abs(Math.hypot(...point) - 1) < 1e-5 &&
       Number.isFinite(ut) && ut >= EARLIEST && ut <= LATEST &&
       Number.isFinite(height) && Number.isFinite(slope) && slope >= 0 && slope <= 90 && typeof site === 'string' && site.length <= 64

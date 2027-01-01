@@ -21,6 +21,8 @@ export function lightsAt(world: World, position: Vector3) {
   const lights = sourcesAt(world, position)
   // A swarm that hides the Sun still warms the planets, which is all a heat camera sees.
   if (infrared.value && world.climb && !world.sandbox && lights.length) lights[0]!.intensity = MathUtils.lerp(lights[0]!.intensity, world.climb.irradiance(world, position), infrared.value ** 4)
+  // Eyes get used to the light of another star, as they do to that of a lamp, and most of its colour goes.
+  if (world.sandbox?.system) for (const light of lights) light.kelvin = MathUtils.lerp(light.kelvin, 5772, 0.68)
   if ((world.sandbox || world.climb) && lights.length) {
     const total = lights[0]!.intensity + (lights[1]?.intensity ?? 0)
     const exposure = Math.min(5, total ** 0.22) / total

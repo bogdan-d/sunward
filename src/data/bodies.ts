@@ -103,6 +103,8 @@ export interface Body extends Spec {
   parent?: BodyId
   /** Original surface to use for a new instance. */
   template?: Template
+  /** the star system it belongs to, if that is not ours */
+  system?: string
   tilt?: number
   /** Pole of a remnant in scene axes, including the direction of the impact. */
   spinAxis?: number[]

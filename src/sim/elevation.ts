@@ -5,7 +5,8 @@ import type { State } from './world.ts'
 
 /** Only catalogue worlds with a solid, approximately ellipsoidal surface. */
 export function landable({ body, exists }: State) {
-  const look = LOOKS[body.id]
+  // Other systems borrow the looks of our worlds, and the ground of any that is solid is made up.
+  const look = LOOKS[body.system ? body.template ?? body.id : body.id]
   return !!(exists && body.gm && !body.remnant && !look?.shape && (look?.shader === 'rock' || look?.shader === 'earth' || look?.surface)
     && (body.temperature ?? 0) < 1500)
 }

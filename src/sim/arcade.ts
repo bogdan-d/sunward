@@ -7,7 +7,7 @@ import { airAltitude, densityAt, surfaceMotion } from './hazards.ts'
 import { keepOffRing, RingPort, ringGap } from './orbital-ring.ts'
 import { cloudRadius, oblateClouds, stormAt, variableWeather } from './weather.ts'
 
-export type Bearing = 'target' | 'wormhole' | 'event' | 'signal'
+export type Bearing = 'target' | 'wormhole' | 'event' | 'signal' | 'home'
 export const speeds = [0.25, 0.5, 1, 2, 4] as const
 const right = new Vector3(1, 0, 0), rotation = new Quaternion()
 const wish = new Vector3(), away = new Vector3(), axis = new Vector3()

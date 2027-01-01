@@ -1,0 +1,177 @@
+import { Vector3 } from 'three'
+import { ADDITIONS, body, type BodyId, type Template } from '../data/bodies.ts'
+import type { Mass } from './debris.ts'
+import { EARTH_GM, SOLAR_GM } from './experiment.ts'
+import { Orbit } from './kepler.ts'
+import { Sandbox } from './sandbox.ts'
+import type { Ship } from './ship.ts'
+import { jumpBlock } from './visitor.ts'
+import { AU, SECONDS_PER_DAY, World } from './world.ts'
+
+const EARTH = 6371, SUN = body('sun').radius, DEG = Math.PI / 180
+/** Kilometres in a light year, and light years in a parsec. */
+const LIGHT_YEAR = 9.4607e12, PARSEC = 3.26156
+
+/** `weighed` where the tilt of the orbit is known and with it the true mass, `measured` where the planet passes in front of its star and shows its size too. Distance from the star in AU, days around it, eccentricity, mass and radius in Earths and the temperature in kelvin it would have without air. */
+export type Planet = { name: string; look: Template; a: number; days: number; e: number; mass: number; size: number; kelvin: number; found: number; weighed?: true; measured?: true; about: string }
+interface Companion { name: string; mass: number; size: number; kelvin: number; a: number; days: number; e: number; near: number }
+export interface System {
+  id: string
+  name: string
+  parsecs: number
+  ra: number
+  dec: number
+  /** in Suns */
+  mass: number
+  size: number
+  kelvin: number
+  days: number
+  about: string
+  second?: Companion
+  planets: Planet[]
+  /** the one to arrive at */
+  first?: string
+}
+
+/**
+ * Real neighbours of the Sun. Values from the NASA Exoplanet Archive, January 2027, and for Alpha Centauri from Akeson et al. (2021).
+ * `look` is the surface borrowed for a world that nobody has seen.
+ */
+export const SYSTEMS: readonly System[] = [
+  { id: 'alpha', name: 'Alpha Centauri', parsecs: 1.3319, ra: 219.902, dec: -60.834, mass: 1.0788, size: 1.2175, kelvin: 5790, days: 28.3,
+    about: 'The nearest stars like the Sun. They circle each other in 80 years and come no closer than the Sun and Saturn. No planet is confirmed here.',
+    second: { name: 'Alpha Centauri B', mass: 0.9092, size: 0.8591, kelvin: 5260, a: 23.3, days: 79.762 * 365.25, e: 0.5195, near: -16244.5 }, planets: [] },
+  { id: 'proxima', name: 'Proxima Centauri', parsecs: 1.3012, ra: 217.3935, dec: -62.6762, mass: 0.1221, size: 0.141, kelvin: 2900, days: 83.2, first: 'Proxima b',
+    about: 'The nearest star of all, a red dwarf that flares. Planet b gets a little over half as much light as Earth.',
+    planets: [
+      { name: 'Proxima d', look: 'mercury', a: 0.02881, days: 5.12338, e: 0, mass: 0.26, size: 0.692, kelvin: 282, found: 2025, about: 'One of the lightest planets ever found by its pull on a star.' },
+      { name: 'Proxima b', look: 'ganymede', a: 0.04848, days: 11.18465, e: 0, mass: 1.055, size: 1.02, kelvin: 218, found: 2016, about: 'The nearest known world beyond the Sun. Water could be liquid here, if it has air.' },
+    ] },
+  { id: 'barnard', name: 'Barnard’s Star', parsecs: 1.8266, ra: 269.4486, dec: 4.738, mass: 0.162, size: 0.185, kelvin: 3195, days: 142, first: 'Barnard b',
+    about: 'The second nearest system. Four planets smaller than Earth were found in 2024 and 2025, all too hot for water.',
+    planets: [
+      { name: 'Barnard d', look: 'io', a: 0.0188, days: 2.3402, e: 0.04, mass: 0.263, size: 0.694, kelvin: 483, found: 2025, about: 'Its year lasts 56 hours.' },
+      { name: 'Barnard b', look: 'mercury', a: 0.0229, days: 3.1542, e: 0.03, mass: 0.299, size: 0.72, kelvin: 438, found: 2024, about: 'The first of the four to be found.' },
+      { name: 'Barnard c', look: 'moon', a: 0.0274, days: 4.1244, e: 0.08, mass: 0.335, size: 0.743, kelvin: 400, found: 2025, about: 'About three times as heavy as Mars.' },
+      { name: 'Barnard e', look: 'mars', a: 0.0381, days: 6.7392, e: 0.04, mass: 0.193, size: 0.637, kelvin: 340, found: 2025, about: 'Less than twice as heavy as Mars.' },
+    ] },
+  { id: 'epsilon', name: 'Epsilon Eridani', parsecs: 3.2026, ra: 53.2284, dec: -9.4582, mass: 0.82, size: 0.7591, kelvin: 5020, days: 11.1, first: 'Epsilon Eridani b',
+    about: 'A young orange star with belts of dust and a giant planet. You can see it with the naked eye.',
+    planets: [{ name: 'Epsilon Eridani b', look: 'jupiter', a: 3.53, days: 2680, e: 0.06, mass: 317.83, size: 13.8, kelvin: 112, found: 2000, weighed: true, about: 'As heavy as Jupiter, on an orbit of seven years.' }] },
+  { id: 'lacaille', name: 'Lacaille 9352', parsecs: 3.2868, ra: 346.5028, dec: -35.8473, mass: 0.495, size: 0.468, kelvin: 3688, days: 38.7, first: 'Lacaille 9352 d',
+    about: 'One of the brightest red dwarfs in our sky, though too faint for the naked eye. Two of its four planets were announced in 2026.',
+    planets: [
+      { name: 'Lacaille 9352 e', look: 'io', a: 0.0417, days: 4.4249, e: 0, mass: 1.46, size: 1.12, kelvin: 544, found: 2026, about: 'Hotter than an oven.' },
+      { name: 'Lacaille 9352 b', look: 'venus', a: 0.0683, days: 9.2619, e: 0.14, mass: 3.9, size: 1.8, kelvin: 426, found: 2020, about: 'A super-Earth, drawn here under thick clouds.' },
+      { name: 'Lacaille 9352 c', look: 'neptune', a: 0.121, days: 21.784, e: 0.17, mass: 6.5, size: 2.43, kelvin: 320, found: 2020, about: 'Between Earth and Neptune in size. There is nothing like it around the Sun.' },
+      { name: 'Lacaille 9352 d', look: 'uranus', a: 0.212, days: 50.77, e: 0, mass: 6.1, size: 2.34, kelvin: 241, found: 2026, about: 'Far enough out for liquid water, if it is not all gas.' },
+    ] },
+  { id: 'ross', name: 'Ross 128', parsecs: 3.3745, ra: 176.9376, dec: 0.7993, mass: 0.168, size: 0.1967, kelvin: 3192, days: 123, first: 'Ross 128 b',
+    about: 'A quiet red dwarf that rarely flares, which is good for a planet’s air.',
+    planets: [{ name: 'Ross 128 b', look: 'mars', a: 0.0496, days: 9.8658, e: 0.116, mass: 1.4, size: 1.11, kelvin: 301, found: 2017, about: 'A little heavier than Earth, with a mild temperature.' }] },
+  { id: 'teegarden', name: 'Teegarden’s Star', parsecs: 3.8308, ra: 43.2691, dec: 16.8649, mass: 0.097, size: 0.107, kelvin: 2904, days: 96.2, first: 'Teegarden b',
+    about: 'So faint that nobody noticed it until 2003. From 2044 on, anyone there could see Earth pass in front of the Sun.',
+    planets: [
+      { name: 'Teegarden b', look: 'europa', a: 0.0259, days: 4.90634, e: 0.03, mass: 1.16, size: 1.05, kelvin: 277, found: 2019, about: 'Of all known planets, one of the most like Earth in mass and temperature.' },
+      { name: 'Teegarden c', look: 'callisto', a: 0.0455, days: 11.416, e: 0.04, mass: 1.05, size: 1.02, kelvin: 209, found: 2019, about: 'As heavy as Earth and as cold as Mars.' },
+      { name: 'Teegarden d', look: 'pluto', a: 0.0791, days: 26.13, e: 0.07, mass: 0.82, size: 0.954, kelvin: 159, found: 2024, about: 'An icy world, if it has any water.' },
+    ] },
+  { id: 'gliese', name: 'Gliese 876', parsecs: 4.6752, ra: 343.324, dec: -14.2666, mass: 0.32, size: 0.3, kelvin: 3294, days: 96.7, first: 'Gliese 876 b',
+    about: 'Two giants and a third planet keep time here, with years in the ratio 1 to 2 to 4.',
+    planets: [
+      { name: 'Gliese 876 d', look: 'io', a: 0.020807, days: 1.93778, e: 0.207, mass: 6.83, size: 2.51, kelvin: 603, found: 2005, weighed: true, about: 'Its year lasts less than two days.' },
+      { name: 'Gliese 876 c', look: 'jupiter', a: 0.12959, days: 30.0881, e: 0.256, mass: 226.98, size: 14, kelvin: 242, found: 2000, weighed: true, about: 'A giant closer to its star than Mercury is to the Sun.' },
+      { name: 'Gliese 876 b', look: 'jupiter', a: 0.208317, days: 61.1166, e: 0.032, mass: 723.22, size: 13.3, kelvin: 191, found: 1998, weighed: true, about: 'The first planet found around a red dwarf. Twice as heavy as Jupiter.' },
+      { name: 'Gliese 876 e', look: 'neptune', a: 0.3343, days: 124.26, e: 0.055, mass: 14.6, size: 3.92, kelvin: 150, found: 2010, weighed: true, about: 'As heavy as Uranus.' },
+    ] },
+  { id: 'trappist', name: 'TRAPPIST-1', parsecs: 12.43, ra: 346.6264, dec: -5.0435, mass: 0.0898, size: 0.1192, kelvin: 2566, days: 3.3, first: 'TRAPPIST-1 e',
+    about: 'Seven worlds the size of Earth, all closer to their star than Mercury is to the Sun. Each passes in front of it, so their sizes are measured.',
+    planets: [
+      { name: 'TRAPPIST-1 b', look: 'mercury', a: 0.01154, days: 1.510826, e: 0.006, mass: 1.374, size: 1.116, kelvin: 398, found: 2016, measured: true, about: 'The Webb telescope saw its hot day side and found no thick air.' },
+      { name: 'TRAPPIST-1 c', look: 'moon', a: 0.0158, days: 2.421937, e: 0.007, mass: 1.308, size: 1.097, kelvin: 340, found: 2016, measured: true, about: 'The Webb telescope found no thick air like that of Venus.' },
+      { name: 'TRAPPIST-1 d', look: 'mars', a: 0.02227, days: 4.049219, e: 0.008, mass: 0.388, size: 0.788, kelvin: 286, found: 2016, measured: true, about: 'The second lightest of the seven.' },
+      { name: 'TRAPPIST-1 e', look: 'ganymede', a: 0.02925, days: 6.101013, e: 0.005, mass: 0.692, size: 0.92, kelvin: 250, found: 2017, measured: true, about: 'The best of the seven to look for water. Its neighbours hang in the sky as large as our Moon.' },
+      { name: 'TRAPPIST-1 f', look: 'europa', a: 0.03849, days: 9.20754, e: 0.01, mass: 1.039, size: 1.045, kelvin: 218, found: 2017, measured: true, about: 'As heavy as Earth, and probably frozen.' },
+      { name: 'TRAPPIST-1 g', look: 'callisto', a: 0.04683, days: 12.352446, e: 0.002, mass: 1.321, size: 1.129, kelvin: 197, found: 2017, measured: true, about: 'The largest of the seven.' },
+      { name: 'TRAPPIST-1 h', look: 'pluto', a: 0.06189, days: 18.772866, e: 0.006, mass: 0.326, size: 0.755, kelvin: 172, found: 2017, measured: true, about: 'The outermost, with a year of 19 days.' },
+    ] },
+]
+
+export const lightYears = ({ parsecs }: System) => parsecs * PARSEC
+
+/** Which way a system lies from the Sun, in the scene's axes. */
+export function towards({ ra, dec }: System, out = new Vector3()) {
+  const a = ra * DEG, d = dec * DEG, tilt = 23.43929111 * DEG, x = Math.cos(d) * Math.cos(a), y = Math.cos(d) * Math.sin(a), z = Math.sin(d)
+  return out.set(x, z * Math.cos(tilt) - y * Math.sin(tilt), -(y * Math.cos(tilt) + z * Math.sin(tilt)))
+}
+
+/** Magnitude of the Sun as seen from there. Fainter than 6 needs a telescope. */
+export const sunFrom = ({ parsecs }: System) => 4.83 + 5 * Math.log10(parsecs / 10)
+
+/** Years that a trip takes at a steady 1 g, speeding up for one half and slowing down for the other: at home, and aboard. */
+export function journey(system: System) {
+  const c = 299792.458, g = 0.00980665, year = 365.25 * SECONDS_PER_DAY, half = system.parsecs * PARSEC * LIGHT_YEAR / 2
+  return { home: 2 * Math.sqrt((half / c) ** 2 + 2 * half / g) / year, aboard: 2 * c / g * Math.acosh(1 + g * half / c ** 2) / year }
+}
+
+const slots = ADDITIONS.filter(({ id }) => id.startsWith('guest'))
+
+/** The star stands where the Sun does. Orbits lie in one plane, as their true tilt and the places along them are mostly unknown. */
+export function populate(system: System, ut: number): Mass[] {
+  const star: Mass = { ...body('sun'), name: system.second ? system.name + ' A' : system.name, system: system.id, gm: system.mass * SOLAR_GM, radius: system.size * SUN, day: system.days, temperature: system.kelvin, p: new Vector3(), v: new Vector3() }
+  const list: Mass[] = [star]
+  const place = (gm: number, a: number, e: number, days: number, start: number, turn: number) => {
+    const all = star.gm + gm, orbit = Orbit.fromElements({ a: a * AU, e, i: 0, om: 0, w: turn, ma: start, n: 360 / days, epoch: ut })
+    // The archive rounds distance and period separately. Keep the distance and let gravity set the pace.
+    const v = orbit.velocity(ut, new Vector3()).divideScalar(SECONDS_PER_DAY), r = orbit.position(ut, new Vector3())
+    return { p: r, v: v.setLength(Math.sqrt(all * (2 / r.length() - 1 / (a * AU)))) }
+  }
+  const { second } = system
+  if (second) {
+    const gm = second.mass * SOLAR_GM
+    list.push({ ...slots[0]!, name: second.name, template: 'sun', material: 'Plasma', system: system.id, gm, radius: second.size * SUN, day: 36, tilt: 0, temperature: second.kelvin, ...place(gm, second.a, second.e, second.days, ((ut - second.near) / second.days * 360) % 360, 232) })
+  }
+  system.planets.forEach((planet, i) => {
+    const gm = planet.mass * EARTH_GM, giant = planet.look === 'jupiter' || planet.look === 'neptune' || planet.look === 'uranus'
+    // This close to a star, a planet always shows it the same face. Its year here is the one that gravity gives it.
+    const day = planet.a < 0.25 ? 2 * Math.PI * Math.sqrt((planet.a * AU) ** 3 / (star.gm + gm)) / SECONDS_PER_DAY : 0.42
+    list.push({ ...slots[i]!, name: planet.name, template: planet.look, material: giant ? 'Hydrogen and helium' : 'Rock', system: system.id, gm, radius: planet.size * EARTH, day, tilt: 0, temperature: planet.kelvin, ...place(gm, planet.a, planet.e, planet.days, (i * 137.5 + 40) % 360, i * 73) })
+  })
+  // Everything circles the common centre of mass, so the star moves too.
+  const centre = new Vector3(), drift = new Vector3(), all = list.reduce((sum, { gm }) => sum + gm, 0)
+  for (const { gm, p, v } of list) { centre.addScaledVector(p, gm / all); drift.addScaledVector(v, gm / all) }
+  for (const { p, v } of list) { p.sub(centre); v.sub(drift) }
+  return list
+}
+
+/** The system a flight is in, if it is not our own. */
+export function systemHere(world: World) {
+  const id = world.sandbox?.system
+  return id ? SYSTEMS.find((system) => system.id === id) : undefined
+}
+/** The direction of the Sun from another star. */
+export function homeward(world: World, out: Vector3) {
+  const system = systemHere(world)
+  return system && towards(system, out).negate()
+}
+export const planetHere = (world: World, id: BodyId) => systemHere(world)?.planets.find(({ name }) => name === world.get(id).body.name)
+
+export const starBlock = (ship: Ship) => jumpBlock(ship) || (ship.defense.active ? 'Finish the defense mission first.' : '')
+
+/** Cross to another star. Asteria arrives beside one of its planets on the same day. */
+export function crossTo(ship: Ship, system: System) {
+  ship.cross(system.name, () => {
+    const { world } = ship
+    // What was planted elsewhere stays there.
+    ship.logs.clear()
+    world.sandbox?.dispose()
+    world.climb = null
+    world.sandbox = new Sandbox(world, { system: populate(system, world.ut) })
+    world.update(world.ut, true)
+    const first = world.states.find(({ body: { name }, exists }) => exists && name === system.first)
+    ship.arrive(first ?? world.get('sun'))
+  })
+}
+
+/** Light that reaches a planet, where Earth gets 1. */
+export const sunlight = (system: System, planet: Planet) => system.size ** 2 * (system.kelvin / 5772) ** 4 / planet.a ** 2

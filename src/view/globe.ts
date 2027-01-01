@@ -157,7 +157,7 @@ export class Globe {
     }
     const { root, bounds } = this, u = this.globe.material.uniforms
     if (site !== this.host) {
-      const look = LOOKS[site.host.body.id]!
+      const look = LOOKS[site.host.body.template ?? site.host.body.id]!
       this.host = site
       this.pin.setScalar(0)
       u.uMap!.value = null

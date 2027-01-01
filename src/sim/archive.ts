@@ -96,7 +96,8 @@ function readLayout(raw: Layout): Layout {
     if (scar !== undefined) check(scar && vector(scar.site) && bounded(scar.radius, 1) && scar.radius > 0
       && (scar.ut === undefined || date(scar.ut)))
     if (b.parent !== undefined) check(known(b.parent) && b.parent !== id)
-    return { ...original, parent: b.parent, name, template, gm, radius, day, material, temperature, tilt, spinAxis, remnant, stellar, blast, scar }
+    check(b.system === undefined || typeof b.system === 'string' && b.system.length < 24)
+    return { ...original, parent: b.parent, name, template, system: b.system, gm, radius, day, material, temperature, tilt, spinAxis, remnant, stellar, blast, scar }
   })
   check(centre === 'sun' || (ids.has(centre) && !ids.has('sun')))
   if (disk) {
