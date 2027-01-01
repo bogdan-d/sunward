@@ -2,6 +2,7 @@ import '@fontsource-variable/ysabeau'
 import '@fontsource-variable/ysabeau-office'
 import './style.css'
 import { App } from './app.ts'
+import { REPORT } from './view/recorder.ts'
 import { exposure } from './view/paint.ts'
 import type { Room } from './view/camera.ts'
 import { h } from './ui/dom.ts'
@@ -140,6 +141,7 @@ addEventListener('resize', () => {
 resize()
 stage.headset.onChange = (worn, report) => {
   stage.wear(stage.headset.on)
+  if (!stage.headset.on) (vr as typeof vr | undefined)?.tour.finish()
   stopKeys()
   resize()
   bar.update()
@@ -204,9 +206,17 @@ function room(): Room {
 }
 
 async function immersive() {
-  const [{ sign }, { panel }, { hands }, files] = await Promise.all([import('./ui/sign.ts'), import('./ui/panel.ts'), import('./ui/hands.ts'), saves()])
-  const list = panel(app, files)
-  return { list, board: sign(app), grip: hands(app, list) }
+  const [{ sign }, { panel, startTour }, { hands }, { headsetTour }, files] = await Promise.all([import('./ui/sign.ts'), import('./ui/panel.ts'), import('./ui/hands.ts'), import('./ui/tour-stops.ts'), saves()])
+  const tour = headsetTour(app, () => {
+    if (tour.phase === 'going') list.show(false)
+    else if (tour.phase === 'asking' || tour.phase === 'done') list.show(true)
+    // A scene that is too much for the browser must not take the results of the others with it.
+    const { report } = stage.headset.recorder
+    if (tour.phase !== 'settling' && tour.phase !== 'measuring' && report) try { localStorage.setItem(REPORT, JSON.stringify(report)) } catch { /* the page still shows it in the end */ }
+  })
+  const list = panel(app, files, tour)
+  app.testHeadset = () => startTour(app, tour)
+  return { list, board: sign(app), grip: hands(app, list), tour }
 }
 let vr: Awaited<ReturnType<typeof immersive>>
 app.notice = message => stage.headset.on ? vr.list.notify(message) : bar.notify(message)
@@ -219,10 +229,12 @@ function frame(t: number, headset?: XRFrame) {
   if (manual) return
   if (headset) {
     if (!stage.headset.begin(headset, seconds)) return vr.grip.suspend()
-    const { grip, list, board } = vr
+    const { grip, list, board, tour } = vr
     grip.tick(dt)
     board.tick(hurl.news, list.open)
     list.tick(dt, grip.casting) // update menu textures before rendering into the headset
+    if (tour.running) tour.tick(dt, { dark: stage.headset.dark, loading: stage.loading,
+      held: !stage.headset.visible || list.open && tour.phase !== 'asking' })
     app.step(dt, grip.show)
     const work = performance.now() - began
     stage.headset.work += (work - stage.headset.work) * 0.05
@@ -251,4 +263,4 @@ document.addEventListener('visibilitychange', () => {
 })
 stage.renderer.setAnimationLoop(frame)
 
-if (import.meta.env.DEV) Object.assign(window, { exposed: exposure, app, ui: { tags, ruler, clockwork, wall, get list() { return vr?.list } }, manual: (on: boolean) => (manual = on) })
+if (import.meta.env.DEV) Object.assign(window, { exposed: exposure, app, ui: { tags, ruler, clockwork, wall, get list() { return vr?.list }, get tour() { return vr?.tour } }, manual: (on: boolean) => (manual = on) })

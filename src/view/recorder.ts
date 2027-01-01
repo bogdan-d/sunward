@@ -1,6 +1,9 @@
 import type { App } from '../app.ts'
+import type { Note } from './headset-tour.ts'
 
 export const MAX_SAMPLES = 7200
+/** Where the browser keeps the latest report. */
+export const REPORT = 'sunward.vr.last'
 
 export interface Sample {
   scene: string
@@ -29,6 +32,8 @@ export interface Recording {
   interruptions: number
   assumedRate: boolean
   full: boolean
+  /** what someone said about each stop of the headset tour */
+  notes?: Note[]
 }
 
 function scene(app: App) {
@@ -64,6 +69,11 @@ const round = (n: number) => Math.round(n * 100) / 100
 export class Recorder {
   armed = false
   active = false
+  /** the stop of a tour that is being recorded, instead of what goes on in it */
+  tag?: string
+  notes: Note[] = []
+  /** samples taken so far */
+  get count() { return this.log?.samples.length ?? 0 }
   private log?: Recording
   private row?: Sample
   private last?: number
@@ -100,7 +110,7 @@ export class Recorder {
     const { ship } = app
     const body = app.encounter ? '' : ship ? (ship.drive.active || ship.planner ? ship.target : ship.ground?.host ?? ship.reference).body.id
       : rig.roam?.nearest ?? (app.wide ? '' : app.focus)
-    this.measure(t, work, hz, scene(app), body, view.z, view.w, headset.full.y, renderer.info.render)
+    this.measure(t, work, hz, this.tag ?? scene(app), this.tag ? '' : body, view.z, view.w, headset.full.y, renderer.info.render)
   }
 
   measure(t: number, work: number, hz: number | undefined, scene: string, body: string,
@@ -154,12 +164,25 @@ export class Recorder {
     }
   }
 
+  /** The report so far, in case the browser does not live to see the end of it. */
+  get report(): Recording | undefined {
+    const { log } = this
+    return log && this.frames ? this.sum({ ...log, samples: log.samples.slice() }) : undefined
+  }
+
   finish() {
     this.flush()
     const log = this.log
     this.active = false
     this.log = this.last = undefined
     if (!log || !this.frames) return
+    const report = this.sum(log)
+    this.notes = []
+    return report
+  }
+
+  private sum(log: Recording) {
+    if (this.notes.length) log.notes = this.notes.slice()
     let rank = Math.ceil(0.95 * this.frames)
     for (let i = 0; i < this.intervals.length; i++) {
       if ((rank -= this.intervals[i]!) <= 0) { log.p95Ms = i / 4; break }

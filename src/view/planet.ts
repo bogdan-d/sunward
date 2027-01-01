@@ -249,6 +249,11 @@ export class PlanetView {
     return this.showing === 'under'
   }
 
+  /** Are the maps it asked for still on their way? */
+  get isLoading() {
+    return this.wanted !== this.showing && this.retry === null
+  }
+
   get isDetailed() {
     return this.wanted !== 'small'
   }

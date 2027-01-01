@@ -122,6 +122,7 @@ The [adventure checklist](docs/adventures.md) holds the tasks and playthrough ch
 - [ ] Try the [Moon and Mars field trips](README.md#moon-and-mars-field-trips) on Quest 3. Check trigger prompts, illumination in both eyes, head clearance in the galleries and frame times over Valles Marineris.
 - [ ] Play The Last Light on Quest 3. Check spatial audio, readability during emergency lighting, comfort in the habitat and frame times on approach and in the docks.
 
+- [ ] Take the [headset tour](README.md#in-a-headset) on Quest 3 and send the report. It covers the frame rate checks of most items on this page.
 - [ ] Use [VR diagnostics](README.md#in-a-headset) on Quest 3 to check when the frame rate drops below 72 fps and how render scale and frame times change. Record VR and mixed reality separately. Include close-ups, throws, fast-forward, debris, disks, climate effects and replay comparisons. See the [VR notes](docs/vr.md).
 - [ ] Check the physical cockpit, wrist menu and deck transitions on the headset. Repeat the recording outside Asteria.
 - [ ] On Quest 3, cycle Asteria’s airlock, check glove alignment and wrist text, test braking and winch return in both modes and record frame times during the spacewalk.

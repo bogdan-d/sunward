@@ -52,3 +52,7 @@
   .vr-graph small { font-size: 12px; }
   .vr-graph output { min-height: 4.26em; }
 }
+.vr-tour button { color: var(--ember); font-size: 17px; }
+.sheet.diagnostics:has(.vr-stops) { width: min(900px, calc(100vw - 28px)); }
+.vr-stops { max-height: none; }
+.vr-stops :is(th, td):is(:nth-child(2), :last-child) { text-align: left; }

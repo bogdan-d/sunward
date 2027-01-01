@@ -49,6 +49,8 @@ export class Headset {
   readonly orientation = new Quaternion()
   get visible() { return this.renderer.xr.getSession()?.visibilityState === 'visible' }
   get aligning() { return this.lost }
+  /** Someone is only to look, so that nothing but the menu answers to their hands. */
+  watching = false
   /** frames drawn in the last whole second */
   rate = 0
   private counted = { frames: 0, seconds: 0 }

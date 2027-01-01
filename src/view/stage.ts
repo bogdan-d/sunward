@@ -1025,6 +1025,13 @@ export class Stage {
     }).catch(() => { this.building = false })
   }
 
+  /** Whether anything that belongs to the scene is still being loaded or built. */
+  get loading() {
+    if (this.encounter) return false
+    return !!this.world.climb && !this.collectors || !!this.rig.ship?.forge.station && !this.forge
+      || [...this.planets.values()].some((view) => view.isDetailed && view.isLoading)
+  }
+
   /** Keep full-size maps for the body in focus and anything large on screen. */
   private streamTextures() {
     if (this.frame % 12) return

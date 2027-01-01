@@ -1,9 +1,9 @@
 import { body, isBodyId } from '../data/bodies.ts'
-import { MAX_SAMPLES, type Recorder, type Recording, type Sample } from '../view/recorder.ts'
+import { MAX_SAMPLES, REPORT as key, type Recorder, type Recording, type Sample } from '../view/recorder.ts'
+import { results as stops } from '../view/headset-tour.ts'
 import { h } from './dom.ts'
 import './diagnostics.css'
 
-const key = 'sunward.vr.last'
 let last: Recording | undefined
 let stored = true
 
@@ -104,8 +104,15 @@ function results(report: Recording, clear: () => void) {
   const rows = [...phases].sort((a, b) => b[1].late - a[1].late || b[1].seconds - a[1].seconds)
     .map(([phase, s]) => [phase, time(s.seconds), fixed(s.frames / s.seconds), pct(s.scale / s.frames), fixed(s.work / s.frames), String(s.late)])
   const headings = ['Activity', 'Time', 'FPS', 'Scale', 'App ms', 'Late']
+  const seen = stops(report), stopHeads = ['Scene', 'Result', 'FPS', 'Scale', 'Late', 'Longest', 'Arriving', 'You said']
+  const stopRows = seen.map(s => s.verdict ? [s.stop, s.verdict, fixed(s.fps), pct(s.scale), fixed(s.late) + '%', Math.round(s.longest) + ' ms', Math.round(s.arriving) + ' ms', s.answer]
+    : [s.stop, '–', '–', '–', '–', '–', '–', s.answer])
   const title = report.mode + ' · ' + time(seconds) + ' · ' + frames.toLocaleString('en') + ' frames'
-  const summary = ['Sunward · ' + title, ...metrics.map(m => m.join(' ')), detail, headings.join(' | '), ...rows.map(r => r.join(' | '))].join('\n')
+  const table = (heads: string[], rows: string[][]) => h('div', { class: seen.length ? 'vr-table vr-stops' : 'vr-table' }, h('table', {},
+    h('thead', {}, h('tr', {}, ...heads.map(t => h('th', {}, t)))),
+    h('tbody', {}, ...rows.map(row => h('tr', {}, ...row.map(t => h('td', {}, t)))))))
+  const summary = ['Sunward · ' + title, ...metrics.map(m => m.join(' ')), detail, ...(seen.length ? [[stopHeads, ...stopRows].map(r => r.join(' | ')).join('\n')]
+    : [headings.join(' | '), ...rows.map(r => r.join(' | '))])].join('\n')
   const feedback = h('p', { attr: { role: 'status' } })
   const copy = button('Copy summary', async () => {
     try { await navigator.clipboard.writeText(summary); feedback.textContent = 'Summary copied.' }
@@ -115,6 +122,7 @@ function results(report: Recording, clear: () => void) {
       field.select()
     }
   })
+  const share = 'share' in navigator ? [button('Share', () => void navigator.share({ title: 'Sunward VR report', text: summary }).catch(() => {}))] : []
   const download = button('Export JSON', () => {
     const url = URL.createObjectURL(new Blob([JSON.stringify(report)], { type: 'application/json' }))
     h('a', { href: url, download: 'sunward-vr.json' }).click()
@@ -123,18 +131,16 @@ function results(report: Recording, clear: () => void) {
   return h('div', {},
     h('p', {}, title + ' · ' + new Date(report.started).toLocaleString()),
     h('dl', {}, ...metrics.map(([label, value]) => h('div', {}, h('dt', {}, label!), h('dd', {}, value!)))),
-    h('p', {}, detail), graph(samples, seconds),
-    h('div', { class: 'vr-table' }, h('table', {},
-      h('thead', {}, h('tr', {}, ...headings.map(t => h('th', {}, t)))),
-      h('tbody', {}, ...rows.map(row => h('tr', {}, ...row.map(t => h('td', {}, t))))))),
+    h('p', {}, detail), ...(seen.length ? [table(stopHeads, stopRows)] : []), graph(samples, seconds),
+    ...(seen.length ? [] : [table(headings, rows)]),
     h('p', {}, '95% of frames take at most p95. Late means over 1½ refresh intervals. App time measures CPU work through submission. Scale compares eye height to the session maximum. ' +
       (report.assumedRate ? 'Used 72 Hz when the headset did not report its refresh rate. ' : '') +
       (report.full ? 'Recording reached the sample limit. ' : '') +
       (report.interruptions ? 'Pauses and tracking gaps excluded.' : '')),
-    h('footer', {}, copy, download, button('Delete report', clear)), feedback)
+    h('footer', {}, copy, ...share, download, button('Delete report', clear)), feedback)
 }
 
-export function showReport(recorder: Recorder, fresh?: Recording) {
+export function showReport(recorder: Recorder, fresh?: Recording, tour?: () => void) {
   if (fresh) {
     last = fresh
     try { localStorage.setItem(key, JSON.stringify(fresh)); stored = true }
@@ -146,6 +152,8 @@ export function showReport(recorder: Recorder, fresh?: Recording) {
   function render() {
     sheet.replaceChildren(
       h('header', {}, h('h2', {}, 'VR diagnostics'), button('Close', () => sheet.hidePopover())),
+      ...(tour ? [h('p', {}, 'The headset tour visits the heaviest scenes, measures each and asks how it looked. It takes about ten minutes.'),
+        h('div', { class: 'vr-tour' }, button('Start the headset tour', () => { sheet.hidePopover(); tour() }))] : []),
       h('label', {}, box, 'Record next headset session'),
       h('p', {}, 'Start or pause in VR under View or Seat. Leave VR to review your flight. ' +
         (stored ? 'Only the latest report stays in this browser.' : 'Storage unavailable. Export before closing this tab.')),

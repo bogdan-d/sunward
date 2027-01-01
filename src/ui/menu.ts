@@ -41,7 +41,7 @@ export function menu(app: App, quiet: () => void, throwSheet: HTMLElement) {
   const roam = h('span')
   const diagnostics = async (report?: Recording) => {
     const { showReport } = await import('./diagnostics.ts')
-    showReport(headset.recorder, report)
+    showReport(headset.recorder, report, vr.button.hidden ? undefined : () => app.busy ? app.notice(app.busy) : void app.wear().then(() => app.testHeadset(), (e: unknown) => app.notice('VR did not start. ' + (e instanceof Error ? e.message : String(e)))))
   }
   const view = h('div', { class: 'sheet view', attr: { popover: 'auto', id: 'view', 'aria-label': 'View' } },
     h('button', { attr: { 'aria-keyshortcuts': 'J' }, on: { click: () => { view.hidePopover(); void app.pilot() } } }, h('span', {}, 'Pilot ship'), shortcut('J')),

@@ -35,6 +35,7 @@ import { canFlyPass, PASSES } from '../sim/weather.ts'
 import { climateReadings } from './environment.ts'
 import { planetOrRock } from '../sim/experiment.ts'
 import { impactPanel } from './impact-panel.ts'
+import { ANSWERS, type HeadsetTour } from '../view/headset-tour.ts'
 
 interface Button {
   x: number
@@ -71,7 +72,7 @@ function nameKeys(input: NonNullable<Page['input']>, top: number, list: Button[]
 }
 
 /** The menu of a headset: the page's list of worlds, its moments, its switches and its clock, on a panel to the left. */
-export function panel(app: App, saves: FlightSaves) {
+export function panel(app: App, saves: FlightSaves, tour: HeadsetTour) {
   const { headset, renderer } = app.stage, { clock } = app
   // The hand can bring the menu directly over the instruments or the other sign.
   const board = new Board(renderer, WIDTH, HEIGHT, WIDE, 'rgb(8 8 10 / 0.96)')
@@ -135,8 +136,20 @@ export function panel(app: App, saves: FlightSaves) {
     const top = 14 + ROW + 12, half = (WIDTH - 2 * PAD) / 2, left = PAD, right = PAD + half
     const column = (x: number, w: number, items: (Omit<Button, 'x' | 'y' | 'w'> | null)[]) => items.forEach((b, i) => b && list.push({ ...b, x, w, y: top + i * ROW }))
     const ship = app.ship
+    if (tour.running) {
+      list.length = 0
+      const wide = WIDTH - 2 * PAD, row = (i: number, text: string, press: () => void, on = false) => list.push({ x: PAD, y: top + (i + 3) * ROW, w: wide, text, on, press })
+      if (tour.phase === 'done') row(0, 'Leave VR and see the report', () => { tour.finish(); headset.leave() }, true), row(1, 'Stay here', () => tour.finish())
+      else {
+        if (tour.phase === 'asking') ANSWERS.forEach((text, i) => row(i, text, () => tour.answer(text)))
+        row(6, tour.phase === 'asking' ? 'Show it again' : 'Skip this scene', () => tour.phase === 'asking' ? tour.repeat() : tour.skip())
+        row(7, 'End the tour', () => tour.finish())
+      }
+      return list
+    }
     const { recorder } = headset
     const record = { text: recorder.label, on: recorder.active, press: () => recorder.toggle(headset.mixed) }
+    const check = { text: 'Headset tour', press: () => startTour(app, tour) }
     const follow = { text: 'Follow left hand', on: mount.enabled, press: () => mount.enabled = !mount.enabled }
     if (!ship?.walker?.inField) kit = false
     if (ship) {
@@ -773,7 +786,7 @@ export function panel(app: App, saves: FlightSaves) {
       column(left, half, [
         toggle('Orbits', 'orbits'), toggle('Names', 'names'), toggle('Asteroids', 'asteroids'), headset.mixed ? null : toggle('Constellations', 'constellations'), toggle('Earth’s clouds', 'clouds'), null,
         { text: 'Sizes as a model', on: scale.realism < 0.02, press: () => app.morphTo(0) },
-        { text: 'Real sizes', on: scale.realism > 0.98, press: () => app.morphTo(1) }, null, record,
+        { text: 'Real sizes', on: scale.realism > 0.98, press: () => app.morphTo(1) }, null, record, check,
         { text: headset.mixed ? 'Leave mixed reality' : 'Leave VR', press: () => headset.leave() },
       ])
       column(right, half, [
@@ -814,6 +827,14 @@ export function panel(app: App, saves: FlightSaves) {
       + '     ' + Math.abs(site.longitude).toFixed(4) + (site.longitude < 0 ? '° W' : '° E') : ''
     const systems = app.ship && !app.ship.walker && !app.ship.interior && !site && shipPage === 'Systems' ? telemetry(app.ship) : null
     const launch = shipPage === 'Helm' && app.ship?.arcade.active && !app.ship.mothership ? app.ship.launchBlock : ''
+    if (tour.running) return board.write('tour ' + tour.phase + tour.index, () => {
+      const { stop, stops, index, phase } = tour
+      board.line(stop ? `Headset tour   ${index + 1} of ${stops.length}` : 'Headset tour', PAD + 22, 52, 40, EMBER)
+      board.line(stop?.name ?? 'That was the last one', PAD + 22, 128, 52, INK, WIDTH - 2 * PAD)
+      board.paragraph(phase === 'asking' ? 'How was it? Pick what fits best.' : phase === 'done' ? 'Your report is ready on the page.' : 'Close this menu and look around slowly. It starts measuring again.', PAD + 22, 176, 36, SOFT, WIDTH - 2 * PAD - 44)
+      for (const { text, x, y, on } of buttons) board.line(text, x + 22, y + ROW / 2, 44, on ? EMBER : INK)
+      board.ground()
+    })
     const field = app.ship?.interior?.field
     const walker = app.ship?.walker
     const report = walker?.dive?.report(headset.orientation) || walker?.rift?.report(headset.orientation) || walker?.note || walker?.gallery?.status || walker?.action || ''
@@ -981,7 +1002,7 @@ export function panel(app: App, saves: FlightSaves) {
   }
 
   const at = new Vector3(), way = new Vector3(), turn = new Quaternion()
-  let piloting = false
+  let piloting = false, asked = false
   let lastMoment = app.moment
   let lastEncounter: typeof app.encounter
   let note = '', until = 0
@@ -1034,7 +1055,16 @@ export function panel(app: App, saves: FlightSaves) {
       if (board.mesh.visible && mount.enabled && !planning && !casting && headset.visible && !headset.aligning)
         mount.follow(headset.hands, headset.face, dt)
       else mount.holder = undefined
-      if (!mount.holder) forward(planning, held)
+      const asking = tour.phase === 'asking' || tour.phase === 'done'
+      if (!mount.holder) forward(planning, held || asked && !asking)
+      asked = asking
+      if (asked) {
+        // Nobody should have to look for the questions.
+        mount.holder = undefined
+        board.mesh.position.set(0, -0.06, -0.85)
+        board.mesh.rotation.set(-0.06, 0, 0)
+        board.mesh.scale.setScalar(1)
+      }
       if (!board.mesh.visible || (piloting === !!app.ship && lastEncounter === app.encounter && lastMoment === app.moment && ticks++ % 8)) return
       if (app.encounter && lastEncounter !== app.encounter) {
         page = 'Discover'
@@ -1059,6 +1089,11 @@ export function panel(app: App, saves: FlightSaves) {
       })
     },
   }
+}
+
+export function startTour(app: App, tour: HeadsetTour) {
+  if (app.busy) app.notice(app.busy)
+  else tour.start()
 }
 
 export type Panel = ReturnType<typeof panel>

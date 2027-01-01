@@ -224,6 +224,7 @@ export function hands(app: App, menu: Panel) {
     const { at, ahead } = hand
     const hit = menu.hit(at, ahead, hand.source)
     if (hit) return { target: hit.button && { button: hit.button }, range: hit.range }
+    if (headset.watching) return { target: null, range: REACH }
     if (app.ship) {
       if (app.ship.planning) return { target: null, range: REACH }
       if (app.ship.interior && !menu.open) {
@@ -427,6 +428,7 @@ export function hands(app: App, menu: Panel) {
 
   /** Turn, translate or scale the scene with whatever holds it. */
   function pull(dt: number) {
+    if (headset.watching) return
     let first: Hand | undefined, second: Hand | undefined
     for (const source of held.keys()) {
       const hand = headset.hands.find(h => h.source === source)
@@ -522,13 +524,18 @@ export function hands(app: App, menu: Panel) {
     pilotHand = undefined
     if (ship) ship.course = undefined
     const craft = survey()
-    const pointing = !!craft && !menu.open || !!ship?.chase && !menu.open && !ship.paused && !ship.inspecting && !ship.docking?.manual && !ship.secured
+    const pointing = !headset.watching && (!!craft && !menu.open || !!ship?.chase && !menu.open && !ship.paused && !ship.inspecting && !ship.docking?.manual && !ship.secured)
     let guide = pointing ? pinching(dt) : undefined, power = 1
-    if (!ship && !craft && hands.length && hands.every((h) => h.source.hand)) menu.show(true) // they have no button to bring it back with
+    if (!ship && !craft && !headset.watching && hands.length && hands.every((h) => h.source.hand)) menu.show(true) // they have no button to bring it back with
     // the first two axes are for touchpads, which these controllers do not have
     for (const source of xr.getSession()!.inputSources) {
       const { gamepad, handedness, hand } = source
       if (!gamepad || hand) continue
+      if (headset.watching) {
+        if (gamepad.buttons[4]?.pressed) now.add(`${handedness} 4`)
+        menuTriggers.add(source) // a trigger that is still down afterwards should not fly the ship
+        continue
+      }
       const tracked = hands.find(h => h.source === source)
       if (!tracked) {
         // The emergency button still works with a missing controller pose.
@@ -598,6 +605,10 @@ export function hands(app: App, menu: Panel) {
     if (untracked >= 4) ship?.interior?.suit.recall()
     if (ship && !headset.visible) { down = now; return stop() }
     for (const key of now) if (!down.has(key)) {
+      if (headset.watching) {
+        menu.show(!menu.open)
+        continue
+      }
       if (ship?.interior) {
         const v = ship.interior
         if (key.endsWith('4')) menu.show(!menu.open)

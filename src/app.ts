@@ -124,6 +124,10 @@ export class App {
   /** darkens the picture for a cut; provided by the interface */
   curtain: (closed: boolean) => Promise<void> = async () => {}
   prepareFlight?: () => Promise<void>
+  /** Start the tour that measures a headset. Provided with the headset's own menus. */
+  testHeadset: () => void = () => {}
+  /** Why the tour cannot start, as it takes over the solar system and must not cost anyone a flight or an experiment. */
+  get busy() { return this.ship || this.history || this.aiming ? 'Finish your flight or experiment first. The tour starts from the solar system.' : '' }
 
   /** counts trips, so that one which had to wait can tell when it has been overtaken */
   private trip = 0
