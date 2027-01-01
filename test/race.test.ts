@@ -65,7 +65,7 @@ test('every track can be flown cleanly at every level, and a faster level is fas
       before = race.total
     }
   }
-}, 30000)
+})
 
 test('gates stand clear of the ground, in daylight, and the way between them is open', () => {
   const ship = pilot(), sun = new Vector3()
@@ -134,7 +134,7 @@ test('the best run comes back as a ghost that is where that run was', () => {
   expect(worse).toBeUndefined()
   expect(second.gap).toBeGreaterThan(5)
   expect(second.status).toStartWith('Finished · ' + clock(second.total))
-}, 20000)
+})
 
 test('a race is as fast on a slow display as on a quick one, also close to the ground', () => {
   const times = [30, 60, 144].map((rate) => {
