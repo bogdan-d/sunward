@@ -42,6 +42,7 @@ export function saveBlock(ship: Ship) {
   if (ship.visitor.approaching) return 'Finish matching the visitor before saving.'
   if (ship.missions.signal.approaching) return 'Finish matching drift before saving.'
   if (ship.forge.busy) return 'Wait for the lance to finish.'
+  if (ship.defense.busy) return 'Wait for the work on ' + ship.defense.body!.name + ' to finish.'
   if (ship.field) return 'Clear the practice field first.'
   if (ship.weapons.drill) return 'End combat training before saving.'
   return ''
@@ -96,6 +97,8 @@ export function saveFlight(ship: Ship) {
     echoes: ship.echoes.save(),
     ice: ship.ice && { ...pose(ship.ice), tracking: ship.ice.tracking, time: ship.ice.time, broken: ship.ice.rocks.flatMap((r, i) => r.broken ? [i] : []) },
     visitor: ship.visitor.save(),
+    // A world moved by gravity ends the mission, also while the flight is paused.
+    defense: world.sandbox ? undefined : ship.defense.save(),
     forge: ship.forge.save(),
     adventure: { signal: ship.missions.signal.save(), story: ship.missions.story.save() },
     command: ship.autopilot?.command, docking: docking?.mode,
@@ -335,7 +338,8 @@ export function resumeFlight(world: World, file: ReturnType<typeof readFlight>, 
       check(Array.isArray(log) && log.length <= world.states.length)
       for (const scan of log) {
         check(isBodyId(scan.id) && typeof scan.name === 'string' && scan.name.length <= 96)
-        check(bounded(scan.ut, EARLIEST, d.ut) && bounded(scan.latitude, -90, 90) && bounded(scan.longitude, -180, 180))
+        // Watching an asteroid's impact again takes the date back past a scan.
+        check(bounded(scan.ut, EARLIEST, LATEST) && bounded(scan.latitude, -90, 90) && bounded(scan.longitude, -180, 180))
         check([scan.radius, scan.flux, scan.bar, scan.kelvin].every(n => Number.isFinite(n) && n >= 0))
         for (const n of [scan.gravity, scan.escape]) check(n === undefined || Number.isFinite(n) && n >= 0)
         ship.survey.log.set(scan.id, scan)
@@ -346,12 +350,14 @@ export function resumeFlight(world: World, file: ReturnType<typeof readFlight>, 
         ship.survey.progress = exposure
       }
     }
+    if (d.defense !== undefined) check(ship.defense.restore(ship, d.defense))
     if (d.burn) {
       const { delay, remaining, acceleration } = d.burn
       check(bounded(delay, 0, 31557600) && vector(remaining) && bounded(acceleration, 1e-12, 2))
       ship.burn = new Burn(delay, new Vector3().fromArray(remaining), acceleration)
     } else if (d.docking) {
-      const port = d.port && d.port !== 'Asteria' ? ship.traffic.find(c => c.name === d.port) : ship.mothership
+      const { body } = ship.defense
+      const port = d.port && d.port === body?.name ? body : d.port && d.port !== 'Asteria' ? ship.traffic.find(c => c.name === d.port) : ship.mothership
       check(port && ['Manual', 'Dock', 'Rendezvous'].includes(d.docking))
       if (d.docking === 'Rendezvous') ship.rendezvous(port)
       else ship.dock(port, d.docking === 'Manual')

@@ -595,14 +595,14 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
       beam.stop()
       beam = undefined
     }
-    const { forge } = ship
-    if (forge.busy || forge.wreck) {
+    const { forge, defense } = ship, blows = forge.breakups + defense.blows, lit = forge.firing || defense.burning
+    if (forge.busy || forge.wreck || defense.loud) {
       guns ??= armament(ctx)
       rumble ??= bed(ctx, guns, aft.node, 0, 1)
-      const heat = forge.wound?.heat ?? 0, melt = forge.wound?.collapse ?? 0
-      rumble(t, forge.busy ? (forge.firing ? .3 : .1) + .07 * melt : 0, forge.firing ? .24 + .16 * heat + .05 * melt : .16)
+      const heat = forge.wound?.heat ?? defense.heat, melt = forge.wound?.collapse ?? 0
+      rumble(t, forge.busy || defense.burning ? (lit ? .3 : .1) + .07 * melt : 0, lit ? .24 + .16 * heat + .05 * melt : .16)
       // One long, low blow, slowed down from the hull impact.
-      if (ship === listening && forge.breakups > breakups) {
+      if (ship === listening && blows > breakups) {
         play(guns, aft.node, 3, 0.96, 1).playbackRate.value = .22
         play(guns, gearBay.node, 3, 0.96, .7).playbackRate.value = .4
       }
@@ -610,7 +610,7 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
       rumble.stop()
       rumble = undefined
     }
-    breakups = forge.breakups
+    breakups = blows
     listening = ship
     launches = w.launches
     lasers = w.slugs

@@ -1,6 +1,6 @@
 import { Vector3 } from 'three'
 import { body, isBodyId, type BodyId } from '../data/bodies.ts'
-import { EARLIEST, utToDate } from './clock.ts'
+import { EARLIEST, LATEST, utToDate } from './clock.ts'
 import { datum, groundKind, landable } from './elevation.ts'
 import { fieldClear, fieldSites } from './expeditions.ts'
 import { EXPEDITIONS, FIELD_RADIUS } from './missions.ts'
@@ -198,7 +198,7 @@ export class Samples {
     const valid = ({ world, point, ut, height, slope, site }: Core) =>
       (isBodyId(world) || world === 'visitor' && (site === 'Blue seam' || site === 'Copper crust')) && Array.isArray(point) &&
       point.length === 3 && point.every(Number.isFinite) && Math.abs(Math.hypot(...point) - 1) < 1e-5 &&
-      Number.isFinite(ut) && ut >= EARLIEST && ut <= this.ship.world.ut &&
+      Number.isFinite(ut) && ut >= EARLIEST && ut <= LATEST &&
       Number.isFinite(height) && Number.isFinite(slope) && slope >= 0 && slope <= 90 && typeof site === 'string' && site.length <= 64
     const { cargo, records, discoveries = [] } = data
     if (!Array.isArray(discoveries) || discoveries.length > 2 || !discoveries.every(s => s === 'Blue seam' || s === 'Copper crust')) return false

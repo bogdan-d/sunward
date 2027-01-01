@@ -1,6 +1,7 @@
 import type { App } from '../app.ts'
 import { waveLabel } from '../sim/battle.ts'
 import { utToDate } from '../sim/clock.ts'
+import type { Plot } from '../sim/defense.ts'
 import type { PulseTrain } from '../sim/echoes.ts'
 import { trips, tripBlock, fieldKeys, iceCamp, jezero, lagoon, polar } from '../sim/expeditions.ts'
 import { galleryFinds } from '../sim/gallery.ts'
@@ -37,6 +38,7 @@ export interface Page {
   input?: { value: string; placeholder: string; limit: number; change: (value: string) => void }
   dial?: { bearing: number; dish: number; strength: number; previous?: number }
   pulses?: PulseTrain[]
+  plot?: Plot
   stats?: [string, string][]
 }
 
@@ -426,7 +428,7 @@ export class Operations {
   private monitor = false
   private evidence = false
   private light = false
-  private expedition?: 'visitor' | 'ice' | 'lost' | 'dark' | 'echoes'
+  private expedition?: 'visitor' | 'ice' | 'lost' | 'dark' | 'echoes' | 'defense'
   private repair = false
   private forge = false
   private study?: Study
@@ -529,6 +531,11 @@ export class Operations {
   private adventure(ship: Ship): Page {
     const { signal, story } = ship.missions
     if (this.expedition === 'echoes') return this.echoes(ship)
+    if (this.expedition === 'defense') {
+      const page = ship.defense.page(ship)
+      return { ...page, title: 'Planetary defense · Fiction', labels: ship.defense.active ? ['Asteroid', 'Mission'] : ['Warning time', 'Survey'],
+        actions: [...page.actions, { text: 'Back to signal', press: () => this.expedition = undefined }] }
+    }
     if (this.expedition === 'visitor') {
       const page = ship.visitor.page(ship)
       const log = ship.samples.visitorLog
@@ -604,6 +611,7 @@ export class Operations {
     return {
       ...radio, title: 'The Silent Freighter · Fiction',
       actions: [...radio.actions, ...(signal.located ? [{ text: 'Evidence log', press: () => this.evidence = true }] : []),
+        { text: 'Planetary defense', on: ship.defense.active, press: () => this.expedition = 'defense' },
         { text: 'The Last Light', on: ship.missions.light.active, press: () => this.light = true },
         { text: 'Beneath Europa', on: !!ship.europa.record, press: () => this.expedition = 'ice' },
         { text: 'The Lost Expedition', on: ship.lost.finished, press: () => this.expedition = 'lost' },
@@ -916,6 +924,58 @@ export function drawReceiver(c: CanvasRenderingContext2D, dial: NonNullable<Page
   c.restore()
 }
 
+/** Earth seen along the asteroid's path. What crosses inside the ring hits, as gravity pulls it in. */
+export function drawPlot(c: CanvasRenderingContext2D, { reach, marks }: Plot) {
+  const X = 176, Y = 79, colors = { untouched: '#9db3c0', plan: '#68e2ff', piece: '#ffb971', course: '#ffb971' }
+  const far = Math.max(2.2, ...marks.filter(({ kind }) => kind !== 'piece').map(({ x, y }) => Math.max(Math.abs(x) * 0.48, Math.abs(y))))
+  const scale = 68 / Math.min(far, 6)
+  c.save()
+  c.fillStyle = '#041523'
+  c.fillRect(0, 0, 520, 158)
+  c.fillStyle = '#1d5d86'
+  c.beginPath()
+  c.arc(X, Y, scale, 0, 2 * Math.PI)
+  c.fill()
+  c.strokeStyle = '#ff8a6a'
+  c.lineWidth = 2
+  c.setLineDash([7, 5])
+  c.beginPath()
+  c.arc(X, Y, scale * reach, 0, 2 * Math.PI)
+  c.stroke()
+  c.setLineDash([])
+  const dot = (x: number, y: number, kind: Plot['marks'][number]['kind']) => {
+    c.strokeStyle = c.fillStyle = colors[kind]
+    c.lineWidth = 3
+    c.beginPath()
+    c.arc(x, y, kind === 'piece' ? 3 : 7, 0, 2 * Math.PI)
+    if (kind === 'plan') c.stroke()
+    else c.fill()
+  }
+  for (const { x, y, kind } of marks) {
+    const px = X + x * scale, py = Y - y * scale
+    if (px > 8 && px < 344 && py > 8 && py < 150) dot(px, py, kind)
+    else if (kind !== 'piece') {
+      // Off the chart. Point to where it went.
+      const length = Math.max(Math.abs(px - X) / 160, Math.abs(py - Y) / 66), ex = X + (px - X) / length, ey = Y + (py - Y) / length, turn = Math.atan2(py - Y, px - X)
+      c.fillStyle = colors[kind]
+      c.beginPath()
+      for (const [angle, size] of [[0, 9], [2.5, 9], [-2.5, 9]] as const) c.lineTo(ex + size * Math.cos(turn + angle), ey + size * Math.sin(turn + angle))
+      c.fill()
+    }
+  }
+  c.font = '500 20px system-ui'
+  c.textBaseline = 'middle'
+  const shown = new Set(marks.map(({ kind }) => kind)), names = [['untouched', 'Untouched'], ['course', shown.has('piece') ? 'Pieces' : 'Now'], ['plan', 'Impactor']] as const
+  names.filter(([kind]) => shown.has(kind)).forEach(([kind, name], i) => {
+    dot(368, 30 + 34 * i, kind)
+    c.fillStyle = '#cbdae4'
+    c.fillText(name, 388, 31 + 34 * i)
+  })
+  c.fillStyle = '#ff8a6a'
+  c.fillText('Ring · Hits', 358, 134)
+  c.restore()
+}
+
 export function operationsMenu(app: App, close: () => void) {
   const ops = new Operations(app), tabs = h('nav', { class: 'ops-tabs' }), stats = h('dl', { class: 'ops-stats' })
   const dial = h('canvas', { width: 520, height: 158, hidden: true, style: 'width:100%;margin-top:8px' })
@@ -968,11 +1028,12 @@ export function operationsMenu(app: App, close: () => void) {
     if (element.classList.toggle('journal', !!menu.journal)) {
       if (readout.nextSibling !== tip) readout.after(tip)
     } else if (element.lastChild !== tip) element.append(tip)
-    dial.hidden = !menu.dial && !menu.pulses
-    const key = menu.readout + menu.dial?.previous
+    dial.hidden = !menu.dial && !menu.pulses && !menu.plot
+    const key = menu.readout + menu.dial?.previous + (menu.plot?.marks.map(({ x, y }) => x.toFixed(2) + y.toFixed(2)).join() ?? '')
     if (!dial.hidden && dial.dataset.key !== key) {
       if (menu.dial) drawReceiver(dial.getContext('2d')!, menu.dial)
       if (menu.pulses) drawPulses(dial.getContext('2d')!, menu.pulses)
+      if (menu.plot) drawPlot(dial.getContext('2d')!, menu.plot)
       dial.dataset.key = key
     }
     if (heading.value !== menu.title) heading.value = menu.title

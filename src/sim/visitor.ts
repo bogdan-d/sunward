@@ -32,7 +32,7 @@ function incoming(ship: Ship) {
   return body
 }
 
-function jumpBlock(ship: Ship) {
+export function jumpBlock(ship: Ship) {
   if (ship.mothership) return 'Return to Asteria first.'
   if (ship.moored) return 'Undock to jump.'
   if (ship.rockets) return 'Rocket only disables jumps.'

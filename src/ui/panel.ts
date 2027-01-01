@@ -17,7 +17,7 @@ import { COMMANDS } from '../sim/autopilot.ts'
 import { AXES } from '../sim/burn.ts'
 import { burnStatus } from './burn.ts'
 import type { FlightSaves } from './flight-saves.ts'
-import { drawPulses, drawReceiver, Operations, type Page } from './operations.ts'
+import { drawPlot, drawPulses, drawReceiver, Operations, type Page } from './operations.ts'
 import { G } from '../sim/propulsion.ts'
 import { warpSpeed } from '../sim/warp.ts'
 import { collapsedSun, guest, horizon, isHole, massLabel, openLongitude, orbitAround, PRESETS, relativeVelocity } from '../sim/experiment.ts'
@@ -945,16 +945,26 @@ export function panel(app: App, saves: FlightSaves, tour: HeadsetTour) {
             drawReceiver(ink, ops.dial)
             ink.restore()
           }
+          const below = ops.actions.length + 1.1
+          if (ops.plot) {
+            ink.save()
+            ink.translate(WIDTH / 2 + 8, 100 + below * ROW)
+            ink.scale(.84, .84)
+            drawPlot(ink, ops.plot)
+            ink.restore()
+          }
           // Fit the scan report between the last control and the fixed title on row nine.
-          const last = Math.max(3, ops.entries.length, ops.actions.length) + .5
+          const last = Math.max(3, ops.entries.length, ops.actions.length, ops.plot ? below + 133 / ROW - .6 : 0) + .5
           const spacing = Math.min(1, (9 - last) / (Math.ceil((ops.stats?.length ?? 0) / 2) + 1))
           ops.stats?.forEach(([key, value], i) => {
             const x = PAD + 22 + (i % 2) * (WIDTH / 2 - PAD), y = 100 + (last + (1 + Math.floor(i / 2)) * spacing) * ROW
             board.line(key, x, y, 34, SOFT, 178)
             board.line(value, x + 191, y, 36, INK, 236)
           })
-          board.line(ops.title, PAD + 22, 100 + (ops.actions.length > 7 ? 9.35 : 9) * ROW, 41, EMBER, 864)
-          board.line(ops.readout, PAD + 22, 100 + 10 * ROW, 38, INK, 864)
+          // A ninth button reaches down beside them.
+          const room = ops.actions.length > 8 ? WIDTH / 2 - PAD - 40 : 864
+          board.line(ops.title, PAD + 22, 100 + (ops.actions.length > 7 ? 9.35 : 9) * ROW, 41, EMBER, room)
+          board.line(ops.readout, PAD + 22, 100 + 10 * ROW, 38, INK, room)
           board.paragraph(ops.tip, PAD + 22, 100 + 10.8 * ROW, 35, SOFT, 875)
           return board.ground()
         }

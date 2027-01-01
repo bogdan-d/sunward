@@ -81,9 +81,10 @@ See [The Climb](README.md#the-climb).
 
 ### Planetary defense
 
-- [ ] Discover an incoming asteroid, forecast the impact time and location, then plan an interception mission.
-- [ ] Compare a kinetic impactor, a gravity tractor and fragmentation. Let the simulation determine which fragments still reach the planet.
-- [ ] Follow entry, impact and climate effects. Compare each intervention against an untouched timeline.
+- [x] Discover an incoming asteroid, forecast the impact time and location, then fly an interception mission. See [Planetary defense](README.md#planetary-defense).
+- [x] Compare a kinetic impactor, a gravity tractor and fragmentation. The simulation determines which fragments still reach the planet.
+- [x] Show entry and impact, and compare each intervention against an untouched timeline.
+- [ ] Follow the climate effects of an impact, and evacuate the area while there is time.
 
 ### Cosmic physics
 

@@ -20,7 +20,7 @@ import type { Stage } from './stage.ts'
 
 const { clamp, damp, smoothstep } = MathUtils
 /** Scene units per kilometre in flight, where everything is drawn to scale. */
-const UNIT = UNITS_PER_AU / AU
+export const UNIT = UNITS_PER_AU / AU
 const veil = { transparent: true, depthWrite: false, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor } as const
 
 /** Cooling from white through gold and orange to a dull red. */
@@ -36,7 +36,7 @@ const EMBER = `
   }`
 
 /** The beam as one ribbon, turned towards each eye. Its points crowd towards the near end. */
-function lance() {
+export function lance() {
   const mesh = new Mesh(new PlaneGeometry(1, 2, 40, 1), paint({
     ...additive,
     uniforms: {
@@ -78,7 +78,7 @@ function lance() {
 }
 
 /** Glows that face each eye, all in one draw: where they are, how large, and the colour. */
-function flares() {
+export function flares(most = 6) {
   const mesh = new InstancedMesh(new PlaneGeometry(2, 2), paint({
     ...additive,
     vertexShader: `
@@ -102,7 +102,7 @@ function flares() {
         float light = .3 * fall * fall + 1.3 * pow(fall, 6.) + 3. * pow(fall, 26.);
         gl_FragColor = vec4(tint * light + vec3(dot(tint, vec3(.4))) * pow(fall, 14.), 1.);
       }`,
-  }), 6)
+  }), most)
   mesh.frustumCulled = false
   mesh.renderOrder = 7
   mesh.setColorAt(0, new Color()) // the shader is compiled before the first glow, and three only declares colours that exist

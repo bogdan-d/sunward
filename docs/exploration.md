@@ -144,6 +144,15 @@ A fictional timeline in [climb.ts](../src/sim/climb.ts). Every figure follows fr
 - **Infrared.** The colours stand for brightness, not for a calibrated temperature. Collectors shine evenly on both faces, and planets are lit by the heat they receive.
 - **Fast years.** While years fly by, planets and moons that would circle or spin too fast to watch move at a calm pace. They return to their true places within seconds once time slows down or is paused.
 
+### Planetary defense
+
+- **Paths.** [course.ts](../src/sim/course.ts) integrates the fall around the Sun with the pull of Earth and Jupiter, step by step, from the day of discovery to the ground. Every impactor, tug and fragment gets a path of its own. The Moon and the other planets are left out.
+- **Discovery.** The search starts from the impact and runs backwards, through an entry at 17.6 km/s and 45°, to an orbit like those of other near-Earth asteroids.
+- **Impactors.** The debris thrown back makes the push 3.6 times as strong as the impact alone, as [measured by DART](https://doi.org/10.1038/s41586-023-05878-z) in 2022. Anvil has a density of 2.6 t/m³. The last seconds of the flight are all that is shown.
+- **Gravity tug.** Asteria’s dry mass of 1,200 tonnes pulls from 250 m. Engines that point away from the rock are assumed. The ship keeps its place among the stars on screen, though it would have to stay ahead of the rock or behind it.
+- **Breakup.** 40 pieces hold 80% of the mass and leave at up to a few metres per second, the lighter ones faster. Their sizes and speeds are made up. Pieces under 60 m burst in the air.
+- **Impact.** The crater and the reach of the blast follow [Collins, Melosh and Marcus (2005)](https://doi.org/10.1111/j.1945-5100.2005.tb00157.x). The cloud is an illustration, and nothing changes on Earth afterwards.
+
 ### Timing and reconstruction limits
 
 - **Telescope.** The headset uses a fixed magnified field, with live directions and relative angular sizes for Venus, Jupiter and Saturn. Unresolved points, reflections in the optics, field stars and details in Saturn’s rings are illustrative. Voyager 1 looks back at [the exposure time](https://www.jpl.nasa.gov/images/pia23645-pale-blue-dot-revisited/). The transit and conjunction buttons use the closest separation in Sunward’s simultaneous geometric positions. Light time and orbital approximations account for differences of about six minutes from the [NASA transit table](https://eclipse.gsfc.nasa.gov/OH/transit12.html) and [JPL’s conjunction example, pp. 34–35](https://naif.jpl.nasa.gov/naif/wgc_easy_usage_example.pdf#page=34).

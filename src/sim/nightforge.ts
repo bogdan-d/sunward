@@ -229,6 +229,7 @@ export class Nightforge {
   /** One press lights the ship's own lance at the navigation target, the next puts it out. */
   trigger() {
     if (this.ship.paused) return
+    if (this.ship.defense.aims(this.ship)) return this.ship.defense.trigger(this.ship)
     if (this.shot?.source === 'Asteria') return this.cease()
     this.refusal = this.shot ? 'Nightforge is already firing.' : this.block('Asteria')
     this.refused = this.refusal ? 3 : 0
@@ -313,7 +314,8 @@ export class Nightforge {
 
   /** One line for the windscreen and the cockpit display. */
   get status() {
-    const { shot, wound } = this
+    const { shot, wound } = this, { defense } = this.ship
+    if (defense.status) return defense.status
     if (wound && wound.heat >= 1) return wound.target.body.name + ' · Core meltdown · ' + Math.ceil(MELTDOWN - wound.collapse) + ' s'
     if (this.refused) return 'Ship lance · ' + this.refusal
     if (!shot) return wound ? wound.target.body.name + ' · Core cooling · ' + Math.round(wound.heat * 100) + '%' : ''
@@ -324,7 +326,8 @@ export class Nightforge {
 
   /** What an armed lance is waiting for. It gives way to anything more pressing. */
   get readiness() {
-    return this.ship.weapons.selected === LANCE ? 'Ship lance · ' + (this.block('Asteria') || 'Ready · ' + this.ship.target.body.name) : ''
+    if (this.ship.weapons.selected !== LANCE) return ''
+    return 'Ship lance · ' + (this.ship.defense.aims(this.ship) ? 'Ready · ' + this.ship.defense.body!.name : this.block('Asteria') || 'Ready · ' + this.ship.target.body.name)
   }
 
   page() {

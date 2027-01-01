@@ -10,6 +10,7 @@ import { Voyage } from './voyage.ts'
 import { Umbra } from './umbra.ts'
 import { Collectors } from './collectors.ts'
 import { Nightforge } from './nightforge.ts'
+import { Defense, ROCK, Threat, Vantage } from './defense.ts'
 import { keepOffRing, LiftRide, RING, RingPort, ringPorts } from './orbital-ring.ts'
 import { Sandbox } from './sandbox.ts'
 import { LostExpedition } from './rift.ts'
@@ -216,8 +217,9 @@ export class Ship {
     // The lance burns a world, whatever craft or landing site the pilot is tracking.
     const { shot } = this.forge
     if (shot?.source === 'Asteria') return out.subVectors(shot.target.position, this.position)
-    const craft = this.docking?.target ?? this.contact
+    const craft = this.docking?.target ?? (this.defense.burning ? this.defense.body : this.contact)
     if (craft) return out.subVectors(craft.position, this.position)
+    if (this.defense.aims(this)) return out.subVectors(this.defense.body!.position, this.position)
     if (this.waypoint) return this.waypoint.aim(this.ground!, this.position, out)
     return out.subVectors(this.target.position, this.position)
   }
@@ -312,6 +314,7 @@ export class Ship {
   echoes = new Echoes()
   forge = new Nightforge(this)
   collectors = new Collectors()
+  defense = new Defense()
   /** down or up along a lift of the ring around Earth */
   ride?: LiftRide
   rideLift() {
@@ -322,10 +325,14 @@ export class Ship {
     // The best of it is the horizon.
     this.levelFlight()
   }
-  /** Nothing at a station of the ring is in orbit. Stay beside it instead of falling. */
-  private standBy() {
-    const port = this.traffic.find((craft) => craft instanceof RingPort && craft.range(this) < 1)
-    if (port) this.rendezvous(port)
+  /** Stay beside things that are not in orbit, instead of falling past them. */
+  standBy(at?: Vessel) {
+    if (at instanceof RingPort) this.rendezvous(at)
+    else if (at instanceof Threat || at instanceof Vantage) {
+      if (this.arcadeMode) this.arcade.hold()
+      else if (at instanceof Threat) this.rendezvous(at)
+      else this.setAssist('hold')
+    }
   }
   missions = new Missions()
   readonly carrier = new Systems()
@@ -338,6 +345,9 @@ export class Ship {
   burn?: Burn
   planning?: BurnPlan
   private jumpPort?: Vessel
+  /** where the jump in progress has ended, and the date it leads to if that is not today */
+  private arrived?: Vessel
+  private later?: number
   get systems() { return this.mothership ? this.shuttle : this.carrier }
   get name() { return this.mothership ? 'Kestrel' : 'Asteria' }
   get hullMetres() { return this.mothership ? 2.65 : 17.5 }
@@ -387,6 +397,7 @@ export class Ship {
     const { body } = this.visitor
     if (body && !body.lost) range = Math.min(range, body.range(this))
     if (this.forge.station) range = Math.min(range, this.forge.station.gap(this))
+    if (this.defense.body) range = Math.min(range, this.defense.body.range(this) - ROCK.metres / 2000)
     const { wreck } = this.missions.signal
     if (wreck && !wreck.lost) range = Math.min(range, wreck.range(this))
     for (const craft of this.traffic) if (!craft.lost) range = Math.min(range, craft.range(this))
@@ -670,6 +681,7 @@ export class Ship {
 
   get departureBlock() {
     if (this.mothership) return 'Shuttle away'
+    if (this.defense.tow) return 'Finish the gravity tug first'
     if (this.moored) return 'Undock first'
     if (this.drive.active || this.jumpTime) return 'Exit warp first'
     if (this.impact || this.systems.offline) return 'Systems offline'
@@ -779,7 +791,7 @@ export class Ship {
     // From behind the ship the view eases from the dock's horizon to that of the world below.
     if (this.chase) this.inspecting = false
     else this.centerView()
-    this.standBy()
+    this.standBy(port)
   }
 
   steer(pitch: number, yaw: number, roll = 0) {
@@ -1040,7 +1052,8 @@ export class Ship {
       else this.setAssist('hold')
     }
     this.pass = undefined
-    this.standBy()
+    this.standBy(this.arrived)
+    this.arrived = undefined
     const jump = this.trainingJump
     this.trainingJump = undefined
     if (!jump || jump === 'practice') return
@@ -1056,7 +1069,7 @@ export class Ship {
   get canJump() { return !this.rockets && !this.moored && !this.walker && !this.interior && !this.jumpTime && destination(this.target) }
 
   /** A jump changes orbit at the midpoint. It never gives the ship a superluminal velocity. */
-  jump(port?: Vessel) {
+  jump(port?: Vessel, date?: number) {
     if (!this.canJump || port?.lost) return
     this.lynx.depart()
     this.releaseHold()
@@ -1071,6 +1084,7 @@ export class Ship {
     this.ice = undefined
     this.leavingIce = false
     this.jumpPort = port
+    this.later = date
     this.forge.arriving = false
     if (port !== this.visitor.body || !port) this.visitor.active = false
     this.systems.space.clearAir()
@@ -1108,6 +1122,7 @@ export class Ship {
     this.echoes = new Echoes()
     this.forge = new Nightforge(this)
     this.collectors = new Collectors()
+    this.defense = new Defense()
     this.ride = undefined
     this.missions = new Missions()
     this.moored = undefined
@@ -1344,6 +1359,7 @@ export class Ship {
     this.missions.signal.wreck?.finish(world, seconds, origin, drift)
     this.ice?.finish(world, seconds, origin, drift)
     this.visitor.body?.finish(world, seconds, origin, drift)
+    this.defense.body?.finish(world)
     this.forge.station?.finish(world, seconds, origin, drift)
     this.forge.wreck?.finish(world, seconds, origin, drift)
     for (const craft of this.traffic) craft.finish(world, seconds, origin, drift)
@@ -1351,6 +1367,24 @@ export class Ship {
     this.missions.light.advance(this, seconds)
     if (this.contact?.lost) this.contact = undefined
     if (this.docking?.target.lost) this.command(null)
+  }
+
+  /** Let months or years pass at once. Every craft stays where it is around its own world. */
+  leap(ut: number) {
+    const { world, mothership, missions, ice, visitor, forge } = this, motion = new Vector3()
+    const crafts = [mothership, missions.signal.wreck, ice, visitor.body, forge.station, forge.wreck, ...this.traffic].filter((craft) => !!craft)
+    for (const { host, position, velocity } of crafts) {
+      position.sub(host.position)
+      velocity.sub(world.motion(host.body.id, motion))
+    }
+    world.update(ut, true)
+    for (const { host, position, velocity } of crafts) {
+      position.add(host.position)
+      velocity.add(world.motion(host.body.id, motion))
+    }
+    this.defense.body?.finish(world)
+    this.collectors.anchor = undefined
+    this.refresh = 0
   }
 
   step(dt: number, headset = false) {
@@ -1434,6 +1468,9 @@ export class Ship {
       if (this.jumpTime < 1 && elapsed >= 1) {
         const port = this.jumpPort
         this.jumpPort = undefined
+        this.arrived = port
+        if (this.later !== undefined) this.leap(this.later)
+        this.later = undefined
         if (port && !port.lost) {
           if (this.impact || this.systems.lost) this.systems.restore()
           port.place(this, port.standoff)
@@ -1452,6 +1489,7 @@ export class Ship {
       return
     }
     if (this.impact || this.systems.lost) return
+    if (this.defense.tow) return this.defense.haul(this, dt)
     const sim = this.world.sandbox
     if (sim?.blasts.length) this.systems.space.inertialStart.addVectors(this.position, sim.origin)
     if (this.moored || this.ground?.parked) {
@@ -1497,6 +1535,7 @@ export class Ship {
       }
       systems.update(seconds, 0, false)
       this.events.step(seconds, dt)
+      this.defense.step(this, dt)
       return
     }
 
@@ -1651,6 +1690,7 @@ export class Ship {
     if (!destination(this.target)) this.select(1)
     this.missions.signal.step(this, dt)
     this.visitor.step(this, dt)
+    this.defense.step(this, dt)
     this.missions.lock(this, dt)
     // Both endpoints of a radio bearing must refer to the same instant, including Arcade drift.
     this.events.step(seconds, dt)

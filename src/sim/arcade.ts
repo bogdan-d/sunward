@@ -160,6 +160,7 @@ export class ArcadeFlight {
     }
     const { signal } = ship.missions
     consider(ship.visitor.body)
+    consider(ship.defense.body)
     const { station, wreck } = ship.forge
     // The station is dwarfed by its targets. Slow down enough to look around it, without holding the pilot back from them.
     if (station) gap = Math.min(gap, 6 * station.gap(ship))

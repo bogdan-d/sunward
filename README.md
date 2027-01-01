@@ -452,6 +452,19 @@ At Asteria’s helm, open **Ops → Signal → The Visitor**. Track an interstel
 
 The object and its samples are fictional. It travels under the same gravity as the ship. The close approach uses pilot time and a shared rotating frame so your view stays level.
 
+### Planetary defense
+
+Anvil, a fictional asteroid 320 m across, is on course for Earth. At Asteria’s helm, open **Ops → Signal → Planetary defense**, choose how long before the impact it is found and **Scan for asteroids**. The chart shows Earth as seen along its path. A mark inside the dashed ring hits, as gravity pulls it in.
+
+Jump to Anvil and choose how to stop it:
+
+- **Send impactor** hits it with three tonnes at 12 km/s. You have four. Each changes its speed by a few millimetres per second, which adds up over years. The hollow mark shows where one more would send it.
+- **Tug for 30 or 180 days** parks Asteria 250 m from its middle and lets the ship’s own gravity pull it along. The time passes in seconds. Touch the controls to stop early.
+- **Push** chooses whether either of them speeds it up or holds it back. Pick the way out of the ring that is shorter.
+- **Fire lance** breaks it into 40 pieces after 14 seconds of steady burning. The lance key or trigger works too. The pieces drift apart by metres per second, so most miss after years and most still hit after days.
+
+**Skip to the encounter** jumps to the day itself. A miss carries you past Earth beside the rock, and a strike is shown from above the place it hits. **Watch it untouched** shows the same day without your work. The mission needs every world in its true place, so reset the flight first if you changed any. See [how the paths are computed](docs/exploration.md#planetary-defense).
+
 ### Saturn and Titan
 
 Take the helm (`J`) and open **Ops → Science → Saturn & Titan** on screen or on your wrist.

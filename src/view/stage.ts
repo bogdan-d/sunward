@@ -21,6 +21,7 @@ import { drawWaypoint, waypoint } from './flyby.ts'
 import { Headset } from './headset.ts'
 import type { EncounterView } from './encounters/index.ts'
 import type { ForgeView } from './nightforge.ts'
+import type { DefenseView } from './defense.ts'
 import type { SwarmView } from './swarm.ts'
 import type { OrbitalRing } from './orbital-ring.ts'
 import type { Starship } from './starship.ts'
@@ -157,6 +158,8 @@ export class Stage {
   private readonly sight = new Sight()
   private readonly collision = new LiveImpact()
   private forge?: ForgeView
+  private threat?: DefenseView
+  private tracking = false
   private fitting = false
   private collectors?: SwarmView
   private building = false
@@ -770,6 +773,7 @@ export class Stage {
     }
     this.collision.update(this, world, this.scene)
     this.updateForge(dt)
+    this.updateThreat(dt)
     this.updateSwarm(dt)
     const earth = this.planets.get('earth')!
     earth.city = this.planets.get('moon')!.city = world.climb?.progress(world.ut) ?? 0
@@ -1002,6 +1006,24 @@ export class Stage {
     }).catch(() => { this.fitting = false })
   }
 
+  /** The asteroid of a defense mission. */
+  private updateThreat(dt: number) {
+    const defense = this.rig.ship?.defense
+    if (!defense?.active) return this.threat?.hide()
+    if (this.threat) return this.threat.update(this, this.world, defense, this.pixelScale.value, dt)
+    if (this.tracking) return
+    this.tracking = true
+    void import('./defense.ts').then(async ({ DefenseView }) => {
+      const view = new DefenseView()
+      this.blending(view.group, this.headset.on)
+      this.headset.pace.excuse(4)
+      await this.prepareModel(view.group)
+      this.threat = view
+      this.blending(view.group, this.headset.on) // the headset may have gone on in the meantime
+      this.scene.add(view.group)
+    }).catch(() => { this.tracking = false })
+  }
+
   /** The swarm around the Sun, on its way as soon as the timeline is opened. */
   private updateSwarm(dt: number) {
     if (!this.world.climb) {
@@ -1028,7 +1050,7 @@ export class Stage {
   /** Whether anything that belongs to the scene is still being loaded or built. */
   get loading() {
     if (this.encounter) return false
-    return !!this.world.climb && !this.collectors || !!this.rig.ship?.forge.station && !this.forge
+    return !!this.world.climb && !this.collectors || !!this.rig.ship?.forge.station && !this.forge || !!this.rig.ship?.defense.active && !this.threat
       || [...this.planets.values()].some((view) => view.isDetailed && view.isLoading)
   }
 

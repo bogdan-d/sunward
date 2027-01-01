@@ -111,7 +111,8 @@ Build these as their locations and equipment become playable.
 ## Phase 18 — Large-scale space adventures
 
 - [ ] **18A — Fleet missions.** When [combat work resumes](../FOLLOWUP.md#combat-enhancements-on-hold), connect pirate attacks, escorts, convoy protection, hostile boarding and capital ship battles. Let the pilot direct allies from Asteria’s bridge.
-- [ ] **18B — Planetary defense.** Turn the [interception experiment](../FOLLOWUP.md#planetary-defense) into a flight mission. Let the simulated trajectory and remaining fragments determine the outcome. If an impact is still likely, evacuate people and follow the atmospheric and surface consequences.
+- [x] **18B — [Planetary defense](../README.md#planetary-defense).** Reach an asteroid on course for Earth and deflect it or break it up. The simulated paths of the rock and its fragments decide the outcome.
+- [ ] **18B, continued.** If an impact is still likely, evacuate people and follow the atmospheric and surface consequences.
 - [ ] **18C — Cooperative play.** Share a solar system across desktop and VR. Fly separate ships or divide piloting, navigation and engineering aboard Asteria. Coordinate a rescue, a spacewalk and a shared physics experiment.
 
 ## Checks for each playable milestone
