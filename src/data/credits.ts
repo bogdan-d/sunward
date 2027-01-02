@@ -31,5 +31,6 @@ export const CREDITS: readonly Credit[] = [
   { what: 'Pluto and Charon', who: 'NASA, Johns Hopkins APL, Southwest Research Institute, Lunar and Planetary Institute', link: 'https://science.nasa.gov/mission/new-horizons/' },
   { what: 'Shapes of small bodies', who: 'Robert Gaskell, Peter Thomas and others, PDS Small Bodies Node, NAIF', link: 'https://sbn.psi.edu' },
   { what: 'Stars', who: 'SKY2000 by Myers and others, Bright Star Catalogue by Hoffleit and Warren, through VizieR at CDS, Strasbourg, with names from the IAU', link: 'https://vizier.cfa.harvard.edu' },
+  { what: 'The star map', who: 'HYG 4.4 by David Nash, adapted, Gaia Catalogue of Nearby Stars by the Gaia Collaboration, ESA/Gaia/DPAC, NASA Exoplanet Archive, Eric Mamajek’s table of dwarf stars', link: 'https://codeberg.org/astronexus/hyg', licence: 'CC BY-SA 4.0' },
   { what: 'Voyager and New Horizons models', who: 'NASA', link: 'https://science.nasa.gov/3d-resources/' },
 ]

@@ -11,6 +11,8 @@ import { Umbra } from './umbra.ts'
 import { Collectors } from './collectors.ts'
 import { Nightforge } from './nightforge.ts'
 import { homeward } from './neighbours.ts'
+import { starTemperature } from './thermal.ts'
+import type { StarMap } from './star-map.ts'
 import { Defense, ROCK, Threat, Vantage } from './defense.ts'
 import { daylight, Grid, type Race } from './race.ts'
 import { keepOffRing, LiftRide, RING, RingPort, ringPorts } from './orbital-ring.ts'
@@ -110,14 +112,14 @@ export class Ship {
   }
 
   // The survey uses the bridge temporarily. Keep the pilot's chase distance and viewing angles.
-  get external() { return this.outside && !this.planner && !this.walker && !this.interior }
+  get external() { return this.outside && !this.surveying && !this.walker && !this.interior }
   set external(on: boolean) {
     this.outside = on
     this.centerView()
   }
 
   get view() {
-    if (this.planner) return this.attitude
+    if (this.surveying) return this.attitude
     return this.walker?.attitude ?? this.camera.setFromEuler(this.interior?.angles ?? this.angles).premultiply(this.interior?.station.attitude ?? this.chase?.attitude ?? this.attitude)
   }
 
@@ -202,11 +204,15 @@ export class Ship {
   private destination: State
   site: Site | null = null
   planner: Site | null = null
+  /** the star map, while it is open */
+  atlas: StarMap | null = null
+  /** A hologram has the pilot's attention, so the flight waits. */
+  get surveying() { return !!this.planner || !!this.atlas }
   get target() { return this.destination }
   set target(next: State) {
     if (this.destination !== next) {
       this.cancelPass()
-      this.planner = this.site = null
+      this.planner = this.site = this.atlas = null
       this.survey.cancel()
     }
     if (this.contact && this.docking?.target === this.contact) this.command(null)
@@ -232,8 +238,24 @@ export class Ship {
       (!this.rockets || this.target === this.primary) && landable(this.target)
   }
 
+  /** Also on the ground, as a jump can start there. */
+  get canMap() { return !this.interior && !this.walker && !this.impact && !this.jumpTime }
+  openAtlas(map: StarMap) {
+    if (!this.canMap) return
+    this.releaseControls()
+    this.planner = null
+    this.atlas = map
+  }
+
+  /** Put the hologram away and change nothing. */
+  closeSurvey() {
+    this.finishPlan('Cancel')
+    this.atlas = null
+  }
+
   planLanding() {
     if (!this.canPlan) return
+    this.atlas = null
     this.releaseControls()
     const host = this.target, ground = this.ground?.host === host ? this.ground : null
     const star = sourcesAt(this.world, host.position)[0]?.source
@@ -287,13 +309,13 @@ export class Ship {
 
   get canFaceEvent() {
     return !!this.events.active && !this.events.active.deferred && this.manualArcade && !this.paused && !this.autopilot &&
-      !this.interior && !this.planning && !this.planner && !this.weapons.selected && !this.docking && !this.burn
+      !this.interior && !this.planning && !this.surveying && !this.weapons.selected && !this.docking && !this.burn
   }
 
   faceTarget(towards: Bearing = 'target') {
     if (towards === 'wormhole' && !this.canFaceWormhole) return
     if (towards === 'event' && !this.canFaceEvent) return
-    if (!this.manualArcade || this.paused || this.interior || this.planning || this.planner) return
+    if (!this.manualArcade || this.paused || this.interior || this.planning || this.surveying) return
     if (this.weapons.survival?.recovery) return
     this.command(null)
     this.weapons.tracking = false
@@ -301,7 +323,7 @@ export class Ship {
   }
 
   levelFlight() {
-    if (!this.manualArcade || this.paused || this.interior || this.planning || this.planner) return
+    if (!this.manualArcade || this.paused || this.interior || this.planning || this.surveying) return
     this.command(null)
     this.weapons.tracking = false
     this.arcade.facing = false
@@ -371,6 +393,7 @@ export class Ship {
   home?: string
   /** Jump to another star. `go` puts everything there in place, half way through. */
   cross(title: string, go: () => void) {
+    this.atlas = null
     this.jump()
     if (this.jumpTime) this.crossing = { title, go }
   }
@@ -384,7 +407,7 @@ export class Ship {
   wormhole?: Wormhole
 
   get canOpenWormhole() {
-    return this.canJump && !this.weapons.drill && !this.planning && !this.planner && !this.preparing && routeOpen(this.world)
+    return this.canJump && !this.weapons.drill && !this.planning && !this.surveying && !this.preparing && routeOpen(this.world)
   }
 
   get canFaceWormhole() {
@@ -478,7 +501,7 @@ export class Ship {
 
   get canBurn() {
     return !this.walker && !this.interior && !this.secured && !this.jumpTime && !this.impact && !this.drive.active &&
-      !this.systems.offline && !this.planner && !this.burn && this.acceleration > 0 && canOrbit(this.reference)
+      !this.systems.offline && !this.surveying && !this.burn && this.acceleration > 0 && canOrbit(this.reference)
   }
 
   planBurn() {
@@ -695,7 +718,7 @@ export class Ship {
 
   /** Leaving the controls keeps the ship's trajectory, time rate, assists and flight plan active. */
   changeSeat() {
-    if (this.walker || this.jumpTime || this.planner || this.mothership || this.interior?.seatBlocked || this.approaching) return
+    if (this.walker || this.jumpTime || this.surveying || this.mothership || this.interior?.seatBlocked || this.approaching) return
     this.weapons.safe()
     this.releaseControls()
     this.outside = this.prefersChase
@@ -711,7 +734,7 @@ export class Ship {
     if (this.moored) return 'Undock first'
     if (this.drive.active || this.jumpTime) return 'Exit warp first'
     if (this.impact || this.systems.offline) return 'Systems offline'
-    if (this.walker || this.planner || this.landed || this.bodyClearance < 30) return 'Climb above 30 km'
+    if (this.walker || this.surveying || this.landed || this.bodyClearance < 30) return 'Climb above 30 km'
     if (this.clearance < 30) return 'Rocks nearby · Clear practice field'
     if (this.autopilot || this.burn || this.assist !== 'coast') return 'Set the helm to Coast'
     const impact = this.navigation.coastImpact
@@ -744,7 +767,7 @@ export class Ship {
     this.assist = 'coast'
     this.gear = false
     this.output = this.lift = 0
-    this.pinned = this.field = this.impact = this.site = this.planner = null
+    this.pinned = this.field = this.impact = this.site = this.planner = this.atlas = null
     this.primary = host
     this.external = this.prefersChase
     this.ground = landable(host) ? this.surface(host) : null
@@ -754,7 +777,7 @@ export class Ship {
   }
 
   canMeet(port: Vessel) {
-    return !this.walker && !this.interior && !this.planner && !this.secured && !this.impact && !this.jumpTime &&
+    return !this.walker && !this.interior && !this.surveying && !this.secured && !this.impact && !this.jumpTime &&
       !this.drive.active && !this.systems.offline && !port.lost && port.host.exists &&
       (this.primary === port.host || port.range(this) < 15)
   }
@@ -1187,7 +1210,7 @@ export class Ship {
     this.shuttle.tank.fill()
     this.carrier.tank.fill()
     this.interior = undefined
-    this.planner = this.site = null
+    this.planner = this.site = this.atlas = null
     this.target = target
     this.systems.restore()
     this.assist = 'coast'
@@ -1213,7 +1236,9 @@ export class Ship {
     this.systems.space.clearAir()
     const s = this.target
     const disk = this.world.sandbox?.accreting(s.body.id)
-    const r = Math.max(arrivalRange(s), disk ? disk.radius * 2.8 : 0)
+    // Another star may be far hotter than ours. Stay where the hull can take it.
+    const heat = s.body.system && this.systems.simulation ? (starTemperature(s.body) ?? 0) / 650 : 0
+    const r = Math.max(arrivalRange(s), disk ? disk.radius * 2.8 : 0, s.body.radius / 2 * heat * heat)
     const radial = s.position.clone().negate().normalize().applyAxisAngle(NORTH, 0.83)
     radial.y += 0.29
     if (!s.position.lengthSq()) radial.z = 1
@@ -1465,7 +1490,7 @@ export class Ship {
     this.tick(dt, headset)
     if (!this.paused && !this.planning && !this.holdingBattle(headset)) this.chase?.follow(this, elapsed)
     // The lance runs on the pilot's clock, also while they watch from the ground or through a jump.
-    if (elapsed && !this.paused && !this.planner && !this.planning && !this.walker?.map && !this.holdingBattle(headset)) this.forge.step(elapsed)
+    if (elapsed && !this.paused && !this.surveying && !this.planning && !this.walker?.map && !this.holdingBattle(headset)) this.forge.step(elapsed)
     this.voyage.observe(this)
   }
 
@@ -1511,7 +1536,7 @@ export class Ship {
     if (this.weapons.selected && this.weapons.block) this.weapons.safe()
     if (this.holdingBattle(headset)) return this.weapons.release()
     if (this.paused) this.weapons.release()
-    if (!dt || this.paused || this.planner || this.planning || this.walker?.map) return
+    if (!dt || this.paused || this.surveying || this.planning || this.walker?.map) return
     this.refresh -= dt
     this.lab.tick(dt)
     this.samples.step(dt)

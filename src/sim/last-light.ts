@@ -68,7 +68,7 @@ export class LastLight extends LastWatch {
     if (ship.docking || ship.approaching || ship.holding) return 'Finish the approach or release the hold first.'
     if (ship.missions.active || ship.weapons.drill) return 'Finish your current assignment or training first.'
     if (ship.rockets) return 'Switch off rocket-only flight for the jump.'
-    if (!ship.canJump || ship.planner || ship.planning) return 'Return to the helm and select a world first.'
+    if (!ship.canJump || ship.surveying || ship.planning) return 'Return to the helm and select a world first.'
     return ''
   }
 

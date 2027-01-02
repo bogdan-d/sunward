@@ -1,6 +1,10 @@
 import { AdditiveBlending, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, Group, InterleavedBuffer, InterleavedBufferAttribute, LineSegments, Mesh, Points, Vector3, Vector4, type ShaderMaterial, type IUniform, type Texture, type WebGLCubeRenderTarget } from 'three'
+import { lightYears, towards, type System } from '../sim/neighbours.ts'
+import type { StarCatalogue } from '../sim/star-map.ts'
 import { paint } from './paint.ts'
 import type { Textures } from './textures.ts'
+
+const HERE = new Vector3(), STAR = new Vector3()
 
 /** Added light behind everything. Not flagged transparent, because three would then draw it after the planets' air. */
 const backdrop = { blending: AdditiveBlending, depthWrite: false } as const
@@ -40,6 +44,11 @@ export class Sky {
   /** our own Sun as one star among the others, with a fine ring around it */
   private readonly home: Points<BufferGeometry, ShaderMaterial>
   private stars: Points | null = null
+  /** the sky as it is from home, kept while it is drawn from another star */
+  private ours?: { stars: Int16Array; figures: Float32Array }
+  private from?: string
+  /** Drawn from another star? */
+  get away() { return (this.from ?? 'sun') !== 'sun' }
 
   /**
    * Draw it after the worlds, so that nothing is spent on the part behind them? That takes a depth buffer which can tell the
@@ -115,6 +124,37 @@ export class Sky {
     const u = this.home.material.uniforms
     u.uDir!.value.copy(direction)
     u.uBright!.value = 1.2 * 10 ** (-.13 * magnitude)
+  }
+
+  /** Redraw the stars as they stand seen from another one, or as they are at home. The Milky Way is too far away to change. */
+  stand(system?: System, map?: StarCatalogue) {
+    const key = system && map ? system.id : 'sun'
+    if (!this.stars || key === (this.from ?? 'sun')) return
+    this.from = key
+    const places = (this.stars.geometry.attributes.position as InterleavedBufferAttribute).data, looks = (this.stars.geometry.attributes.aLook as InterleavedBufferAttribute).data
+    const lines = this.figures.geometry.attributes.position as BufferAttribute
+    // The two are views of the same bytes.
+    const to = places.array as Int16Array, shown = looks.array as Uint8Array, ends = lines.array as Float32Array
+    const { stars, figures } = this.ours ??= { stars: to.slice(), figures: ends.slice() }
+    to.set(stars)
+    ends.set(figures)
+    if (system && map) {
+      const here = towards(system, HERE).multiplyScalar(lightYears(system))
+      for (let i = 0; i < map.depths.length; i++) {
+        const depth = map.depths[i]!
+        if (!depth) continue
+        STAR.fromArray(stars, 4 * i).normalize().multiplyScalar(depth).sub(here)
+        const away = STAR.length()
+        // The star that the ship is at is a sun now.
+        const magnitude = away < 0.15 + depth * 1e-4 ? 9 : shown[8 * i + 6]! / 25 - 1.5 + 5 * Math.log10(away / depth)
+        STAR.multiplyScalar(32767 / away).toArray(to, 4 * i)
+        shown[8 * i + 6] = Math.max(0, Math.min(255, (magnitude + 1.5) * 25))
+      }
+      map.list.figures.forEach((depth, i) => {
+        if (depth) STAR.fromArray(figures, 3 * i).multiplyScalar(depth).sub(here).normalize().toArray(ends, 3 * i)
+      })
+    }
+    places.needsUpdate = looks.needsUpdate = lines.needsUpdate = true
   }
 
   async load() {

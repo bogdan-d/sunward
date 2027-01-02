@@ -1,0 +1,43 @@
+/* The layout is that of the landing survey: the gap beside the facts is the frame of the hologram. */
+.star-picker .site-window nav { align-self: flex-start; }
+.star-filters { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 8px; }
+.star-filters button { font-size: 17px; min-height: 32px; color: var(--soft); }
+.star-filters button[aria-current] { color: var(--ember); }
+.star-picker .site-window nav button:first-child { color: inherit; }
+.star-picker input[type='search'] { margin-top: 0; font-size: 18px; }
+.star-picker .star-card { margin-top: 16px; }
+.star-name h2 { font: 500 27px/1.16 'Ysabeau Variable', sans-serif; margin: 0; }
+.star-name span { display: block; margin-top: 4px; color: #a1bdd0; font-size: 14px; }
+.star-about { margin-top: 10px; color: var(--ink); font-size: 16px; line-height: 1.4; }
+.star-picker dl { flex-wrap: wrap; justify-content: flex-start; gap: 10px 0; margin-top: 14px; padding-block: 12px; }
+.star-picker dl div { flex: 0 0 50%; }
+.star-worlds, .star-results { list-style: none; margin: 12px 0 0; padding: 0; }
+.star-worlds li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; font-size: 16px; }
+.star-worlds small { color: #a1bdd0; font-size: 14px; white-space: nowrap; }
+.star-results { border-bottom: 1px solid #395269; padding-bottom: 8px; }
+.star-picker aside .star-results button { display: flex; width: 100%; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 4px; color: var(--ink); text-align: left; }
+.star-results button:hover, .star-results button:focus-visible { background: #6dc4ea22; }
+.star-results strong { font-weight: 500; font-size: 17px; }
+.star-results small { color: #a1bdd0; font-size: 13px; }
+.star-hold { margin-top: 12px; color: var(--ember); font-size: 16px; }
+.star-picker footer { margin-top: 16px; }
+/* On a narrow screen the map keeps its size, and the facts scroll below it with the buttons always in sight. */
+@media (max-width: 700px) and (orientation: portrait), (max-aspect-ratio: 4/5) {
+  .star-picker { grid-template-rows: minmax(0, 1fr) 41dvh; }
+  .star-picker aside { display: flex; flex-direction: column; max-height: none; height: 100%; }
+  .star-picker .star-card { overflow: auto; min-height: 0; flex: 1; }
+  .star-picker .star-results { overflow: auto; flex: 0 1 auto; min-height: 84px; }
+  .star-picker .star-worlds { max-height: none; }
+  .star-picker .site-window > p { display: none; }
+  .star-picker .site-window header { flex-wrap: wrap; gap: 4px 14px; }
+  .star-picker .star-filters { flex-wrap: nowrap; white-space: nowrap; margin-top: 2px; }
+  .star-picker .site-window header > div > span { display: none; }
+}
+@media (max-width: 700px), (max-aspect-ratio: 4/5), (max-height: 580px) {
+  .star-name h2 { font-size: 22px; }
+  .star-about { font-size: 15px; margin-top: 6px; }
+  .star-picker .star-card { margin-top: 8px; }
+  .star-picker dl { gap: 4px 0; margin-top: 8px; padding-block: 6px; }
+  .star-worlds { margin-top: 6px; max-height: 84px; overflow: auto; }
+  .star-filters button { font-size: 15px; min-height: 28px; }
+}

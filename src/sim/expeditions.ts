@@ -64,7 +64,7 @@ export function fieldBlock(ship: Ship) {
   if (ship.landed && ship.ground?.rover && !ship.lynx.remains) return 'Retrieve Lynx first.'
   if (ship.weapons.drill || ship.missions.active || ship.missions.light.active || ship.holding || ship.approaching) return 'Finish your current assignment or release the hold first.'
   if (ship.rockets) return 'Switch off rocket-only flight for field trips.'
-  if (!ship.canJump || ship.planning || ship.planner) return 'Return to the helm and select a world.'
+  if (!ship.canJump || ship.planning || ship.surveying) return 'Return to the helm and select a world.'
   return ''
 }
 

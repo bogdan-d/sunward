@@ -58,7 +58,7 @@ function jumpBlock(ship: Ship) {
   if (ship.rockets) return 'Rocket only disables jumps.'
   if (ship.weapons.drill) return 'End combat training first.'
   if (ship.jumpTime) return 'Jump in progress.'
-  if (!ship.canJump || ship.planning || ship.planner) return 'Return to the helm to jump.'
+  if (!ship.canJump || ship.planning || ship.surveying) return 'Return to the helm to jump.'
   return ''
 }
 

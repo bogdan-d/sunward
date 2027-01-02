@@ -36,6 +36,9 @@ import { climateReadings } from './environment.ts'
 import { planetOrRock } from '../sim/experiment.ts'
 import { impactPanel } from './impact-panel.ts'
 import { ANSWERS, type HeadsetTour } from '../view/headset-tour.ts'
+import { FILTERS, type StarMap, SUN } from '../sim/star-map.ts'
+import { light } from '../view/star-map.ts'
+import { goThere, jumpHold, starFacts } from './star-map.ts'
 
 interface Button {
   x: number
@@ -118,6 +121,8 @@ export function panel(app: App, saves: FlightSaves, tour: HeadsetTour) {
   const operations = new Operations(app)
   let ops: ReturnType<Operations['read']> | undefined
   let markerPage = 0
+  let searching = false
+  const starSearch = (map: StarMap): NonNullable<Page['input']> => ({ value: map.query.toUpperCase(), placeholder: 'Name of a star', limit: 24, change: (text) => { map.query = text.slice(0, 24) } })
 
   function lay(): Button[] {
     if (precision && (page !== 'Experiment' || !precision.active())) precision = undefined
@@ -206,6 +211,28 @@ export function panel(app: App, saves: FlightSaves, tour: HeadsetTour) {
           record,
           { text: 'Leave VR', press: () => headset.leave() },
         ])
+        return list
+      }
+      const map = ship.atlas
+      if (!map) searching = false
+      if (map) {
+        if (searching) {
+          nameKeys(starSearch(map), top, list)
+          const found = map.results.slice(0, 5).map((i) => ({ text: map.stars.name(i) + ' · ' + light(map.trip(i)), press: () => { map.pick(i, true); map.query = ''; searching = false } }))
+          ;[...found, { text: 'Back to the map', press: () => { searching = false } }].forEach((b, i) => list.push({ ...b, x: left + half * (i % 2), w: half, y: top + (7 + Math.floor(i / 2)) * ROW }))
+          return list
+        }
+        column(left, half, [
+          jumpHold(app, map) ? null : { text: map.selected === SUN ? 'Return to the Sun' : 'Jump there', on: true, press: () => { board.mesh.visible = false; goThere(app, map) } },
+          { text: 'Search', press: () => { searching = true } },
+          { text: 'Centre', press: () => map.show(map.selected) },
+          { text: 'Surprise me', press: () => map.surprise(Math.random()) },
+          { text: 'My position', press: () => map.pick(map.here, true) },
+          { text: 'Zoom in', press: () => map.zoom(0.6) },
+          { text: 'Zoom out', press: () => map.zoom(1 / 0.6) },
+          { text: 'Close map', press: () => ship.closeSurvey() },
+        ])
+        column(right, half, FILTERS.map((text) => ({ text, on: map.filter === text, press: () => { map.filter = text } })))
         return list
       }
       const site = ship.planner
@@ -352,7 +379,7 @@ export function panel(app: App, saves: FlightSaves, tour: HeadsetTour) {
         const controls = (items: Page['entries']) => items.map(b => ({
           ...b, text: b.value ? b.text + ' · ' + b.value : b.text, press: () => {
             b.press()
-            if (b.dismiss || ship.docking?.manual) board.mesh.visible = false
+            if (b.dismiss === true || ship.docking?.manual) board.mesh.visible = false
           },
         }))
         if (ops.input) {
@@ -822,7 +849,7 @@ export function panel(app: App, saves: FlightSaves, tour: HeadsetTour) {
     const object = !app.ship && page === 'Experiment' ? (app.draft ?? (changing ? subject() : null)) : null
     const mass = object && massLabel(object.gm ?? 0)
     const climate = object && tuning === object.id ? climateReadings(object) : []
-    const site = app.ship?.planner
+    const site = app.ship?.planner, map = app.ship?.atlas, keys = map && searching ? starSearch(map) : ops?.input
     const location = site ? Math.abs(site.latitude).toFixed(4) + (site.latitude < 0 ? '° S' : '° N')
       + '     ' + Math.abs(site.longitude).toFixed(4) + (site.longitude < 0 ? '° W' : '° E') : ''
     const systems = app.ship && !app.ship.walker && !app.ship.interior && !site && shipPage === 'Systems' ? telemetry(app.ship) : null
@@ -841,7 +868,7 @@ export function panel(app: App, saves: FlightSaves, tour: HeadsetTour) {
     const helpY = () => Math.max(...buttons.map(b => b.y)) + ROW + 12
     const room = ops ? ops.title + ops.readout + ops.tip + ops.stats?.join() + ops.input?.value : app.ship?.interior?.location ?? (shipPage === 'Saves' && app.ship ? saves.current.time + saves.note : launch)
     const lock = app.ship?.interior?.location === 'Airlock' ? airlockStatus(app.ship.interior) : ''
-    board.write((precision?.key() ?? '') + (gallery?.key ?? '') + room + lock + report + (field ? field.title + field.readout + field.tip : '') + location + (site?.status ?? '') + (app.ship?.lab.message ?? '') + (systems ? systems.join() + app.ship!.systems.status : '') + (app.ship?.reference.body.id ?? '') + (app.ship?.target.body.id ?? '') + (app.ship?.autopilot?.phase ?? '') + mass + '\n' + climate.join('\n') + '\n' + buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on} ${b.disabled} ${b.hint ?? ''} ${b.card ? b.card.caption + b.card.image.complete : ''}`).join('\n'), (ink) => {
+    board.write((map ? map.selected + map.query + jumpHold(app, map) : '') + (precision?.key() ?? '') + (gallery?.key ?? '') + room + lock + report + (field ? field.title + field.readout + field.tip : '') + location + (site?.status ?? '') + (app.ship?.lab.message ?? '') + (systems ? systems.join() + app.ship!.systems.status : '') + (app.ship?.reference.body.id ?? '') + (app.ship?.target.body.id ?? '') + (app.ship?.autopilot?.phase ?? '') + mass + '\n' + climate.join('\n') + '\n' + buttons.map((b) => `${b.x} ${b.y} ${b.text} ${b.on} ${b.disabled} ${b.hint ?? ''} ${b.card ? b.card.caption + b.card.image.complete : ''}`).join('\n'), (ink) => {
       if (app.ship?.planning) {
         ink.fillStyle = '#071523'
         ink.fillRect(0, 0, WIDTH, HEIGHT)
@@ -851,7 +878,7 @@ export function panel(app: App, saves: FlightSaves, tour: HeadsetTour) {
       gallery?.draw()
       for (const { x, y, w, text, on, hint, card, disabled } of buttons) {
         const middle = y + (card ? ROW : ROW / 2)
-        if (ops?.input && y >= 100 + 2 * ROW) {
+        if (keys && y >= 100 + 2 * ROW) {
           ink.fillStyle = '#193348'
           ink.fillRect(x + 4, y + 4, w - 8, ROW - 8)
           ink.textAlign = 'center'
@@ -901,6 +928,22 @@ export function panel(app: App, saves: FlightSaves, tour: HeadsetTour) {
             v.controls ? 'Simulation enables heat, damage and power limits. Switching modes restores reserves.' : 'Follow the blue floor lights through the aft doors to the lift.'
           if (v.eva) board.paragraph(tip, PAD + 22, 100 + 9.5 * ROW, 35, SOFT, 885)
           else board.paragraph(tip, WIDTH / 2 + 22, 100 + 6 * ROW, 35, SOFT, 413)
+          return board.ground()
+        }
+        if (map) {
+          board.line('Star map   /   ' + map.stars.name(map.selected), PAD + 22, 52, 40, EMBER, WIDTH - 2 * PAD - 44)
+          if (keys) {
+            board.line(keys.value ? keys.value + '│' : keys.placeholder, PAD + 22, 100 + 1.5 * ROW, 41, keys.value ? EMBER : SOFT, 880)
+            return board.ground()
+          }
+          starFacts(map).forEach(([key, value], i) => {
+            board.line(key, WIDTH / 2 + 22, 100 + (4 + i * 0.72) * ROW, 34, SOFT, 190)
+            board.line(value, WIDTH / 2 + 215, 100 + (4 + i * 0.72) * ROW, 34, INK, 220)
+          })
+          const end = board.paragraph(map.stars.about(map.selected), PAD + 22, 100 + 8.7 * ROW, 35, INK, 885)
+          const worlds = map.selected === SUN ? [] : map.stars.system(map.selected).planets
+          if (worlds.length) board.paragraph('Planets: ' + worlds.map(({ name, kelvin }) => name.split(' ').at(-1) + ' ' + Math.round(kelvin - 273) + ' °C').join(', '), PAD + 22, end + 8, 33, SOFT, 885)
+          board.line(jumpHold(app, map) || ([...renderer.xr.getSession()?.inputSources ?? []].some((s) => s.hand) ? 'Close map puts it away' : 'B or Y closes the map'), PAD + 22, HEIGHT - ROW - 14, 36, SOFT, WIDTH - 2 * PAD - 38)
           return board.ground()
         }
         if (site) {
@@ -1088,7 +1131,7 @@ export function panel(app: App, saves: FlightSaves, tour: HeadsetTour) {
       const speed = app.findingEvent ? 'seeking event' : clock.travelling ? 'travelling' : clock.paused ? 'paused' : clock.gear < 0 ? `${name}, backwards` : name.toLowerCase()
       const dateText = page === 'Replay' && app.history ? elapsed(clock.ut - app.history.start) : day(utToDate(clock.ut))
       const when = performance.now() < until ? note : app.encounter ? app.encounter.clock.status : app.ship ? app.ship.paused ? 'Paused' : app.ship.missions.light.active && app.ship.contact === app.ship.missions.light.port ? app.ship.missions.light.status : app.ship.walker ? distance(app.ship.walker.distance) + ' from ' + app.ship.name
-        : app.ship.planner || app.ship.planning ? 'Flight on hold' : app.ship.landed ? 'Landed on ' + app.ship.reference.body.name : app.ship.systems.offline ? 'Drives offline' : app.ship.drive.active ? 'Warp   ' + warpSpeed(app.ship.drive.speed)
+        : app.ship.surveying || app.ship.planning ? 'Flight on hold' : app.ship.landed ? 'Landed on ' + app.ship.reference.body.name : app.ship.systems.offline ? 'Drives offline' : app.ship.drive.active ? 'Warp   ' + warpSpeed(app.ship.drive.speed)
         : 'Flight   ' + app.ship.rate + '×  ·  ' + braking(app.ship) : `${dateText}, ${speed}${app.slow ? ' · ¼×' : ''}`
       const how = `${headset.rate} fps, ${Math.round(headset.share * 100)}%, ${Math.round(headset.work)} ms`
       date.write(when + how + headset.recorder.active, () => {

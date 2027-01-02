@@ -91,7 +91,7 @@ export function stormAt(body: Body, up: Vector3, ut: number, mode: WeatherMode) 
 export function canFlyPass(ship: Ship, pass: Pass) {
   if (pass.title === 'Valles Marineris' && tripBlock(ship, pass)) return false
   const state = ship.world.get(pass.id)
-  if (!ship.canJump || ship.planner || ship.planning || ship.weapons.drill || !state.exists || state.body.remnant) return false
+  if (!ship.canJump || ship.surveying || ship.planning || ship.weapons.drill || !state.exists || state.body.remnant) return false
   if (pass.id === 'jupiter') return !ship.systems.simulation
   const air = conditions(state.body)
   return landable(state) && (!air || air.pressure > 0 && (pass.id !== 'earth' || air.liquid > 0))

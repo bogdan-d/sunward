@@ -41,6 +41,12 @@ Hyperion: Thomas, P., Joseph, J., and Ansty, T. (2018). Saturn Small Moon Shape 
 Deimos: after the model by Peter Thomas, from NAIF. This is a changed copy, not the original.
 Amalthea: from I, Voyager's assets, Copyright 2019-2026 Charlie Whitfield, which adapt Stooke, P. (2025). Stooke small bodies shape models V1.0. NASA Planetary Data System; https://doi.org/10.26033/yt84-5y91. This is a changed copy. The original is under the Apache License 2.0, at the end of this file.
 
+=== HYG star database 4.4 by David Nash (astronexus), merged with other catalogues and converted ===
+
+https://codeberg.org/astronexus/hyg
+Creative Commons Attribution-ShareAlike 4.0 International: https://creativecommons.org/licenses/by-sa/4.0/
+The files data/starmap.bin and data/starmap.json are an adaptation and carry the same licence.
+
 === d3-celestial (constellation figures and names) ===
 
 Copyright (c) 2015, Olaf Frohn

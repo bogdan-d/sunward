@@ -1,5 +1,6 @@
 import { Group, MathUtils, Mesh, PlaneGeometry, Quaternion, Ray, Sphere, SphereGeometry, Vector2, Vector3, type WebGLRenderer } from 'three'
 import { LOOKS } from '../data/looks.ts'
+import type { Ship } from '../sim/ship.ts'
 import type { Site } from '../sim/site.ts'
 import { Board, EMBER, INK, SOFT } from '../ui/board.ts'
 import { paint } from './paint.ts'
@@ -141,6 +142,13 @@ export class Globe {
     }
     return { point: point.clone(), direct: !!direct, range: direct ? 0 : at.distanceTo(point) }
   }
+
+  /** What a pointer does to it, as with the star map. */
+  tap(ship: Ship, { point }: { point: Vector3 }) {
+    if (ship.planner) this.pick(ship.planner, point)
+  }
+
+  zoom(_factor: number) { /* A globe shows all of its world. */ }
 
   pick(site: Site, at: Vector3) {
     const local = point.subVectors(at, this.root.position).applyQuaternion(turn.copy(this.root.quaternion).invert())

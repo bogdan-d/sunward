@@ -82,10 +82,10 @@ export class FlightEvents {
   private get busy() {
     const s = this.ship, { missions: m } = s
     return !!(s.jumpTime || s.drive.active || s.impact || s.systems.lost || s.secured || s.walker || s.interior ||
-      s.planner || s.planning || s.preparing || s.docking || s.burn || s.field || s.ice || s.race || s.weapons.selected || s.weapons.drill ||
+      s.surveying || s.planning || s.preparing || s.docking || s.burn || s.field || s.ice || s.race || s.weapons.selected || s.weapons.drill ||
       s.lab.pass || s.radar || s.clearance < Math.min(80, s.host.body.radius * .2) ||
       s.lost.active || m.active || m.light.active || this.storyRadio ||
-      s.holding || s.approaching || s.host.body.kind === 'guest')
+      s.holding || s.approaching || s.host.body.kind === 'guest' || s.world.sandbox?.system)
   }
 
   get active() { return this.current && !this.busy ? this.current : undefined }
@@ -195,7 +195,7 @@ export class FlightEvents {
     if (this.storyRadio) return 'Mute the receiver in Ops → Signal to listen for local events.'
     if (this.ship.missions.active) return 'Finish the current assignment in Ops → Missions to receive local calls.'
     if (!e && this.alert && this.records[0]) return this.records[0].detail
-    if (!e && this.ship.host.body.system) return 'Nobody calls this far from home.'
+    if (!e && this.ship.world.sandbox?.system) return 'Nobody calls this far from home.'
     if (!e) return this.busy ? 'Return to free flight to listen.' : 'Search now or wait for a local signal. Calls expire in flight time.'
     if (e.deferred) return 'The clock is still running. Resume to investigate or ignore to close the signal.'
     if (this.blocked) return this.blocked + ' blocks the guidance beam. Approach the station or wait for a clear line of sight.'

@@ -103,7 +103,7 @@ Build these as their locations and equipment become playable.
 
 ## Phase 17 — Beyond the Solar System
 
-- [ ] **17A — Navigation.** Plot routes on a three-dimensional Milky Way map. [Nine nearby stars](../README.md#nearby-stars) with their known planets can be visited and left again. Extend them to a map with discoverable wormholes.
+- [x] **17A — Navigation.** Pick a destination from 21,296 real stars on a [three-dimensional map](../README.md#the-star-map), jump there and see the sky change. Discoverable wormholes follow with 14H.
 - [ ] **17B — Travel and destinations.** Model relativistic travel and show elapsed time aboard ship and at home. Make binary and multiple stars, pulsars, neutron stars and black holes destinations the pilot can approach.
 - [ ] **17C — New worlds.** Generate systems suited to their host stars, with varied geology, oceans, rings and atmospheres. Include rogue planets between systems. Distinguish observed worlds, generated details and fictional discoveries.
 - [ ] **17D — Return visits.** Catalogue visited systems and surveyed worlds. Let pilots name discoveries, establish a base and return to it. Reserve rare encounters with extraterrestrial life and abandoned megastructures for the fictional adventures.

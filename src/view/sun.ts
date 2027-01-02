@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color, Group, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Matrix3, Matrix4, Mesh, PlaneGeometry, Vector3, Vector4, type IUniform } from 'three'
-import type { State } from '../sim/world.ts'
+import { body } from '../data/bodies.ts'
+import { AU, type State } from '../sim/world.ts'
 import type { SolarTide } from '../sim/sandbox.ts'
 import { SOLAR_TEMPERATURE, starTemperature } from '../sim/thermal.ts'
 import { starColor } from './lighting.ts'
@@ -22,6 +23,8 @@ const REGIONS = 7
 const EXTENT = 7
 /** Radius of the glare around it, as a share of its distance from the eye. */
 const GLARE = 0.42
+
+const SUN_RADIUS = body('sun').radius
 
 /** Repeatable random numbers, so the Sun has the same face every time. */
 function randoms(seed: number) {
@@ -48,6 +51,8 @@ export class SunView {
   private readonly core = { value: 1 }
   private readonly compact = { value: 0 }
   private readonly dim = { value: 0 }
+  private readonly white = { value: 0 }
+  private readonly face = { value: new Vector4(1, 1, 1, 0) }
   private readonly strength = { value: 1 }
   private readonly halo = new Color()
   private readonly surface: Mesh
@@ -66,9 +71,9 @@ export class SunView {
       const lon = (i / REGIONS + random() * 0.09) * 2 * Math.PI
       return new Vector4(Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon), 0.07 + random() * 0.09)
     })
-    const shared = { ...cutaway, uCut: this.cut, uTime: time, uEye: { value: this.eye }, uSpin: { value: this.spin }, uDim: this.dim, uTide: { value: this.tide }, uStar: { value: tint }, uCompact: this.compact }
+    const shared = { ...cutaway, uCut: this.cut, uTime: time, uEye: { value: this.eye }, uSpin: { value: this.spin }, uDim: this.dim, uTide: { value: this.tide }, uStar: { value: tint }, uWhite: this.white, uCompact: this.compact }
 
-    this.surface = new Mesh(ROUND.at(1), paint({ uniforms: { ...shared, uAcross: { value: this.across }, uCore: this.core, uRegions: { value: regions } }, vertexShader: sunVert, fragmentShader: noiseGlsl + cutGlsl + sunFrag }))
+    this.surface = new Mesh(ROUND.at(1), paint({ uniforms: { ...shared, uFace: this.face, uAcross: { value: this.across }, uCore: this.core, uRegions: { value: regions } }, vertexShader: sunVert, fragmentShader: noiseGlsl + cutGlsl + sunFrag }))
 
     this.corona = new Mesh(new PlaneGeometry(2, 2), paint({ uniforms: { ...shared, uStar: { value: this.halo }, uExtent: { value: EXTENT } }, vertexShader: (QUEST ? '#define LEAN\n' : '') + coronaVert, fragmentShader: noiseGlsl + coronaFrag, ...additive }))
     this.corona.renderOrder = 4
@@ -79,7 +84,7 @@ export class SunView {
     this.glare = new Mesh(
       new PlaneGeometry(2, 2),
       paint({
-        uniforms: { uStrength: this.strength, uStar: { value: tint } },
+        uniforms: { uStrength: this.strength, uStar: { value: tint }, uWhite: this.white },
         vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * (modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0) + vec4(position.xy * length(modelMatrix[0].xyz), 0.0, 0.0)); }',
         fragmentShader: glareFrag, ...additive, depthTest: false,
       }),
@@ -96,11 +101,21 @@ export class SunView {
     return Math.max(EXTENT * Math.SQRT2 * size, GLARE * range)
   }
 
-  /** `range` is how far away the camera is, `size` its drawn radius, `pixels` its radius on screen. */
-  update(state: State, range: number, size: number, pixels: number, tide?: Pick<SolarTide, 'core' | 'pull' | 'radial' | 'pole' | 'spin'> | null) {
+  /** `range` is how far away the camera is, `size` its drawn radius, `pixels` its radius on screen, `km` its true distance. */
+  update(state: State, range: number, size: number, pixels: number, km: number, tide?: Pick<SolarTide, 'core' | 'pull' | 'radial' | 'pole' | 'spin'> | null) {
     const kelvin = starTemperature(state.body) ?? SOLAR_TEMPERATURE
     this.compact.value = 1 - MathUtils.smoothstep(state.body.radius, 20000, 70000)
-    starColor(kelvin, this.tint).multiplyScalar(Math.min(2, kelvin / SOLAR_TEMPERATURE))
+    starColor(kelvin, this.tint)
+    // The colours that the eye would see of hot gas, a little stronger, as bright ones burn out to white.
+    if (kelvin > 6500 && this.compact.value < 0.5) {
+      const hot = 1 - 6500 / kelvin
+      this.tint.lerp(HOT.setRGB(Math.max(0.3, 1 - 1.4 * hot), Math.max(0.42, 1 - 1.05 * hot), 1), MathUtils.smoothstep(kelvin, 6500, 8000))
+    }
+    this.tint.multiplyScalar(Math.min(this.compact.value < 0.5 ? 1.4 : 2, kelvin / SOLAR_TEMPERATURE))
+    this.white.value = MathUtils.smoothstep(kelvin, 5900, 9500)
+    // Giants boil in a few huge cells. Stars much hotter than the Sun barely boil at all, and have no spots.
+    const wide = MathUtils.smoothstep(Math.log10(state.body.radius / SUN_RADIUS), 0.7, 2.2), calm = MathUtils.smoothstep(kelvin, 6800, 9000)
+    this.face.value.set(1 - 0.8 * wide, (1 - calm) * (1 - wide), 1 - 0.62 * calm + 0.25 * wide * (1 - calm), state.body.system ? state.body.radius % 97 / 9 : 0)
     this.halo.copy(this.tint).multiplyScalar(this.unveiled)
     this.core.value = tide?.core ?? 1
     this.group.scale.setScalar(size * (0.55 + 0.45 * this.core.value))
@@ -114,16 +129,18 @@ export class SunView {
     this.dim.value = 1 - MathUtils.smoothstep(Math.log(pixels), Math.log(14), Math.log(230))
     this.dim.value *= 1 - MathUtils.smoothstep(this.tide.w, 0, 0.5)
     this.corona.visible = this.tide.w < 0.45 && this.unveiled > 0.01
-    this.loops.visible = this.compact.value < 0.1 && this.dim.value < 1 && this.tide.w < 0.08
+    this.loops.visible = this.compact.value < 0.1 && this.face.value.y > 0.4 && this.dim.value < 1 && this.tide.w < 0.08
     // up close the glare would drown the surface
     this.strength.value = this.unveiled * this.exposed * this.dim.value * (1 - this.tide.w) ** 3
+    // A faint star far away dazzles less than a near one. Ours does as it always did.
+    if (state.body.system) this.strength.value *= MathUtils.clamp((state.body.radius / SUN_RADIUS * (kelvin / SOLAR_TEMPERATURE) ** 2 / (Math.max(km, 1) / AU)) ** 0.25, 0.12, 1)
     this.glare.visible = this.strength.value > 0
     this.glare.scale.setScalar((range / size) * GLARE)
     this.glare.position.copy(this.showing)
   }
 }
 
-const M = new Matrix4()
+const M = new Matrix4(), HOT = new Color()
 
 function archGeometry(regions: Vector4[], random: () => number): BufferGeometry {
   const steps = 44

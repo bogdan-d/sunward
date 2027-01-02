@@ -43,6 +43,8 @@ import { SectorView } from './sector.ts'
 import { Shoemaker } from './shoemaker.ts'
 import { Sky } from './sky.ts'
 import { homeward, sunFrom, systemHere } from '../sim/neighbours.ts'
+import type { StarCatalogue } from '../sim/star-map.ts'
+import { loadStars } from './catalogue.ts'
 import { SunView } from './sun.ts'
 import { Ejecta } from './supernova.ts'
 import { Textures } from './textures.ts'
@@ -101,7 +103,7 @@ export class Stage {
     if (this.vessel) return
     const { Starship } = await import('./starship.ts')
     if (this.vessel) return
-    this.vessel = new Starship(this.renderer, this.textures)
+    this.vessel = new Starship(this.renderer, this.textures, this.pixelScale)
     this.vessel.root.visible = false
     this.scene.add(this.vessel.root, this.vessel.landscape.root)
   }
@@ -123,6 +125,8 @@ export class Stage {
   private readonly time = { value: 0 }
   private readonly solarTime = { value: 0 }
   private readonly pixelScale = { value: 1 }
+  /** how deep the sky is, once somebody has left the Sun */
+  private stars3d?: StarCatalogue | 'asked'
   private readonly viewport = new Vector2(1, 1)
   /** lines closer than this would run through someone's face */
   private readonly face = { value: 0 }
@@ -728,6 +732,8 @@ export class Stage {
       star.group.visible = !tunnel && this.exists(d) && this.sight.has(d.rel, star.reach(eye.distanceTo(d.rel), d.size))
       star.group.position.copy(d.rel)
       if (star.group.visible) {
+        star.glare.material.depthTest = !!rig.ship
+        star.exposed = damp(star.exposed, this.sunExposure(d, star.showing), 18, dt)
         const tide = world.sandbox?.stretch.get(id)
         const state = world.get(id)
         let flow
@@ -738,13 +744,18 @@ export class Stage {
           const spin = Math.min(1, pole.length() / Math.sqrt(host.body.gm! * Math.max(1, radial.length())))
           flow = { pull: tide.pull, radial: radial.normalize(), core: 1, spin, pole: pole.normalize() }
         }
-        star.update(state, eye.distanceTo(d.rel), d.size, d.pixels, flow)
+        star.update(state, eye.distanceTo(d.rel), d.size, d.pixels, d.body.radius * eye.distanceTo(d.rel) / d.size, flow)
       }
     }
     this.bendLight()
     this.cutaway.update(dt)
     this.sky.glow.value = smoothstep(this.camera.fov, 1, 22)
     const system = rig.ship ? systemHere(world) : undefined
+    if (system && !this.stars3d) {
+      this.stars3d = 'asked'
+      loadStars().then((map) => (this.stars3d = map), () => { /* The stars stay as they are from home. */ })
+    }
+    this.sky.stand(system, typeof this.stars3d === 'object' ? this.stars3d : undefined)
     this.sky.sol(system && homeward(world, W), system ? sunFrom(system) : 0)
     // a headset counts depth in whole numbers, too few of them for the real distances between tiny things and planets
     this.sky.last = this.renderer.capabilities.reversedDepthBuffer && !(this.headset.on && this.scale.realism > 0.3)
@@ -917,11 +928,11 @@ export class Stage {
     if (tide && !present) at.copy(hole.rel).addScaledVector(tide.radial, sun.size * (1 + 0.6 * (1 - core)))
     const range = this.eye.distanceTo(at), size = sun.size
     this.sun.group.visible = core > 0.001 && this.rig.telescope?.from !== 'sun' && this.sight.has(at, this.sun.reach(range, size))
-    this.sun.exposed = damp(this.sun.exposed, this.sunExposure(this.sun.showing) * (this.drawSector ? 0.16 : 1), 18, dt)
+    this.sun.exposed = damp(this.sun.exposed, this.sunExposure(sun, this.sun.showing) * (this.drawSector ? 0.16 : 1), 18, dt)
     // A swarm around the Sun hides it, except from where its gap faces.
     const { climb } = this.world, outside = climb && range > this.scale.distance(sun.body, RADIUS)
     this.sun.unveiled = outside ? climb.transmission(this.world, V.subVectors(this.eye, at).setLength(2 * RADIUS)) : 1
-    if (this.sun.group.visible) this.sun.update(this.world.get('sun'), range, size, sun.pixels, tide)
+    if (this.sun.group.visible) this.sun.update(this.world.get('sun'), range, size, sun.pixels, sun.body.radius * range / size, tide)
     if (tide?.visible && (present || !this.world.sandbox?.accreting(hole.body.id)) && tide.pull > 0.19 && this.sight.has(hole.rel, 10 * sun.size)) {
       this.gas ??= this.addDisk()
       this.gas.update(tide, hole.rel, sun.size, present ? hole.rel.distanceTo(sun.rel) / sun.size : 1)
@@ -1104,8 +1115,7 @@ export class Stage {
   }
 
   /** How much of the Sun's disc the camera can see, and the middle of the part that shows, in Sun radii from its centre. */
-  private sunExposure(showing: Vector3): number {
-    const sun = this.get('sun')
+  private sunExposure(sun: Drawn, showing: Vector3): number {
     showing.set(0, 0, 0)
     if (!this.exists(sun)) return 0
     const to = W.subVectors(sun.rel, this.eye)

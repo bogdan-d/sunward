@@ -465,13 +465,25 @@ Jump to Anvil and choose how to stop it:
 
 **Skip to the encounter** jumps to the day itself. A miss carries you past Earth beside the rock, and a strike is shown from above the place it hits. **Watch it untouched** shows the same day without your work. The mission needs every world in its true place, so reset the flight first if you changed any. See [how the paths are computed](docs/exploration.md#planetary-defense).
 
-### Nearby stars
+### The star map
 
-At Asteria’s helm, open **Ops → Missions → Nearby stars** and choose one of nine real systems between 4 and 41 light years away, from Proxima Centauri to TRAPPIST-1. **Jump there** takes you across in seconds, on the same day. The page also shows how long light takes, and how long a ship would that keeps up 1 g: years fewer for its crew than for everyone at home.
+At Asteria’s helm, open **Ops → Missions → Nearby stars → Open star map**. A hologram of 21,296 real stars appears in front of you: everything within 100 light years that the Gaia telescope could measure, all stars you can see with the naked eye, and every star with known planets. The flight waits while it is open.
+
+| | On screen | In VR |
+| --- | --- | --- |
+| Turn | Drag or arrow keys | Right stick, or hold the grip |
+| Zoom | Wheel, pinch, `+` and `−` | Left stick |
+| Pick | Click or tap | Trigger or pinch |
+| Centre | Pick it again | Pick it again |
+| Close | `Esc` | B or Y |
+
+Search by name: Sirius, Alpha Canis Majoris and Gliese 244 all lead to the same star. Show only stars **With planets** or those visible to the **Naked eye**. **Surprise me** finds a star with planets within 400 light years. The disc lies in the plane of the Milky Way, and its rings count light years from the middle. Zoom out to see the beam of stars where the Kepler telescope stared for four years, and the whole galaxy at the end.
+
+**Jump there** takes you across in seconds, on the same day. Each star is drawn by its temperature and size, from a pulsar 24 km across to Betelgeuse, several hundred times as wide as the Sun. Double stars close enough to each other come as a pair. Kepler-16 b has two suns.
 
 There, the page lists the star and its known planets with their mass, radius, year, light and the temperature they would have without air. Most radii are estimates. Step through them with **Next world** and jump to the one you like. Nobody has seen these planets, so their surfaces are borrowed from worlds of our own system. You can land on the rocky ones and walk there, in the gravity that fits their mass and size.
 
-**Face the Sun** turns the ship towards home. A fine ring marks the Sun among the stars, where it is bright enough to see with the naked eye from all nine. **Return to the Sun** brings back the flight you left, just as it was. Samples and beacons stay where you went. See [what is known and what is not](docs/exploration.md#nearby-stars).
+The sky changes, too. Every star stands where you would see it from there. Turn on **Constellations** to watch Orion fall apart as you travel. **Face the Sun** turns the ship towards home, and a fine ring marks the Sun among the stars. **Star map** leads on to the next star. **Return to the Sun** brings back the flight you left, just as it was. Samples and beacons stay where you went. See [what is known and what is not](docs/exploration.md#other-stars).
 
 ### Races
 
@@ -969,7 +981,7 @@ During an experiment, open **Replay** to jump to events, step through samples, b
 
 The menu shows the frame rate, resolution and time spent preparing each frame. On a Quest 3, most views in VR ran at 72 frames a second in full resolution. Mixed reality still needs timing on the headset. [docs/vr.md](docs/vr.md) has the details.
 
-To find out how well your headset copes, take the **headset tour**. Open **View → VR diagnostics → Start the headset tour** in the headset's browser, or **View → Headset tour** once you are in VR. It visits 21 scenes, from a plain look at Earth to a planet breaking up, in about ten minutes. Look around slowly while it measures, then answer one question about each. Your controls rest in the meantime, so no button can take you out of a scene. A or X opens a menu to skip a scene or end early with the results so far, and the scene is measured afresh when you close it. Each question also offers to show the scene again. Your date and scale are put back at the end. Leave VR at the end for the report. **Smooth** means the headset kept its frame rate, **Smooth, but blurrier** that it had to draw fewer pixels for that, and **Too slow** that it fell behind anyway. Use **Share** or **Copy summary** to pass it on. Finish a flight or experiment first, because the tour starts from the solar system.
+To find out how well your headset copes, take the **headset tour**. Open **View → VR diagnostics → Start the headset tour** in the headset's browser, or **View → Headset tour** once you are in VR. It visits 23 scenes, from a plain look at Earth to a planet breaking up, in about ten minutes. Look around slowly while it measures, then answer one question about each. Your controls rest in the meantime, so no button can take you out of a scene. A or X opens a menu to skip a scene or end early with the results so far, and the scene is measured afresh when you close it. Each question also offers to show the scene again. Your date and scale are put back at the end. Leave VR at the end for the report. **Smooth** means the headset kept its frame rate, **Smooth, but blurrier** that it had to draw fewer pixels for that, and **Too slow** that it fell behind anyway. Use **Share** or **Copy summary** to pass it on. Finish a flight or experiment first, because the tour starts from the solar system.
 
 To record a flight, open **View → VR diagnostics** (or **Helm → VR diagnostics** on the ship) and check **Record next headset session**. In the headset, use **View → Record performance**, **Seat** on the bridge or the walking menu. The menu shows **● REC** while recording. You can pause and resume. Leave VR or mixed reality to see the report. Drag along the graph to find a slowdown, then **Copy summary** or **Export JSON**. Reopen or delete the latest report in **VR diagnostics**.
 

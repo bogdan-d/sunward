@@ -1,4 +1,4 @@
-import { BackSide, Group, MathUtils, Mesh, PlaneGeometry, Quaternion, SphereGeometry, SRGBColorSpace, Vector3, type WebGLRenderer } from 'three'
+import { BackSide, Group, MathUtils, Mesh, PlaneGeometry, Quaternion, SphereGeometry, SRGBColorSpace, Vector3, type IUniform, type WebGLRenderer } from 'three'
 import type { Ship } from '../sim/ship.ts'
 import { G, IMPULSE } from '../sim/propulsion.ts'
 import { warpSpeed } from '../sim/warp.ts'
@@ -45,6 +45,7 @@ import type { EuropaView } from './europa.ts'
 import { GalleryCache } from './gallery.ts'
 import { Landscape } from './landscape.ts'
 import { Globe } from './globe.ts'
+import { StarMapView } from './star-map.ts'
 import type { Textures } from './textures.ts'
 import { develops, paint } from './paint.ts'
 
@@ -94,7 +95,7 @@ function instruments(board: Board, ship: Ship, throttle: number) {
     : pin ? 'SITE   /   ' + (pin.hazard || pin.name || target.body.name).toUpperCase() : 'NAV   /   ' + target.body.name.toUpperCase()
   const alert = danger && danger.seconds < 120
   const drag = ship.systems.simulation && ship.systems.space.density > 0
-  const state = ship.planner ? 'SURVEY' : ship.paused ? 'PAUSED' : ship.systems.offline ? 'OFFLINE' : gate?.active ? 'TRANSIT' : ship.jumpTime ? 'JUMP' : ship.impact ? 'CONTACT' : race ? race.time < 0 ? 'READY' : clock(race.total)
+  const state = ship.surveying ? 'SURVEY' : ship.paused ? 'PAUSED' : ship.systems.offline ? 'OFFLINE' : gate?.active ? 'TRANSIT' : ship.jumpTime ? 'JUMP' : ship.impact ? 'CONTACT' : race ? race.time < 0 ? 'READY' : clock(race.total)
     : ship.moored ? 'DOCKED' : ship.landed ? 'LANDED' : ship.burn ? ship.burn.delay ? 'ARMED' : 'BURN' : ship.docking ? ship.docking.phase.toUpperCase() : ship.autopilot ? ship.autopilot.phase.toUpperCase()
     : drive.active ? 'WARP' : ship.brake ? 'BRAKING' : ship.hovering ? 'HOVER'
     : ship.arcade.active ? ship.arcade.dodging ? 'DODGE' : ship.boost ? 'BOOST' : !v ? 'HOLDING' : ship.thrust.lengthSq() ? 'CRUISE' : 'SLOWING'
@@ -259,10 +260,13 @@ export class Starship {
   private crater?: CraterView
   readonly chart = new Chart()
   readonly globe: Globe
+  readonly atlas: StarMapView
   readonly fieldMap: FieldMap
   private readonly swarm = rocks()
   private combat?: CombatView
   readonly inputs = flightControls()
+  /** The hologram that has the pilot's attention, if there is one. */
+  get hologram() { return this.atlas.root.visible ? this.atlas : this.globe }
   readonly audio = new BridgeAudio(this.inputs)
   readonly guide = new FlightGuide(this.inputs)
   get vibration() { return this.inputs.settings.vibration }
@@ -306,11 +310,12 @@ export class Starship {
   private gear = 0
   private shutters = 0
 
-  constructor(private readonly renderer: WebGLRenderer, textures: Textures) {
+  constructor(private readonly renderer: WebGLRenderer, textures: Textures, scale: IUniform<number>) {
     this.landscape = new Landscape(renderer)
     this.globe = new Globe(renderer, textures)
+    this.atlas = new StarMapView(renderer, scale)
     this.fieldMap = new FieldMap(renderer)
-    this.root.add(this.globe.root, this.fieldMap.board.mesh)
+    this.root.add(this.globe.root, this.atlas.root, this.fieldMap.board.mesh)
     this.arms = new Armrests(renderer, this.helm.material)
     this.helmet = new Helmet(renderer)
     this.root.add(this.shade, this.swarm.mesh, this.helmet.root)
@@ -459,8 +464,9 @@ export class Starship {
     }
     if (pilot.walker?.gallery) ship.visible = false
     this.globe.update(pilot.planner, vr)
+    this.atlas.update(pilot, vr, dt)
     this.fieldMap.update(pilot.walker, vr, this.landscape)
-    this.arms.root.visible = helm.visible && !pilot.planner
+    this.arms.root.visible = helm.visible && !pilot.surveying
     if (this.arms.root.visible) this.arms.update(pilot, vr, dt, this.guide.cue)
     const shade = this.shade.material.uniforms
     // The car and the floor stay still to the pilot as the wheel turns beneath them.
@@ -710,7 +716,7 @@ export class Starship {
 
     // The pilot's pose and all touch targets stay fixed. Only the dash and chassis vibrate.
     const air = Math.min(1, pilot.systems.space.pressure / 100000)
-    this.rumble = this.vibration && !pilot.paused && !pilot.secured && !pilot.impact && !pilot.interior && !pilot.planner && !pilot.planning
+    this.rumble = this.vibration && !pilot.paused && !pilot.secured && !pilot.impact && !pilot.interior && !pilot.surveying && !pilot.planning
       ? Math.max(pilot.weapons.vibration, Math.min(1, 0.75 * power + 0.55 * air + (this.gear > 0 && this.gear < 1 ? 0.19 : 0))) : 0
     const vibration = this.rumble * (Math.sin(this.time * 87) * 0.0014 + Math.sin(this.time * 43) * 0.00072)
     helm.position.y = vibration
@@ -728,12 +734,12 @@ export class Starship {
     const portrait = !vr && aspect < 0.78
     const size = portrait ? Math.min(1, aspect * 1.65) : ratio
     const transit = pilot.wormhole?.active
-    display.mesh.visible = !transit && !pilot.interior && !pilot.planner && (helm.visible ? pilot.instruments : !!pilot.chase && !!pilot.docking?.manual) && !(portrait && (pilot.chart || pilot.weapons.armed))
+    display.mesh.visible = !transit && !pilot.interior && !pilot.surveying && (helm.visible ? pilot.instruments : !!pilot.chase && !!pilot.docking?.manual) && !(portrait && (pilot.chart || pilot.weapons.armed))
     display.mesh.scale.setScalar(size)
     display.mesh.rotation.y = portrait ? 0 : 0.38
     display.mesh.position.set(portrait ? 0 : -0.716 * ratio, -0.024, -0.984)
     const { chart, systems } = this
-    systems.mesh.visible = !transit && !pilot.interior && !pilot.planner && pilot.chart && helm.visible && !(portrait && pilot.weapons.armed)
+    systems.mesh.visible = !transit && !pilot.interior && !pilot.surveying && pilot.chart && helm.visible && !(portrait && pilot.weapons.armed)
     chart.lab = pilot.lab.open
     // Leave the in-reach chart and Lab interactive when a pilot calls them up in combat.
     const close = vr && pilot.chartClose && pilot.controls
@@ -775,11 +781,11 @@ export class Starship {
       if (stage.renderer.extensions.has('KHR_parallel_shader_compile')) void stage.renderer.compileAsync(this.passage.mesh, rig.camera)
     }
     this.passage?.update(pilot, stage, this.time)
-    jump.visible = !transit && !pilot.planner && (!!pilot.jumpTime || !!cruise)
+    jump.visible = !transit && !pilot.surveying && (!!pilot.jumpTime || !!cruise)
     jump.material.uniforms.time!.value = pilot.jumpTime || this.travel
     jump.material.uniforms.cruise!.value = cruise
     jump.renderOrder = cruise ? -1 : 22
-    nav.visible = !pilot.weapons.armed && !pilot.interior && !pilot.planner && !pilot.jumpTime && !pilot.impact && !pilot.secured
+    nav.visible = !pilot.weapons.armed && !pilot.interior && !pilot.surveying && !pilot.jumpTime && !pilot.impact && !pilot.secured
     this.nose.visible = nav.visible && !pilot.external
     const tracked = pilot.docking?.target ?? pilot.contact
     const pin = tracked ? null : pilot.waypoint

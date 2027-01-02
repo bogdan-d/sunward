@@ -9,7 +9,7 @@ import type { Drawn } from '../view/stage.ts'
 function arcadeControls(app: App) {
   const ship = app.ship
   return ship?.arcadeMode && !ship.interior && !ship.secured && !ship.impact && !ship.docking?.manual &&
-    !ship.paused && !ship.planner && !ship.planning && !app.stage.headset.on && !document.querySelector(':popover-open')
+    !ship.paused && !ship.surveying && !ship.planning && !app.stage.headset.on && !document.querySelector(':popover-open')
 }
 
 /** Mouse, touch and trackpad on the picture itself. */
@@ -33,7 +33,7 @@ export function pointer(app: App, canvas: HTMLCanvasElement, field: HTMLElement,
       return ship.interior.pick(origin, ray)
     }
     ray.sub(camera.position).normalize().applyQuaternion(inverse.copy(ship.attitude).invert())
-    if (ship.planner) return stage.vessel.globe.hit(origin, ray)
+    if (ship.surveying) return stage.vessel.hologram.hit(origin, ray)
     const hit = stage.vessel.chartHit(origin, ray)
     stage.vessel.chart.hover = hit?.control ?? null
     return hit
@@ -92,9 +92,9 @@ export function pointer(app: App, canvas: HTMLCanvasElement, field: HTMLElement,
     if (p.right && app.ship) return
     if (app.ship && down.size === 1) {
       moved += Math.hypot(dx, dy)
-      if (app.ship.planner) {
+      if (app.ship.surveying) {
         const unit = 3.4 / Math.min(stage.width, stage.height)
-        if (moved > 5) stage.vessel?.globe.rotate(dx * unit, dy * unit)
+        if (moved > 5) stage.vessel?.hologram.rotate(dx * unit, dy * unit)
       } else if (app.ship.interior || app.ship.external || (e.shiftKey && !app.ship.walker && !app.ship.manualArcade)) app.ship.look(-dx * grip(), -dy * grip())
       else {
         const { walker, sensitivity } = app.ship
@@ -117,7 +117,8 @@ export function pointer(app: App, canvas: HTMLCanvasElement, field: HTMLElement,
       const [a, b] = [...down.values()]
       const now = Math.hypot(a!.x - b!.x, a!.y - b!.y)
       if (spread && now) {
-        if (app.ship?.external) app.ship.look(0, 0, spread / now)
+        if (app.ship?.surveying) stage.vessel?.hologram.zoom(spread / now)
+        else if (app.ship?.external) app.ship.look(0, 0, spread / now)
         else if (!app.ship) rig.zoom(spread / now)
       }
       spread = now
@@ -139,7 +140,7 @@ export function pointer(app: App, canvas: HTMLCanvasElement, field: HTMLElement,
       const hit = moved <= 5 && targetAt(e)
       if (hit && 'tool' in hit) app.ship.interior?.tools.use(hit.tool, 'right')
       else if (hit && 'station' in hit) app.ship.interior?.use(hit.station)
-      else if (hit && app.ship.planner) stage.vessel?.globe.pick(app.ship.planner, hit.point)
+      else if (hit && 'point' in hit && app.ship.surveying) stage.vessel?.hologram.tap(app.ship, hit)
       else if (hit && 'control' in hit) {
         if (hit.control === 'Balance shields') app.ship.weapons.balanceShields()
         else app.ship.lab.press(hit.control)
@@ -169,7 +170,8 @@ export function pointer(app: App, canvas: HTMLCanvasElement, field: HTMLElement,
     e.preventDefault()
     const pixels = e.deltaY * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? 400 : 1)
     const zoom = Math.exp(Math.max(-240, Math.min(240, pixels)) * (e.ctrlKey ? 0.009 : 0.0016))
-    if (app.ship?.walker) app.ship.walker.zoom(-pixels)
+    if (app.ship?.surveying) stage.vessel?.hologram.zoom(zoom)
+    else if (app.ship?.walker) app.ship.walker.zoom(-pixels)
     else if (app.ship?.external) app.ship.look(0, 0, zoom)
     else if (pixels && app.ship?.manualArcade && arcadeControls(app) && e.timeStamp - wheelAt > 110) {
       wheelAt = e.timeStamp
@@ -237,7 +239,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
     const axis = (plus: string, minus: string) => Number(held.has(plus)) - Number(held.has(minus))
     const ship = app.ship
     if (ship) {
-      if (ship.planner || ship.planning || ship.walker?.map) { held.clear(); return }
+      if (ship.surveying || ship.planning || ship.walker?.map) { held.clear(); return }
       if (ship.interior) {
         const v = ship.interior
         v.move.set(axis('d', 'a'), v.eva || v.station.floating ? axis('e', 'q') : 0, axis('s', 'w'))
@@ -281,7 +283,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
     steering = null
     rig.roam?.stop()
     if (app.ship?.interior) app.ship.interior.stop()
-    else if (!app.ship?.planner && !app.ship?.planning) app.ship?.stop()
+    else if (!app.ship?.surveying && !app.ship?.planning) app.ship?.stop()
   }
   window.addEventListener('blur', stop)
   document.addEventListener('visibilitychange', stop)
@@ -361,11 +363,12 @@ export function keyboard(app: App, hooks: KeyHooks) {
         else return
         return e.preventDefault()
       }
-      if (ship.planner) {
-        if (key === 'escape') ship.finishPlan('Cancel')
+      if (ship.surveying) {
+        if (key === 'escape') ship.closeSurvey()
+        else if (!el.matches('select, input') && ['=', '+', '-'].includes(key)) app.stage.vessel?.hologram.zoom(key === '-' ? 1.4 : 1 / 1.4)
         else if (!el.matches('select, input') && key.startsWith('arrow')) {
           const step = e.shiftKey ? 0.02 : Math.PI / 12
-          app.stage.vessel?.globe.rotate(key === 'arrowright' ? -step : key === 'arrowleft' ? step : 0,
+          app.stage.vessel?.hologram.rotate(key === 'arrowright' ? -step : key === 'arrowleft' ? step : 0,
             key === 'arrowup' ? step : key === 'arrowdown' ? -step : 0)
           e.preventDefault()
         }

@@ -435,7 +435,7 @@ export class Sandbox {
           break
         }
         case 'collapse':
-          this.centre = { ...action.object, gm: m.gm, p: m.p, v: m.v }
+          this.centre = { ...action.object, system: m.system, gm: m.gm, p: m.p, v: m.v }
           this.masses[this.masses.indexOf(m)] = this.centre
           break
         case 'edit': {
@@ -467,7 +467,7 @@ export class Sandbox {
           this.masses.splice(this.masses.indexOf(m), 1)
           if (m === this.centre) {
             // With no central body keep coasting in its last inertial frame.
-            this.centre = { ...body('sun'), gm: 0, p: m.p.clone(), v: m.v.clone() }
+            this.centre = { ...body('sun'), system: m.system, gm: 0, p: m.p.clone(), v: m.v.clone() }
           }
           break
       }
@@ -871,7 +871,7 @@ export class Sandbox {
       events.push({ kind: 'orbit', focus: star.id, text: 'Remove an added object to make room for the remnant, then trigger core collapse' })
       return
     }
-    const core: Mass = { ...body(id), ...remnant, p: star.p, v: star.v }
+    const core: Mass = { ...body(id), ...remnant, system: star.system, p: star.p, v: star.v }
     if (kick != null) recoil(core, this.centre, kick)
     this.masses[this.masses.indexOf(star)] = core
     if (this.centre === star) this.centre = core
@@ -959,7 +959,7 @@ export class Sandbox {
   get originVelocity() { return this.centre.v }
   get centreId(): BodyId { return this.centre.id }
   /** The star system it is about, if that is not ours. Also once its star is gone. */
-  get system() { return this.masses.find((m) => m.system)?.system }
+  get system() { return this.centre?.system ?? this.masses.find((m) => m.system)?.system }
   get centreGm() { return this.centre.gm }
   spinSince(id: BodyId) { return this.spin.get(id) }
 

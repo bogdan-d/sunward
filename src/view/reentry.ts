@@ -27,7 +27,7 @@ export class Reentry {
   update(ship: Ship, hull: Object3D, cabin: Object3D, time: number, headset: boolean) {
     const { mesh, uniforms: u } = this, { space } = ship.systems
     mesh.visible = space.plasma > 0.001 && !ship.impact && !ship.secured && !ship.drive.active &&
-      !ship.jumpTime && !ship.planner && !ship.interior && !ship.systems.lost
+      !ship.jumpTime && !ship.surveying && !ship.interior && !ship.systems.lost
     if (!mesh.visible) return
     const parent = ship.external ? hull : cabin
     if (mesh.parent !== parent) parent.add(mesh)

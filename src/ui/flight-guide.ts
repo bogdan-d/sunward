@@ -61,7 +61,7 @@ export class FlightGuide {
 
   tick(ship: Ship, dt: number, device: Device) {
     this.cue = null
-    if (ship.interior || ship.walker || ship.planning || ship.planner) {
+    if (ship.interior || ship.walker || ship.planning || ship.surveying) {
       this.text = ''
       return
     }

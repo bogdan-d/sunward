@@ -83,7 +83,7 @@ export class Downwash {
     const spray = rover && rover.speed > 0.25 && !ground.waterAt(rover.up)
       ? Math.min(1, rover.speed / 7) * (rover.braking ? 1.4 : 1) : 0
     if (!power && !spray && !this.mesh.visible) return
-    if (ship.paused || ship.planner || ship.walker?.map) dt = 0
+    if (ship.paused || ship.surveying || ship.walker?.map) dt = 0
     const altitude = ship.position.distanceTo(host.position) - datum(body, local)
     const gas = Math.min(1, Math.sqrt(densityAt(body, altitude) / .04))
     this.carry += dt * (power * 96 + spray * 81)

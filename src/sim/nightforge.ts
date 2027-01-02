@@ -176,7 +176,7 @@ export class Nightforge {
     if (ship.mothership) return 'Return to Asteria first.'
     if (ship.rockets) return 'Rocket only disables jumps.'
     if (ship.weapons.drill) return 'End combat training first.'
-    if (!ship.canJump || ship.planning || ship.planner || ship.approaching) return 'Return to the helm to jump.'
+    if (!ship.canJump || ship.planning || ship.surveying || ship.approaching) return 'Return to the helm to jump.'
     if (isHole(ship.target.body)) return 'Choose a target other than a black hole.'
     return ''
   }

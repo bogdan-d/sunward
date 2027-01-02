@@ -24,6 +24,7 @@ import { BattleSetup } from './battle-setup.ts'
 import { debrief } from './debrief.ts'
 import { records } from './survival-records.ts'
 import { bestRun, nextLevel, settings as race_ } from './race-records.ts'
+import { openStars } from './star-map.ts'
 import { comeHome, crossingBlock, crossOver, startRace } from './systems.ts'
 import { starBlock, journey, lightYears, planetHere, sunFrom, sunlight, type System, systemHere, SYSTEMS } from '../sim/neighbours.ts'
 import { landable } from '../sim/elevation.ts'
@@ -31,7 +32,8 @@ import { day, distance, h, mark, number } from './dom.ts'
 import { arrival, flyPass, systemHint } from './systems.ts'
 import { recoilReport } from './stellar.ts'
 
-interface Control { text: string; value?: string; press: () => void; on?: boolean; dismiss?: boolean }
+/** `dismiss` closes the menu, and `'page'` only on a screen: in a headset it stays beside what was opened. */
+interface Control { text: string; value?: string; press: () => void; on?: boolean; dismiss?: boolean | 'page' }
 export interface Page {
   journal?: boolean
   title: string
@@ -637,19 +639,25 @@ export class Operations {
       () => { this.page = 'Science'; this.monitor = true })
   }
 
+  private place?: string
   private neighbours(ship: Ship): Page {
-    const here = systemHere(ship.world), home: Control = { text: 'Return to the Sun', dismiss: true, press: () => comeHome(this.app) }, block = crossingBlock(ship), years = (x: number) => x.toFixed(1) + ' years'
+    const here = systemHere(ship.world)
+    // However the ship came here, show where it is.
+    if (here?.id !== this.place) { this.place = here?.id; this.stars = !here && this.stars }
+    const home: Control = { text: 'Return to the Sun', dismiss: true, press: () => comeHome(this.app) }, block = crossingBlock(ship), years = (x: number) => x.toFixed(1) + ' years'
     if (here && !this.stars) {
       const planet = planetHere(ship.world, ship.target.body.id), actions: Control[] = []
       const worlds = ship.world.states.filter(({ exists, body }) => exists && body.system), at = worlds.indexOf(ship.target)
       const step = (by: number) => () => { ship.target = worlds[(at + by + worlds.length) % worlds.length]! }
       const entries: Control[] = worlds.length > 1 ? [{ text: 'Next world', press: step(1) }, { text: 'Previous world', press: step(-1) }] : []
       if (!ship.jumpTime && ship.canJump) entries.push({ text: 'Jump to ' + ship.target.body.name, dismiss: true, press: () => ship.jump() })
+      const { show } = this.app.stage
+      actions.push({ text: 'Constellations', on: show.constellations, press: () => { show.constellations = !show.constellations } })
       if (ship.manualArcade) actions.push({ text: 'Face the Sun', dismiss: true, press: () => ship.faceTarget('home') })
-      actions.push({ text: 'Other stars', press: () => this.stars = true })
+      actions.push({ text: 'Star map', dismiss: 'page', press: () => void openStars(this.app) })
       if (!block) actions.push(home)
-      const star = here.second?.name === ship.target.body.name ? here.second : ship.target.body.name.startsWith(here.name) ? here : undefined
-      const measured = planet?.measured || planet?.weighed ? '' : ' at least', size = planet?.measured ? '' : ', estimated'
+      const star = here.second?.name === ship.target.body.name ? here.second : ship.target.body.id === 'sun' ? here : undefined
+      const measured = planet?.weight === 'true' ? '' : planet?.weight === 'guess' ? ', estimated' : ' at least', size = planet?.measured ? '' : ', estimated'
       return { title: ship.target.body.name, labels: ['System', 'Navigation'], entries, actions, readout: here.name + ' · ' + lightYears(here).toFixed(1) + ' light years from home',
         stats: planet ? [['Mass', number(planet.mass) + ' Earths' + measured], ['Radius', number(planet.size) + ' Earths' + size], ['Year', number(planet.days) + ' days'], ['Light', number(sunlight(here, planet)) + ' × Earth’s'], ['Without air', Math.round(planet.kelvin - 273.15) + ' °C'], ['Found', String(planet.found)]]
           : star && [['Mass', number(star.mass) + ' Suns'], ['Radius', number(star.size) + ' Suns'], ['Surface', number(star.kelvin) + ' K'], ['The Sun there', sunFrom(here) < 6 ? 'Magnitude ' + sunFrom(here).toFixed(1) : 'Telescope only']],
@@ -658,13 +666,15 @@ export class Operations {
     if (!here && ship.home) return { title: 'A flight waits', labels: ['Flight', 'Missions'], readout: 'Left when you set out for another star', stats: undefined,
       entries: starBlock(ship) ? [] : [{ ...home, text: 'Return to it' }, { text: 'Give it up', press: () => { ship.home = undefined } }],
       actions: [{ text: 'Back to missions', press: () => this.stars = false }], tip: starBlock(ship) || 'Return to it as you left it, or give it up to set out from here.' }
-    const { star } = this, trip = journey(star), pick = (system: System) => ({ text: system.name, on: star === system, press: () => { this.star = system } })
-    const entries = SYSTEMS.slice(0, 5).map(pick), actions: Control[] = SYSTEMS.slice(5).map(pick)
+    const favourites = SYSTEMS.filter(({ id }) => ['proxima', 'barnard', 'teegarden', 'trappist'].includes(id))
+    const { star } = this, trip = journey(star)
+    const entries: Control[] = [{ text: 'Open star map', press: () => void openStars(this.app), dismiss: 'page' }, ...favourites.map((system) => ({ text: system.name, on: star === system, press: () => { this.star = system } }))], actions: Control[] = []
     if (!block && star !== here) actions.push({ text: 'Jump there', dismiss: true, press: () => { this.stars = false; crossOver(this.app, star) } })
+    actions.push({ text: 'Surprise me', dismiss: 'page', press: () => void openStars(this.app).then(() => ship.atlas?.surprise(Math.random())) })
     actions.push({ text: here ? 'Back to ' + here.name : 'Back to missions', press: () => this.stars = false })
-    return { title: star.name, labels: ['Stars', 'More stars'], entries, actions, readout: lightYears(star).toFixed(1) + ' light years · ' + (star.planets.length ? star.planets.length + (star.planets.length > 1 ? ' planets' : ' planet') + ' known' : 'No planets known'),
+    return { title: star.name, labels: ['Stars', 'Navigation'], entries, actions, readout: lightYears(star).toFixed(1) + ' light years · ' + (star.planets.length ? star.planets.length + (star.planets.length > 1 ? ' planets' : ' planet') + ' known' : 'No planets known'),
       stats: [['Light takes', years(lightYears(star))], ['The Sun there', sunFrom(star) < 6 ? 'Magnitude ' + sunFrom(star).toFixed(1) : 'Telescope only'], ['At 1 g, aboard', years(trip.aboard)], ['At 1 g, at home', years(trip.home)]],
-      tip: block && !ship.jumpTime ? block : star.about }
+      tip: block && !ship.jumpTime ? block : star.about + ' The star map has 21,000 more.' }
   }
 
   private racing(ship: Ship): Page {
@@ -1083,7 +1093,7 @@ export function operationsMenu(app: App, close: () => void) {
       row.classList.toggle('ops-launch', legend === 'Launch' && !!b.dismiss)
       row.onclick = () => {
         b.press()
-        if (b.dismiss || app.ship?.docking?.manual || app.ship?.planner) close()
+        if (b.dismiss || app.ship?.docking?.manual || app.ship?.surveying) close()
         // A second click may come before the next telemetry refresh. Retarget the controls now.
         refresh()
         if (element.classList.contains('journal')) element.scrollTop = 0

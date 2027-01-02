@@ -18,11 +18,13 @@ import { shadowAxis } from './sim/solar-eclipse.ts'
 import { isHole, planetOrRock, SOLAR_GM, type Change } from './sim/experiment.ts'
 import { alignment, epoch, planetaryBlackout, prepareScenario, SCENARIOS, scenarioSetup, skimOrbit, supernovaStar, type Scenario } from './sim/scenarios.ts'
 import { Sandbox, type Collision } from './sim/sandbox.ts'
+import { isKnown } from './sim/neighbours.ts'
 import { canOrbit } from './sim/propulsion.ts'
 import { firstSeed } from './sim/formation.ts'
 import type { Recording } from './sim/history.ts'
 import { AU, SECONDS_PER_DAY, World } from './sim/world.ts'
 import { calm, type Rig, type Shot } from './view/camera.ts'
+import { loadStars } from './view/catalogue.ts'
 import type { HeadsetMode } from './view/headset.ts'
 import { infrared } from './view/infrared.ts'
 import type { Score } from './view/score.ts'
@@ -359,6 +361,11 @@ export class App {
     const { landscape } = stage.vessel
     const { readFlight, resumeFlight } = await import('./sim/flight-save.ts')
     const file = readFlight(raw)
+    const away = file.frame?.layout.bodies.find(({ system }) => system)?.system
+    if (away && !isKnown(away)) {
+      const stars = await loadStars(), at = stars.index(away)
+      if (at !== undefined) stars.system(at)
+    }
     const maps = new Map(await Promise.all([...file.grids].map(async id => {
       const current = ship.ground?.host.body.id === id ? ship.ground.heights : undefined
       return [id, current ?? await landscape.restoreMap(id)] as const

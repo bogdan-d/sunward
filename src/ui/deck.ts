@@ -63,8 +63,8 @@ export function deckInput(app: App, menu: Panel) {
   function hit(hand: Hand) {
     const { vessel } = stage
     if (!app.ship || app.ship.external || app.ship.walker || app.ship.interior || !vessel) return null
-    if (app.ship.planner) {
-      const touch = vessel.globe.hit(hand.at, hand.ahead, hand.touch)
+    if (app.ship.surveying) {
+      const touch = vessel.hologram.hit(hand.at, hand.ahead, hand.touch)
       return touch && { control: 'Globe' as const, ...touch }
     }
     if (!app.ship.controls || app.ship.planning) return null
@@ -80,7 +80,7 @@ export function deckInput(app: App, menu: Panel) {
     if (!enabled(ship, control)) return
     if (control !== 'Globe') stage.vessel?.audio.click(contact.point)
     if (control === 'Globe') {
-      if (ship.planner) stage.vessel?.globe.pick(ship.planner, contact.point)
+      stage.vessel?.hologram.tap(ship, contact)
     } else if (control === '−' || control === '+') {
       const by = control === '+' ? 5 : -5
       if (ship.drive.active) ship.drive.adjust(by)
@@ -124,7 +124,7 @@ export function deckInput(app: App, menu: Panel) {
   // Commit a pinch only once we know it wasn't a drag or a tracking interruption.
   function pinch(source: XRInputSource) {
     const grab = grabs.get(source)
-    if (app.ship?.planner && grab?.control === 'Globe' && !grab.turning && !touched.has(source)) press(app.ship, grab)
+    if (app.ship?.surveying && grab?.control === 'Globe' && !grab.turning && !touched.has(source)) press(app.ship, grab)
   }
 
   function end(source: XRInputSource, grip: boolean) {
@@ -136,9 +136,9 @@ export function deckInput(app: App, menu: Panel) {
     const { hands } = headset
     const arms = stage.vessel!.arms, { held } = arms
     held.clear()
-    if ((grabs.size || touched.size) && (ship.external || ship.walker || ship.interior || !ship.planner && (!ship.controls || ship.planning))) reset()
+    if ((grabs.size || touched.size) && (ship.external || ship.walker || ship.interior || !ship.surveying && (!ship.controls || ship.planning))) reset()
     for (const [source, grab] of grabs) {
-      if ((grab.control === 'Globe') !== !!ship.planner || menu.open && !ship.planner && grab.control !== 'Menu' ||
+      if ((grab.control === 'Globe') !== !!ship.surveying || menu.open && !ship.surveying && grab.control !== 'Menu' ||
         !hands.some(h => h.source === source)) grabs.delete(source)
     }
     for (const source of touched.keys()) if (!hands.some((h) => h.source === source)) touched.delete(source)
@@ -163,7 +163,7 @@ export function deckInput(app: App, menu: Panel) {
       if (grab.control === 'Globe' && (grab.grip || source.hand)) {
         if (!grab.grip && !grab.turning && offset.lengthSq() < 0.012 ** 2) continue
         grab.turning = true
-        stage.vessel?.globe.rotate(offset.x * 5, -offset.y * 5)
+        stage.vessel?.hologram.rotate(offset.x * 5, -offset.y * 5)
         grab.origin.add(offset)
       } else if (grab.control === 'Throttle') {
         ship.thrust.z = deflection(offset.z)

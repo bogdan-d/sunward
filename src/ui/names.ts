@@ -119,7 +119,7 @@ export function names(app: App) {
     },
     /** Names of constellations and bright stars: hidden behind worlds, as the stars themselves are, and clear of everything else. */
     sky(taken: Box[]) {
-      const on = pointing && stage.show.names && stage.show.constellations
+      const on = pointing && stage.show.names && stage.show.constellations && !stage.sky.away
       if (on && !skyTags.length)
         skyTags = [...stage.sky.data.names.map((n) => [n, 'figure'] as const), ...stage.sky.data.stars.slice(0, 40).map((n) => [n, 'star'] as const)].map(([[name, x, y, z], kind]) => {
           const tag = h('span', { class: `sky ${kind}` }, name)

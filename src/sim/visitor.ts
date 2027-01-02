@@ -135,7 +135,7 @@ export class Visitor {
     const { body } = this, sun = ship.world.get('sun')
     const entries: Control[] = [], actions: Control[] = []
     if (!this.active || !body || body.lost || !body.host.exists) {
-      if (!canOrbit(sun)) return { readout: 'No solar reference', tip: 'Scan in the solar system.', entries, actions }
+      if (!canOrbit(sun) || sun.body.system) return { readout: 'No solar reference', tip: 'Scan in the solar system.', entries, actions }
       const resume = body && !body.lost && body.host.exists && this.tracked
       if (resume) entries.push({ text: 'Resume track', press: () => { this.active = true } })
       entries.push({ text: 'Start scan', press: () => {

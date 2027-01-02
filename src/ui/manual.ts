@@ -185,7 +185,7 @@ export function flightManual(app: App, closePanels: () => void) {
       lastSpeed = app.ship!.arcade.speed
       refresh()
     }
-    const hide = !guide.text || !!app.ship?.planning || !!app.ship?.planner
+    const hide = !guide.text || !!app.ship?.planning || !!app.ship?.surveying
     if (strip.hidden !== hide) strip.hidden = hide
     const hideIntro = busy || !inputs.settings.tips || !!app.ship?.weapons.armed || !!app.ship?.wormhole?.active
     if (intro.hidden !== hideIntro) intro.hidden = hideIntro

@@ -802,7 +802,7 @@ export class BridgeAudio {
     if (!this.context) return
     const { walker } = ship
     const audible = !walker || walker.dive || !walker.map && (ship.driving || fieldBuffer && (walker.lake || walker.rift || walker.polar || weathered(ship)))
-    this.silence(!audible || !!ship.planner || ship.paused ||
+    this.silence(!audible || ship.surveying || ship.paused ||
       ship.holdingBattle(headset.on) || (headset.on ? !headset.visible : document.hidden))
     if (!this.quiet) this.mix?.update(ship, headset, this.volume, this.computer)
   }

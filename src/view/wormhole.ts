@@ -43,7 +43,7 @@ export class Passage {
   update(ship: Ship, stage: Stage, time: number) {
     const { mesh, u } = this, gate = ship.wormhole
     mesh.visible = false
-    if (!gate || !gate.active && ship.jumpTime && ship.jumpTime < 1 || ship.planner) return
+    if (!gate || !gate.active && ship.jumpTime && ship.jumpTime < 1 || ship.surveying) return
     const { near, far, progress } = gate, { host } = far
     const planet = stage.planets.get(host.body.id)
     if (!planet) return

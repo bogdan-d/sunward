@@ -4,8 +4,10 @@ import { MOMENTS } from '../data/moments.ts'
 import { TYPE_ONE, TYPE_TWO, whenCovered } from '../sim/climb.ts'
 import { dateToUt } from '../sim/clock.ts'
 import { PASSES, type Pass } from '../sim/weather.ts'
+import { loadStars } from '../view/catalogue.ts'
 import { HeadsetTour, type Log, type Stop, type Wait } from '../view/headset-tour.ts'
-import { flyPass } from './systems.ts'
+import { openStars } from './star-map.ts'
+import { crossOver, flyPass } from './systems.ts'
 
 const day = (y: number, m = 0, d = 1, h = 12) => dateToUt(Date.UTC(y, m, d, h))
 
@@ -116,6 +118,19 @@ export function headsetTour(app: App, changed: () => void) {
     climb('The swarm, half built', whenCovered(0.5), 'arrival'),
     climb('The finished swarm', TYPE_TWO + 365, 'arrival'),
     climb('Flying among the mirrors', TYPE_TWO + 365, 'arrival', true),
+    { name: 'The star map', begin: async (wait) => {
+      await home()
+      const ship = await aboard(wait, false)
+      await openStars(app)
+      await wait(() => ship.atlas)
+      ship.atlas!.zoom(20)
+    }, play: () => stage.vessel?.atlas.rotate(0.002, 0) },
+    { name: 'A planet of two suns', begin: async (wait) => {
+      await home()
+      const ship = await aboard(wait), stars = await loadStars()
+      crossOver(app, stars.system(stars.find('Kepler-16')[0]!))
+      await wait(() => !ship.jumpTime && ship.host.body.system)
+    } },
     encounter('heart', 1, 4), encounter('nursery', 0, 20), encounter('galactic-age', 0, 18),
   ]
   const log: Log = {

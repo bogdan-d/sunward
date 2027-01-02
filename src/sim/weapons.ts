@@ -256,7 +256,7 @@ export class Weapons {
   get block() {
     const s = this.ship
     if (s.impact || s.systems.offline || s.systems.lost) return 'Recover the ship first.'
-    if (s.walker || s.interior || s.planning || s.planner) return 'Return to the helm.'
+    if (s.walker || s.interior || s.planning || s.surveying) return 'Return to the helm.'
     if (s.jumpTime || s.drive.active) return 'Finish the jump or exit warp.'
     if (s.secured || s.docking) return 'Clear the landing site or station first.'
     return ''

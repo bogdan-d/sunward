@@ -55,7 +55,7 @@ export class Weather {
     const body = ground.host.body
     const id = body.template ?? body.id
     const { air, clouds } = terrain(body)
-    if (!ship.paused && !ship.planner && !ship.planning && !ship.walker?.map) u.uTime.value += dt
+    if (!ship.paused && !ship.surveying && !ship.planning && !ship.walker?.map) u.uTime.value += dt
     const earth = id === 'earth', mars = id === 'mars', thick = id === 'venus' || id === 'titan'
     const storm = variableWeather(id) ? stormAt(body, up, ship.world.ut, ship.weather[id]) * Math.min(1, air) : 0
     u.uStorm.value = storm * fade

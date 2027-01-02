@@ -61,11 +61,17 @@ export function sign(app: App) {
       const sticks = [...renderer.xr.getSession()!.inputSources].some((s) => !s.hand)
       const { moment, aiming } = app, note = noteFor(app.focus, app.world)
       const event = eventGuide(app)
-      const site = app.ship?.planner
+      const site = app.ship?.planner, atlas = app.ship?.atlas
       const visitor = app.ship?.interior
-      const name = site ? 'Surface survey' : visitor ? visitor.eva ? 'Spacewalk' : 'Aboard Asteria' : app.ship?.walker ? 'Surface controls' : app.ship ? 'Flight controls' : app.encounter?.local.helm ? 'Asteria · Survey' : app.roaming ? 'Free roam' : aiming ? app.draft!.name : event?.title ?? moment?.title ?? (app.wide ? 'The solar system' : current.name)
+      const name = atlas ? 'Star map' : site ? 'Surface survey' : visitor ? visitor.eva ? 'Spacewalk' : 'Aboard Asteria' : app.ship?.walker ? 'Surface controls' : app.ship ? 'Flight controls' : app.encounter?.local.helm ? 'Asteria · Survey' : app.roaming ? 'Free roam' : aiming ? app.draft!.name : event?.title ?? moment?.title ?? (app.wide ? 'The solar system' : current.name)
       let text: string[] = []
-      if (site) text = [
+      if (atlas) text = [
+        sticks ? 'Every point is a real star. Point at one and pull the trigger. Pull it again to bring the star to the middle.' : 'Every point is a real star. Pinch one, and pinch it again to bring it to the middle.',
+        sticks ? 'The right stick or the grip turns the map, and the left stick zooms.' : 'Pinch and drag to turn the map. Zoom from the panel on the left.',
+        'The disc lies in the plane of the Milky Way. Each ring is a round number of light years from the middle.',
+        'Flight is on hold until you close the map or jump.',
+      ]
+      else if (site) text = [
         sticks ? 'Use the trigger to select a point. Hold the grip over the globe or use the right stick to turn it.' : 'Touch the globe or pinch to select a point. Pinch and drag to turn it.',
         'Land here flies to the pin. Guide me leaves you in control. An amber diamond warns of an unsuitable site.',
         'Landing needs dry ground and a slope of 12° or less. Find level ground searches within 25 km.',

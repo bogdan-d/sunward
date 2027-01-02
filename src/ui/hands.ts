@@ -520,7 +520,7 @@ export function hands(app: App, menu: Panel) {
     const { ship } = app
     const now = new Set<string>(), { hands } = headset
     const weapons = !!ship?.weapons.selected && !ship.interior
-    const swap = !!ship && !ship.walker && !ship.interior && !ship.planner && !ship.planning && stage.vessel!.inputs.settings.swapSticks
+    const swap = !!ship && !ship.walker && !ship.interior && !ship.surveying && !ship.planning && stage.vessel!.inputs.settings.swapSticks
     const steering = steerWheel()
     pilotHand = undefined
     if (ship) ship.course = undefined
@@ -622,9 +622,9 @@ export function hands(app: App, menu: Panel) {
       } else if (ship?.planning) {
         if (key.endsWith('5')) ship.finishBurn(false)
         else if (key.endsWith('4')) menu.show(true)
-      } else if (ship?.planner) {
+      } else if (ship?.surveying) {
         if (key.endsWith('4')) menu.show(!menu.open)
-        else if (key.endsWith('5')) ship.finishPlan('Cancel')
+        else if (key.endsWith('5')) ship.closeSurvey()
       } else if (ship && !ship.walker && key === 'left 5') {
         stage.vessel!.inputs.switchView(ship)
         // A trigger that is still down means something else in the other view.
@@ -718,8 +718,9 @@ export function hands(app: App, menu: Panel) {
         deck.apply(ship)
         return
       }
-      if (ship.planner) {
-        stage.vessel?.globe.rotate(-yaw * dt * 1.7, -pitch * dt * 1.7)
+      if (ship.surveying) {
+        stage.vessel?.hologram.rotate(-yaw * dt * 1.7, -pitch * dt * 1.7)
+        if (y) stage.vessel?.hologram.zoom(Math.exp(y * dt * 2.2))
         deck.apply(ship)
         return
       }
