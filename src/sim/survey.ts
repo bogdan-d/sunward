@@ -75,6 +75,7 @@ export class Survey {
     this.log.delete(scan.id)
     this.log.set(scan.id, scan)
     ship.missions.scanned(scan.id)
+    ship.charting.scanned(ship, ship.target)
     this.active = false
     this.display = 4
   }

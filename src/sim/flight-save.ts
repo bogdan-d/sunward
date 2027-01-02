@@ -172,7 +172,7 @@ function restoreExploration(ship: Ship, data: ReturnType<typeof exploration>) {
   check(Array.isArray(logs) && logs.length <= ship.world.states.length)
   for (const { id, target, marks } of logs) {
     check(isBodyId(id) && Array.isArray(marks))
-    const log = new SurfaceLog(id)
+    const { body } = ship.world.get(id), log = new SurfaceLog(body)
     for (const { kind, local, name, source } of marks) {
       check((kind === 'beacon' || kind === 'waypoint') && vector(local) && unit(local) && typeof name === 'string' && name.length <= 24)
       check(source === undefined || kind === 'waypoint' && (source === 'scan' || source === 'station') &&
@@ -182,7 +182,8 @@ function restoreExploration(ship: Ship, data: ReturnType<typeof exploration>) {
       marker.source = source
     }
     if (target !== undefined) {
-      check(Number.isInteger(target) && log.marks[target])
+      // The echo of a marker is only there for a pilot who has found it.
+      check(Number.isInteger(target) && (log.marks[target] || body.world))
       log.target = log.marks[target]
     }
     ship.logs.set(ship.world.get(id), log)

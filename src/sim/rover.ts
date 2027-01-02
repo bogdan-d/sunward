@@ -110,6 +110,14 @@ export class Rover {
     this.centerView()
   }
 
+  /** Something solid has put it here. */
+  shove(to: Vector3) {
+    push.subVectors(to, this.up).normalize()
+    this.velocity.addScaledVector(push, -Math.min(0, this.velocity.dot(push)))
+    this.centre.copy(to).setLength(point.copy(this.centre).length())
+    this.up.copy(to)
+  }
+
   centerView() { this.angles.set(this.chase ? -0.31 : -0.195, 0, 0) }
 
   look(pitch: number, yaw: number) {

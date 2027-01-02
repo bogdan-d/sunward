@@ -25,9 +25,12 @@ import { debrief } from './debrief.ts'
 import { records } from './survival-records.ts'
 import { bestRun, nextLevel, settings as race_ } from './race-records.ts'
 import { openStars } from './star-map.ts'
-import { madeOf } from '../sim/creation.ts'
+import { KIND_NAMES, KINDS, type Wonder, WONDERS } from '../sim/creation.ts'
+import { discoveries, noteHere, rename } from '../sim/discoveries.ts'
+import { loadStars } from '../view/catalogue.ts'
+import { keepDiscoveries } from './discovery-log.ts'
 import { comeHome, crossingBlock, crossOver, startRace } from './systems.ts'
-import { faceIt, starBlock, journey, lightYears, planetHere, sunFrom, sunlight, type System, systemHere, SYSTEMS } from '../sim/neighbours.ts'
+import { starBlock, journey, lightYears, planetHere, sunFrom, type System, systemHere, SYSTEMS } from '../sim/neighbours.ts'
 import { landable } from '../sim/elevation.ts'
 import { day, distance, h, mark, number } from './dom.ts'
 import { arrival, flyPass, systemHint } from './systems.ts'
@@ -428,7 +431,7 @@ function combat(ship: Ship, setup: BattleSetup): Page {
 const pages = ['Traffic', 'Science', 'Missions', 'Signal', 'Events', 'Physics', 'Combat'] as const
 
 export class Operations {
-  constructor(private readonly app: App) {}
+  constructor(private readonly app: App) { keepDiscoveries() }
   private journal?: Journal
   private sciencePage?: 'trips' | 'lab' | 'orbit' | 'saturn'
   private page: typeof pages[number] = 'Traffic'
@@ -641,17 +644,43 @@ export class Operations {
   }
 
   private place?: string
+  private naming?: string
+  private logbook = false
+
+  /** What was found out there, what is still missing, and where to look next. */
+  private discoveries(ship: Ship): Page {
+    const { stars, worlds, landed, read, kinds, wonders } = discoveries.totals, map = discoveries.catalogue
+    const open = (id: string) => () => void openStars(this.app).then(() => { const i = ship.atlas?.stars.index(id); if (i !== undefined) ship.atlas!.pick(i, true) })
+    // Names need the map. Fetch it the first time somebody looks.
+    if (!map && discoveries.leads.length) void loadStars().catch(() => {})
+    const entries: Control[] = map ? discoveries.leads.slice(-7).reverse().flatMap((id) => { const i = map.index(id); return i === undefined ? [] : [{ text: map.name(i), dismiss: 'page' as const, press: open(id) }] }) : []
+    const missing = KINDS.filter((kind) => !kinds.has(kind)).map((kind) => KIND_NAMES[kind].toLowerCase()), rare = Object.keys(WONDERS) as Wonder[]
+    return { title: 'Discoveries', labels: ['Leads', 'Navigation'], entries, readout: worlds ? kinds.size + ' of ' + KINDS.length + ' kinds of world · ' + wonders.size + ' of ' + rare.length + ' wonders' : 'Nothing yet',
+      actions: [{ text: 'Star map', dismiss: 'page', press: () => void openStars(this.app) }, { text: 'Back', press: () => { this.logbook = false } }],
+      stats: [['Stars', String(stars)], ['Worlds', String(worlds)], ['Landed on', String(landed)], ['Markers', String(read)]],
+      tip: !worlds ? 'Jump to a star and fly to its worlds. The ship scans each one that you face from nearby.'
+        : (wonders.size ? 'Found: ' + rare.filter((w) => wonders.has(w)).map((w) => WONDERS[w].title.toLowerCase()).join(', ') + '. ' : '') + (missing.length ? 'Not seen yet: ' + missing.join(', ') + '.' : 'You have seen every kind of world.') }
+  }
+
   private neighbours(ship: Ship): Page {
     const here = systemHere(ship.world)
+    if (this.logbook) return this.discoveries(ship)
     // However the ship came here, show where it is.
     if (here?.id !== this.place) { this.place = here?.id; this.stars = !here && this.stars }
     const home: Control = { text: 'Return to the Sun', dismiss: true, press: () => comeHome(this.app) }, block = crossingBlock(ship), years = (x: number) => x.toFixed(1) + ' years'
     if (here && !this.stars) {
-      const planet = planetHere(ship.world, ship.target.body.id), actions: Control[] = []
+      const planet = planetHere(ship.world, ship.target.body.id), { body } = ship.target, note = noteHere(ship.world, body), actions: Control[] = []
+      const naming = note && this.naming !== undefined ? this.naming : undefined
+      if (naming !== undefined) return { title: 'Name this world', labels: ['', 'Name'], entries: [], readout: planet!.name, tip: 'The name stays in your log and on the star map.',
+        input: { value: naming, placeholder: 'Name of the world', limit: 24, change: (text) => { this.naming = text.slice(0, 24) } },
+        actions: [{ text: 'Keep the name', press: () => { rename(ship.world, body, this.naming ?? ''); this.naming = undefined } }, { text: 'Cancel', press: () => { this.naming = undefined } }] }
+      this.naming = undefined
       const worlds = ship.world.states.filter(({ exists, body }) => exists && body.system), at = worlds.indexOf(ship.target)
       const step = (by: number) => () => { ship.target = worlds[(at + by + worlds.length) % worlds.length]! }
       const entries: Control[] = worlds.length > 1 ? [{ text: 'Next world', press: step(1) }, { text: 'Previous world', press: step(-1) }] : []
       if (!ship.jumpTime && ship.canJump) entries.push({ text: 'Jump to ' + ship.target.body.name, dismiss: true, press: () => ship.jump() })
+      if (note) entries.push({ text: 'Name it', press: () => { this.naming = note.name ?? '' } })
+      entries.push({ text: 'Discoveries', press: () => { this.logbook = true } })
       const { show } = this.app.stage
       actions.push({ text: 'Constellations', on: show.constellations, press: () => { show.constellations = !show.constellations } })
       if (ship.manualArcade) actions.push({ text: 'Face the Sun', dismiss: true, press: () => ship.faceTarget('home') })
@@ -660,9 +689,10 @@ export class Operations {
       const star = here.second?.name === ship.target.body.name ? here.second : ship.target.body.id === 'sun' ? here : undefined
       const measured = !planet?.found || planet.weight === 'true' ? '' : planet.weight === 'guess' ? ', estimated' : ' at least', size = !planet?.found || planet.measured ? '' : ', estimated'
       return { title: ship.target.body.name, labels: ['System', 'Navigation'], entries, actions, readout: here.name + ' · ' + lightYears(here).toFixed(1) + ' light years from home',
-        stats: planet ? [['Mass', number(planet.mass) + ' Earths' + measured], ['Radius', number(planet.size) + ' Earths' + size], [planet.around === undefined ? 'Year' : 'Month', number(planet.days) + ' days'], planet.found ? ['Light', number(sunlight(here, planet)) + ' × Earth’s'] : ['Kind', madeOf(faceIt(here, planet)).title], planet.found ? ['Without air', Math.round(planet.kelvin - 273.15) + ' °C'] : ['Temperature', Math.round((planet.ground ?? planet.kelvin) - 273.15) + ' °C'], ['Found', planet.found ? String(planet.found) : 'Invented']]
+        stats: planet ? [['Mass', number(planet.mass) + ' Earths' + measured], ['Radius', number(planet.size) + ' Earths' + size], [planet.around === undefined ? 'Year' : 'Month', number(planet.days) + ' days'],
+          ['Kind', note ? KIND_NAMES[planet.kind] : 'Not scanned'], ...(note || planet.found ? [[planet.found ? 'Without air' : 'Ground', Math.round((planet.found ? planet.kelvin : planet.ground ?? planet.kelvin) - 273.15) + ' °C'] as [string, string]] : []), ['Found', planet.found ? String(planet.found) : note ? 'By you' : '—']]
           : star && [['Mass', number(star.mass) + ' Suns'], ['Radius', number(star.size) + ' Suns'], ['Surface', number(star.kelvin) + ' K'], ['The Sun there', sunFrom(here) < 6 ? 'Magnitude ' + sunFrom(here).toFixed(1) : 'Telescope only']],
-        tip: planet ? planet.about + (planet.found ? ' Its surface is imagined.' : ' No planet is known here yet, so this one is invented.') + (landable(ship.target) ? ' You can land on it.' : '') : block && !ship.jumpTime ? block : here.about }
+        tip: planet ? (note?.wonder ? WONDERS[note.wonder].text + (note.wonder === 'marker' && !note.read ? ' Land at the Echo and walk up to it. ' : ' ') : '') + (note || planet.found ? planet.about : 'Jump there or face it from nearby, and the ship scans it.') + (planet.found ? ' Its surface is imagined.' : note ? ' Real telescopes have found no planet here, so this one is invented.' : '') + (note && landable(ship.target) ? ' You can land on it.' : '') : block && !ship.jumpTime ? block : here.about }
     }
     if (!here && ship.home) return { title: 'A flight waits', labels: ['Flight', 'Missions'], readout: 'Left when you set out for another star', stats: undefined,
       entries: starBlock(ship) ? [] : [{ ...home, text: 'Return to it' }, { text: 'Give it up', press: () => { ship.home = undefined } }],
@@ -672,6 +702,7 @@ export class Operations {
     const entries: Control[] = [{ text: 'Open star map', press: () => void openStars(this.app), dismiss: 'page' }, ...favourites.map((system) => ({ text: system.name, on: star === system, press: () => { this.star = system } }))], actions: Control[] = []
     if (!block && star !== here) actions.push({ text: 'Jump there', dismiss: true, press: () => { this.stars = false; crossOver(this.app, star) } })
     actions.push({ text: 'Surprise me', dismiss: 'page', press: () => void openStars(this.app).then(() => ship.atlas?.surprise(Math.random())) })
+    actions.push({ text: 'Discoveries', press: () => { this.logbook = true } })
     actions.push({ text: here ? 'Back to ' + here.name : 'Back to missions', press: () => this.stars = false })
     return { title: star.name, labels: ['Stars', 'Navigation'], entries, actions, readout: lightYears(star).toFixed(1) + ' light years · ' + (star.planets.length ? star.planets.length + (star.planets.length > 1 ? ' planets' : ' planet') + ' known' : 'No planets known'),
       stats: [['Light takes', years(lightYears(star))], ['The Sun there', sunFrom(star) < 6 ? 'Magnitude ' + sunFrom(star).toFixed(1) : 'Telescope only'], ['At 1 g, aboard', years(trip.aboard)], ['At 1 g, at home', years(trip.home)]],

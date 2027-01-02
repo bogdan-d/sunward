@@ -504,6 +504,18 @@ You can land on all but the giants and the hottest lava worlds, which are all me
 
 The sky changes, too. Every star stands where you would see it from there. Turn on **Constellations** to watch Orion fall apart as you travel. **Face the Sun** turns the ship towards home, and a fine ring marks the Sun among the stars. **Star map** leads on to the next star. **Return to the Sun** brings back the flight you left, just as it was. Samples and beacons stay where you went. See [what is known and what is not](docs/exploration.md#other-stars).
 
+### Discoveries
+
+At another star, the ship scans each world that you face from within six radii. It takes three seconds and starts by itself when you arrive. Until then you only know a world’s mass, size and year.
+
+- **Name it.** Open **Ops → Missions** and choose **Name it**. The name appears on every instrument and on the star map, also on your next visit.
+- **Your log.** Choose **Discoveries** to see how many of the 13 kinds of world and the 6 wonders you have found. On the star map, **My log** shows where you have been.
+- **Wonders.** About one system in five has something rare, such as rings around a world of rock, a night side that shines or fountains of ice.
+- **Leads.** Every third new world gives you a lead: a star nearby with something rare. Leads are pink on the map.
+- **Echoes.** On a few worlds the scan finds an echo from the ground. Choose **Echo** as your landing site, or follow the beam of light, and walk up to what stands there.
+
+The log stays in this browser and is the same for all your flights.
+
 ### Races
 
 At Asteria’s helm, open **Ops → Missions → Races** and choose a track. You need **Arcade flight**, with simulation and fuel limits off.

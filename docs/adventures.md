@@ -106,7 +106,7 @@ Build these as their locations and equipment become playable.
 - [x] **17A — Navigation.** Pick a destination from 21,296 real stars on a [three-dimensional map](../README.md#the-star-map), jump there and see the sky change. Discoverable wormholes follow with 14H.
 - [ ] **17B — Travel and destinations.** Model relativistic travel and show elapsed time aboard ship and at home. Make binary and multiple stars, pulsars, neutron stars and black holes destinations the pilot can approach.
 - [x] **17C — New worlds.** Give stars without known planets [invented ones](../README.md#the-star-map) that suit them, with their own geology, oceans, rings, skies and plants. Land on them and walk there. Rogue planets between the stars are still missing.
-- [ ] **17D — Return visits.** Catalogue visited systems and surveyed worlds. Let pilots name discoveries, establish a base and return to it. Reserve rare encounters with extraterrestrial life and abandoned megastructures for the fictional adventures.
+- [x] **17D — Return visits.** Keep a [log of visited stars and scanned worlds](../README.md#discoveries), name them, follow leads to rare finds and come back later. Bases are part of 15D.
 
 ## Phase 18 — Large-scale space adventures
 

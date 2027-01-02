@@ -5,7 +5,11 @@
 .star-filters button[aria-current] { color: var(--ember); }
 .site-picker.star-picker .site-window nav button:first-child { color: inherit; }
 .site-picker.star-picker input[type='search'] { margin-top: 0; font-size: 18px; }
-.site-picker.star-picker .star-card { margin-top: 16px; }
+/* The buttons stay in sight, and what does not fit above them scrolls. */
+.site-picker.star-picker aside { display: flex; flex-direction: column; }
+.site-picker.star-picker aside > * { flex: none; }
+.site-picker.star-picker .star-results { flex: 0 1 auto; min-height: 84px; overflow: auto; }
+.site-picker.star-picker .star-card { flex: 0 1 auto; min-height: 120px; overflow: auto; margin-top: 16px; }
 .star-name h2 { font: 500 27px/1.16 'Ysabeau Variable', sans-serif; margin: 0; }
 .star-name span { display: block; margin-top: 4px; color: #a1bdd0; font-size: 14px; }
 .star-about { margin-top: 10px; color: var(--ink); font-size: 16px; line-height: 1.4; }
@@ -24,9 +28,8 @@
 /* On a narrow screen the map keeps its size, and the facts scroll below it with the buttons always in sight. */
 @media (max-width: 700px) and (orientation: portrait), (max-aspect-ratio: 4/5) {
   .site-picker.star-picker { grid-template-rows: minmax(0, 1fr) 41dvh; }
-  .site-picker.star-picker aside { display: flex; flex-direction: column; max-height: none; height: 100%; }
-  .site-picker.star-picker .star-card { overflow: auto; min-height: 0; flex: 1; }
-  .site-picker.star-picker .star-results { overflow: auto; flex: 0 1 auto; min-height: 84px; }
+  .site-picker.star-picker aside { max-height: none; height: 100%; }
+  .site-picker.star-picker .star-card { min-height: 0; flex: 1; }
   .site-picker.star-picker .star-worlds { max-height: none; }
   .site-picker.star-picker .site-window > p { display: none; }
   .site-picker.star-picker .site-window header { flex-wrap: wrap; gap: 4px 14px; }

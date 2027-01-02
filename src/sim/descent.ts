@@ -1,3 +1,4 @@
+import { echoes } from './surface-nav.ts'
 import { hasSea } from './elevation.ts'
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three'
 import { densityAt } from './hazards.ts'
@@ -49,7 +50,7 @@ function survey(ship: Ship, ground: Surface) {
     const a = i * 2.4, radius = i < 128 ? (i / 127) ** 2 * (low ? 0.025 : 1.5) : 0.025 + ((i - 128) / 127) ** 2 * 3
     goal.copy(centre).addScaledVector(u, Math.cos(a) * radius).addScaledVector(v, Math.sin(a) * radius).normalize()
     if (hasSea(body) && (ground.heights?.at(goal) ?? 1) < 0.02) continue
-    if (!occupied(body.id, goal, body.radius) && ground.slopeAt(goal) < 8) break
+    if (!occupied(body.id, goal, body.radius) && !echoes.taken(body, goal) && ground.slopeAt(goal) < 8) break
   }
   const bow = home ?? (low ? new Vector3(0, 0, -1).applyQuaternion(ship.attitude).applyQuaternion(inverse) : u)
   return { goal, heading: along(bow, goal) }

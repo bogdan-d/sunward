@@ -68,9 +68,9 @@ function grow(form: number) {
 
 /** What grows on a living world, in the colours that its light calls for. */
 export function plants(uniforms: Record<string, IUniform>) {
-  const leaf = { value: new Color() }, stem = { value: new Color() }
+  const leaf = { value: new Color() }, stem = { value: new Color() }, glow = uniforms.uGlow!
   const mesh = new InstancedMesh(grow(0), paint({
-    uniforms: { ...uniforms, uLeaf: leaf, uStem: stem },
+    uniforms: { ...uniforms, uLeaf: leaf, uStem: stem, uGlow: glow },
     vertexShader: `
       attribute float aPart;
       uniform vec3 uShip;
@@ -97,7 +97,7 @@ export function plants(uniforms: Record<string, IUniform>) {
         gl_Position = projectionMatrix * modelViewMatrix * vec4(vPoint, 1.);
       }`,
     fragmentShader: lamps + `
-      uniform vec3 uSun, uLight, uLeaf, uStem, uAnchor, uHaze, uViewer;
+      uniform vec3 uSun, uLight, uLeaf, uStem, uAnchor, uHaze, uViewer, uGlow;
       uniform float uFog, uAir;
       varying vec3 vPoint, vNormal;
       varying vec2 vPart;
@@ -114,6 +114,7 @@ export function plants(uniforms: Record<string, IUniform>) {
         float direct = max(lit, 0.) + vPart.x * (.30 * max(-lit, 0.) + .12);
         vec3 ambient = vec3(.04, .055, .08) + .26 * uHaze * uAir;
         color *= ambient + uLight * direct * day + lamps(vPoint, n);
+        color += uGlow * vPart.x * (.15 + .6 * vPart.y) * vHigh * (1. - smoothstep(-.14, .06, dot(normalize(uAnchor), uSun)));
         gl_FragColor = vec4(mix(color, uHaze, 1. - exp(-uFog * distance(vPoint, uViewer))), 1.);
       }`,
     side: DoubleSide,

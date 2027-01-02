@@ -7,6 +7,7 @@ uniform vec4 uTile;
 uniform float uFade, uShadow, uAir, uFog, uDust, uTime;
 uniform bool uIce, uVolcanic, uLava, uSigned;
 uniform vec3 uDeep, uShallow;
+uniform vec3 uGlow; // the light of what lives in the sea
 uniform float uMolten; // 1 where rock runs in rivers
 uniform float uSand; // 1 where wind draws ripples
 varying vec3 vPosition, vNormal;
@@ -205,6 +206,7 @@ void main() {
     foam = smoothstep(2.42-.7*uStorm,3.2-.55*uStorm,sea.w);
     vec3 deep = mix(uShallow*.62,uDeep,1.-exp(-depth*34.)) * (1.+.14*sea.w);
     sand = mix(sand,mix(deep,vec3(.65,.8,.82),foam),water);
+    emission += uGlow*water*(1.-smoothstep(-.14,.06,facing))*(.05+.55*smoothstep(.3,2.4,sea.w)+.3*foam);
   }
   float lit = smoothstep(-.04,.025,facing);
   float sun = max(dot(n,uSun), 0.) * lit;

@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color, CustomBlending, DataTexture, FrontSide, DoubleSide, Group, LinearFilter, LinearMipmapLinearFilter, Matrix3, Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, RGBAFormat, type ShaderMaterial, Texture, Vector2, Vector3, Vector4, type IUniform, MathUtils } from 'three'
 import { body, type Body } from '../data/bodies.ts'
-import { type Creation, depthOf } from '../sim/creation.ts'
+import { type Creation, depthOf, madeOf } from '../sim/creation.ts'
 import { LOOKS, lookOf, type Air, type Look, type RingBand, type Rings } from '../data/looks.ts'
 import type { State } from '../sim/world.ts'
 import { aftermath } from '../sim/aftermath.ts'
@@ -130,6 +130,8 @@ export class PlanetView {
       uStorm: { value: id === 'jupiter' && !of.world ? new Vector4(...RED_SPOT) : new Vector4() },
       uSurvey: { value: 0 },
       uNight: { value: BLACK },
+      // What shines on the night side: our lamps, or something alive
+      uLamp: { value: of.world && madeOf(of.world).glow ? new Color(madeOf(of.world).glow).multiplyScalar(0.8) : new Color(1.9, 1.25, 0.61) },
       uClouds: { value: BLACK },
       uCloudTurn: { value: 0 },
       uCloudCover: { value: 1 },
@@ -201,8 +203,8 @@ export class PlanetView {
       this.group.add(this.ringMesh)
     }
     if (id === 'earth') this.group.add((this.wisps = aurora(shared)))
-    if (id === 'enceladus' && !of.world) this.group.add((this.wisps = geysers(shared)))
-    this.reach = Math.max(look.shape ? 2 : 1.1, profile ? 1 + profile.top : 0, look.rings ? look.rings.span[1] / this.girth : 0, id === 'enceladus' ? 2.3 : 0)
+    if (id === 'enceladus' && !of.world || of.world?.wonder === 'plumes') this.group.add((this.wisps = geysers(shared)))
+    this.reach = Math.max(look.shape ? 2 : 1.1, profile ? 1 + profile.top : 0, look.rings ? look.rings.span[1] / this.girth : 0, id === 'enceladus' || of.world?.wonder === 'plumes' ? 2.3 : 0)
     this.group.traverse((o) => (o.frustumCulled = false))
     trackEye(this.group, this.eye)
   }
@@ -336,13 +338,14 @@ export class PlanetView {
       u.uTint!.value.setRGB(1, 1, 1)
       if (maps.relief) u.uRelief!.value = maps.relief
       if (maps.clouds) u.uClouds!.value = maps.clouds
+      if (maps.lights) u.uNight!.value = maps.lights
       this.beneath = maps.ground
       if (maps.color) u.uMapSize!.value.set((maps.color.image as { width: number }).width, (maps.color.image as { height: number }).height)
     }
     if (!full && this.minor) use(this.minor)
     else {
       const maps = await this.textures.made(world, full, this.look.shader === 'gas', full || this.isLoaded ? off : undefined)
-      const list = [maps.color, maps.relief, maps.clouds, maps.ground].filter((t) => !!t)
+      const list = [maps.color, maps.relief, maps.clouds, maps.ground, maps.lights].filter((t) => !!t)
       if (this.disposed || off.aborted && full) return list.forEach((t) => t.dispose())
       use(maps)
       if (full) return this.keep(list, 'full')

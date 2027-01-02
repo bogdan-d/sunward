@@ -1,5 +1,5 @@
 import { MathUtils, Vector3 } from 'three'
-import type { BodyId } from '../data/bodies.ts'
+import type { Body, BodyId } from '../data/bodies.ts'
 import type { Surface } from './surface.ts'
 
 const { DEG2RAD, RAD2DEG } = MathUtils
@@ -26,6 +26,8 @@ const places: Partial<Record<BodyId, readonly Landmark[]>> = {
 }
 
 export function landmarks(id: BodyId) { return places[id] ?? [] }
+/** Places that the instruments found, on top of those on every map. */
+export const echoes = { of: (_: Body, _landing?: boolean): typeof places[BodyId] | undefined => undefined, taken: (_: Body, _at: Vector3) => false as boolean }
 
 export function coordinates(latitude: number, longitude: number) {
   const lat = latitude * DEG2RAD, lon = longitude * DEG2RAD
@@ -90,8 +92,8 @@ export class SurfaceLog {
   revision = 0
   private count = { beacon: 0, waypoint: 0 }
 
-  constructor(id: BodyId) {
-    this.marks = landmarks(id).map(([name, lat, lon]) => ({ name, local: coordinates(lat, lon), kind: 'landmark' }))
+  constructor(body: Body) {
+    this.marks = [...landmarks(body.id), ...echoes.of(body) ?? []].map(([name, lat, lon]) => ({ name, local: coordinates(lat, lon), kind: 'landmark' }))
   }
 
   get editable() { return this.target?.kind === 'beacon' || this.target?.kind === 'waypoint' }

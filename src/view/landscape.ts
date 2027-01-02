@@ -18,6 +18,7 @@ import { paint } from './paint.ts'
 import { UNITS_PER_AU } from './scale.ts'
 import { stones } from './stones.ts'
 import { plants } from './plants.ts'
+import { monument } from './monument.ts'
 import { fieldSites } from '../sim/expeditions.ts'
 import { Expeditions } from './expeditions.ts'
 import { ScoutView } from './scout.ts'
@@ -84,7 +85,7 @@ export class Landscape {
       uShip: { value: new Vector3() }, uToHull: { value: new Matrix3() }, uShadow: { value: 0 }, uHullScale: { value: 1 },
       uHeadlights: { value: false }, uLandingLights: { value: false },
       uMap: { value: null }, uFade: { value: 0 },
-      uOceanMap: this.ocean, uSigned: { value: false }, uDeep: this.deep, uShallow: this.shallow, uSand: { value: 0 }, uMolten: { value: 0 }, uOcean: { value: 0 }, uWaveBlur: { value: 0 },
+      uOceanMap: this.ocean, uSigned: { value: false }, uDeep: this.deep, uShallow: this.shallow, uSand: { value: 0 }, uMolten: { value: 0 }, uGlow: { value: new Color(0) }, uOcean: { value: 0 }, uWaveBlur: { value: 0 },
     },
     vertexShader: `
       varying vec3 vPosition, vNormal;
@@ -101,6 +102,7 @@ export class Landscape {
   }))
   private readonly stones = stones(this.grid.material.uniforms)
   private readonly plants = plants(this.grid.material.uniforms)
+  private stone?: ReturnType<typeof monument>
   private readonly expeditions = new Expeditions(this.grid.material.uniforms)
   private readonly beacons = beacons(this.grid.material.uniforms)
   private scouts?: ScoutView
@@ -271,6 +273,7 @@ export class Landscape {
     u.uOcean!.value = hasSea(body) && this.ocean.value ? made ? 1 : smoothstep(conditions(body)?.liquid ?? 2.6e6, 3e5, 2.6e6) : 0
     u.uSigned!.value = !!made
     u.uSand!.value = made?.sand ? 1 : 0
+    u.uGlow!.value.set(made?.glow ?? 0)
     u.uMolten!.value = body.world?.kind === 'lava' ? 1 : 0
     this.deep.value.set(made?.deep ?? DEEP)
     this.shallow.value.set(made?.shallow ?? DEEP)
@@ -308,6 +311,8 @@ export class Landscape {
     }
     this.drill?.update(ship.samples, ground, this.anchor)
     this.beacons.update(ground, ship.surfaceLog, this.anchor)
+    if (!this.stone && body.world?.wonder === 'marker') this.root.add((this.stone = monument(u)).root)
+    this.stone?.update(ship, ground, this.anchor, eye, dt, this.renderer.xr.isPresenting)
     this.expeditions.update(ground, this.anchor, fieldSites(body.id), ship.finds)
     const station = ship.scouting.at(ship.world, host)
     if (!this.scouts && (station || ship.walker?.scout)) {

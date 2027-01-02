@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import { ADDITIONS, body, type BodyId } from '../data/bodies.ts'
+import { ADDITIONS, body, type Body, type BodyId } from '../data/bodies.ts'
 import { chance, type Creation, madeOf, type WorldKind } from './creation.ts'
 import type { Mass } from './debris.ts'
 import { EARTH_GM, SOLAR_GM } from './experiment.ts'
@@ -145,6 +145,12 @@ export function faceIt(system: System, { world, name, kind, size, mass }: Planet
   return { seed: seed >>> 0, kind, rise: riseOf(size, mass, random), star: system.kelvin, ringed: size > 2.4 && random() < 0.5 || undefined }
 }
 
+/** The longitude under the star when a ship arrives. Planets always start from the same place, so this does not change. */
+function noonOf(p: Vector3, tilt: number) {
+  const to = p.clone().negate().applyAxisAngle(OUT, tilt * DEG)
+  return Math.atan2(-to.z, to.x)
+}
+
 /** The star stands where the Sun does. Orbits lie in one plane, as their true tilt and the places along them are mostly unknown. */
 export function populate(system: System, ut: number): Mass[] {
   const star: Mass = { ...body('sun'), name: system.second && !/ [A-D]$/.test(system.name) ? system.name + ' A' : system.name, system: system.id, gm: system.mass * SOLAR_GM, radius: system.size * SUN, day: system.days, temperature: system.kelvin, p: new Vector3(), v: new Vector3() }
@@ -171,13 +177,15 @@ export function populate(system: System, ut: number): Mass[] {
     const at = place(inside, gm, planet.a, planet.e, planet.days, (i * 137.5 + 40) % 360, i * 73)
     // Moons circle above the equator of their planet, where its rings are.
     if (host) for (const v of [at.p, at.v]) v.applyAxisAngle(OUT, -host.tilt * DEG)
+    // Twins swing around the middle between them, and that middle goes around the star.
+    if (host && planet.world?.wonder === 'twins') for (const k of ['p', 'v'] as const) { const share = at[k].clone().multiplyScalar(gm / (host.gm + gm)); host[k].sub(share) }
     if (centre) { at.p.add(centre.p); at.v.add(centre.v) }
     // This close to a star, or to its planet, a world always shows it the same face. Its year here is the one that gravity gives it.
     const locked = !!host || planet.a < 0.25 * Math.cbrt(system.mass), tilt = host ? host.tilt : locked ? 0 : 6 + (i * 0.618 + planet.size) % 1 * 24, day = locked ? 2 * Math.PI * Math.sqrt((planet.a * AU) ** 3 / (inside + gm)) / SECONDS_PER_DAY : 0.3 + (i * 0.618 % 1) * 1.1
     spots.push({ ...at, gm, tilt })
     const face = faceIt(system, planet), ground = planet.ground ?? groundOf(face.kind, planet.kelvin, chance(face.seed)), orbit = planet.around === undefined ? planet.a : system.planets[planet.around]!.a
     const shine = (kelvin: number, size: number) => SIGMA * kelvin ** 4 * (size * SUN / (orbit * AU)) ** 2, flux = shine(system.kelvin, system.size) + (second && orbit > second.a ? shine(second.kelvin, second.size) : 0)
-    const world = { ...face, warm: { kelvin: ground, flux }, noon: host || !locked ? undefined : Math.atan2(at.p.z, -at.p.x) }, { template, solid } = madeOf(world)
+    const world = { ...face, warm: { kelvin: ground, flux }, noon: !host && locked || planet.world?.wonder === 'marker' ? noonOf(at.p, tilt) : undefined }, { template, solid } = madeOf(world)
     list.push({ ...slots[i]!, name: planet.name, template, world, material: !solid ? 'Hydrogen and helium' : world.kind === 'frozen' ? 'Ice and rock' : 'Rock', system: system.id, gm, radius: planet.size * EARTH, day, tilt, temperature: ground, ...at })
   })
   // Everything circles the common centre of mass, so the star moves too.
@@ -202,7 +210,12 @@ export function homeward(world: World, out: Vector3) {
   const system = systemHere(world)
   return system && towards(system, out).negate()
 }
-export const planetHere = (world: World, id: BodyId) => systemHere(world)?.planets.find(({ name }) => name === world.get(id).body.name)
+/** Which planet of its system a body is, whatever the pilot calls it, or -1 if it is none of them any more. */
+export function placeOf(world: World, { id, world: made }: Body) {
+  const system = systemHere(world), i = id.startsWith('guest') ? +id.slice(5) : -1, planet = system?.planets[i]
+  return made && planet && faceIt(system!, planet).seed === made.seed ? i : -1
+}
+export const planetHere = (world: World, id: BodyId) => systemHere(world)?.planets[placeOf(world, world.get(id).body)]
 
 export const starBlock = (ship: Ship) => jumpBlock(ship) || (ship.defense.active ? 'Finish the defense mission first.' : '')
 

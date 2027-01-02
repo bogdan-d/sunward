@@ -172,7 +172,7 @@ function portrait(size: number, kelvin: number, days: number) {
   return kind + heat + (days < 3 ? '. Its year lasts ' + Math.round(days * 24) + ' hours.' : '.')
 }
 
-export const FILTERS = ['All stars', 'With planets', 'Naked eye'] as const
+export const FILTERS = ['All stars', 'With planets', 'Naked eye', 'My log'] as const
 /** Light years from the middle of the map to its edge. */
 const CLOSEST = 4, FURTHEST = 60000
 const V = new Vector3()
@@ -197,6 +197,7 @@ export class StarMap {
   get results() { return this.stars.find(this.query) }
 
   shows(i: number) {
+    if (this.filter === 'My log') return this.visited.has(i) || this.leads.has(i) || i === this.selected || i === this.here
     return this.filter === 'All stars' || i === this.selected || i === this.here || (this.filter === 'With planets' ? this.stars.hosts[i]! > 0 || this.named(i) : this.stars.seen[i]! < 6.5)
   }
   private named(i: number) { return !!SYSTEMS.find(({ id, planets }) => planets.length && this.stars.list.own[id] === i) }
@@ -221,12 +222,18 @@ export class StarMap {
 
   nextFilter() { this.filter = FILTERS[(FILTERS.indexOf(this.filter) + 1) % FILTERS.length]! }
 
-  /** Somewhere with planets to go to, by a number between 0 and 1. */
+  /** Somewhere new to go to, by a number between 0 and 1. */
   surprise(random: number) {
-    const { hosts, count } = this.stars, all: number[] = []
-    for (let i = 0; i < count; i++) if (hosts[i] && i !== this.here && i !== this.selected && this.trip(i) < 400) all.push(i)
-    this.pick(all[Math.floor(random * all.length)]!, true)
+    const all: number[] = []
+    for (let i = 0; i < this.stars.count; i++) if (i !== this.here && i !== this.selected && this.trip(i) < 120 && !this.seen(i)) all.push(i)
+    // Some stars have nothing around them. Look on from there.
+    for (let k = Math.floor(random * all.length), n = 0; n < all.length; k = (k + 1) % all.length, n++) if (this.stars.system(all[k]!).planets.length) return this.pick(all[k]!, true)
   }
+
+  /** Stars that the pilot has been to, and those that a lead points to. */
+  readonly visited = new Set<number>()
+  readonly leads = new Set<number>()
+  private seen(i: number) { return this.visited.has(i) }
 
   /** Glide to what was asked for. */
   step(dt: number) {

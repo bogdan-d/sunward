@@ -11,6 +11,7 @@ import { Umbra } from './umbra.ts'
 import { Collectors } from './collectors.ts'
 import { Nightforge } from './nightforge.ts'
 import { homeward } from './neighbours.ts'
+import { Charting } from './discoveries.ts'
 import { starTemperature } from './thermal.ts'
 import type { StarMap } from './star-map.ts'
 import { Defense, ROCK, Threat, Vantage } from './defense.ts'
@@ -330,6 +331,7 @@ export class Ship {
     this.arcade.leveling = true
   }
   readonly survey = new Survey()
+  charting = new Charting()
   orbital = new OrbitalKit(this)
   events = new FlightEvents(this)
   samples = new Samples(this)
@@ -342,7 +344,7 @@ export class Ship {
   defense = new Defense()
   race?: Race
   /** What the pilot has to know now, above all else that is going on. */
-  get notice() { return this.race?.status || this.defense.status || this.forge.status }
+  get notice() { return this.race?.status || this.defense.status || this.forge.status || this.charting.status }
   /** Go to the start line. Right away if the pilot only wants another try. */
   enter(race: Race) {
     const again = this.race?.track === race.track && !this.jumpTime
@@ -1020,7 +1022,7 @@ export class Ship {
       ground.walker.log.park()
       ground.walker = null
     } else {
-      const log = this.surfaceLog ?? new SurfaceLog(ground.host.body.id)
+      const log = this.surfaceLog ?? new SurfaceLog(ground.host.body)
       this.logs.set(ground.host, log)
       ground.walker = new Walker(ground, ground.parked, pitch, log, this)
     }
@@ -1153,6 +1155,7 @@ export class Ship {
     this.weapons.safe()
     if (port !== this.contact) this.contact = undefined
     this.survey.cancel()
+    this.charting.asked = undefined
     this.lab.endPass()
     this.stop()
     this.arcade.reset()
@@ -1188,6 +1191,7 @@ export class Ship {
     this.traffic = [...network(this.world), ...ringPorts(this.world)]
     this.survey.cancel()
     this.survey.log.clear()
+    this.charting = new Charting()
     this.finds.clear()
     this.lynx.stow()
     this.europa = new Europa()
@@ -1601,6 +1605,7 @@ export class Ship {
       systems.update(seconds, 0, false)
       this.events.step(seconds, dt)
       this.defense.step(this, dt)
+      this.charting.step(this, dt)
       return
     }
 
@@ -1763,6 +1768,7 @@ export class Ship {
     this.events.step(seconds, dt)
     if (this.secured) this.survey.cancel()
     else this.survey.step(this, dt)
+    this.charting.step(this, dt)
     const gate = this.wormhole
     if (gate) {
       if (!routeOpen(world) || this.impact || this.secured || this.rockets) this.wormhole = undefined

@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, CanvasTexture, Group, InstancedBufferAttribute, InstancedBufferGeometry, LinearMipmapLinearFilter, LineSegments, MathUtils, Matrix4, Mesh, NormalBlending, PlaneGeometry, Points, Quaternion, type ShaderMaterial, Vector2, Vector3, type IUniform, type WebGLRenderer } from 'three'
+import { worldCount } from '../sim/discoveries.ts'
 import type { Ship } from '../sim/ship.ts'
 import { GALAXY, type StarCatalogue, type StarMap, SUN } from '../sim/star-map.ts'
 import { Board, EMBER, INK, SOFT } from '../ui/board.ts'
@@ -102,6 +103,8 @@ export class StarMapView {
   /** the name of what a hand or the mouse points at */
   private readonly tip: Names
   private stars?: Points<BufferGeometry, ShaderMaterial>
+  /** where the pilot has been, and where the leads point */
+  private readonly trail: Points<BufferGeometry, ShaderMaterial>
   private caption?: Board
   private map?: StarMap
   private screen = false
@@ -187,11 +190,31 @@ export class StarMapView {
     }))
     this.lines.geometry.setAttribute('position', new BufferAttribute(new Float32Array(18), 3)).setAttribute('aTone', new BufferAttribute(new Float32Array(24), 4))
 
+    this.trail = new Points(new BufferGeometry(), paint({
+      uniforms: { ...shared, uScale: scale, uTime: this.marks.material.uniforms.uTime! },
+      vertexShader: SHIFT + `attribute float aLead; uniform vec3 uCentre; uniform float uRange, uScale; varying float vLead;
+        void main() {
+          vec3 p = (position - uCentre) / uRange;
+          vLead = aLead;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); ${PLACE}
+          if (length(p) > 1.) gl_Position = vec4(2., 2., 2., 1.);
+          gl_PointSize = (aLead > .5 ? 22. : 15.) * uScale;
+        }`,
+      fragmentShader: `uniform float uTime; varying float vLead;
+        void main() {
+          vec2 q = gl_PointCoord * 2. - 1.;
+          float r = length(q), w = fwidth(r) * 1.4;
+          vec3 c = vLead > .5 ? vec3(1.5, .55, 1.6) * smoothstep(w * 1.5, 0., abs(abs(q.x) + abs(q.y) - .62 - .12 * sin(uTime * 3.))) : vec3(.25, .85, .55) * smoothstep(w, 0., abs(r - .7));
+          gl_FragColor = vec4(c, 1.);
+        }`,
+      ...additive, ...over,
+    }))
     this.tags = new Names(renderer, LABELS, shared)
     this.tip = new Names(renderer, 1, shared)
-    this.cloud.add(this.disc, this.lines, this.marks, this.tags.mesh, this.tip.mesh)
+    this.cloud.add(this.disc, this.lines, this.trail, this.marks, this.tags.mesh, this.tip.mesh)
     this.root.add(this.backing, this.cloud)
     this.root.visible = false
+    this.trail.renderOrder = 48
     ;[this.backing, this.disc, this.lines, null, this.marks, this.tags.mesh, this.tip.mesh].forEach((part, i) => { if (part) part.renderOrder = 45 + i })
     this.root.traverse((o) => (o.frustumCulled = false))
   }
@@ -275,7 +298,7 @@ export class StarMapView {
         void main() {
           vec3 p = (position - uCentre) / uRange;
           float r = length(p);
-          bool hidden = r > 1. || uFilter > .5 && uFilter < 1.5 && aLook.z < .5 || uFilter > 1.5 && aLook.w >= 6.5;
+          bool hidden = r > 1. || uFilter > .5 && uFilter < 1.5 && aLook.z < .5 || uFilter > 1.5 && (uFilter > 2.5 || aLook.w >= 6.5);
           if (hidden) { gl_Position = vec4(2., 2., 2., 1.); gl_PointSize = 0.; return; }
           vec4 eye = modelViewMatrix * vec4(p, 1.);
           gl_Position = projectionMatrix * eye; ${PLACE}
@@ -301,6 +324,14 @@ export class StarMapView {
     this.cloud.add(this.stars)
   }
 
+  private follow({ stars, visited, leads }: StarMap) {
+    const list = [...visited, ...leads], at = new Float32Array(3 * list.length)
+    list.forEach((i, k) => at.set(stars.place.subarray(3 * i, 3 * i + 3), 3 * k))
+    this.trail.geometry.dispose()
+    this.trail.geometry = new BufferGeometry().setAttribute('position', new BufferAttribute(at, 3)).setAttribute('aLead', new BufferAttribute(Float32Array.from(list, (_, k) => +(k >= visited.size)), 1))
+    this.trail.visible = !!list.length
+  }
+
   update(ship: Ship, vr: boolean, dt: number) {
     const map = ship.atlas
     this.root.visible = !!map
@@ -311,6 +342,7 @@ export class StarMapView {
     this.headset = vr
     if (map !== this.map) {
       if (!this.stars) this.load(map.stars)
+      this.follow(map)
       this.map = map
       this.since = 1
       this.pointed = undefined
@@ -339,7 +371,7 @@ export class StarMapView {
     shared.uCentre.value.copy(centre)
     shared.uRange.value = range
     this.backing.material.uniforms.uScreen!.value = vr ? 0 : 1
-    this.stars!.material.uniforms.uFilter!.value = map.filter === 'All stars' ? 0 : map.filter === 'With planets' ? 1 : 2
+    this.stars!.material.uniforms.uFilter!.value = map.filter === 'All stars' ? 0 : map.filter === 'With planets' ? 1 : map.filter === 'Naked eye' ? 2 : 3
     const disc = this.disc.material.uniforms, step = pace(range)
     disc.uStep!.value = step
     disc.uFlat!.value.set(centre.dot(INWARD), centre.dot(ACROSS))
@@ -398,7 +430,7 @@ export class StarMapView {
       if (d > limit || !map.shows(i)) continue
       near.push(i)
       if (i === selected || i === here || d > limit * 0.85) continue
-      const score = stars.seen[i]! * 0.5 + stars.absolute[i]! * 0.25 + 5 * Math.sqrt(d) / range - (stars.hosts[i] ? 1.5 : 0) + (/\d/.test(stars.names[i]!) ? 4 : 0) - (had.has(i) ? 1.5 : 0)
+      const score = stars.seen[i]! * 0.5 + stars.absolute[i]! * 0.25 + 5 * Math.sqrt(d) / range - (stars.hosts[i] ? 1.5 : 0) - (map.leads.has(i) ? 30 : map.visited.has(i) ? 3 : 0) + (/\d/.test(stars.names[i]!) ? 4 : 0) - (had.has(i) ? 1.5 : 0)
       if (offers.length < 60 || score < offers[59]!.score) {
         offers.push({ star: i, score })
         offers.sort((a, b) => a.score - b.score)
@@ -443,8 +475,7 @@ export class StarMapView {
     const { stars, selected, here } = map, board = this.caption
     const hands = this.renderer.xr.getSession()?.inputSources[0]?.hand
     const title = stars.name(selected) + (selected === here ? '   /   You are here' : '   /   ' + light(map.trip(selected)) + ' away')
-    const hosts = selected === SUN ? 8 : stars.hosts[selected] || stars.system(selected).planets.filter(({ found }) => found).length
-    const info = (hosts ? hosts + (hosts > 1 ? ' known planets' : ' known planet') : 'No known planets') + '    ·    ' + light(map.range) + ' to the edge'
+    const info = ['Worlds: ' + (selected === SUN ? '8' : worldCount(stars.system(selected)).toLowerCase()), map.leads.has(selected) ? 'A lead points here' : map.visited.has(selected) ? 'You have been here' : light(map.range) + ' to the edge'].join('    ·    ')
     const hint = hands ? 'Pull to turn   ·   Pinch to pick   ·   Zoom on the left' : 'Trigger to pick   ·   Right stick turns   ·   Left stick zooms'
     board.write(title + info + hint, () => {
       board.line(title, 30, 42, 48, EMBER, 980)

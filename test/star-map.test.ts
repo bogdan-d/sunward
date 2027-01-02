@@ -186,7 +186,7 @@ test('the map opens where the ship is, holds the flight and glides to what is pi
   expect([map.shows(vega), map.shows(star('Tau Ceti')), map.shows(star('Kepler-186')), map.shows(stars.index('trappist')!)]).toEqual([true, true, true, true])
   expect(map.shows(star('Wolf 359'))).toBeFalse()
   map.surprise(.5)
-  expect(stars.hosts[map.selected]).toBeGreaterThan(0)
+  expect(stars.system(map.selected).planets.length).toBeGreaterThan(0)
   ship.closeSurvey()
   expect(ship.surveying).toBeFalse()
   ship.step(1 / 72)

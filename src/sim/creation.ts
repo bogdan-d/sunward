@@ -3,7 +3,19 @@ import type { Air, Look, RingBand } from '../data/looks.ts'
 
 /** What an invented world is like. Everything else about its face follows from the seed. */
 export type WorldKind = 'lava' | 'scorched' | 'barren' | 'desert' | 'ocean' | 'living' | 'eyeball' | 'frozen' | 'clouded' | 'haze' | 'giant' | 'hot' | 'ice'
+export const KIND_NAMES: Record<WorldKind, string> = { lava: 'Lava world', scorched: 'Scorched world', barren: 'Barren world', desert: 'Desert world', ocean: 'Ocean world', living: 'Living world', eyeball: 'Eyeball world', frozen: 'Frozen world', clouded: 'Clouded world', haze: 'Haze world', giant: 'Gas giant', hot: 'Hot gas world', ice: 'Ice giant' }
 export const KINDS: readonly WorldKind[] = ['lava', 'scorched', 'barren', 'desert', 'ocean', 'living', 'eyeball', 'frozen', 'clouded', 'haze', 'giant', 'hot', 'ice']
+
+/** Something rare about a world. */
+export type Wonder = 'twins' | 'crown' | 'veil' | 'glow' | 'plumes' | 'marker'
+export const WONDERS: Record<Wonder, { title: string; text: string }> = {
+  twins: { title: 'Twin worlds', text: 'Two worlds of almost the same size circle each other.' },
+  crown: { title: 'Ringed rock', text: 'Rings around a world of rock. Seen from the ground, they span the sky.' },
+  veil: { title: 'Great rings', text: 'Rings several times as wide as those of Saturn.' },
+  glow: { title: 'Living light', text: 'The night side shines: what lives here makes its own light.' },
+  plumes: { title: 'Ice fountains', text: 'Fountains of ice rise from the south pole and never fall back.' },
+  marker: { title: 'Echo from the ground', text: 'Radar finds something tall, smooth and much too straight.' },
+}
 
 /** Plain data, so that it can be saved and sent to a worker. */
 export interface Creation {
@@ -16,6 +28,7 @@ export interface Creation {
   /** kelvin of the star, which decides what its plants look like */
   star?: number
   ringed?: boolean
+  wonder?: Wonder
   /** kelvin on the ground, and the light that keeps it there in W/m² */
   warm?: { kelvin: number; flux: number }
 }
@@ -141,7 +154,6 @@ type Field = ReturnType<typeof field>
 
 /** The colours of one world, and how its surface comes about. */
 export interface Made {
-  title: string
   /** the world of our own system that it behaves like */
   template: Template
   look: Look
@@ -156,6 +168,8 @@ export interface Made {
   /** dunes, which the ground adds on the spot */
   sand: boolean
   /** plants: how many of the best places have one, and their colours */
+  /** the colour that its life gives off at night */
+  glow?: string
   plants?: { leaf: string; stem: string; form: number; /** how well they do at a point of this height, 0 to 1 */ share(x: number, y: number, z: number, h: number): number }
   solid: boolean
   /** height at a point of the unit sphere, in units of `rise`; below zero is under water where there is any */
@@ -163,6 +177,8 @@ export interface Made {
   /** colour at a point of this height and steepness, into `out`, 0 to 255 in the colours of a screen */
   paint(x: number, y: number, z: number, h: number, steep: number, out: RGB): void
   clouds?(x: number, y: number, z: number): number
+  /** how bright it is at night, 0 to 1 */
+  lights?(x: number, y: number, z: number): number
 }
 
 const EARTH_AIR: Air = { top: 0.030, rayleigh: [0.046, 0.108, 0.265], rayleighHeight: 0.0026, mie: [0.022, 0.022, 0.022], mieAbsorb: [0.002, 0.002, 0.002], mieHeight: 0.0009, ozone: [0.012, 0.034, 0.002], forward: 0.76, bounce: 0.5 }
@@ -175,7 +191,7 @@ export function madeOf(world: Creation): Made {
   return m
 }
 function recall(world: Creation): Made {
-  const key = [world.seed, world.kind, world.rise, world.noon, world.star, world.ringed, icy(world)].join()
+  const key = [world.seed, world.kind, world.rise, world.noon, world.star, world.ringed, world.wonder, icy(world)].join()
   let m = made.get(key)
   if (!m) {
     if (made.size > 40) made.clear()
@@ -188,7 +204,7 @@ const pick = <T>(random: () => number, ...from: readonly T[]) => from[Math.floor
 /** Push a colour a little to one side, so that no two worlds share one. */
 const vary = (random: () => number, c: string, by = 16): RGB => hex(c).map((v) => v + (random() - 0.5) * 2 * by) as RGB
 
-function create(world: Creation): Made {
+function plain(world: Creation): Made {
   const random = chance(world.seed), f = field(world.seed ^ 0x5bd1e995)
   switch (world.kind) {
     case 'lava': return lava(random, f)
@@ -201,6 +217,14 @@ function create(world: Creation): Made {
   }
 }
 
+/** Its own face, and what makes it rare. */
+function create(world: Creation): Made {
+  const made = plain(world)
+  if (world.wonder === 'crown') made.look.rings = hoops(chance(world.seed ^ 77), 1)
+  if (world.wonder === 'veil') made.look.rings = hoops(chance(world.seed ^ 77), 3.4)
+  return made
+}
+
 const rock = (color: RGB, more: Partial<Look> = {}): Look => ({ shader: 'rock', map: '', size: 4096, color: css(color), reliefMap: 'made', rough: 0.9, imagined: true, ...more })
 
 function cratered(random: () => number, f: Field, hot: boolean): Made {
@@ -209,7 +233,7 @@ function cratered(random: () => number, f: Field, hot: boolean): Made {
     : pick(random, ['#3f3d3c', '#83807b', '#c2beb6'], ['#35373d', '#747a84', '#b4bac2'], ['#47392f', '#8b7460', '#c4ab90'], ['#33302f', '#6f6460', '#a99c94'])
   const A = vary(random, dark, 8), B = vary(random, main), C = vary(random, pale), plains = -0.05 + random() * 0.35
   return {
-    title: hot ? 'Scorched world' : 'Barren world', template: hot ? 'mercury' : 'moon', look: rock(B), ground: css(blend(B, A, 0.25)), sea: false, sand: false, solid: true,
+    template: hot ? 'mercury' : 'moon', look: rock(B), ground: css(blend(B, A, 0.25)), sea: false, sand: false, solid: true,
     height(x, y, z) {
       const broad = f.fbm(x * 1.7, y * 1.7, z * 1.7, 3), rough = step(-0.5, 0.35, broad + plains)
       let h = 0.42 * broad + 0.16 * f.fbm(x * 9, y * 9, z * 9, 4) * rough
@@ -232,7 +256,7 @@ function cratered(random: () => number, f: Field, hot: boolean): Made {
 function lava(random: () => number, f: Field): Made {
   const A = vary(random, '#17130f', 5), B = vary(random, pick(random, '#3a2f2a', '#2e2c33', '#41332a'), 8), C = vary(random, pick(random, '#8a7338', '#7c4a2a', '#96948a'), 12), scale = 2.2 + random() * 2
   return {
-    title: 'Lava world', template: 'io', look: rock(blend(B, [255, 90, 20], 0.35), { rough: 0.8 }), ground: css(B), sea: false, sand: false, solid: true,
+    template: 'io', look: rock(blend(B, [255, 90, 20], 0.35), { rough: 0.8 }), ground: css(B), sea: false, sand: false, solid: true,
     sky: ['#2c1410', '#a8512c'],
     height(x, y, z) {
       const wx = x + 0.25 * f.noise(x * 3, y * 3, z * 3), plates = f.ridges(wx * scale, y * scale, z * scale, 4)
@@ -253,7 +277,7 @@ function desert(random: () => number, f: Field, cold: boolean): Made {
     ['#2f3836', '#7f9488', '#cfd8c4', '#5f8a94', '#cfe0d2'], ['#3b2a20', '#8f5a3c', '#f0e6d6', '#9a7458', '#edd2b0'], ['#57401a', '#d2a23e', '#f3dc8e', '#a58b4e', '#f0dba0']) as [string, string, string, string, string]
   const A = vary(random, dark, 8), B = vary(random, main), C = vary(random, pale), canyons = 0.35 + random() * 0.6, ice = random() < 0.6 ? 0.80 + random() * 0.14 : 2, caps = cold ? ice : 2, wind = 0.5 + random()
   return {
-    title: 'Desert world', template: 'mars', ground: css(mute(B, 0.22)), sea: false, sand: true, solid: true, sky: [zenith, haze],
+    template: 'mars', ground: css(mute(B, 0.22)), sea: false, sand: true, solid: true, sky: [zenith, haze],
     look: rock(B, { rough: 0.8, air: { top: 0.036, rayleigh: hex(zenith).map((v) => v / 255 * 0.03) as RGB, rayleighHeight: 0.0042, mie: hex(haze).map((v) => v / 255 * 0.10) as RGB, mieAbsorb: [0.004, 0.012, 0.026], mieHeight: 0.0038, forward: 0.68, bounce: 0.8 } }),
     height(x, y, z) {
       const wx = x + 0.3 * f.noise(x * 2.1, y * 2.1, z * 2.1), wz = z + 0.3 * f.noise(x * 2.1 + 9, y * 2.1, z * 2.1)
@@ -274,7 +298,7 @@ function frozen(random: () => number, f: Field): Made {
   const [deep, ice, crack] = pick(random, ['#8fb4cc', '#e9f2f6', '#8a5a44'], ['#7fa8b8', '#dff0f0', '#3f7f8c'], ['#b9a88f', '#f2e9dc', '#7a4636'], ['#8c93c4', '#e6e6f6', '#4b4a8e'], ['#a8b8b4', '#eef4ee', '#5d7c5a']) as [string, string, string]
   const A = vary(random, deep), B = vary(random, ice, 6), C = vary(random, crack), lines = 2.6 + random() * 3.5, air = random() < 0.35
   return {
-    title: 'Frozen world', template: air ? 'triton' : 'europa', ground: css(blend(A, B, 0.6)), sea: false, sand: false, solid: true, sky: air ? ['#1b2a44', '#7f9dbd'] : undefined,
+    template: air ? 'triton' : 'europa', ground: css(blend(A, B, 0.6)), sea: false, sand: false, solid: true, sky: air ? ['#1b2a44', '#7f9dbd'] : undefined,
     look: rock(blend(A, B, 0.7), { rough: 0.55, ...(air && { air: { top: 0.045, rayleigh: [0.002, 0.005, 0.012] as RGB, rayleighHeight: 0.010, mie: [0.006, 0.007, 0.009] as RGB, mieAbsorb: [0, 0, 0] as RGB, mieHeight: 0.007, forward: 0.7, bounce: 0.4 } }) }),
     height(x, y, z) {
       // Ridges run along both sides of a crack.
@@ -316,8 +340,8 @@ function watery(world: Creation, random: () => number, f: Field): Made {
   const cloudy = 0.05 + random() * 0.3, curl = 1.5 + random() * 1.5
   const [zenith, haze] = pick(random, ['#327adc', '#b9dbff'], ['#2f8fc4', '#bfe8ee'], ['#5b6ad0', '#d2d0f6'], ['#3d84b0', '#e6dcc0'], ['#7a5cc0', '#e2c8ee']) as [string, string]
   const blue = hex(zenith).map((v) => v / 255), sum = blue[0]! + blue[1]! + blue[2]!
-  return {
-    title: eye ? 'Eyeball world' : living ? 'Living world' : 'Ocean world', template: 'earth', ground: css(mute(living ? blend(G, soil, 0.5) : soil)), sea: true, deep: css(D), shallow: css(S), sand: false, solid: true, sky: [zenith, haze],
+  const this_: Made = {
+    template: 'earth', ground: css(mute(living ? blend(G, soil, 0.5) : soil)), sea: true, deep: css(D), shallow: css(S), sand: false, solid: true, sky: [zenith, haze],
     plants: living || eye ? { leaf: css(mute(blend(G, L, 0.45), 0.18)), stem: css(blend(L, stone, 0.5)), form: random(), share: (x, y, z, h) => h > 0.0015 ? green(wetness(x, y, z, h, 0), warmth(x, y, z, h * 1.8)) : 0 } : undefined,
     look: { shader: 'earth', map: '', size: 4096, color: css(blend(S, D, 0.35)), reliefMap: undefined, imagined: true, air: { ...EARTH_AIR, rayleigh: blue.map((v) => (v / sum) ** 1.5 * 0.9 * 0.62) as RGB } },
     height(x, y, z) {
@@ -345,6 +369,12 @@ function watery(world: Creation, random: () => number, f: Field): Made {
         out[i] = mix(mix(c, beach[i]!, shore * 0.8), 236 + 5 * i, snow)
       }
     },
+    glow: world.wonder === 'glow' ? pick(chance(world.seed ^ 31), '#3fe0c8', '#5a9bff', '#9a6bff', '#7dff8a') : undefined,
+    lights: world.wonder !== 'glow' ? undefined : (x, y, z) => {
+      // Bays and banks at sea, and the forests on land
+      const wx = x + 0.2 * f.noise(x * 3, y * 3, z * 3), h = this_.height(x, y, z), swirl = clamp(f.ridges(wx * 7, y * 7, z * 7, 4) * 1.5 - 0.55)
+      return h < 0 ? swirl * step(-0.35, -0.02, h) : (living || eye ? green(wetness(x, y, z, h, 0), warmth(x, y, z, h * 1.8)) : 0) * (0.25 + 0.9 * clamp(f.noise(x * 26, y * 26, z * 26) + swirl))
+    },
     clouds(x, y, z) {
       const wx = x + 0.35 * f.noise(x * curl, y * curl * 2, z * curl), wy = y + 0.16 * f.noise(x * curl + 4, y * curl * 2, z * curl), wz = z + 0.35 * f.noise(x * curl, y * curl * 2, z * curl + 4)
       let c = f.fbm(wx * 3.1, wy * 5.2, wz * 3.1, 6, 0.56) + cloudy - 0.25 + 0.22 * Math.cos(y * 9)
@@ -353,6 +383,7 @@ function watery(world: Creation, random: () => number, f: Field): Made {
       return clamp(c * 1.5) * 235
     },
   }
+  return this_
 }
 
 /** A ladder of cloud bands from pole to pole, with storms. */
@@ -385,7 +416,7 @@ function giant(world: Creation, random: () => number, f: Field): Made {
   })
   const mean = set[Math.floor(set.length / 2)]!, tone = (k: number): RGB => mean.map((v) => v / 255 * k) as RGB
   return {
-    title: hot ? 'Hot gas world' : ice ? 'Ice giant' : 'Gas giant', template: ice ? pick(random, 'neptune', 'uranus') : hot ? 'jupiter' : pick(random, 'jupiter', 'saturn'), ground: css(mean), sea: false, sand: false, solid: false,
+    template: ice ? pick(random, 'neptune', 'uranus') : hot ? 'jupiter' : pick(random, 'jupiter', 'saturn'), ground: css(mean), sea: false, sand: false, solid: false,
     look: {
       shader: 'gas', map: '', size: 2048, color: css(blend(mean, [255, 255, 255], 0.15)), flow: ice ? 0.5 : 0.6 + random() * 0.5, stormy: random() < 0.5 ? 0.8 : 0, imagined: true,
       air: { top: ice ? 0.026 : 0.014, rayleigh: tone(0.07), rayleighHeight: ice ? 0.0040 : 0.0015, mie: tone(0.06), mieAbsorb: [0.012, 0.016, 0.02], mieHeight: ice ? 0.0028 : 0.0011, forward: 0.6, bounce: 0.8 },
@@ -411,8 +442,8 @@ function giant(world: Creation, random: () => number, f: Field): Made {
 }
 
 /** Rings of bands and gaps, in radii of the planet. */
-function hoops(random: () => number): Look['rings'] {
-  const inner = 1.2 + random() * 0.35, outer = inner + 0.35 + random() * 1.1, source: RingBand[] = [], thick = 0.25 + random() * 0.65
+function hoops(random: () => number, wide = 1): Look['rings'] {
+  const inner = 1.2 + random() * 0.35, outer = inner + (0.35 + random() * 1.1) * wide, source: RingBand[] = [], thick = 0.25 + random() * 0.65
   // A few broad rings with gaps between, each of them many fine ringlets
   const gaps = Array.from({ length: 1 + Math.floor(random() * 4) }, () => ({ at: random(), wide: 0.008 + 0.05 * random() ** 2 })), waves = Array.from({ length: 4 }, (_, i) => ({ n: (3 + 9 * random()) * 2.3 ** i, turn: random() * 6.3 }))
   for (let i = 0; i < 90; i++) {
@@ -428,7 +459,7 @@ function veiled(kind: 'clouded' | 'haze', random: () => number, f: Field): Made 
   const haze = kind === 'haze', main = vary(random, haze ? pick(random, '#d89a44', '#8a7cc0', '#c46a50', '#7c9a8c') : pick(random, '#eed9a6', '#e6c8b4', '#dfe2d0', '#d8d0e8', '#e8d078'), 10)
   const dark = blend(main, [70, 50, 40], 0.3), pale = blend(main, [255, 252, 240], 0.5), twist = haze ? 0.3 : 1 + random() * 1.5, n = main.map((v) => v / 255)
   return {
-    title: haze ? 'Haze world' : 'Clouded world', template: haze ? 'titan' : 'venus', ground: css(blend(main, [60, 40, 30], 0.55)), sea: false, sand: haze, solid: true, sky: [css(blend(main, [90, 50, 30], 0.35)), css(blend(main, [255, 240, 210], 0.25))],
+    template: haze ? 'titan' : 'venus', ground: css(blend(main, [60, 40, 30], 0.55)), sea: false, sand: haze, solid: true, sky: [css(blend(main, [90, 50, 30], 0.35)), css(blend(main, [255, 240, 210], 0.25))],
     look: {
       shader: 'gas', map: '', size: 2048, color: css(main), flow: haze ? 0.1 : 0.55, imagined: true, surface: { map: 'made', label: 'Radar view' },
       air: haze ? { top: 0.14, rayleigh: [0.006, 0.012, 0.022], rayleighHeight: 0.03, mie: n.map((v) => v * 0.42) as RGB, mieAbsorb: n.map((v) => (1 - v) * 0.5 + 0.02) as RGB, mieHeight: 0.014, forward: 0.62, bounce: 0.75 }
@@ -445,7 +476,7 @@ function veiled(kind: 'clouded' | 'haze', random: () => number, f: Field): Made 
 
 export const isMade = (kind: unknown): kind is WorldKind => KINDS.includes(kind as WorldKind)
 
-export interface Maps { width: number; color: Uint8ClampedArray<ArrayBuffer>; relief?: Uint8ClampedArray<ArrayBuffer>; clouds?: Uint8ClampedArray<ArrayBuffer>; ground?: Uint8ClampedArray<ArrayBuffer> }
+export interface Maps { lights?: Uint8ClampedArray<ArrayBuffer>; width: number; color: Uint8ClampedArray<ArrayBuffer>; relief?: Uint8ClampedArray<ArrayBuffer>; clouds?: Uint8ClampedArray<ArrayBuffer>; ground?: Uint8ClampedArray<ArrayBuffer> }
 /** How much steeper slopes are drawn than they are, as on the maps of our own worlds. */
 const STEEPER = 2
 
@@ -484,7 +515,7 @@ export function bake(world: Creation, width: number, from = 0, to = width / 2): 
       color[at + 3] = 255
     }
   }
-  return { width, color, relief, ground: veil && solid ? radar(m, width, from, to) : undefined, clouds: m.clouds && shroud(m.clouds, width / 2, from / 2, to / 2) }
+  return { width, color, relief, ground: veil && solid ? radar(m, width, from, to) : undefined, clouds: m.clouds && shroud(m.clouds, width / 2, from / 2, to / 2), lights: m.lights && shroud((x, y, z) => m.lights!(x, y, z) * 255, width / 2, from / 2, to / 2) }
 }
 
 /** What radar sees of the ground under thick cloud: high is bright. */

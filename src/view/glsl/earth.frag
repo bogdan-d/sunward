@@ -1,5 +1,6 @@
 uniform sampler2D uMap;     // land and sea, cloudless
 uniform sampler2D uClouds;
+uniform vec3 uLamp;       // colour of what shines at night
 uniform sampler2D uRelief;  // slopes in red and green, open water in blue
 uniform vec2 uMapSize;
 uniform vec3 uEye;
@@ -110,7 +111,7 @@ void surface() {
   // towns and cities
   float lamps = texture2D(uNight, vUv).r;
   float habitable = (1.0 - ice) * (1.0 - smoothstep(0.04, 0.48, uDry)) * smoothstep(0.1, 0.7, uAirScale) * (1.0 - uSteam);
-  color += habitable * dusk * pow(lamps, 1.6) * vec3(1.0, 0.66, 0.32) * 1.9 * (1.0 - 0.85 * cloud);
+  color += habitable * dusk * pow(lamps, 1.6) * uLamp * (1.0 - 0.85 * cloud);
   if (uCity > 0.0) {
     // They spread from where people live now, and only then out to sea.
     float wide = log2(float(textureSize(uNight, 0).x) / 128.0), px = length(fwidth(vLocal));

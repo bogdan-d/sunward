@@ -1,5 +1,7 @@
 import { Vector3 } from 'three'
 import type { App } from '../app.ts'
+import { KIND_NAMES, WONDERS } from '../sim/creation.ts'
+import { discoveries, worldCount } from '../sim/discoveries.ts'
 import { systemHere } from '../sim/neighbours.ts'
 import { FILTERS, StarMap, SUN } from '../sim/star-map.ts'
 import { loadStars } from '../view/catalogue.ts'
@@ -18,8 +20,10 @@ export async function openStars(app: App) {
   try {
     const stars = await loadStars()
     if (app.ship !== ship) return
-    const here = systemHere(ship.world)
-    ship.openAtlas(new StarMap(stars, here ? stars.index(here.id) ?? SUN : SUN))
+    const here = systemHere(ship.world), map = new StarMap(stars, here ? stars.index(here.id) ?? SUN : SUN), to = (set: Set<number>) => (id: string) => { const i = stars.index(id); if (i !== undefined) set.add(i) }
+    for (const id of discoveries.stars.keys()) to(map.visited)(id)
+    discoveries.leads.forEach(to(map.leads))
+    ship.openAtlas(map)
   } catch {
     if (app.ship === ship) app.notice('The star map did not load. Check your connection and try again.')
   }
@@ -41,17 +45,27 @@ export function goThere(app: App, map: StarMap) {
   else crossOver(app, map.stars.system(map.selected))
 }
 
+/** Planets that telescopes or the pilot have found at the star that is picked. */
+export function worldsKnown({ stars, selected }: StarMap) {
+  const { id, planets } = stars.system(selected)
+  return planets.flatMap(({ name, size, kelvin, found }, i) => {
+    const note = discoveries.note(id, i)
+    if (!note && !found) return []
+    return [{ name: note?.name ?? name, text: note ? KIND_NAMES[note.kind] + (note.wonder ? ' · ' + WONDERS[note.wonder].title : '') : number.format(size) + ' × Earth · ' + Math.round(kelvin - 273) + ' °C' }]
+  })
+}
+
 /** What there is to say about the star that is picked. */
 export function starFacts({ stars, selected, here }: StarMap) {
   const facts: [string, string][] = []
   if (selected !== here) facts.push([here === SUN ? 'Distance' : 'From here', light(stars.at(selected, A).distanceTo(stars.at(here, B)))])
   if (here !== SUN && selected !== SUN) facts.push(['From the Sun', light(stars.away(selected))])
   if (selected === SUN) return [...facts, ['Surface', '5,772 K'], ['Worlds', '8 planets']] as [string, string][]
-  const { size, kelvin, mass, planets } = stars.system(selected), known = planets.filter(({ found }) => found).length
+  const { size, kelvin, mass } = stars.system(selected)
   const wide = size * 1392700
   return [...facts, ['Surface', Math.round(kelvin).toLocaleString('en') + ' K'], ['Size', size < 0.05 ? Math.round(wide).toLocaleString('en') + ' km' : number.format(size) + ' × Sun'], ['Mass', number.format(mass) + ' × Sun'],
     ['In our sky', stars.seen[selected]! < 6.5 ? 'Magnitude ' + stars.seen[selected]!.toFixed(1) : 'Telescope only'],
-    ['Worlds', known ? known + ' known' : planets.length ? planets.length + ' unexplored' : 'None']] as [string, string][]
+    ['Worlds', worldCount(stars.system(selected))]] as [string, string][]
 }
 const A = new Vector3(), B = new Vector3()
 
@@ -117,11 +131,11 @@ export function starPicker(app: App) {
     last = key
     name.textContent = stars.name(selected)
     also.textContent = stars.aliases(selected).join(' · ')
-    about.textContent = stars.about(selected)
+    about.textContent = stars.about(selected) + (map.leads.has(selected) ? ' A lead points here.' : map.visited.has(selected) ? ' You have been here.' : '')
     facts.replaceChildren(...starFacts(map).map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v))))
-    const planets = selected === SUN ? [] : stars.system(selected).planets.filter(({ found }) => found)
+    const planets = selected === SUN ? [] : worldsKnown(map)
     worlds.hidden = !planets.length
-    worlds.replaceChildren(...planets.map(({ name, size, kelvin }) => h('li', {}, h('span', {}, name), h('small', {}, number.format(size) + ' × Earth · ' + Math.round(kelvin - 273) + ' °C'))))
+    worlds.replaceChildren(...planets.map(({ name, text }) => h('li', {}, h('span', {}, name), h('small', {}, text))))
     hold.textContent = selected === map.here ? 'You are here.' : block
     hold.hidden = !hold.textContent
     jump.disabled = !!block

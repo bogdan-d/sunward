@@ -63,9 +63,9 @@ export class Textures {
     const key = 2 * world.seed + +ground
     let t = this.faces.get(key)
     if (!t) {
-      this.faces.set(key, t = this.made(world, false, look!.shader === 'gas').then(({ color, relief, clouds, ground: below }) => {
+      this.faces.set(key, t = this.made(world, false, look!.shader === 'gas').then(({ color, relief, clouds, lights, ground: below }) => {
         const use = ground && below || color!
-        for (const other of [color, relief, clouds, below]) if (other !== use) other?.dispose()
+        for (const other of [color, relief, clouds, lights, below]) if (other !== use) other?.dispose()
         return use
       }))
       t.catch(() => this.faces.delete(key))
@@ -78,12 +78,12 @@ export class Textures {
   /** The maps of an invented world: its colours, its relief and its clouds, as far as it has them. Small ones are there first. */
   async made(world: Creation, full: boolean, gas: boolean, off?: AbortSignal) {
     // A large one of rock takes ten seconds of work, which only a processor with many hands gets done in time.
-    const width = full ? gas || WIDEST < 8192 || HANDS < 3 ? 2048 : 4096 : 1024, maps: { color?: Texture; relief?: Texture; clouds?: Texture; ground?: Texture } = {}
+    const width = full ? gas || WIDEST < 8192 || HANDS < 3 ? 2048 : 4096 : 1024, maps: { color?: Texture; relief?: Texture; clouds?: Texture; ground?: Texture; lights?: Texture } = {}
     try {
       for (const { from, sheets } of drawWorld(world, width, off)) for (const [name, image] of Object.entries(await sheets) as [keyof typeof maps, ImageBitmap | undefined][]) {
         if (!image) continue
         try {
-          const t = maps[name] ??= this.blank(image.width, image.width / 2, name === 'color' || name === 'ground' ? 'color' : 'data'), at = name === 'clouds' ? from / 2 : from
+          const t = maps[name] ??= this.blank(image.width, image.width / 2, name === 'color' || name === 'ground' ? 'color' : 'data'), at = name === 'clouds' || name === 'lights' ? from / 2 : from
           await this.lay(image, t, at, WIDEST, off)
         } finally { image.close() }
       }

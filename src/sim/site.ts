@@ -2,7 +2,7 @@ import { MathUtils, Vector3, type Quaternion } from 'three'
 import type { Body } from '../data/bodies.ts'
 import { datum, hasSea, type Heights } from './elevation.ts'
 import { lunarStops, occupied } from './expeditions.ts'
-import { arc, coordinates, landmarks } from './surface-nav.ts'
+import { arc, coordinates, echoes, landmarks } from './surface-nav.ts'
 import { Surface } from './surface.ts'
 import type { State } from './world.ts'
 
@@ -34,7 +34,7 @@ export class Site {
   alternative?: { from: string; distance: number }
 
   constructor(readonly host: State, readonly sun: Vector3, start: Vector3, heights?: Heights, name = '') {
-    const places = landmarks(host.body.id)
+    const places = [...landmarks(host.body.id), ...echoes.of(host.body, true) ?? []]
     this.places = host.body.id === 'moon' ? [...places, ...lunarStops] : places
     this.ground = new Surface(host)
     this.ground.heights = heights
@@ -47,7 +47,7 @@ export class Site {
   get canSearch() { return !this.searching && !this.noMatch && (!hasSea(this.host.body) || !!this.ground.heights) }
   private occupied(point: Vector3) {
     const { id, radius } = this.host.body
-    return occupied(id, point, radius)
+    return occupied(id, point, radius) || echoes.taken(this.host.body, point)
   }
   get hazard() {
     if (this.searching) return 'Surveying…'
@@ -61,6 +61,7 @@ export class Site {
 
   locate(latitude: number, longitude: number, name = '') {
     this.pick(coordinates(latitude, longitude), name)
+    this.shift()
   }
 
   pick(point: Vector3, name = '') {
@@ -77,6 +78,12 @@ export class Site {
     this.ground.heights = heights
     this.searching = false
     this.pick(this.local, this.name)
+    this.shift()
+  }
+
+  /** Next to what the scan found, any level spot will do. */
+  private shift() {
+    if (this.name === 'Echo' && this.hazard === 'Too steep') this.nearby()
   }
 
   /** Move only on request. Search from a pad's width out to 25 km, keeping the original pin on failure. */
