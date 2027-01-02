@@ -47,7 +47,7 @@ const RATE = 5
 export interface Best { time: number; splits: number[]; path: number[] }
 export interface Gate { at: Vector3; way: Vector3 }
 
-const from = new Vector3(), to = new Vector3(), side = new Vector3(), spin = new Quaternion(), basis = new Matrix4(), up = new Vector3()
+const moon = new Vector3(), from = new Vector3(), to = new Vector3(), side = new Vector3(), spin = new Quaternion(), basis = new Matrix4(), up = new Vector3()
 
 export function raceBlock(ship: Ship, track: Track) {
   const block = track.id === 'ice' ? ringBlock(ship) : fieldBlock(ship)
@@ -58,14 +58,16 @@ export function raceBlock(ship: Ship, track: Track) {
 }
 
 /** When the Sun next stands at a good height over a place, neither at night nor without shadows. In days, and now if it does already. */
-export function daylight(world: World, track: Track) {
-  if (track.id === 'ice' || world.sandbox) return
-  const [lat, lon] = track.gates[track.gates.length >> 1]!, place = coordinates(lat!, lon!), { body } = world.get(track.world)
+export function daylight(world: World, id: BodyId, [lat, lon]: readonly number[]) {
+  if (world.sandbox) return
+  const place = coordinates(lat!, lon!), { body } = world.get(id)
   const height = (ut: number) => {
     const time = MakeTime(ut)
-    // The Moon is close enough to Earth to share its Sun.
-    truePosition(track.world === 'moon' ? 'earth' : track.world, time, to)
-    World.orient({ body, position: to, spin }, time)
+    // A moon is close enough to its planet to share its Sun. Most of them always face the planet.
+    truePosition(body.parent ?? id, time, to)
+    if (body.parent && id !== 'moon') truePosition(id, time, moon).add(to)
+    else moon.copy(to)
+    World.orient({ body, position: moon, spin }, time, undefined, to)
     return -from.copy(place).applyQuaternion(spin).dot(to.normalize())
   }
   const good = (ut: number) => { const h = height(ut); return h > 0.2 && h < 0.5 }
@@ -74,13 +76,36 @@ export function daylight(world: World, track: Track) {
   return
 }
 
-/** Where a race begins. The ship stands there until the countdown is over. */
-export class Grid extends Vessel {
-  constructor(readonly race: Race, host: State) { super(race.track.title, host) }
-  override place(ship: Ship) { this.race.line(ship) }
+/** A game that the ship flies in, with a pace of its own. */
+export interface Contest {
+  readonly title: string
+  readonly world: BodyId
+  readonly id: string
+  /** where it is, for the time of day there */
+  readonly spot?: readonly number[]
+  readonly over: boolean
+  readonly status: string
+  /** km/s at full stick, and how many times as fast a boost is */
+  readonly pace: number
+  readonly boost: number
+  /** height in km at which the ship stops going down, where there is no ground to do it */
+  readonly floor?: number
+  /** seen from outside or from the cockpit, also after another try */
+  outside?: boolean
+  /** Put the ship where it begins. */
+  line(ship: Ship): void
+  /** The ship has arrived there. */
+  ready(ship: Ship): void
+  step(ship: Ship, dt: number, struck: boolean): void
 }
 
-export class Race {
+/** Where a contest begins. The ship stands there until the countdown is over. */
+export class Grid extends Vessel {
+  constructor(readonly contest: Contest, host: State) { super(contest.title, host) }
+  override place(ship: Ship) { this.contest.line(ship) }
+}
+
+export class Race implements Contest {
   readonly gates: Gate[]
   /** the gate to fly through next */
   next = 0
@@ -100,7 +125,6 @@ export class Race {
   private readonly path: number[] = []
   private readonly last = new Vector3()
   private ice?: RingIce
-  /** seen from outside or from the cockpit, also after another try */
   outside?: boolean
   /** Called once, with the run if it beat the best one. */
   onFinish?: (run?: Best) => void
@@ -116,6 +140,10 @@ export class Race {
     this.gates = places.map((at, i) => ({ at, way: new Vector3().subVectors(places[i + 1] ?? (track.loop ? places[1]! : at), places[i - 1] ?? (track.loop ? places.at(-2)! : at)).normalize() }))
   }
 
+  get title() { return this.track.title }
+  get world() { return this.track.world }
+  get id() { return this.track.id }
+  get spot() { return this.track.id === 'ice' ? undefined : this.track.gates[this.track.gates.length >> 1] }
   get radius() { return this.track.radius * LEVELS[this.level].gate }
   get total() { return this.time + this.penalty }
   get running() { return !this.over && this.time >= 0 }
@@ -161,7 +189,6 @@ export class Race {
     else ship.world.motion(this.track.world, ship.velocity)
   }
 
-  /** The ship has arrived on the line. */
   ready(ship: Ship) {
     if (this.ice) this.ice.sweep(ship, 0)
     else if (ship.ground) {

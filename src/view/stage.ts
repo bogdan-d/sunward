@@ -1,5 +1,5 @@
 import { MakeTime } from 'astronomy-engine'
-import { AmbientLight, DirectionalLight, LinearSRGBColorSpace, LineSegments, MathUtils, Mesh, Points, Scene, type Object3D, Vector2, Vector3, WebGLRenderer } from 'three'
+import { AmbientLight, DirectionalLight, LinearSRGBColorSpace, LineSegments, MathUtils, Mesh, Points, Scene, type Object3D, Vector2, Vector3, WebGLRenderer, type Group } from 'three'
 import { BODIES, body, type Body, type BodyId } from '../data/bodies.ts'
 import { LOOKS } from '../data/looks.ts'
 import { isHole, templateOf } from '../sim/experiment.ts'
@@ -24,6 +24,7 @@ import type { ForgeView } from './nightforge.ts'
 import { GateView } from './gate.ts'
 import type { DefenseView } from './defense.ts'
 import type { RaceView } from './race.ts'
+import type { DiveView } from './dive.ts'
 import type { SwarmView } from './swarm.ts'
 import type { OrbitalRing } from './orbital-ring.ts'
 import type { Starship } from './starship.ts'
@@ -83,6 +84,9 @@ export interface Show {
 /** How brightly the Sun lights a spacecraft. */
 const LAMP = 4.2
 const VIGOUR: Partial<Record<BodyId, number>> = { halley: 1, encke: 0.42, halebopp: 1.9, atlas: 0.7, straycomet: 1.3 }
+
+/** A view that is loaded when it is first needed. */
+interface Later<V> { view?: V; coming?: boolean }
 
 /** Owns the picture: places every body, lights it, and renders the frame. */
 export class Stage {
@@ -166,10 +170,9 @@ export class Stage {
   private readonly sight = new Sight()
   private readonly collision = new LiveImpact()
   private forge?: ForgeView
-  private threat?: DefenseView
-  private tracking = false
-  private track?: RaceView
-  private marking = false
+  private readonly threat: Later<DefenseView> = {}
+  private readonly track: Later<RaceView> = {}
+  private readonly depths: Later<DiveView> = {}
   private fitting = false
   private collectors?: SwarmView
   private building = false
@@ -797,6 +800,7 @@ export class Stage {
     this.updateGate(dt)
     this.updateThreat(dt)
     this.updateRace(dt)
+    this.updateDive(dt)
     this.updateSwarm(dt)
     const earth = this.planets.get('earth')!
     earth.city = this.planets.get('moon')!.city = world.climb?.progress(world.ut) ?? 0
@@ -1043,43 +1047,43 @@ export class Stage {
     this.gate.update(ship, this.rig.target, ship.paused ? 0 : dt)
   }
 
-  /** The asteroid of a defense mission. */
-  private updateThreat(dt: number) {
-    const defense = this.rig.ship?.defense
-    if (!defense?.active) return this.threat?.hide()
-    if (this.threat) return this.threat.update(this, this.world, defense, this.pixelScale.value, dt)
-    if (this.tracking) return
-    this.tracking = true
-    void import('./defense.ts').then(async ({ DefenseView }) => {
-      const view = new DefenseView()
+  /** Load a view the first time it is needed. Until then, nothing is drawn. */
+  private bring<V extends { group: Group; hide(): void }>(slot: Later<V>, load: () => Promise<V>) {
+    if (slot.coming) return
+    slot.coming = true
+    void load().then(async (view) => {
       this.blending(view.group, this.headset.on)
       this.headset.pace.excuse(4)
       await this.prepareModel(view.group)
-      this.threat = view
+      slot.view = view
+      view.hide()
       this.blending(view.group, this.headset.on) // the headset may have gone on in the meantime
       this.scene.add(view.group)
-    }).catch(() => { this.tracking = false })
+    }).catch(() => { slot.coming = false })
+  }
+
+  /** The asteroid of a defense mission. */
+  private updateThreat(dt: number) {
+    const defense = this.rig.ship?.defense, { view } = this.threat
+    if (!defense?.active) view?.hide()
+    else if (view) view.update(this, this.world, defense, this.pixelScale.value, dt)
+    else this.bring(this.threat, async () => new (await import('./defense.ts')).DefenseView())
   }
 
   /** The gates of a race. */
   private updateRace(dt: number) {
-    const race = this.rig.ship?.race
-    if (!race || this.rig.ship!.jumpTime) {
-      this.track?.hide()
-      if (!race) return
-    } else if (this.track) return this.track.update(this, race, dt)
-    if (this.marking) return
-    this.marking = true
-    void import('./race.ts').then(async ({ RaceView }) => {
-      const view = new RaceView()
-      this.blending(view.group, this.headset.on)
-      this.headset.pace.excuse(4)
-      await this.prepareModel(view.group)
-      this.track = view
-      view.hide()
-      this.blending(view.group, this.headset.on) // the headset may have gone on in the meantime
-      this.scene.add(view.group)
-    }).catch(() => { this.marking = false })
+    const ship = this.rig.ship, race = ship?.race, { view } = this.track
+    if (race && !view) this.bring(this.track, async () => new (await import('./race.ts')).RaceView())
+    else if (!race || ship.jumpTime) view?.hide()
+    else view!.update(this, race, dt)
+  }
+
+  /** What there is to catch on a dive. */
+  private updateDive(dt: number) {
+    const ship = this.rig.ship, dive = ship?.dive, { view } = this.depths
+    if (dive && !view) this.bring(this.depths, async () => new (await import('./dive.ts')).DiveView())
+    else if (!dive || ship.jumpTime) view?.hide()
+    else view!.update(this, dive, dt)
   }
 
   /** The swarm around the Sun, on its way as soon as the timeline is opened. */
@@ -1108,7 +1112,7 @@ export class Stage {
   /** Whether anything that belongs to the scene is still being loaded or built. */
   get loading() {
     if (this.encounter) return false
-    return !!this.world.climb && !this.collectors || !!this.rig.ship?.forge.station && !this.forge || !!this.rig.ship?.defense.active && !this.threat || !!this.rig.ship?.race && !this.track
+    return !!this.world.climb && !this.collectors || !!this.rig.ship?.forge.station && !this.forge || !!this.rig.ship?.defense.active && !this.threat.view || !!this.rig.ship?.race && !this.track.view || !!this.rig.ship?.dive && !this.depths.view
       || [...this.planets.values()].some((view) => view.isDetailed && view.isLoading)
   }
 

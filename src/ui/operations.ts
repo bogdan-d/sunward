@@ -12,6 +12,7 @@ import { blastForecast } from '../sim/hazards.ts'
 import { EXPEDITIONS, FIELD_RADIUS, RESCUES } from '../sim/missions.ts'
 import { LiftRide } from '../sim/orbital-ring.ts'
 import { LIGHT_SPEED } from '../sim/relativity.ts'
+import { diveBlock, DIVES } from '../sim/dive.ts'
 import { clock, PENALTY, raceBlock, type Track, TRACKS } from '../sim/race.ts'
 import { CAPACITY, SECTORS } from '../sim/shields.ts'
 import type { Ship } from '../sim/ship.ts'
@@ -23,14 +24,15 @@ import { Journal } from './journal.ts'
 import { BattleSetup } from './battle-setup.ts'
 import { debrief } from './debrief.ts'
 import { records } from './survival-records.ts'
-import { bestRun, nextLevel, settings as race_ } from './race-records.ts'
+import { bestDive, bestRun, nextLevel, settings as race_ } from './race-records.ts'
 import { openStars } from './star-map.ts'
 import { KIND_NAMES, KINDS, type Wonder, WONDERS } from '../sim/creation.ts'
 import { beginAgain, BEYOND, CHARTS, decide, type Ending, ENDINGS, GATE_STAR, SITES } from '../sim/beyond.ts'
 import { discoveries, noteHere, rename } from '../sim/discoveries.ts'
 import { loadStars } from '../view/catalogue.ts'
 import { keepDiscoveries } from './discovery-log.ts'
-import { comeHome, crossingBlock, crossOver, startRace } from './systems.ts'
+import { openGolf } from './golf.ts'
+import { comeHome, crossingBlock, crossOver, startDive, startRace } from './systems.ts'
 import { starBlock, journey, lightYears, planetHere, sunFrom, type System, systemHere, SYSTEMS } from '../sim/neighbours.ts'
 import { landable } from '../sim/elevation.ts'
 import { day, distance, h, mark, number } from './dom.ts'
@@ -444,6 +446,7 @@ export class Operations {
   private repair = false
   private forge = false
   private races = false
+  private dives = false
   private stars = false
   private star: System = SYSTEMS[1]!
   private study?: Study
@@ -460,7 +463,7 @@ export class Operations {
       this.sciencePage = undefined
       this.repair = false
       this.forge = false
-      this.races = this.stars = false
+      this.races = this.dives = this.stars = false
       this.setup.open = false
     } }))
     const content = this.page === 'Events' ? this.events(ship) : this.page === 'Signal' ? this.adventure(ship) : this.page === 'Science' ? this.science(ship) : this.page === 'Missions' ? this.missions(ship)
@@ -761,6 +764,27 @@ export class Operations {
       tip: ship.preparing ? 'Surveying the track…' : !entries.length && block ? block : 'Over the mountains of the Moon, in and out of the canyons of Mars and through the ice of Saturn’s rings, against the ghost of your best run.' }
   }
 
+  private diving(ship: Ship): Page {
+    const { dive } = ship, entries: Control[] = [], actions: Control[] = [], points = (n: number) => n.toLocaleString('en')
+    if (dive) this.dives = true
+    const back = { text: 'Back to missions', press: () => { this.dives = false; ship.dive = undefined } }, level = { text: 'Level · ' + race_.level, press: nextLevel }
+    if (dive) {
+      const { site } = dive, block = ship.jumpTime ? '' : diveBlock(ship, site)
+      if (!block && !ship.jumpTime) entries.push({ text: 'Dive again', dismiss: true, press: () => startDive(this.app, site) })
+      if (dive.over) entries.push({ ...level })
+      actions.push({ text: dive.over ? 'Other dives' : 'Leave dive', press: () => { ship.dive = undefined } })
+      if (dive.over) actions.push(back)
+      return { title: site.title + ' · ' + dive.level, labels: ['Dive', 'More'], entries, actions, readout: block || dive.status.replace(site.title + ' · ', ''),
+        stats: [['Safe', points(dive.stowed)], ['Aboard', points(dive.hold)], ['Hull', Math.round(100 - 100 * dive.strain) + '%'], ['Best', bestDive(site, dive.level) ? points(bestDive(site, dive.level)) : '—']],
+        tip: dive.over ? dive.lost ? 'What was aboard is lost with the hull. Climb out a little earlier.' : 'Only what you carried above the safe line counts.'
+          : 'Deeper finds are worth more, and one soon after another counts up to five times. Above ' + points(site.top) + ' km they are safe, and the hull recovers.' }
+    }
+    for (const site of DIVES) if (!diveBlock(ship, site)) entries.push({ text: site.title + ' · ' + ship.world.get(site.world).body.name + (bestDive(site, race_.level) ? ' · ' + points(bestDive(site, race_.level)) : ''), dismiss: true, press: () => startDive(this.app, site) })
+    actions.push(level, back)
+    return { title: 'Danger dives', labels: ['Dives', 'Settings'], entries, actions, readout: entries.length ? 'Five dives · ' + race_.level : 'Not now',
+      tip: entries.length ? 'A hundred seconds to bring up as much as you can. The deeper you go, the more it is worth and the faster the hull wears down.' : diveBlock(ship, DIVES[0]) }
+  }
+
   private missions(ship: Ship): Page {
     const { missions } = ship, { active, stage, completed } = missions
     const actions: Control[] = [], entries: Control[] = []
@@ -778,6 +802,7 @@ export class Operations {
         entries, actions, labels: ['Maintenance', 'Next step'] }
     }
     if (this.races || ship.race) return this.racing(ship)
+    if (this.dives || ship.dive) return this.diving(ship)
     if (this.stars || systemHere(ship.world)) return this.neighbours(ship)
     if (maintenance.fault) entries.push({ text: 'Repair · ' + maintenance.status, press: () => this.repair = true })
     if (!ship.mothership && ship.shuttle.maintenance.fault) {
@@ -798,10 +823,11 @@ export class Operations {
           this.evidence = missions.story.complete
         } })
       }
-      entries.push({ text: 'Races', press: () => this.races = true }, { text: 'Nearby stars', press: () => this.stars = true })
+      actions.push({ text: 'Races', press: () => this.races = true }, { text: 'Danger dives', press: () => this.dives = true }, { text: 'Gravity golf', dismiss: 'page', press: () => openGolf(this.app) })
+      entries.push({ text: 'Nearby stars', press: () => this.stars = true })
       return { title: missions.receipt || 'Flight assignments', readout: completed.size + Number(missions.story.complete) + ' of ' + (EXPEDITIONS.length + RESCUES.length + 1) + ' completed',
         tip: ship.jumpTime ? 'Arriving…' : 'Expeditions need a scan and a surface beacon. Choosing an SOS starts a three-hour rescue window in flight time.',
-        entries, actions }
+        entries, actions, labels: ['Expeditions', 'Rescues and games'] }
     }
 
     const { name, port, id } = active, world = ship.world.get(id)

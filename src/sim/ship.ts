@@ -15,8 +15,10 @@ import { Charting } from './discoveries.ts'
 import { OtherSide } from './beyond.ts'
 import { starTemperature } from './thermal.ts'
 import type { StarMap } from './star-map.ts'
+import type { Golf } from './golf.ts'
 import { Defense, ROCK, Threat, Vantage } from './defense.ts'
-import { daylight, Grid, type Race } from './race.ts'
+import { type Contest, daylight, Grid, Race } from './race.ts'
+import { Dive } from './dive.ts'
 import { keepOffRing, LiftRide, RING, RingPort, ringPorts } from './orbital-ring.ts'
 import { Sandbox } from './sandbox.ts'
 import { LostExpedition } from './rift.ts'
@@ -208,14 +210,16 @@ export class Ship {
   planner: Site | null = null
   /** the star map, while it is open */
   atlas: StarMap | null = null
+  /** the game of golf, while it is on the table */
+  golf: Golf | null = null
   /** A hologram has the pilot's attention, so the flight waits. */
-  get surveying() { return !!this.planner || !!this.atlas }
+  get surveying() { return !!this.planner || !!this.atlas || !!this.golf }
   get target() { return this.destination }
   set target(next: State) {
     this.beyond.tracking = false
     if (this.destination !== next) {
       this.cancelPass()
-      this.planner = this.site = this.atlas = null
+      this.planner = this.site = this.atlas = this.golf = null
       this.survey.cancel()
     }
     if (this.contact && this.docking?.target === this.contact) this.command(null)
@@ -247,19 +251,25 @@ export class Ship {
   openAtlas(map: StarMap) {
     if (!this.canMap) return
     this.releaseControls()
-    this.planner = null
+    this.planner = this.golf = null
     this.atlas = map
+  }
+  openGolf(round: Golf) {
+    if (!this.canMap) return
+    this.releaseControls()
+    this.planner = this.atlas = null
+    this.golf = round
   }
 
   /** Put the hologram away and change nothing. */
   closeSurvey() {
     this.finishPlan('Cancel')
-    this.atlas = null
+    this.atlas = this.golf = null
   }
 
   planLanding() {
     if (!this.canPlan) return
-    this.atlas = null
+    this.atlas = this.golf = null
     this.releaseControls()
     const host = this.target, ground = this.ground?.host === host ? this.ground : null
     const star = sourcesAt(this.world, host.position)[0]?.source
@@ -359,18 +369,27 @@ export class Ship {
   collectors = new Collectors()
   defense = new Defense()
   race?: Race
+  dive?: Dive
+  /** the game that the ship is in, until it is over */
+  get contest(): Contest | undefined { const game = this.race ?? this.dive; return game?.over ? undefined : game }
   /** What the pilot has to know now, above all else that is going on. */
-  get notice() { return this.race?.status || this.defense.status || this.forge.status || this.charting.status }
-  /** Go to the start line. Right away if the pilot only wants another try. */
-  enter(race: Race) {
-    const again = this.race?.track === race.track && !this.jumpTime
-    this.target = this.world.get(race.track.world)
-    const date = again ? undefined : daylight(this.world, race.track)
-    race.outside = this.external
-    this.jump(new Grid(race, this.target), date)
+  get notice() { return this.race?.status || this.dive?.status || this.defense.status || this.forge.status || this.charting.status }
+  /** Go to where it begins. Right away if the pilot only wants another try. */
+  enter(game: Race | Dive) {
+    const again = (this.race ?? this.dive)?.id === game.id && !this.jumpTime
+    this.target = this.world.get(game.world)
+    const date = again || !game.spot ? undefined : daylight(this.world, game.world, game.spot)
+    game.outside = this.external
+    this.jump(new Grid(game, this.target), date)
     if (!this.jumpTime) return
-    this.race = race
+    if (game instanceof Race) this.race = game
+    else this.dive = game
     if (again) { this.emerge(); this.finishJump() }
+  }
+  /** Out of a dive that went too deep, to where it began. */
+  rescue(dive: Dive) {
+    this.jump(new Grid(dive, this.world.get(dive.world)))
+    this.dive = dive
   }
   /** down or up along a lift of the ring around Earth */
   ride?: LiftRide
@@ -384,7 +403,7 @@ export class Ship {
   }
   /** Stay beside things that are not in orbit, instead of falling past them. */
   standBy(at?: Vessel) {
-    if (at instanceof Grid) at.race.ready(this)
+    if (at instanceof Grid) at.contest.ready(this)
     else if (at instanceof RingPort) this.rendezvous(at)
     else if (at instanceof Threat || at instanceof Vantage) {
       if (this.arcadeMode) this.arcade.hold()
@@ -786,7 +805,7 @@ export class Ship {
     this.assist = 'coast'
     this.gear = false
     this.output = this.lift = 0
-    this.pinned = this.field = this.impact = this.site = this.planner = this.atlas = null
+    this.pinned = this.field = this.impact = this.site = this.planner = this.atlas = this.golf = null
     this.primary = host
     this.external = this.prefersChase
     this.ground = landable(host) ? this.surface(host) : null
@@ -1168,7 +1187,7 @@ export class Ship {
     if (!this.canJump || port?.lost) return
     this.lynx.depart()
     this.releaseHold()
-    this.pass = this.ride = this.race = undefined
+    this.pass = this.ride = this.race = this.dive = undefined
     this.wormhole = undefined
     this.weapons.safe()
     if (port !== this.contact) this.contact = undefined
@@ -1222,7 +1241,7 @@ export class Ship {
     this.forge = new Nightforge(this)
     this.collectors = new Collectors()
     this.defense = new Defense()
-    this.ride = this.race = undefined
+    this.ride = this.race = this.dive = undefined
     this.missions = new Missions()
     this.moored = undefined
     this.planning = undefined
@@ -1233,7 +1252,7 @@ export class Ship {
     this.shuttle.tank.fill()
     this.carrier.tank.fill()
     this.interior = undefined
-    this.planner = this.site = this.atlas = null
+    this.planner = this.site = this.atlas = this.golf = null
     this.target = target
     this.systems.restore()
     this.assist = 'coast'
@@ -1784,6 +1803,7 @@ export class Ship {
     this.visitor.step(this, dt)
     this.defense.step(this, dt)
     this.race?.step(this, dt, strike > 0)
+    this.dive?.step(this, dt, strike > 0)
     this.missions.lock(this, dt)
     // Both endpoints of a radio bearing must refer to the same instant, including Arcade drift.
     this.events.step(seconds, dt)

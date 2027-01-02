@@ -1,4 +1,5 @@
-import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, type IUniform } from 'three'
+import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, type IUniform, type Vector3 } from 'three'
+import { QUEST } from './headset.ts'
 import { noiseGlsl } from './noise.ts'
 import { additive, paint } from './paint.ts'
 
@@ -97,6 +98,50 @@ export function geysers(shared: Uniforms): Mesh {
       }`,
     side: DoubleSide, ...additive,
   }))
+  m.renderOrder = 3
+  m.frustumCulled = false
+  return m
+}
+
+/** Pele on Io: a canopy of ash and gas 300 km high that rains down in a wide ring, and the jet that feeds it. */
+export function eruption(shared: Uniforms, vent: Vector3): Mesh {
+  const around = QUEST ? 48 : 72, rows = 14, position: number[] = [], index: number[] = []
+  // The canopy, and then the jet as a narrow cone. The third number tells them apart.
+  for (const part of [0, 1]) {
+    const first = position.length / 3
+    for (let i = 0; i <= rows; i++) for (let k = 0; k <= around; k++) position.push(i / rows, k / around * 2 * Math.PI, part)
+    for (let i = 0; i < rows; i++) for (let k = 0; k < around; k++) { const n = first + i * (around + 1) + k; index.push(n, n + 1, n + around + 1, n + 1, n + around + 2, n + around + 1) }
+  }
+  const m = new Mesh(new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(position), 3)), paint({
+    uniforms: { ...shared, uVent: { value: vent } },
+    vertexShader: `
+      uniform mat3 uSpin; uniform vec3 uEye, uVent; varying vec3 vAt; varying float vEdge;
+      void main() {
+        vec3 a = normalize(cross(uVent, vec3(0.0, 1.0, 0.0))), b = cross(a, uVent), r = a * cos(position.y) + b * sin(position.y);
+        float s = position.x, u = s * 1.25;
+        vec3 p = uVent * (1.0 + 0.165 * (1.0 - u * u)) + r * 0.33 * u, n = normalize(uVent + r * u);
+        if (position.z > 0.5) { p = uVent * (1.0 + 0.15 * s) + r * (0.006 + 0.05 * s * s); n = r; }
+        p = uSpin * p;
+        vAt = position;
+        vEdge = 1.0 - abs(dot(uSpin * n, normalize(uEye - p)));
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }`,
+    fragmentShader: noiseGlsl + `
+      uniform float uTime; uniform mat3 uSpin; uniform vec3 uSunDir, uEye, uVent; varying vec3 vAt; varying float vEdge;
+      void main() {
+        float s = vAt.x, e = clamp(vEdge, 0.0, 1.0), jet = step(0.5, vAt.z);
+        // Ash rises in the jet, turns over and falls in curtains.
+        vec2 round = vec2(cos(vAt.y), sin(vAt.y));
+        float curtain = 0.55 + 0.55 * noise(vec3(round * 9.0, s * 3.2 - uTime * (0.10 + 0.25 * jet))) + 0.25 * noise(vec3(round * 31.0, s * 6.0 - uTime * 0.3));
+        float canopy = (0.10 + 0.9 * e * e * e) * smoothstep(1.0, 0.72, s), column = (1.0 - e * e) * exp(-s * 2.2) * 1.4;
+        float lit = smoothstep(-0.38, 0.05, dot(uSpin * uVent, uSunDir)), backlit = pow(max(1.36 - 1.2 * dot(normalize(uEye), -uSunDir), 0.05), -1.5);
+        vec3 color = mix(vec3(0.62, 0.66, 0.95), vec3(1.0, 0.82, 0.55), smoothstep(0.35, 1.0, s)) * lit * min(backlit, 4.0);
+        color = mix(color, color + vec3(1.3, 0.34, 0.05) * exp(-s * 9.0), jet);
+        gl_FragColor = vec4(color * max(curtain, 0.0) * mix(canopy, column, jet) * 0.20, 1.0);
+      }`,
+    side: DoubleSide, ...additive,
+  }))
+  m.geometry.setIndex(index)
   m.renderOrder = 3
   m.frustumCulled = false
   return m

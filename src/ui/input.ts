@@ -2,7 +2,8 @@ import { Quaternion, Vector3 } from 'three'
 import type { App } from '../app.ts'
 import type { BodyId } from '../data/bodies.ts'
 import { WEAPONS } from '../sim/weapons.ts'
-import { startRace } from './systems.ts'
+import { golfKey } from './golf.ts'
+import { startDive, startRace } from './systems.ts'
 import { DRAG } from '../view/camera.ts'
 import type { Drawn } from '../view/stage.ts'
 
@@ -58,15 +59,21 @@ export function pointer(app: App, canvas: HTMLCanvasElement, field: HTMLElement,
     app.ship!.steer((stage.vessel!.inputs.settings.inverted ? y : -y) * speed, -x * speed)
   })
 
+  const onTable = (e: PointerEvent) => {
+    targetAt(e)
+    return stage.vessel!.golf.hit(origin, ray)
+  }
   const begin = (e: PointerEvent) => {
     const right = e.button === 2
-    if (document.pointerLockElement === canvas || (right && app.ship)) return
+    if (document.pointerLockElement === canvas || right && app.ship && !app.ship.golf) return
     // Gecko reserves Shift + right-click. Let the mousedown safeguard clear held keys.
     if (right && e.shiftKey && navigator.userAgent.includes('Gecko/')) return
     if (right) e.preventDefault()
     canvas.setPointerCapture(e.pointerId)
     down.set(e.pointerId, { x: e.clientX, y: e.clientY, right })
     if (down.size === 1) moved = 0
+    // A second finger breaks the pull off.
+    if (app.ship?.golf && !right) stage.vessel?.golf.press(down.size === 1 ? onTable(e) : null)
     trail = []
     spread = 0
     if (!app.ship) rig.hold(true)
@@ -75,7 +82,7 @@ export function pointer(app: App, canvas: HTMLCanvasElement, field: HTMLElement,
   field.addEventListener('pointerdown', e => {
     if (e.button === 2) begin(e)
   })
-  const suppressMenu = (e: MouseEvent) => { if (!app.ship) e.preventDefault() }
+  const suppressMenu = (e: MouseEvent) => { if (!app.ship || app.ship.golf) e.preventDefault() }
   canvas.addEventListener('contextmenu', suppressMenu)
   field.addEventListener('contextmenu', suppressMenu)
   canvas.addEventListener('pointermove', (e) => {
@@ -89,7 +96,8 @@ export function pointer(app: App, canvas: HTMLCanvasElement, field: HTMLElement,
     const [dx, dy] = [e.clientX - p.x, e.clientY - p.y]
     p.x = e.clientX
     p.y = e.clientY
-    if (p.right && app.ship) return
+    if (app.ship?.golf && stage.vessel?.golf.pulling) return stage.vessel.golf.drag(onTable(e))
+    if (p.right && app.ship && !app.ship.golf) return
     if (app.ship && down.size === 1) {
       moved += Math.hypot(dx, dy)
       if (app.ship.surveying) {
@@ -129,6 +137,11 @@ export function pointer(app: App, canvas: HTMLCanvasElement, field: HTMLElement,
     if (!p) return
     down.delete(e.pointerId)
     spread = 0
+    if (app.ship?.golf) {
+      if (e.type === 'pointerup') stage.vessel?.golf.let()
+      else stage.vessel?.golf.drop()
+      return
+    }
     if (down.size) return
     // Right-drag is for precise turns. Releasing it never flings the view or picks a world.
     if (p.right || e.button === 2 || e.type !== 'pointerup') {
@@ -365,6 +378,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
       }
       if (ship.surveying) {
         if (key === 'escape') ship.closeSurvey()
+        else if (ship.golf) return golfKey(ship.golf, e, el)
         else if (!el.matches('select, input') && ['=', '+', '-'].includes(key)) app.stage.vessel?.hologram.zoom(key === '-' ? 1.4 : 1 / 1.4)
         else if (!el.matches('select, input') && key.startsWith('arrow')) {
           const step = e.shiftKey ? 0.02 : Math.PI / 12
@@ -465,6 +479,7 @@ export function keyboard(app: App, hooks: KeyHooks) {
       else if (key === 'c') ship.centerView()
       else if (key === 'n') ship.instruments = !ship.instruments
       else if (key === 'r' && ship.race && !ship.jumpTime) void startRace(app, ship.race.track)
+      else if (key === 'r' && ship.dive && !ship.jumpTime) startDive(app, ship.dive.site)
       else if (key === 'r' && ship.manualArcade) ship.levelFlight()
       else if (key === 'r') ship.rotationAssist = !ship.rotationAssist
       else if (key === 'i') ship.setAssist(ship.assist === 'damp' ? 'coast' : 'damp')

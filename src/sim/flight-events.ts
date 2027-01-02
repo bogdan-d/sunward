@@ -82,7 +82,7 @@ export class FlightEvents {
   private get busy() {
     const s = this.ship, { missions: m } = s
     return !!(s.jumpTime || s.drive.active || s.impact || s.systems.lost || s.secured || s.walker || s.interior ||
-      s.surveying || s.planning || s.preparing || s.docking || s.burn || s.field || s.ice || s.race || s.weapons.selected || s.weapons.drill ||
+      s.surveying || s.planning || s.preparing || s.docking || s.burn || s.field || s.ice || s.race || s.dive || s.weapons.selected || s.weapons.drill ||
       s.lab.pass || s.radar || s.clearance < Math.min(80, s.host.body.radius * .2) ||
       s.lost.active || m.active || m.light.active || this.storyRadio ||
       s.holding || s.approaching || s.host.body.kind === 'guest' || s.world.sandbox?.system)

@@ -47,7 +47,8 @@ Keep subsystem damage and power management in custom battles with **Tactical** d
 ### Arcade flight challenges
 
 - [x] Mark courses over the lunar Apennines, through Noctis Labyrinthus and through Saturn’s ring ice, with timing, personal records, levels, instant restarts and a ghost of the best run. See [Races](README.md#races).
-- [ ] Add a moving asteroid slalom and courses around gravity assists.
+- [x] Play with gravity itself: nine holes of [gravity golf](README.md#gravity-golf) on a table at the helm.
+- [ ] Add a moving asteroid slalom and courses that the ship flies with gravity assists.
 
 ### Atmospheric flight and weather
 
@@ -113,6 +114,7 @@ The [adventure checklist](docs/adventures.md) holds the tasks and playthrough ch
 - [ ] Open the [star map](README.md#the-star-map) on Quest 3. Check that single stars are easy to point at, that names are readable and that zooming is comfortable. Visit a giant and a double star.
 - [ ] Walk through a forest on Keid III and along a lava river on 61 Cygni IV a on Quest 3. Check frame time, the size of the plants and how quickly the full maps arrive on approach.
 - [ ] Play [The Other Side](README.md#the-other-side) on Quest 3. Check the flight through the ring from outside, the view of the Milky Way, frame time among the towers of the city and how easy it is to find the stone on foot.
+- [ ] Play [gravity golf](README.md#gravity-golf) and all five [danger dives](README.md#danger-dives) on Quest 3. Check pulling with the trigger and with bare hands, fine aim with the stick, whether the finds are easy to judge in depth, comfort at full speed and the new sounds.
 - [ ] Fire [Nightforge](README.md#nightforge) on Quest 3. Record frame times during the breakup, inside the debris and with the Sun as the target. Check the brightness of the flash, the scale of the station in both eyes and the page on the wrist panel.
 - [ ] Check [Echoes of Saturn](README.md#echoes-of-saturn) on Quest 3. Check pulse readability, assisted approach comfort and close-range pointing on the tether.
 - [ ] Check [Saturn and Titan](README.md#saturn-and-titan) on Quest 3. Measure frame rate and render scale during a close ice pass, a spacewalk, methane rain and a dive. Check depth controls and readability.

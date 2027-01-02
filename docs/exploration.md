@@ -178,6 +178,14 @@ A fictional timeline in [climb.ts](../src/sim/climb.ts). Every figure follows fr
 - **The Milky Way from outside.** The [view](../src/view/sky.ts) has a bar, four arms and dust lanes in places and proportions that fit what surveys have measured from inside. The small patterns are made up.
 - **Ruins.** The [plans](../src/sim/ruins.ts) of city, domes and shelter are the same on every visit. The pilot and the rover cannot walk or drive through their walls.
 
+### Danger dives
+
+The places of the [dives](../src/sim/dive.ts) are real, and what happens there is a game. Pele throws its plume about 300 km high and covers a ring of more than 1,000 km, as Voyager and Galileo saw. The view of it is drawn to that size. Ice, heat and pressure do wear down what flies into them, but a real ship would not last a second in most of these places, and nothing worth points floats there. The speeds are made up: a dive to the Sun reaches 2.5% of the speed of light.
+
+### Gravity golf
+
+The [worlds on the table](../src/sim/golf.ts) pull with the square of the distance, and the probe is moved in the same kind of small steps as the ship. Only strength, size and speed are made up, as real worlds would be far too small and slow for a game. The net under them is a picture of how deep each world sits, as in a textbook. It is not curved space.
+
 ### Races
 
 The tracks in [race.ts](../src/sim/race.ts) lie on the measured terrain that the ship also lands on. Its points are 3.8 km apart on the Moon and 7.4 km on Mars, with invented detail in between, so real cliffs look like slopes. A search picked gates with as much climbing and diving as a pilot can follow. The ice of the third track is the same patch as in the [ring passage](../README.md#saturn-and-titan). Speeds are made up.

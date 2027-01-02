@@ -5,6 +5,7 @@ import type { Europa } from '../sim/europa.ts'
 import type { Interior } from '../sim/interior.ts'
 import { HATCH } from '../sim/plating.ts'
 import type { Rover } from '../sim/rover.ts'
+import type { Outcome } from '../sim/golf.ts'
 import type { Ship } from '../sim/ship.ts'
 import type { FlightControls } from '../ui/flight-controls.ts'
 import type { Headset } from './headset.ts'
@@ -256,6 +257,9 @@ export async function prepareFieldSounds() {
   fieldBuffer = buffer
 }
 
+/** What a shot at the golf table sounds like, by how it ends. */
+const SHOTS: Record<Outcome, [tones: number[], seconds: number]> = { flying: [[392, 523], .16], in: [[523, 659, 784, 1047], .6], hit: [[147, 110], .35], lost: [[330, 262], .4] }
+
 /** Place sources in the listener's frame so orbital speed does not affect the sound. */
 function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
   const main = ctx.createGain(), background = ctx.createGain()
@@ -277,6 +281,7 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
   let tactical: ReturnType<typeof speaker> | undefined, nextChirp = 0
   let listening: Ship | undefined
   let rumble: ReturnType<typeof bed> | undefined, breakups = 0, beats = -1
+  let played: Outcome | undefined, sunk = -1, nextWarning = 0
   let launches = 0, lasers = 0, hits = 0, explosions = 0, countdown = 0
   let hydro: ReturnType<typeof hydrophone> | undefined
   let wheels: ReturnType<typeof traction> | undefined
@@ -299,7 +304,7 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
   let actuator: AudioBufferSourceNode | undefined
   let atmosphere = false, warp = false, jumping = false, crossing = false, guiding = '', inOrbit = false, phase = '', alert: Announcement | null = null
 
-  /** Short bell tones, one after the other, for a race. */
+  /** Short bell tones, one after the other, for a race or a game. */
   function chime(tones: number[], seconds: number) {
     tones.forEach((tone, i) => {
       const source = ctx.createOscillator(), gain = ctx.createGain(), start = ctx.currentTime + .09 * i
@@ -636,6 +641,25 @@ function cabin(ctx: AudioContext, effects: AudioBuffer, voice: AudioBuffer) {
       else chime([659, 988], .22)
     }
     beats = beat
+    const game = ship.dive, step = !game ? -1 : game.over ? 1e4 : game.time < 0 ? -10 + Math.ceil(-game.time) : 10 * game.caught + (game.kept < 1 ? 1 : 0)
+    if (game && ship === listening && step !== sunk) {
+      if (game.over) chime(game.lost ? [220, 165, 110] : game.record ? [523, 659, 784, 1047] : [523, 659, 784], .5)
+      else if (game.time < 0) { if (step <= -7) chime([440], .18) }
+      else if (step % 10) chime([523, 784], .3)
+      // Each find of a chain sounds higher.
+      else if (step > sunk && game.caught) chime([523 * 1.1225 ** (2 * game.chain - 2)], .2)
+      else if (!game.caught) chime([880], .5)
+    }
+    sunk = step
+    const strained = !!game && !game.over && game.depth > 0 && game.strain > .7
+    if (strained && ctx.currentTime > nextWarning) {
+      nextWarning = ctx.currentTime + 1.1 - .7 * game.strain
+      chime([740, 622], .12)
+    }
+    // The rest of the bridge waits while the pilot plays.
+    const shot = ship.golf?.shot?.outcome
+    if (shot && shot !== played) chime(...SHOTS[shot])
+    played = shot
     listening = ship
     launches = w.launches
     lasers = w.slugs
@@ -802,7 +826,7 @@ export class BridgeAudio {
     if (!this.context) return
     const { walker } = ship
     const audible = !walker || walker.dive || !walker.map && (ship.driving || fieldBuffer && (walker.lake || walker.rift || walker.polar || weathered(ship)))
-    this.silence(!audible || ship.surveying || ship.paused ||
+    this.silence(!audible || ship.surveying && !ship.golf || ship.paused ||
       ship.holdingBattle(headset.on) || (headset.on ? !headset.visible : document.hidden))
     if (!this.quiet) this.mix?.update(ship, headset, this.volume, this.computer)
   }

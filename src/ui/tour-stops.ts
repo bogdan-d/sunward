@@ -1,13 +1,20 @@
+import { MathUtils, Matrix4, Vector3 } from 'three'
 import type { App } from '../app.ts'
 import { ENCOUNTERS, type EncounterId } from '../data/encounters.ts'
 import { MOMENTS } from '../data/moments.ts'
 import { TYPE_ONE, TYPE_TWO, whenCovered } from '../sim/climb.ts'
 import { dateToUt } from '../sim/clock.ts'
+import { type Made, madeOf, type WorldKind } from '../sim/creation.ts'
+import { DIVES } from '../sim/dive.ts'
+import { groundRadius } from '../sim/elevation.ts'
+import { surfaceMotion } from '../sim/hazards.ts'
+import { Site } from '../sim/site.ts'
 import { PASSES, type Pass } from '../sim/weather.ts'
 import { loadStars } from '../view/catalogue.ts'
 import { HeadsetTour, type Log, type Stop, type Wait } from '../view/headset-tour.ts'
+import { openGolf } from './golf.ts'
 import { openStars } from './star-map.ts'
-import { crossOver, flyPass } from './systems.ts'
+import { crossOver, flyPass, startDive } from './systems.ts'
 
 const day = (y: number, m = 0, d = 1, h = 12) => dateToUt(Date.UTC(y, m, d, h))
 
@@ -68,6 +75,51 @@ export function headsetTour(app: App, changed: () => void) {
       app.encounter.clock.play()
     } }
   }
+  /** Low over the ground of an invented world or on foot there, at a place in the morning light that has what is looked for. */
+  const low = (name: string, star: string, kind: WorldKind, wanted: (made: Made, at: Vector3, height: number) => boolean, walk = false): Stop => ({ name, settle: 8, begin: async (wait) => {
+    await home()
+    const ship = await aboard(wait), stars = await loadStars(), { world } = app
+    crossOver(app, stars.system(stars.find(star)[0]!))
+    await wait(() => !ship.jumpTime && ship.host.body.system)
+    const host = ship.target = app.world.states.find(({ exists, body }) => exists && body.world?.kind === kind)!, made = madeOf(host.body.world!)
+    ship.jump()
+    await wait(() => !ship.jumpTime && ship.host === host)
+    const sun = world.get('sun').position.clone().sub(host.position).normalize().applyQuaternion(host.spin.clone().invert()), at = new Vector3()
+    for (let i = 0; i < 4000; i++) {
+      // Evenly all around, like the seeds of a sunflower
+      const y = 1 - (2 * i + 1) / 4000, r = Math.sqrt(1 - y * y), a = 2.399963 * i, light = at.set(r * Math.cos(a), y, r * Math.sin(a)).dot(sun)
+      if (light > 0.35 && light < 0.75 && wanted(made, at, made.height(at.x, at.y, at.z))) break
+    }
+    const settle = (height: number) => {
+      const up = at.clone().applyQuaternion(host.spin), ahead = sun.clone().applyQuaternion(host.spin).projectOnPlane(up).negate()
+      ship.position.copy(host.position).addScaledVector(up, groundRadius(host.body, at, ship.ground?.heights) + height)
+      surfaceMotion(world, host, up.clone().multiplyScalar(ship.position.distanceTo(host.position)), ship.velocity)
+      ship.attitude.setFromRotationMatrix(new Matrix4().lookAt(new Vector3(), ahead, up))
+      // The pitch of the arcade controls is counted from level flight.
+      ship.arcade.reset()
+      ship.arcade.hold()
+    }
+    // The heights of the ground are only taken over from well above it.
+    settle(40)
+    await wait(() => ship.ground?.heights && !stage.loading)
+    if (!walk) return settle(0.03)
+    // Level ground, so that the ship can set down where it is
+    const site = new Site(host, sun, at, ship.ground!.heights)
+    site.nearby()
+    at.copy(site.local)
+    settle(ship.ground!.stand + 0.003)
+    ship.command('Land')
+    await wait(() => ship.landed)
+    ship.walk()
+    await wait(() => ship.walker)
+    // Away from the ship, towards the light
+    ship.walker!.forward.copy(sun).projectOnPlane(ship.walker!.up).normalize()
+  }, play: () => {
+    const ship = app.ship
+    if (ship?.walker) return void ship.thrust.set(0, 0, -0.5)
+    // At the height of a house over the trees, whatever the ground does
+    if (ship?.ground) ship.thrust.set(0, MathUtils.clamp((0.03 - ship.ground.height) * 25, -0.5, 0.5), -0.25)
+  } })
   const stops: Stop[] = [
     { name: 'The solar system', begin: home },
     visit('Earth', 'earth'),
@@ -131,6 +183,15 @@ export function headsetTour(app: App, changed: () => void) {
       crossOver(app, stars.system(stars.find('Kepler-16')[0]!))
       await wait(() => !ship.jumpTime && ship.host.body.system)
     } },
+    low('A forest under another sun', 'Keid', 'living', ({ plants }, { x, y, z }, height) => height > 0.1 && !!plants && plants.share(x, y, z, height) > 0.9, true),
+    low('Rivers of lava', '61 Cygni', 'lava', () => true),
+    { name: 'Gravity golf', begin: async (wait) => { await home(); await aboard(wait, false); openGolf(app); app.ship!.golf!.go(6) }, play: () => { app.ship?.golf?.nudge(0.002, 0) } },
+    { name: 'A dive into Venus', settle: 7, begin: async (wait) => {
+      await home()
+      const ship = await aboard(wait)
+      startDive(app, DIVES.find(({ id }) => id === 'venus')!)
+      await wait(() => !ship.jumpTime && ship.dive)
+    }, play: () => { if (app.ship?.dive) app.ship.thrust.set(0, app.ship.dive.depth < 0.8 ? -0.5 : 0, -0.5) } },
     encounter('heart', 1, 4), encounter('nursery', 0, 20), encounter('galactic-age', 0, 18),
   ]
   const log: Log = {

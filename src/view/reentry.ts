@@ -25,8 +25,10 @@ export class Reentry {
   }
 
   update(ship: Ship, hull: Object3D, cabin: Object3D, time: number, headset: boolean) {
-    const { mesh, uniforms: u } = this, { space } = ship.systems
-    mesh.visible = space.plasma > 0.001 && !ship.impact && !ship.secured && !ship.drive.active &&
+    const { mesh, uniforms: u } = this, { space } = ship.systems, { dive } = ship, { velocity } = ship.arcade
+    // A dive is flown by the arcade engines, which do not heat the hull by themselves.
+    const diving = dive && !dive.over && velocity.lengthSq() > 0, glow = diving ? Math.max(space.plasma, dive.site.fire * dive.depth ** 1.5) : space.plasma
+    mesh.visible = glow > 0.001 && !ship.impact && !ship.secured && !ship.drive.active &&
       !ship.jumpTime && !ship.surveying && !ship.interior && !ship.systems.lost
     if (!mesh.visible) return
     const parent = ship.external ? hull : cabin
@@ -35,13 +37,13 @@ export class Reentry {
     // The cockpit is built in metres. Keep the glow outside its windows, inside the local sky.
     mesh.scale.setScalar(ship.external ? 1 : Math.min(3.5, ship.hullMetres))
     u.uBridge.value = !ship.external
-    u.uHeat.value = space.plasma
+    u.uHeat.value = glow
     u.uTime.value = time
     const axes = u.uAxes.value
     if (ship.mothership) axes.set(1.65, 0.94, 2.12)
     else axes.set(1.36, 0.67, 2.12)
     // Orient in unit-sphere space so stretching the shell over the hull preserves the wind direction.
-    direction.copy(space.flow).applyQuaternion(rotation.copy(ship.attitude).invert()).divide(axes).normalize()
+    direction.copy(diving ? velocity : space.flow).applyQuaternion(rotation.copy(ship.attitude).invert()).divide(axes).normalize()
     u.uFrame.value.makeRotationFromQuaternion(rotation.setFromUnitVectors(aft, direction))
   }
 }

@@ -46,7 +46,7 @@ export class ArcadeFlight {
 
   /** Keyboard taps can begin and end between animation frames. */
   dodge(ship: Ship) {
-    if (this.boosting || ship.brake || ship.paused || ship.race && !ship.race.over) return
+    if (this.boosting || ship.brake || ship.paused || ship.contest) return
     this.entering = false
     this.leg = undefined
     ship.cancelPass()
@@ -209,8 +209,8 @@ export class ArcadeFlight {
     if (boost && !wish.lengthSq()) wish.z = -1
     wish.applyQuaternion(ship.attitude)
     // A desktop tap dodges in the chosen direction. In VR ease into boost without a camera kick.
-    const race = ship.race && !ship.race.over ? ship.race : undefined
-    if (!headset && boost && !race) this.dodge(ship)
+    const game = ship.contest
+    if (!headset && boost && !game) this.dodge(ship)
     this.boosting = boost
     let limit = 1000 * LIGHT_SPEED
     if (ship.brake) this.brake()
@@ -220,13 +220,13 @@ export class ArcadeFlight {
       const decay = Math.exp(-dt / response)
       // Leaving a gravity well can increase the local speed scale faster than drag slows us.
       if (!wish.lengthSq() && !this.entering) limit = this.velocity.length() * decay
-      this.travel.lerp(wish.multiplyScalar(boost ? race ? race.boost : 2.7 : 1), 1 - decay)
+      this.travel.lerp(wish.multiplyScalar(boost ? game ? game.boost : 2.7 : 1), 1 - decay)
       if (this.travel.lengthSq() < 1e-6) this.travel.setScalar(0)
     }
     const frame = this.frame!
     const offset = this.offset.subVectors(ship.position, frame.position)
     const pace = this.speed * (headset ? 0.48 : 0.9)
-    this.velocity.copy(this.travel).multiplyScalar(race ? race.pace : Math.max(gap, 0.025) * pace)
+    this.velocity.copy(this.travel).multiplyScalar(game ? game.pace : Math.max(gap, 0.025) * pace)
     if (this.leg && ship.ice) {
       const direction = wish.subVectors(this.leg, ship.ice.pilot)
       const metres = direction.length()
@@ -241,7 +241,7 @@ export class ArcadeFlight {
       const up = away.copy(offset).normalize()
       this.velocity.set(0, 0, -1).applyQuaternion(ship.attitude).projectOnPlane(up)
         .setLength(Math.min(7.3, .26 * gap)).addScaledVector(up, -Math.min(3.1, gap * .22))
-    } else if (gap < 1000 && this.velocity.lengthSq()) {
+    } else if (gap < 1000 && !(game && ship.dive) && this.velocity.lengthSq()) {
       // Arcade thrusters compensate most of the drag and hold station at rest.
       const host = ship.host, id = host.body.id
       const rho = densityAt(host.body, airAltitude(host, away.subVectors(ship.position, host.position)))
@@ -258,7 +258,12 @@ export class ArcadeFlight {
     }
     // A single step cannot consume the whole approach. At the surface allow an escape or a strafe.
     // A race is as fast on a slow display as on a fast one. The ground still lifts the ship over its slopes.
-    this.velocity.clampLength(0, race ? limit : Math.min(limit, Math.max(gap, 0.025) * 0.25 / dt))
+    this.velocity.clampLength(0, game ? limit : Math.min(limit, Math.max(gap, 0.025) * 0.25 / dt))
+    // Nothing solid would stop it over clouds or the Sun.
+    if (game?.floor) {
+      const up = away.copy(offset).normalize(), inward = -this.velocity.dot(up), most = Math.max(0, gap - game.floor) / dt
+      if (inward > most) this.velocity.addScaledVector(up, inward - most)
+    }
     if (!ship.ice && gap < 0.1) {
       const outward = away.copy(offset).normalize()
       const inward = -this.velocity.dot(outward)

@@ -115,10 +115,16 @@ export function deckInput(app: App, menu: Panel) {
     if (!enabled(ship, control) || [...grabs.values()].some(g => g.control === control)) return
     const untwist = control === 'Joystick' ? hand.grip?.clone().invert() : undefined
     grabs.set(source, { ...contact, origin: handle(hand, contact).clone(), grip, detent: 0, untwist })
-    if (!grip && !touched.has(source) && !(source.hand && control === 'Globe')) press(ship, contact)
+    if (ship.golf && !grip) stage.vessel?.golf.press(stage.vessel.golf.hit(hand.at, hand.ahead))
+    else if (!grip && !touched.has(source) && !(source.hand && control === 'Globe')) press(ship, contact)
     if (grip && lever) stage.vessel?.audio.click(contact.point)
     if (source.hand && contact.direct && control !== 'Globe') touched.set(source, control)
     pulse(source, 0.5, 23)
+  }
+
+  /** The probe flies when the trigger or the pinch that pulled it is let go, but not when tracking is lost. */
+  function release(source: XRInputSource) {
+    if (app.ship?.golf && grabs.get(source)?.grip === false) stage.vessel?.golf.let()
   }
 
   // Commit a pinch only once we know it wasn't a drag or a tracking interruption.
@@ -128,7 +134,10 @@ export function deckInput(app: App, menu: Panel) {
   }
 
   function end(source: XRInputSource, grip: boolean) {
-    if (grabs.get(source)?.grip === grip) grabs.delete(source)
+    if (grabs.get(source)?.grip === grip) {
+      grabs.delete(source)
+      if (!grip) stage.vessel?.golf.drop()
+    }
     if (consumed.get(source) === grip) consumed.delete(source)
   }
 
@@ -160,7 +169,8 @@ export function deckInput(app: App, menu: Panel) {
       }
       held.add(grab.control)
       const offset = handle(hand, grab).sub(grab.origin)
-      if (grab.control === 'Globe' && (grab.grip || source.hand)) {
+      if (ship.golf && !grab.grip) stage.vessel?.golf.drag(stage.vessel.golf.hit(hand.at, hand.ahead))
+      else if (grab.control === 'Globe' && (grab.grip || source.hand)) {
         if (!grab.grip && !grab.turning && offset.lengthSq() < 0.012 ** 2) continue
         grab.turning = true
         stage.vessel?.hologram.rotate(offset.x * 5, -offset.y * 5)
@@ -205,5 +215,5 @@ export function deckInput(app: App, menu: Panel) {
       turn.clampLength(0, 1).multiplyScalar(1.15 * ship.sensitivity)
     } else turn.multiplyScalar(0.64 * ship.sensitivity)
   }
-  return { hit, begin, pinch, end, reset, apply, grabs, consumed }
+  return { hit, begin, release, pinch, end, reset, apply, grabs, consumed }
 }

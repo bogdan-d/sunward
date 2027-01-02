@@ -45,6 +45,7 @@ import type { EuropaView } from './europa.ts'
 import { GalleryCache } from './gallery.ts'
 import { Landscape } from './landscape.ts'
 import { Globe } from './globe.ts'
+import { GolfView } from './golf.ts'
 import { StarMapView } from './star-map.ts'
 import type { Textures } from './textures.ts'
 import { develops, paint } from './paint.ts'
@@ -87,15 +88,15 @@ function instruments(board: Board, ship: Ship, throttle: number) {
     ? ship.ground.height : ship.altitude))
   const pin = ship.waypoint
   const craft = ship.docking?.target ?? ship.contact
-  const gate = ship.wormhole, race = ship.race && !ship.race.over && !ship.jumpTime ? ship.race : undefined
-  const range = race ? distance(ship.targetBearing(relative).length()) : gate?.active ? gate.progress > 0 ? Math.floor(gate.progress * 100) + '%'
+  const gate = ship.wormhole, race = ship.race && !ship.race.over && !ship.jumpTime ? ship.race : undefined, dive = ship.dive && !ship.dive.over && !ship.jumpTime ? ship.dive : undefined
+  const range = dive ? Math.round(100 * dive.depth) + '%' : race ? distance(ship.targetBearing(relative).length()) : gate?.active ? gate.progress > 0 ? Math.floor(gate.progress * 100) + '%'
     : distance(Math.max(0, relative.subVectors(position, gate.near.host.position).distanceTo(gate.near.offset) - gate.near.radius))
     : craft ? distance(craft.range(ship)) : pin && ground ? distance(pin.range(ground)) : distance(position.distanceTo(target.position))
-  const destination = race ? 'GATE   /   ' + (race.next + 1) + ' OF ' + race.gates.length : gate?.active ? 'WORMHOLE   /   ' + gate.far.host.body.name.toUpperCase() : craft ? 'NAV   /   ' + craft.name.toUpperCase()
+  const destination = dive ? 'DEPTH   /   ' + dive.site.title.toUpperCase() : race ? 'GATE   /   ' + (race.next + 1) + ' OF ' + race.gates.length : gate?.active ? 'WORMHOLE   /   ' + gate.far.host.body.name.toUpperCase() : craft ? 'NAV   /   ' + craft.name.toUpperCase()
     : pin ? 'SITE   /   ' + (pin.hazard || pin.name || target.body.name).toUpperCase() : 'NAV   /   ' + target.body.name.toUpperCase()
   const alert = danger && danger.seconds < 120
   const drag = ship.systems.simulation && ship.systems.space.density > 0
-  const state = ship.surveying ? 'SURVEY' : ship.paused ? 'PAUSED' : ship.systems.offline ? 'OFFLINE' : gate?.active ? 'TRANSIT' : ship.jumpTime ? 'JUMP' : ship.impact ? 'CONTACT' : race ? race.time < 0 ? 'READY' : clock(race.total)
+  const state = ship.surveying ? 'SURVEY' : ship.paused ? 'PAUSED' : ship.systems.offline ? 'OFFLINE' : gate?.active ? 'TRANSIT' : ship.jumpTime ? 'JUMP' : ship.impact ? 'CONTACT' : race ? race.time < 0 ? 'READY' : clock(race.total) : dive ? dive.time < 0 ? 'READY' : clock(dive.left)
     : ship.moored ? 'DOCKED' : ship.landed ? 'LANDED' : ship.burn ? ship.burn.delay ? 'ARMED' : 'BURN' : ship.docking ? ship.docking.phase.toUpperCase() : ship.autopilot ? ship.autopilot.phase.toUpperCase()
     : drive.active ? 'WARP' : ship.brake ? 'BRAKING' : ship.hovering ? 'HOVER'
     : ship.arcade.active ? ship.arcade.dodging ? 'DODGE' : ship.boost ? 'BOOST' : !v ? 'HOLDING' : ship.thrust.lengthSq() ? 'CRUISE' : 'SLOWING'
@@ -104,9 +105,10 @@ function instruments(board: Board, ship: Ship, throttle: number) {
   const warning = level || ship.brake || ship.paused
   const issue = ship.alert?.toUpperCase() ?? 'DRIVES OFFLINE'
   const blast = blastStatus(ship)
-  const power = Math.round((race ? race.tank : throttle) * 16)
+  const power = Math.round((race ? race.tank : dive ? 1 - dive.strain : throttle) * 16)
   const departure = ship.missions.light.departure(ship)
   const message = gate?.active ? gate.status : ship.impact ? ship.rockets ? 'Reset flight in Lab' : 'Jump to recover' : ship.jumpTime ? target.body.gm ? 'Orbit insertion' : 'Rendezvous'
+    : dive ? dive.news
     : ship.notice ? ship.notice
     : ship.systems.warning || ship.systems.offline ? ship.systems.status
     : departure ? departure
@@ -132,7 +134,7 @@ function instruments(board: Board, ship: Ship, throttle: number) {
     : ship.autopilot ? 'Auto · ' + ship.autopilot.command
     : drive.active ? drive.limitedBy ? 'Limited · ' + drive.limitedBy.body.name : 'Manual warp'
     : drive.droppedAt ? 'Warp cut · ' + drive.droppedAt.body.name : speed(Math.abs(closing)) + (closing < -0.0005 ? ' receding' : ' closing')
-  const engine = race ? 'BOOST' : drive.active ? 'SET   ' + warpSpeed(drive.requested) : ship.manualArcade && !ship.autopilot && !ship.burn && !ship.docking
+  const engine = race ? 'BOOST' : dive ? 'HULL' : drive.active ? 'SET   ' + warpSpeed(drive.requested) : ship.manualArcade && !ship.autopilot && !ship.burn && !ship.docking
     ? 'ARCADE    ' + ship.arcade.speed + '×' : (ship.acceleration / G).toFixed(1) + ' g' + (ship.rotationAssist ? '    AUTO ROT' : '    FREE ROT')
   const stop = ship.systems.offline ? 'Drives offline' : drive.active ? 'Impulse · ' + speed(v)
     : ship.ice?.tracking ? ship.ice.guidance(ship)
@@ -261,12 +263,13 @@ export class Starship {
   readonly chart = new Chart()
   readonly globe: Globe
   readonly atlas: StarMapView
+  readonly golf: GolfView
   readonly fieldMap: FieldMap
   private readonly swarm = rocks()
   private combat?: CombatView
   readonly inputs = flightControls()
   /** The hologram that has the pilot's attention, if there is one. */
-  get hologram() { return this.atlas.root.visible ? this.atlas : this.globe }
+  get hologram() { return this.golf.root.visible ? this.golf : this.atlas.root.visible ? this.atlas : this.globe }
   readonly audio = new BridgeAudio(this.inputs)
   readonly guide = new FlightGuide(this.inputs)
   get vibration() { return this.inputs.settings.vibration }
@@ -314,8 +317,9 @@ export class Starship {
     this.landscape = new Landscape(renderer)
     this.globe = new Globe(renderer, textures)
     this.atlas = new StarMapView(renderer, scale)
+    this.golf = new GolfView(renderer, textures, scale)
     this.fieldMap = new FieldMap(renderer)
-    this.root.add(this.globe.root, this.atlas.root, this.fieldMap.board.mesh)
+    this.root.add(this.globe.root, this.atlas.root, this.golf.root, this.fieldMap.board.mesh)
     this.arms = new Armrests(renderer, this.helm.material)
     this.helmet = new Helmet(renderer)
     this.root.add(this.shade, this.swarm.mesh, this.helmet.root)
@@ -465,6 +469,7 @@ export class Starship {
     if (pilot.walker?.gallery) ship.visible = false
     this.globe.update(pilot.planner, vr)
     this.atlas.update(pilot, vr, dt)
+    this.golf.update(pilot, vr, dt)
     this.fieldMap.update(pilot.walker, vr, this.landscape)
     this.arms.root.visible = helm.visible && !pilot.surveying
     if (this.arms.root.visible) this.arms.update(pilot, vr, dt, this.guide.cue)
@@ -717,7 +722,7 @@ export class Starship {
     // The pilot's pose and all touch targets stay fixed. Only the dash and chassis vibrate.
     const air = Math.min(1, pilot.systems.space.pressure / 100000)
     this.rumble = this.vibration && !pilot.paused && !pilot.secured && !pilot.impact && !pilot.interior && !pilot.surveying && !pilot.planning
-      ? Math.max(pilot.weapons.vibration, Math.min(1, 0.75 * power + 0.55 * air + (this.gear > 0 && this.gear < 1 ? 0.19 : 0))) : 0
+      ? Math.max(pilot.weapons.vibration, pilot.dive?.over === false ? 0.8 * pilot.dive.depth ** 2 : 0, Math.min(1, 0.75 * power + 0.55 * air + (this.gear > 0 && this.gear < 1 ? 0.19 : 0))) : 0
     const vibration = this.rumble * (Math.sin(this.time * 87) * 0.0014 + Math.sin(this.time * 43) * 0.00072)
     helm.position.y = vibration
     if (pilot.chase) panel.mesh.position.set(0, -0.72, -0.94)

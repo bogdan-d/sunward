@@ -38,6 +38,8 @@ import { impactPanel } from './impact-panel.ts'
 import { ANSWERS, type HeadsetTour } from '../view/headset-tour.ts'
 import { FILTERS, type StarMap, SUN } from '../sim/star-map.ts'
 import { light } from '../view/star-map.ts'
+import { HOLES, LEVEL_NAMES } from '../sim/golf.ts'
+import { nextLabel } from './golf.ts'
 import { goThere, jumpHold, starFacts, worldsKnown } from './star-map.ts'
 
 interface Button {
@@ -211,6 +213,17 @@ export function panel(app: App, saves: FlightSaves, tour: HeadsetTour) {
           record,
           { text: 'Leave VR', press: () => headset.leave() },
         ])
+        return list
+      }
+      const { golf } = ship
+      if (golf) {
+        column(left, half, [
+          { text: nextLabel(golf), on: golf.done[golf.hole], press: () => golf.next() },
+          { text: 'Play again', press: () => golf.again() },
+          ...LEVEL_NAMES.map((text) => ({ text, on: golf.level === text, press: () => golf.set(text) })),
+          { text: 'Close', press: () => ship.closeSurvey() },
+        ])
+        column(right, half, HOLES.map(({ name }, i) => ({ text: i + 1 + '  ' + name + (golf.done[i] ? '  ·  ' + golf.strokes[i] : ''), on: golf.hole === i, press: () => golf.go(i) })))
         return list
       }
       const map = ship.atlas

@@ -27,6 +27,8 @@ export type Pass = typeof PASSES[number]
 
 // The centre on Sunward's Jupiter texture, in equirectangular map coordinates.
 export const RED_SPOT = [.355, .377, .026, .035] as const
+/** The volcano on Io, in the axes of the moon. */
+export const PELE = direction(104.7, -18.7)
 const axis = new Vector3(), local = new Vector3(), inverse = new Quaternion()
 const { smoothstep } = MathUtils
 

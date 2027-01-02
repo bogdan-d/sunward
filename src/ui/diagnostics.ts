@@ -152,7 +152,7 @@ export function showReport(recorder: Recorder, fresh?: Recording, tour?: () => v
   function render() {
     sheet.replaceChildren(
       h('header', {}, h('h2', {}, 'VR diagnostics'), button('Close', () => sheet.hidePopover())),
-      ...(tour ? [h('p', {}, 'The headset tour visits the heaviest scenes, measures each and asks how it looked. It takes about ten minutes.'),
+      ...(tour ? [h('p', {}, 'The headset tour visits the heaviest scenes, measures each and asks how it looked. It takes about twelve minutes.'),
         h('div', { class: 'vr-tour' }, button('Start the headset tour', () => { sheet.hidePopover(); tour() }))] : []),
       h('label', {}, box, 'Record next headset session'),
       h('p', {}, 'Start or pause in VR under View or Seat. Leave VR to review your flight. ' +

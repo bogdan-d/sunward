@@ -526,6 +526,31 @@ Somebody has left stones on a few invented worlds, and each carries a chart. Thi
 
 Your flight at home waits, as with every other star. The way back leads through the same ring. Everything about the builders is invented.
 
+### Danger dives
+
+At Asteria’s helm, open **Ops → Missions → Danger dives** and choose a place. You need **Arcade flight**, with simulation and fuel limits off. You have a hundred seconds to bring up as much as you can.
+
+- **Ice fountains** leads between the jets at the south pole of Enceladus.
+- **Under the umbrella** passes the volcano Pele on Io, whose ash rises 300 km and rains down all around.
+- **The long way down** goes through the clouds of Venus to its glowing hot ground.
+- **Where no ground is** ends just above the cloud tops of Jupiter.
+- **Touch the Sun** dips into the corona, below the loops of plasma.
+
+Fly through the drops of light. Blue ones float high and are worth little, gold ones more, and pink ones near the bottom up to ten times as much. Each find within five seconds of the last counts for more, up to five times.
+
+The hull wears down, and much faster further down. Climb above the safe line, and what you carry is kept while the hull recovers. Then go down again. If the hull gives way or the time runs out, you lose what is still aboard. Press `R` or choose **Dive again** for another try. **Level** changes the wear and the worth, and each level keeps its own best score in this browser.
+
+### Gravity golf
+
+At the helm, open **Ops → Missions → Gravity golf**. A table with worlds on it lights up in front of you, and the net shows how hard each of them pulls. Bring the probe into the green ring in as few shots as you can. There are nine holes, from a single Moon to two suns and a black hole. On some of them the worlds move, so the right moment counts as well.
+
+- **Shoot.** Drag back from the probe and let go, like a slingshot. The further you pull, the harder the shot. In a headset, hold the trigger and pull, or pinch.
+- **Aim finely.** Use the arrow keys, with `Shift` for smaller steps, and shoot with `Space`. In a headset, use the right stick and then a short press of the trigger.
+- **Turn the table.** Right-drag on a screen, or hold the grip in a headset.
+- **Levels.** The dots show the start of the path: 2.6 seconds of it for **Cadet**, 1.1 for **Pilot** and next to nothing for **Ace**.
+
+The thin grey line is your shot before, which helps to correct the next one. Your best score for each hole and level stays in this browser. The flight waits while you play.
+
 ### Races
 
 At Asteria’s helm, open **Ops → Missions → Races** and choose a track. You need **Arcade flight**, with simulation and fuel limits off.
@@ -1022,7 +1047,7 @@ During an experiment, open **Replay** to jump to events, step through samples, b
 
 The menu shows the frame rate, resolution and time spent preparing each frame. On a Quest 3, most views in VR ran at 72 frames a second in full resolution. Mixed reality still needs timing on the headset. [docs/vr.md](docs/vr.md) has the details.
 
-To find out how well your headset copes, take the **headset tour**. Open **View → VR diagnostics → Start the headset tour** in the headset's browser, or **View → Headset tour** once you are in VR. It visits 23 scenes, from a plain look at Earth to a planet breaking up, in about ten minutes. Look around slowly while it measures, then answer one question about each. Your controls rest in the meantime, so no button can take you out of a scene. A or X opens a menu to skip a scene or end early with the results so far, and the scene is measured afresh when you close it. Each question also offers to show the scene again. Your date and scale are put back at the end. Leave VR at the end for the report. **Smooth** means the headset kept its frame rate, **Smooth, but blurrier** that it had to draw fewer pixels for that, and **Too slow** that it fell behind anyway. Use **Share** or **Copy summary** to pass it on. Finish a flight or experiment first, because the tour starts from the solar system.
+To find out how well your headset copes, take the **headset tour**. Open **View → VR diagnostics → Start the headset tour** in the headset's browser, or **View → Headset tour** once you are in VR. It visits 27 scenes, from a plain look at Earth to a planet breaking up, in about twelve minutes. Look around slowly while it measures, then answer one question about each. Your controls rest in the meantime, so no button can take you out of a scene. A or X opens a menu to skip a scene or end early with the results so far, and the scene is measured afresh when you close it. Each question also offers to show the scene again. Your date and scale are put back at the end. Leave VR at the end for the report. **Smooth** means the headset kept its frame rate, **Smooth, but blurrier** that it had to draw fewer pixels for that, and **Too slow** that it fell behind anyway. Use **Share** or **Copy summary** to pass it on. Finish a flight or experiment first, because the tour starts from the solar system.
 
 To record a flight, open **View → VR diagnostics** (or **Helm → VR diagnostics** on the ship) and check **Record next headset session**. In the headset, use **View → Record performance**, **Seat** on the bridge or the walking menu. The menu shows **● REC** while recording. You can pause and resume. Leave VR or mixed reality to see the report. Drag along the graph to find a slowdown, then **Copy summary** or **Export JSON**. Reopen or delete the latest report in **VR diagnostics**.
 

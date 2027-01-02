@@ -99,7 +99,8 @@ Build these as their locations and equipment become playable.
 - [x] **16D — [Saturn and Titan](../README.md#saturn-and-titan).** Navigate dense moving ring ice. Cross Titan’s methane lakes in the rain and explore beneath the surface.
   - [x] **16D.1** Fly between boulders, avoid impacts and step outside on a tether.
   - [x] **16D.2** Explore the shore and river in an amphibious sub, dive beneath the lake and log samples at different depths.
-- [ ] **16E — Venus, Jupiter and the Sun.** Send a probe or attempt a time-limited descent under extreme pressure on Venus. Dive into lightning and storms on Jupiter. Fly close to solar prominences and coronal loops. Budget clouds and plasma separately for desktop and VR.
+- [x] **16E — Venus, Jupiter and the Sun.** Attempt time-limited [danger dives](../README.md#danger-dives) to the ground of Venus, the cloud tops of Jupiter and the loops of the Sun, and past the jets of Enceladus and the volcano Pele on Io.
+- [ ] **16E, continued.** Sink below the cloud tops of Jupiter, into lightning. Send a probe to the ground of Venus and watch it last for an hour.
 
 ## Phase 17 — Beyond the Solar System
 

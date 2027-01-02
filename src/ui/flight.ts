@@ -11,6 +11,7 @@ import { canFlyPass, PASSES } from '../sim/weather.ts'
 import { burnEditor, burnStatus } from './burn.ts'
 import { landingPicker } from './sites.ts'
 import { starPicker } from './star-map.ts'
+import { golfTable } from './golf.ts'
 import { type FlightSaves, saveMenu } from './flight-saves.ts'
 import { operationsMenu } from './operations.ts'
 import { suitControls } from './suit.ts'
@@ -136,7 +137,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
   const progress = h('output')
   const gear = action('Landing gear', 'Extend or retract the landing gear · L', () => app.ship?.toggleGear())
   const hover = action('Hover', 'Use thrusters to match the surface below 30 km', () => app.ship?.hover())
-  const picker = landingPicker(app), atlas = starPicker(app)
+  const picker = landingPicker(app), atlas = starPicker(app), golf = golfTable(app)
   const editor = burnEditor(app)
   const plan = action('Plan burn', 'Preview and schedule a change of orbit', () => {
     const ship = app.ship
@@ -271,7 +272,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
   const cabin = h('div', { class: 'suit-bar aboard-bar', hidden: true },
     h('div', {}, room, cabinPause, takeSeat), readout, stops, hint, fieldPanel)
   const element = h('section', { class: 'flight', hidden: true, tabIndex: -1, attr: { 'aria-label': 'Flight deck' } },
-    bar, helm, orders, systems, lab, files.element, ops.element, handbook.help, handbook.intro, handbook.strip, status, surface, cabin, suit.bar, suit.drive, suit.map, guidance, picker.element, atlas.element, editor.element)
+    bar, helm, orders, systems, lab, files.element, ops.element, handbook.help, handbook.intro, handbook.strip, status, surface, cabin, suit.bar, suit.drive, suit.map, guidance, picker.element, atlas.element, golf.element, editor.element)
   let touch: HTMLButtonElement[] | undefined
   let fire: HTMLButtonElement | undefined
   let jets: HTMLDivElement | undefined
@@ -348,6 +349,7 @@ export function flight(app: App, vr: HTMLButtonElement, diagnostics: () => void,
     if (!ship) return
     picker.tick()
     atlas.tick()
+    golf.tick()
     editor.tick()
     files.tick()
     ops.tick()

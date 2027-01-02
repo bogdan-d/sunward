@@ -4,7 +4,7 @@ import { type Creation, depthOf, madeOf } from '../sim/creation.ts'
 import { LOOKS, lookOf, type Air, type Look, type RingBand, type Rings } from '../data/looks.ts'
 import type { State } from '../sim/world.ts'
 import { aftermath } from '../sim/aftermath.ts'
-import { RED_SPOT } from '../sim/weather.ts'
+import { PELE, RED_SPOT } from '../sim/weather.ts'
 import type { RingState } from '../sim/rings.ts'
 import airGlsl from './glsl/air.glsl?raw'
 import bodyVert from './glsl/body.vert?raw'
@@ -23,7 +23,7 @@ import shellFrag from './glsl/shell.frag?raw'
 import shellVert from './glsl/shell.vert?raw'
 import { Ball, ROUND } from './ball.ts'
 import { trackEye } from './eye.ts'
-import { aurora, geysers } from './glow.ts'
+import { aurora, eruption, geysers } from './glow.ts'
 import { QUEST } from './headset.ts'
 import type { Lighting } from './lighting.ts'
 import { order } from './loader.ts'
@@ -204,6 +204,7 @@ export class PlanetView {
     }
     if (id === 'earth') this.group.add((this.wisps = aurora(shared)))
     if (id === 'enceladus' && !of.world || of.world?.wonder === 'plumes') this.group.add((this.wisps = geysers(shared)))
+    if (id === 'io' && !of.world) this.group.add((this.wisps = eruption(shared, PELE)))
     this.reach = Math.max(look.shape ? 2 : 1.1, profile ? 1 + profile.top : 0, look.rings ? look.rings.span[1] / this.girth : 0, id === 'enceladus' || of.world?.wonder === 'plumes' ? 2.3 : 0)
     this.group.traverse((o) => (o.frustumCulled = false))
     trackEye(this.group, this.eye)

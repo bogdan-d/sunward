@@ -61,11 +61,17 @@ export function sign(app: App) {
       const sticks = [...renderer.xr.getSession()!.inputSources].some((s) => !s.hand)
       const { moment, aiming } = app, note = noteFor(app.focus, app.world)
       const event = eventGuide(app)
-      const site = app.ship?.planner, atlas = app.ship?.atlas
+      const site = app.ship?.planner, atlas = app.ship?.atlas, golf = app.ship?.golf
       const visitor = app.ship?.interior
-      const name = atlas ? 'Star map' : site ? 'Surface survey' : visitor ? visitor.eva ? 'Spacewalk' : 'Aboard Asteria' : app.ship?.walker ? 'Surface controls' : app.ship ? 'Flight controls' : app.encounter?.local.helm ? 'Asteria · Survey' : app.roaming ? 'Free roam' : aiming ? app.draft!.name : event?.title ?? moment?.title ?? (app.wide ? 'The solar system' : current.name)
+      const name = golf ? 'Gravity golf' : atlas ? 'Star map' : site ? 'Surface survey' : visitor ? visitor.eva ? 'Spacewalk' : 'Aboard Asteria' : app.ship?.walker ? 'Surface controls' : app.ship ? 'Flight controls' : app.encounter?.local.helm ? 'Asteria · Survey' : app.roaming ? 'Free roam' : aiming ? app.draft!.name : event?.title ?? moment?.title ?? (app.wide ? 'The solar system' : current.name)
       let text: string[] = []
-      if (atlas) text = [
+      if (golf) text = [
+        sticks ? 'Hold the trigger, pull back like a slingshot and let go. The further you pull, the harder the shot.' : 'Pinch, pull back like a slingshot and let go. The further you pull, the harder the shot.',
+        ...(sticks ? ['The right stick aims finely, and a short press of the trigger then shoots. Hold the grip to turn the table.'] : []),
+        'Every world pulls on the probe. The blue dots show the start of its path. Bring it into the green ring.',
+        'Flight is on hold until you close the game.',
+      ]
+      else if (atlas) text = [
         sticks ? 'Every point is a real star. Point at one and pull the trigger. Pull it again to bring the star to the middle.' : 'Every point is a real star. Pinch one, and pinch it again to bring it to the middle.',
         sticks ? 'The right stick or the grip turns the map, and the left stick zooms.' : 'Pinch and drag to turn the map. Zoom from the panel on the left.',
         'The disc lies in the plane of the Milky Way. Each ring is a round number of light years from the middle.',

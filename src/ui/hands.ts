@@ -333,6 +333,7 @@ export function hands(app: App, menu: Panel) {
         return
       }
       if (e.inputSource.hand) releaseRail(e.inputSource, true)
+      deck.release(e.inputSource)
       if (e.inputSource.hand) deck.pinch(e.inputSource)
       if (throwing.source === e.inputSource) {
         pulse(e.inputSource, 0.6, 32)
@@ -714,6 +715,11 @@ export function hands(app: App, menu: Panel) {
         ship.turn.setScalar(0)
         ship.brake = brake
         ship.boost = boost
+        deck.apply(ship)
+        return
+      }
+      if (ship.golf) {
+        if (yaw || pitch) ship.golf.nudge(-yaw * dt * 0.5, pitch * dt * 0.4)
         deck.apply(ship)
         return
       }

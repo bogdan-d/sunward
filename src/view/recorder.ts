@@ -50,6 +50,7 @@ function scene(app: App) {
   }
   if (ship.planner) return 'Landing globe'
   if (ship.atlas) return 'Star map'
+  if (ship.golf) return 'Gravity golf'
   if (ship.interior) return ship.interior.eva ? 'Spacewalk' : 'Walking aboard'
   if (ship.walker?.map) return 'Surface map'
   if (ship.driving) return ship.driving.chase ? 'Rover chase' : 'Rover'

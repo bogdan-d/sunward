@@ -9,7 +9,8 @@ import { canFlyPass, type Pass } from '../sim/weather.ts'
 import { crossTo, starBlock, type System, systemHere } from '../sim/neighbours.ts'
 import { saveBlock, saveFlight } from '../sim/flight-save.ts'
 import { Race, raceBlock, type Track } from '../sim/race.ts'
-import { bestRun, keepRun, settings } from './race-records.ts'
+import { Dive, diveBlock, type DiveSite } from '../sim/dive.ts'
+import { bestDive, bestRun, keepDive, keepRun, settings } from './race-records.ts'
 import { distance, duration } from './dom.ts'
 
 const number = new Intl.NumberFormat('en', { maximumSignificantDigits: 3 })
@@ -101,6 +102,14 @@ export async function startRace(app: App, track: Track) {
   } finally {
     if (ship.preparing === request) ship.preparing = undefined
   }
+}
+
+export function startDive(app: App, site: DiveSite) {
+  const { ship } = app, { level } = settings
+  if (!ship || ship.preparing || diveBlock(ship, site)) return
+  const dive = new Dive(site, level, bestDive(site, level))
+  dive.onFinish = (score) => keepDive(site, level, score)
+  ship.enter(dive)
 }
 
 export function weatherLabel(ship: Ship) {
