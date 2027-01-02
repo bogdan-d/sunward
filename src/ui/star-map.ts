@@ -20,7 +20,9 @@ export async function openStars(app: App) {
   try {
     const stars = await loadStars()
     if (app.ship !== ship) return
-    const here = systemHere(ship.world), map = new StarMap(stars, here ? stars.index(here.id) ?? SUN : SUN), to = (set: Set<number>) => (id: string) => { const i = stars.index(id); if (i !== undefined) set.add(i) }
+    const here = systemHere(ship.world)
+    if (here && stars.index(here.id) === undefined) return app.notice('None of these stars is on the map.')
+    const map = new StarMap(stars, here ? stars.index(here.id) ?? SUN : SUN), to = (set: Set<number>) => (id: string) => { const i = stars.index(id); if (i !== undefined) set.add(i) }
     for (const id of discoveries.stars.keys()) to(map.visited)(id)
     discoveries.leads.forEach(to(map.leads))
     ship.openAtlas(map)

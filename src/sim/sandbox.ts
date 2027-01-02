@@ -958,6 +958,13 @@ export class Sandbox {
   get origin() { return this.centre.p }
   get originVelocity() { return this.centre.v }
   get centreId(): BodyId { return this.centre.id }
+  /** Give a body another face, and leave it on its way. */
+  become(id: BodyId, changes: Partial<Body>) {
+    const i = this.masses.findIndex((m) => m.id === id)
+    if (i >= 0) this.masses[i] = { ...this.masses[i]!, ...changes }
+    this.layout = undefined
+    this.revision++
+  }
   /** The star system it is about, if that is not ours. Also once its star is gone. */
   get system() { return this.centre?.system ?? this.masses.find((m) => m.system)?.system }
   get centreGm() { return this.centre.gm }

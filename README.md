@@ -516,6 +516,16 @@ At another star, the ship scans each world that you face from within six radii. 
 
 The log stays in this browser and is the same for all your flights.
 
+### The Other Side
+
+Somebody has left stones on a few invented worlds, and each carries a chart. This story begins with [Discoveries](#discoveries): follow the pink leads that come with an echo, land at **Echo** and walk up to the stone. Three charts show where to go next.
+
+- **The gate.** Jump to the star that the charts agree on and open **Ops → Missions → The Other Side**. **Jump to the gate** puts you in front of it. Fly through the ring.
+- **What you find.** Look around before you fly on, as the view from there is worth the trip. Radar finds ruins on three worlds. Choose **Ruins** as your landing site, walk in and look for the stone in the middle. Walls stop you, but doors and streets are open.
+- **The decision.** After the last shelter, return to the helm and choose what happens to what is left. There are three endings. **Begin again** lets you see the others.
+
+Your flight at home waits, as with every other star. The way back leads through the same ring. Everything about the builders is invented.
+
 ### Races
 
 At Asteria’s helm, open **Ops → Missions → Races** and choose a track. You need **Arcade flight**, with simulation and fuel limits off.

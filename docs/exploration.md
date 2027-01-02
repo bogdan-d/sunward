@@ -171,6 +171,13 @@ A fictional timeline in [climb.ts](../src/sim/climb.ts). Every figure follows fr
 - **Heat.** With **Simulation** on, the ship arrives further out, where its hull can take the heat of the star. It also stays away from hot planets.
 - **Travel.** The jump is fiction. The times at 1 g follow the relativistic rocket, speeding up for one half of the way and slowing down for the other.
 
+### The other side of the gate
+
+- **The gate star.** Gliese 440 is a real white dwarf, 15 light years from the Sun, and no planets of it are known. The gate there is invented.
+- **Where the gate leads.** The [system of Elder](../src/sim/beyond.ts) is invented and lies far above the disc of our galaxy. Its star has swollen into a giant and shrunk again, as the Sun will in billions of years. Such a star burns steadily for about a hundred million years, which gives a colder world a second spring.
+- **The Milky Way from outside.** The [view](../src/view/sky.ts) has a bar, four arms and dust lanes in places and proportions that fit what surveys have measured from inside. The small patterns are made up.
+- **Ruins.** The [plans](../src/sim/ruins.ts) of city, domes and shelter are the same on every visit. The pilot and the rover cannot walk or drive through their walls.
+
 ### Races
 
 The tracks in [race.ts](../src/sim/race.ts) lie on the measured terrain that the ship also lands on. Its points are 3.8 km apart on the Moon and 7.4 km on Mars, with invented detail in between, so real cliffs look like slopes. A search picked gates with as much climbing and diving as a pilot can follow. The ice of the third track is the same patch as in the [ring passage](../README.md#saturn-and-titan). Speeds are made up.

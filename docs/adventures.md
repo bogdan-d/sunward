@@ -77,7 +77,7 @@ Build these as their locations and equipment become playable.
 - [x] **14E — [The Last Light](../README.md#the-last-light).** Board a station falling toward Jupiter. Restore power in time to correct its orbit or use the remaining time to evacuate. Build on 13D.
 - [x] **14F — [The Visitor](../README.md#the-visitor).** Track an interstellar object on an unusual trajectory, match its rotation, anchor to its surface and retrieve a sample for analysis aboard Asteria.
 - [x] **14G — [The Dark Side](../README.md#the-dark-side).** Search a permanently shadowed lunar crater by headlight. Place instruments around an artificial structure and use their readings to investigate it. Pair with 16B.
-- [ ] **14H — The Other Side.** Discover a second wormhole, enter an unfamiliar system and piece together the history of an ancient civilization from its ruins. Pair with Phase 17 and keep the [Earth–Saturn route](../README.md#wormhole-travel) available.
+- [x] **14H — [The Other Side](../README.md#the-other-side).** Read the charts on three stones, find the gate that they point to, and piece together the history of an ancient civilization from its ruins outside the Milky Way. Decide what happens to what it left behind.
 
 ## Phase 15 — A living, persistent solar system
 
@@ -103,7 +103,7 @@ Build these as their locations and equipment become playable.
 
 ## Phase 17 — Beyond the Solar System
 
-- [x] **17A — Navigation.** Pick a destination from 21,296 real stars on a [three-dimensional map](../README.md#the-star-map), jump there and see the sky change. Discoverable wormholes follow with 14H.
+- [x] **17A — Navigation.** Pick a destination from 21,296 real stars on a [three-dimensional map](../README.md#the-star-map), jump there and see the sky change. A second gate belongs to [The Other Side](../README.md#the-other-side).
 - [ ] **17B — Travel and destinations.** Model relativistic travel and show elapsed time aboard ship and at home. Make binary and multiple stars, pulsars, neutron stars and black holes destinations the pilot can approach.
 - [x] **17C — New worlds.** Give stars without known planets [invented ones](../README.md#the-star-map) that suit them, with their own geology, oceans, rings, skies and plants. Land on them and walk there. Rogue planets between the stars are still missing.
 - [x] **17D — Return visits.** Keep a [log of visited stars and scanned worlds](../README.md#discoveries), name them, follow leads to rare finds and come back later. Bases are part of 15D.

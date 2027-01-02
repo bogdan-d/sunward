@@ -27,7 +27,7 @@ const places: Partial<Record<BodyId, readonly Landmark[]>> = {
 
 export function landmarks(id: BodyId) { return places[id] ?? [] }
 /** Places that the instruments found, on top of those on every map. */
-export const echoes = { of: (_: Body, _landing?: boolean): typeof places[BodyId] | undefined => undefined, taken: (_: Body, _at: Vector3) => false as boolean }
+export const echoes = { of: (_: Body, _landing?: boolean): typeof places[BodyId] | undefined => undefined, taken: (_: Body, _at: Vector3) => false as boolean, calls: (_: Body) => false as boolean }
 
 export function coordinates(latitude: number, longitude: number) {
   const lat = latitude * DEG2RAD, lon = longitude * DEG2RAD
@@ -94,6 +94,8 @@ export class SurfaceLog {
 
   constructor(body: Body) {
     this.marks = [...landmarks(body.id), ...echoes.of(body) ?? []].map(([name, lat, lon]) => ({ name, local: coordinates(lat, lon), kind: 'landmark' }))
+    // The compass leads to what the pilot came for.
+    if (echoes.calls(body)) this.target = this.marks.at(-1)
   }
 
   get editable() { return this.target?.kind === 'beacon' || this.target?.kind === 'waypoint' }

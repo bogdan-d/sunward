@@ -19,6 +19,7 @@ import { UNITS_PER_AU } from './scale.ts'
 import { stones } from './stones.ts'
 import { plants } from './plants.ts'
 import { monument } from './monument.ts'
+import { ruins } from './ruins.ts'
 import { fieldSites } from '../sim/expeditions.ts'
 import { Expeditions } from './expeditions.ts'
 import { ScoutView } from './scout.ts'
@@ -103,6 +104,7 @@ export class Landscape {
   private readonly stones = stones(this.grid.material.uniforms)
   private readonly plants = plants(this.grid.material.uniforms)
   private stone?: ReturnType<typeof monument>
+  private ruins?: ReturnType<typeof ruins>
   private readonly expeditions = new Expeditions(this.grid.material.uniforms)
   private readonly beacons = beacons(this.grid.material.uniforms)
   private scouts?: ScoutView
@@ -185,7 +187,7 @@ export class Landscape {
   }
 
   /** Is this the world whose ground was asked for? Another star's planets may go by the same id. */
-  private has({ id, world }: Body) { return this.request?.of.id === id && this.request.of.world?.seed === world?.seed }
+  private has({ id, world }: Body) { return this.request?.of.id === id && this.request.of.world?.seed === world?.seed && this.request.of.world?.kind === world?.kind }
 
   /** Resume on the original terrain. Never substitute procedural relief beneath a parked ship. */
   async restoreMap(of: Body, controller = new AbortController()) {
@@ -311,7 +313,9 @@ export class Landscape {
     }
     this.drill?.update(ship.samples, ground, this.anchor)
     this.beacons.update(ground, ship.surfaceLog, this.anchor)
-    if (!this.stone && body.world?.wonder === 'marker') this.root.add((this.stone = monument(u)).root)
+    if (!this.stone && (body.world?.wonder === 'marker' || body.world?.wonder === 'ruins')) this.root.add((this.stone = monument(u)).root)
+    if (!this.ruins && body.world?.wonder === 'ruins') this.root.add((this.ruins = ruins(u)).root)
+    this.ruins?.update(ground, this.anchor, eye)
     this.stone?.update(ship, ground, this.anchor, eye, dt, this.renderer.xr.isPresenting)
     this.expeditions.update(ground, this.anchor, fieldSites(body.id), ship.finds)
     const station = ship.scouting.at(ship.world, host)

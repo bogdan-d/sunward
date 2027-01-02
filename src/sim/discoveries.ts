@@ -1,7 +1,9 @@
 import { Vector3 } from 'three'
 import type { Body } from '../data/bodies.ts'
 import { chance, type Creation, isMade, KIND_NAMES, madeOf, type Wonder, type WorldKind, WONDERS } from './creation.ts'
+import { BEYOND, CHARTS, chartsSay, type Ending, ENDINGS, SITES } from './beyond.ts'
 import { faceIt, placeOf, type System, systemHere } from './neighbours.ts'
+import { axes, keepOut } from './ruins.ts'
 import type { Ship } from './ship.ts'
 import type { StarCatalogue } from './star-map.ts'
 import { arc, coordinates, echoes } from './surface-nav.ts'
@@ -9,12 +11,15 @@ import type { State, World } from './world.ts'
 
 /** What is known about one world of another star. */
 export interface WorldNote { kind: WorldKind; seed: number; name?: string; wonder?: Wonder; landed?: true; read?: true }
-interface Log { version: 1; stars: Record<string, Record<number, WorldNote>>; leads: string[] }
+/** The story of the stones: whether the gate was found, which sites were read and what the pilot decided. */
+export interface Story { gate?: boolean; sites: number[]; end?: Ending }
+interface Log { version: 1; stars: Record<string, Record<number, WorldNote>>; leads: string[]; story?: Story }
 
 /** The pilot's own record of the stars, kept beside all flights. */
 export class Discoveries {
   readonly stars = new Map<string, Map<number, WorldNote>>()
   readonly leads: string[] = []
+  readonly story: Story = { sites: [] }
   /** the map, once it is loaded, to find leads on */
   catalogue?: StarCatalogue
   /** Asks for the map, as soon as a ship is among the stars. */
@@ -24,6 +29,7 @@ export class Discoveries {
   onChange: () => void = () => {}
 
   private changed() { this.revision++; this.onChange() }
+  touch() { this.changed() }
   note(system: string, index: number) { return this.stars.get(system)?.get(index) }
   /** How many worlds of a system are known, to telescopes or to the pilot. */
   known({ id, planets }: System) { return planets.filter(({ found }, i) => found || this.note(id, i)).length }
@@ -64,9 +70,16 @@ export class Discoveries {
 
   /** Does an echo from the ground of this world show on the instruments? */
   hears({ seed, wonder }: Creation) {
-    if (wonder !== 'marker') return false
+    if (wonder !== 'marker' && wonder !== 'ruins') return false
     for (const worlds of this.stars.values()) for (const note of worlds.values()) if (note.seed === seed) return true
     return false
+  }
+
+  /** Is there something on the ground that the scan has found and the pilot has not read yet? */
+  calls(world: Creation) {
+    if (!this.hears(world)) return false
+    if (world.wonder === 'ruins') return !this.story.sites.includes(BEYOND.planets.findIndex((p) => p.world!.seed === world.seed))
+    return ![...this.stars.values()].some((worlds) => [...worlds.values()].some(({ seed, read }) => read && seed === world.seed))
   }
 
   get totals() {
@@ -100,15 +113,29 @@ export class Discoveries {
         if (!stars.system(i).planets.some(({ world }) => world?.wonder && (!want || world.wonder === want))) continue
         this.leads.push(id)
         // Old leads make room for new ones.
-        if (this.leads.length > 12) this.leads.shift()
+        if (this.leads.length > 12 && this.story.end !== 'chart') this.leads.shift()
         this.changed()
         return id
       }
     }
   }
 
+  /** Put a star at the end of the leads, if it is not there yet. */
+  point(id: string) {
+    if (this.leads.includes(id) || this.stars.has(id)) return
+    this.leads.push(id)
+    this.changed()
+  }
+
+  /** Every star with something rare within sixty light years of the Sun. */
+  revealAll() {
+    const stars = this.catalogue
+    for (let i = 0; stars && i < stars.count && stars.away(i) < 60; i++) if (!stars.hosts[i] && !this.stars.has(stars.id(i)) && !this.leads.includes(stars.id(i)) && stars.system(i).planets.some(({ world }) => world?.wonder)) this.leads.push(stars.id(i))
+    this.changed()
+  }
+
   save(): Log {
-    return { version: 1, stars: Object.fromEntries([...this.stars].map(([id, worlds]) => [id, Object.fromEntries(worlds)])), leads: this.leads.slice() }
+    return { version: 1, story: { ...this.story }, stars: Object.fromEntries([...this.stars].map(([id, worlds]) => [id, Object.fromEntries(worlds)])), leads: this.leads.slice() }
   }
 
   /** Take over what was kept, as far as it makes sense. What only this log knows stays. */
@@ -124,7 +151,15 @@ export class Discoveries {
       }
       this.stars.set(id, worlds)
     }
-    if (Array.isArray(log.leads)) this.leads.splice(0, Infinity, ...log.leads.filter((id) => typeof id === 'string' && id.length < 24 && !this.stars.has(id)).slice(0, 12))
+    if (Array.isArray(log.leads)) this.leads.splice(0, Infinity, ...log.leads.filter((id) => typeof id === 'string' && id.length < 24 && !this.stars.has(id)).slice(0, 600))
+    const { story } = log
+    if (story && typeof story === 'object') {
+      this.story.gate = story.gate === true
+      this.story.sites = Array.isArray(story.sites) ? story.sites.filter((n) => n in SITES) : []
+      this.story.end = story.end && story.end in ENDINGS ? story.end : undefined
+    }
+    // A log from before there was a story may have all the charts already.
+    if (this.totals.read >= CHARTS) this.story.gate = true
     this.revision++
   }
 }
@@ -156,17 +191,24 @@ export function rename(world: World, body: Body, name: string) {
 // The instruments keep the echo of a marker for the map on foot. The landing survey keeps the ship clear of it.
 echoes.of = ({ world, radius }, landing) => {
   if (!world || !discoveries.hears(world)) return
-  const { x, y, z } = landing ? markerSpot(world).clone().addScaledVector(new Vector3(0, 1, 0), 0.09 / radius).normalize() : markerSpot(world)
-  return [['Echo', Math.asin(y) * 180 / Math.PI, Math.atan2(-z, x) * 180 / Math.PI]]
+  const p = markerSpot(world).clone(), ruins = world.wonder === 'ruins'
+  if (landing) {
+    axes(p, EAST, NORTH)
+    p.addScaledVector(EAST, -(ruins ? 0.27 : 0.085) / radius).addScaledVector(NORTH, (ruins ? 0.13 : 0.03) / radius).normalize()
+  }
+  return [[ruins ? 'Ruins' : 'Echo', Math.asin(p.y) * 180 / Math.PI, Math.atan2(-p.z, p.x) * 180 / Math.PI]]
 }
-echoes.taken = ({ world, radius }, at) => !!world && discoveries.hears(world) && arc(markerSpot(world), at, radius) < 0.05
+echoes.taken = ({ world, radius }, at) => !!world && discoveries.hears(world) && arc(markerSpot(world), at, radius) < (world.wonder === 'ruins' ? 0.255 : 0.05)
+echoes.calls = ({ world }) => !!world && discoveries.calls(world)
+const EAST = new Vector3(), NORTH = new Vector3()
 
 const spots = new WeakMap<Creation, Vector3>()
-/** Where the marker stands: on dry and fairly level ground, not too far from the equator. */
+/** Where the marker stands, or the ruins: on dry and fairly level ground, not too far from the equator. */
 export function markerSpot(world: Creation): Vector3 {
   let spot = spots.get(world)
   if (!spot) {
-    const random = chance(world.seed ^ 0x6a09e667), made = madeOf(world), p = new Vector3(), q = new Vector3()
+    // The domes stand where the desert was, also when it is green again.
+    const random = chance(world.seed ^ 0x6a09e667), made = madeOf(world.wonder === 'ruins' && world.kind === 'living' ? { ...world, kind: 'desert' } : world), p = new Vector3(), q = new Vector3()
     let least = Infinity
     // Where it is day when a ship arrives
     const noon = world.noon === undefined ? undefined : world.noon * 180 / Math.PI
@@ -193,6 +235,9 @@ function bump({ walker, driving }: Ship, to: Vector3) {
   walker!.up.copy(to)
 }
 
+/** The compass has led the pilot to the stone, and that was all it had to do. */
+function found({ surfaceLog: log }: Ship) { if (log?.target?.kind === 'landmark') log.target = undefined }
+
 /** Scans what the ship arrives at, and notices what the pilot finds. */
 export class Charting {
   status = ''
@@ -200,10 +245,11 @@ export class Charting {
   /** the world whose scan was started. One that the pilot calls off is left alone until the next jump. */
   asked?: State
   private here?: System
+  private heard?: number
   /** a lead was earned before the map was there to find it on */
   private owed = false
 
-  private say(text: string, seconds = 7) { this.status = text; this.left = seconds }
+  say(text: string, seconds = 7) { this.status = text; this.left = seconds }
 
   step(ship: Ship, dt: number) {
     if (this.left > 0 && (this.left -= dt) <= 0) this.status = ''
@@ -228,6 +274,7 @@ export class Charting {
         if (!discoveries.note(system.id, i)) this.scanned(ship, on)
         discoveries.mark(system.id, i, 'landed')
         if (walker && world.wonder === 'marker') this.read(ship, system, i, world)
+        if (walker && world.wonder === 'ruins') this.visit(ship, i, world)
       }
       return
     }
@@ -242,9 +289,24 @@ export class Charting {
     const walker = ship.walker!, { driving } = ship, spot = markerSpot(world), { radius } = ship.ground!.host.body, away = arc(walker.up, spot, radius), width = driving ? 0.009 : 0.0075
     // It is solid.
     if (away < width) bump(ship, walker.up.clone().sub(spot).setLength(width * 1.01 / radius).add(spot).normalize())
-    if (away > 0.016 || !discoveries.catalogue || !discoveries.mark(system.id, i, 'read')) return
-    const next = discoveries.lead(system.id, 'marker'), stars = discoveries.catalogue
-    walker.say(next && stars ? 'Lines light up on the stone: a chart of the stars nearby. One of them shines: ' + stars.name(stars.index(next)!) + '.' : 'Lines light up on the stone: a chart of the stars nearby.', 14)
+    if (away > 0.016 || discoveries.story.end === 'rest' || !discoveries.catalogue || !discoveries.mark(system.id, i, 'read')) return
+    found(ship)
+    const stars = discoveries.catalogue, more = chartsSay(stars), next = discoveries.totals.read < CHARTS ? discoveries.lead(system.id, 'marker') : undefined
+    walker.say(['Lines light up on the stone: a chart of the stars nearby.', next ? 'One of them shines: ' + stars.name(stars.index(next)!) + '.' : '', more].filter(Boolean).join(' '), 16)
+  }
+
+  /** The stone in the middle of the ruins tells what happened here. */
+  private visit(ship: Ship, i: number, world: Creation) {
+    const walker = ship.walker!, { driving } = ship, site = SITES[i], { story } = discoveries, { radius } = ship.ground!.host.body, spot = markerSpot(world), up = (driving ?? walker).up.clone()
+    if (keepOut(world, spot, up, radius, driving ? 1.6 : 0.5)) bump(ship, up)
+    const away = arc(walker.up, spot, radius)
+    if (away > 0.02) this.heard = undefined
+    if (!site || away > 0.011) return
+    const fresh = !story.sites.includes(i)
+    if (!fresh && this.heard === i) return
+    this.heard = i
+    if (fresh) { story.sites.push(i); discoveries.touch(); found(ship) }
+    walker.say(site.text, 20)
   }
 
   /** The survey has finished with a world. */

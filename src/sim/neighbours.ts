@@ -185,13 +185,14 @@ export function populate(system: System, ut: number): Mass[] {
     spots.push({ ...at, gm, tilt })
     const face = faceIt(system, planet), ground = planet.ground ?? groundOf(face.kind, planet.kelvin, chance(face.seed)), orbit = planet.around === undefined ? planet.a : system.planets[planet.around]!.a
     const shine = (kelvin: number, size: number) => SIGMA * kelvin ** 4 * (size * SUN / (orbit * AU)) ** 2, flux = shine(system.kelvin, system.size) + (second && orbit > second.a ? shine(second.kelvin, second.size) : 0)
-    const world = { ...face, warm: { kelvin: ground, flux }, noon: !host && locked || planet.world?.wonder === 'marker' ? noonOf(at.p, tilt) : undefined }, { template, solid } = madeOf(world)
+    const world = { ...face, warm: { kelvin: ground, flux }, noon: !host && locked || planet.world?.wonder === 'marker' || planet.world?.wonder === 'ruins' ? noonOf(at.p, tilt) : undefined }, { template, solid } = madeOf(world)
     list.push({ ...slots[i]!, name: planet.name, template, world, material: !solid ? 'Hydrogen and helium' : world.kind === 'frozen' ? 'Ice and rock' : 'Rock', system: system.id, gm, radius: planet.size * EARTH, day, tilt, temperature: ground, ...at })
   })
-  // Everything circles the common centre of mass, so the star moves too.
-  const centre = new Vector3(), drift = new Vector3(), all = list.reduce((sum, { gm }) => sum + gm!, 0)
-  for (const { gm, p, v } of list) { centre.addScaledVector(p, gm! / all); drift.addScaledVector(v, gm! / all) }
-  for (const { p, v } of list) { p.sub(centre); v.sub(drift) }
+  // Everything circles the common centre of mass, so the star moves too. Places are counted from the star, as a far companion would
+  // put that centre so far away that a place could only be kept to half a centimetre. That is too rough to land by.
+  const drift = new Vector3(), all = list.reduce((sum, { gm }) => sum + gm!, 0)
+  for (const { gm, v } of list) drift.addScaledVector(v, gm! / all)
+  for (const { v } of list) v.sub(drift)
   return list
 }
 
@@ -220,7 +221,7 @@ export const planetHere = (world: World, id: BodyId) => systemHere(world)?.plane
 export const starBlock = (ship: Ship) => jumpBlock(ship) || (ship.defense.active ? 'Finish the defense mission first.' : '')
 
 /** Cross to another star. Asteria arrives beside one of its planets on the same day. */
-export function crossTo(ship: Ship, system: System) {
+export function crossTo(ship: Ship, system: System, place?: () => void) {
   ship.cross(system.name, () => {
     const { world } = ship
     // What was planted elsewhere stays there.
@@ -231,7 +232,10 @@ export function crossTo(ship: Ship, system: System) {
     world.update(world.ut, true)
     const first = system.planets.find(({ name }) => name === system.first), state = first && world.states.find(({ body: { name }, exists }) => exists && name === first.name)
     // With Simulation on, some planets are too hot to fly beside. The ship waits further from the star then.
+    const { external } = ship
     ship.arrive(state && !(ship.systems.simulation && first.kelvin > 480) ? state : world.get('sun'))
+    ship.external = external
+    place?.()
   })
 }
 

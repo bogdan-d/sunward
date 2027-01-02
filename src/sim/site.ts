@@ -1,6 +1,6 @@
 import { MathUtils, Vector3, type Quaternion } from 'three'
 import type { Body } from '../data/bodies.ts'
-import { datum, hasSea, type Heights } from './elevation.ts'
+import { datum, hasSea, type Heights, shore } from './elevation.ts'
 import { lunarStops, occupied } from './expeditions.ts'
 import { arc, coordinates, echoes, landmarks } from './surface-nav.ts'
 import { Surface } from './surface.ts'
@@ -83,7 +83,7 @@ export class Site {
 
   /** Next to what the scan found, any level spot will do. */
   private shift() {
-    if (this.name === 'Echo' && this.hazard === 'Too steep') this.nearby()
+    if ((this.name === 'Echo' || this.name === 'Ruins') && this.hazard === 'Too steep') this.nearby()
   }
 
   /** Move only on request. Search from a pad's width out to 25 km, keeping the original pin on failure. */
@@ -95,7 +95,7 @@ export class Site {
     for (let i = 0; i < 320; i++) {
       const a = i * 2.4, radius = 0.012 * Math.pow(25 / 0.012, i / 319) / r
       p.copy(local).addScaledVector(u, Math.cos(a) * radius).addScaledVector(v, Math.sin(a) * radius).normalize()
-      if (hasSea(this.host.body) && (ground.heights?.at(p) ?? 0) < 0.02) continue
+      if (shore(this.host.body, ground.heights?.at(p) ?? 0)) continue
       if (!this.occupied(p) && ground.slopeAt(p) < 7) {
         const from = this.name || 'previous pin'
         this.pick(p)

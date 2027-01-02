@@ -67,19 +67,21 @@ export function monument(uniforms: Record<string, IUniform>) {
     root,
     update(ship: Ship, ground: Surface, anchor: Vector3, eye: Vector3, dt: number, headset: boolean) {
       const { body } = ground.host, { world } = body
-      root.visible = !!world && world.wonder === 'marker' && discoveries.hears(world)
+      const small = world?.wonder === 'ruins'
+      root.visible = !!world && (small || world.wonder === 'marker') && discoveries.hears(world)
       if (!root.visible) return
       const spot = markerSpot(world!), at = spot.clone().multiplyScalar(ground.radius(spot)), away = at.distanceTo(eye)
       root.visible = away < 40
       if (!root.visible) return
       root.position.copy(at).sub(anchor)
-      root.scale.setScalar(0.001)
+      // Among the ruins stands a small one.
+      root.scale.setScalar(small ? 0.00008 : 0.001)
       // It faces east and west, wherever it stands.
       root.quaternion.setFromUnitVectors(UP, spot).multiply(turn.setFromAxisAngle(UP, 0.5))
       root.updateMatrix()
-      const read = noteHere(ship.world, body)?.read
+      const read = small ? away < 0.011 : noteHere(ship.world, body)?.read && discoveries.story.end !== 'rest'
       wake.value += ((read ? 1 : Math.max(0, 1 - away / 0.12) * 0.25) - wake.value) * (1 - Math.exp(-dt * 0.9))
-      shine.value = read ? 0 : Math.min(1, away / 0.3)
+      shine.value = read || small || discoveries.story.end === 'rest' ? 0 : Math.min(1, away / 0.3)
       beam.visible = shine.value > 0.01
       blend(beam.material, headset)
     },

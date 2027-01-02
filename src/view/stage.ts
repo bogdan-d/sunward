@@ -21,6 +21,7 @@ import { drawWaypoint, waypoint } from './flyby.ts'
 import { Headset } from './headset.ts'
 import type { EncounterView } from './encounters/index.ts'
 import type { ForgeView } from './nightforge.ts'
+import { GateView } from './gate.ts'
 import type { DefenseView } from './defense.ts'
 import type { RaceView } from './race.ts'
 import type { SwarmView } from './swarm.ts'
@@ -125,6 +126,7 @@ export class Stage {
   private readonly time = { value: 0 }
   private readonly solarTime = { value: 0 }
   private readonly pixelScale = { value: 1 }
+  private gate?: GateView
   /** how deep the sky is, once somebody has left the Sun */
   private stars3d?: StarCatalogue | 'asked'
   private readonly viewport = new Vector2(1, 1)
@@ -244,7 +246,7 @@ export class Stage {
   private syncGuest(id: BodyId, object?: Body) {
     const old = this.guests.get(id)
     if (old === object) return
-    if (old && object && templateOf(old) === templateOf(object) && old.world?.seed === object.world?.seed) {
+    if (old && object && templateOf(old) === templateOf(object) && old.world?.seed === object.world?.seed && old.world?.kind === object.world?.kind) {
       this.guests.set(id, object)
       return
     }
@@ -792,6 +794,7 @@ export class Stage {
     }
     this.collision.update(this, world, this.scene)
     this.updateForge(dt)
+    this.updateGate(dt)
     this.updateThreat(dt)
     this.updateRace(dt)
     this.updateSwarm(dt)
@@ -1024,6 +1027,20 @@ export class Stage {
         this.scene.add(view.group)
       })
     }).catch(() => { this.fitting = false })
+  }
+
+  /** The gate of those who set up the stones, where the ship is near one. */
+  private updateGate(dt: number) {
+    const { ship } = this.rig
+    if (!ship?.beyond.gate) {
+      if (this.gate) this.gate.root.visible = false
+      return
+    }
+    if (!this.gate) {
+      this.gate = new GateView(this.sky.map)
+      this.scene.add(this.gate.root)
+    }
+    this.gate.update(ship, this.rig.target, ship.paused ? 0 : dt)
   }
 
   /** The asteroid of a defense mission. */

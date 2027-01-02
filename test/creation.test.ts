@@ -139,22 +139,54 @@ test('worlds stay as warm as they were made, and one can stay landed on lava', (
   }
 })
 
+/** Hold the ship over a place on the ground of a world at another star. */
+function over(star: string, name: string, height: number, wanted: (h: number, i: number) => boolean) {
+  const { world, ship } = visit(system(star)), state = world.states.find(({ body }) => body.name === name)!, heights = new Heights(survey(state.body.world!, state.body.radius))
+  ship.arcade.enabled = false
+  ship.target = state
+  ship.jump()
+  while (ship.jumpTime) ship.step(1 / 72)
+  let up = at(.3, .7)
+  for (let i = 0; !wanted(heights.at(up), i); i++) { expect(i).toBeLessThan(500); up = at(.9 * Math.sin(i), .7 + .37 * i) }
+  const ground = ship.ground!, out = up.clone().applyQuaternion(state.spin)
+  ground.heights = heights
+  ship.position.copy(state.position).addScaledVector(out, ground.radius(up) + height)
+  surfaceMotion(world, state, out.multiplyScalar(ground.radius(up) + height), ship.velocity)
+  ground.sample(ship)
+  return { ship, state, up, ground }
+}
+
 test('the autopilot sets down on planets that race around their star, at every frame rate', () => {
-  for (const rate of [72, 90, 120]) {
-    const { world, ship } = visit(system('TRAPPIST-1')), state = world.states.find(({ body }) => body.name === 'TRAPPIST-1 b')!
-    ship.arcade.enabled = false
-    ship.target = state
-    ship.jump()
-    while (ship.jumpTime) ship.step(1 / 72)
-    const ground = ship.ground!, up = at(.3, .7), out = up.clone().applyQuaternion(state.spin)
-    ground.heights = new Heights(survey(state.body.world!, state.body.radius))
-    ship.position.copy(state.position).addScaledVector(out, ground.radius(up) + .4)
-    surfaceMotion(world, state, out.multiplyScalar(ground.radius(up) + .4), ship.velocity)
-    ground.sample(ship)
+  for (const rate of [72, 120, 240, 500]) for (const [star, name] of [['TRAPPIST-1', 'TRAPPIST-1 b'], ['Keid', 'Keid III']] as const) {
+    const { ship } = over(star, name, .2, (h) => name === 'TRAPPIST-1 b' || h > .1)
     ship.command('Land')
     for (let i = 0; i < 90 * rate && !ship.landed; i++) ship.step(1 / rate)
-    expect(ship.landed, rate + ' Hz').toBeTrue()
+    expect(ship.landed, name + ' at ' + rate + ' Hz').toBeTrue()
   }
+})
+
+test('the ground keeps still under a ship, also where a far companion pulls at the star', () => {
+  for (const star of ['Keid', 'Alpha Centauri', 'TRAPPIST-1']) for (const rate of [72, 240, 500]) {
+    const { ship, state } = over(star, star === 'Keid' ? 'Keid III' : star === 'TRAPPIST-1' ? 'TRAPPIST-1 b' : 'Alpha Centauri IV', 1, () => true), { world } = ship
+    ship.setAssist('hold')
+    for (let i = 0; i < rate; i++) ship.step(1 / rate)
+    const local = () => ship.position.clone().sub(state.position).applyQuaternion(state.spin.clone().invert()), from = local(), said = new Vector3(), motion = new Vector3()
+    for (let i = 0; i < 2 * rate; i++) {
+      ship.step(1 / rate)
+      surfaceMotion(world, state, ship.position.clone().sub(state.position), motion)
+      said.add(ship.velocity.clone().sub(motion).applyQuaternion(state.spin.clone().invert()).divideScalar(rate))
+    }
+    // In metres per second
+    expect(local().sub(from).sub(said).length() * 500, star + ' at ' + rate + ' Hz').toBeLessThan(.06)
+  }
+})
+
+test('the autopilot sets down on the ice of a frozen sea and not far away on land', () => {
+  const { ship, state, up } = over('TRAPPIST-1', 'TRAPPIST-1 e', .1, (h) => h > .005 && h < .02)
+  ship.command('Land')
+  for (let i = 0; i < 90 * 72 && !ship.landed; i++) ship.step(1 / 72)
+  expect(ship.landed).toBeTrue()
+  expect(ship.ground!.local.angleTo(up) * state.body.radius).toBeLessThan(2)
 })
 
 test('hot deserts have no ice at their poles', () => {

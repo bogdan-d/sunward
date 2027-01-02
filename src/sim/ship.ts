@@ -12,6 +12,7 @@ import { Collectors } from './collectors.ts'
 import { Nightforge } from './nightforge.ts'
 import { homeward } from './neighbours.ts'
 import { Charting } from './discoveries.ts'
+import { OtherSide } from './beyond.ts'
 import { starTemperature } from './thermal.ts'
 import type { StarMap } from './star-map.ts'
 import { Defense, ROCK, Threat, Vantage } from './defense.ts'
@@ -211,6 +212,7 @@ export class Ship {
   get surveying() { return !!this.planner || !!this.atlas }
   get target() { return this.destination }
   set target(next: State) {
+    this.beyond.tracking = false
     if (this.destination !== next) {
       this.cancelPass()
       this.planner = this.site = this.atlas = null
@@ -227,6 +229,7 @@ export class Ship {
     const { shot } = this.forge
     if (shot?.source === 'Asteria') return out.subVectors(shot.target.position, this.position)
     if (this.race && !this.race.over) return this.race.place(this, this.race.gates[this.race.next]!.at, out).sub(this.position)
+    if (this.beyond.tracking && this.beyond.gate) return out.subVectors(this.beyond.gate.position, this.position)
     const craft = this.docking?.target ?? (this.defense.burning ? this.defense.body : this.contact)
     if (craft) return out.subVectors(craft.position, this.position)
     if (this.defense.aims(this)) return out.subVectors(this.defense.body!.position, this.position)
@@ -288,6 +291,18 @@ export class Ship {
     return ground
   }
 
+  /** A world has another ground from now on. */
+  resurface(id: BodyId) {
+    if (this.site?.host.body.id === id) this.site = null
+    if (this.ground?.host.body.id !== id) return
+    this.ground = this.surface(this.ground.host)
+    this.ground.sample(this)
+    // The place that the autopilot was heading for may be under water now.
+    if (this.autopilot?.command !== 'Land') return
+    this.command(null)
+    this.command('Land')
+  }
+
   readonly drive = new WarpDrive()
   readonly arcade = new ArcadeFlight()
   readonly weapons = new Weapons(this)
@@ -332,6 +347,7 @@ export class Ship {
   }
   readonly survey = new Survey()
   charting = new Charting()
+  beyond = new OtherSide()
   orbital = new OrbitalKit(this)
   events = new FlightEvents(this)
   samples = new Samples(this)
@@ -448,6 +464,7 @@ export class Ship {
     const { body } = this.visitor
     if (body && !body.lost) range = Math.min(range, body.range(this))
     if (this.forge.station) range = Math.min(range, this.forge.station.gap(this))
+    if (this.beyond.gate) range = Math.min(range, this.beyond.gate.gap(this))
     if (this.defense.body) range = Math.min(range, this.defense.body.range(this) - ROCK.metres / 2000)
     const { wreck } = this.missions.signal
     if (wreck && !wreck.lost) range = Math.min(range, wreck.range(this))
@@ -1078,8 +1095,9 @@ export class Ship {
     if (this.wormhole?.guided) {
       this.wormhole.time = 0
       this.jumpTime = .001
-    } else if (this.arcadeMode && (this.wormhole || this.forge.arriving)) this.arcade.hold()
-    else if (this.forge.arriving) this.setAssist('hold')
+    } else if (this.arcadeMode && (this.wormhole || this.forge.arriving || this.beyond.arriving)) this.arcade.hold()
+    else if (this.forge.arriving || this.beyond.arriving) this.setAssist('hold')
+    this.beyond.arriving = false
     this.forge.arriving = false
     if (this.pass && 'site' in this.pass.route) {
       if (this.pass.route.title === 'The Lost Expedition') {
@@ -1192,6 +1210,7 @@ export class Ship {
     this.survey.cancel()
     this.survey.log.clear()
     this.charting = new Charting()
+    this.beyond = new OtherSide()
     this.finds.clear()
     this.lynx.stow()
     this.europa = new Europa()
@@ -1449,6 +1468,7 @@ export class Ship {
     this.defense.body?.finish(world)
     this.forge.station?.finish(world, seconds, origin, drift)
     this.forge.wreck?.finish(world, seconds, origin, drift)
+    this.beyond.gate?.finish(world)
     for (const craft of this.traffic) craft.finish(world, seconds, origin, drift)
     this.collectors.finish(this, seconds, origin, drift)
     this.missions.light.advance(this, seconds)
@@ -1606,6 +1626,7 @@ export class Ship {
       this.events.step(seconds, dt)
       this.defense.step(this, dt)
       this.charting.step(this, dt)
+      this.beyond.step(this, dt)
       return
     }
 
@@ -1769,6 +1790,7 @@ export class Ship {
     if (this.secured) this.survey.cancel()
     else this.survey.step(this, dt)
     this.charting.step(this, dt)
+    this.beyond.step(this, dt)
     const gate = this.wormhole
     if (gate) {
       if (!routeOpen(world) || this.impact || this.secured || this.rockets) this.wormhole = undefined

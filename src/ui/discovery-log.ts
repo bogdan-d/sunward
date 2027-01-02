@@ -1,3 +1,4 @@
+import { beyondNow } from '../sim/beyond.ts'
 import { discoveries } from '../sim/discoveries.ts'
 import { loadStars } from '../view/catalogue.ts'
 
@@ -9,8 +10,9 @@ export function keepDiscoveries() {
   if (started) return
   started = true
   try { discoveries.load(JSON.parse(localStorage.getItem(KEY) ?? 'null')) } catch { /* start with an empty log */ }
+  beyondNow()
   // Another tab writes the same log. Each keeps up with the other, so that neither loses what it does not know.
-  window.addEventListener('storage', ({ key, newValue }) => { if (key === KEY) try { discoveries.load(JSON.parse(newValue ?? 'null')) } catch { /* not a log */ } })
+  window.addEventListener('storage', ({ key, newValue }) => { if (key === KEY) try { discoveries.load(JSON.parse(newValue ?? 'null')); beyondNow() } catch { /* not a log */ } })
   discoveries.onNeed = () => void loadStars().catch(() => { /* leads wait until it can be loaded */ })
   let waiting = false
   discoveries.onChange = () => {

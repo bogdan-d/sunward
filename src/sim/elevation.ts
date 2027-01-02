@@ -45,6 +45,8 @@ export class Heights {
 
 /** Where water stands open. On Earth heights end at the shore, and on invented worlds they go on below it. */
 export const hasSea = (b: Body) => b.id === 'earth' || !!b.world && madeOf(b.world).sea
+/** Too close to open water to land. The ice of a frozen sea stands high enough above it. */
+export const shore = (b: Body, height: number) => hasSea(b) && height < (b.world ? 0.005 : 0.02)
 export function submerged(b: Body, p: Vector3, heights?: Heights) {
   if (!heights || !hasSea(b)) return false
   const height = heights.at(p)

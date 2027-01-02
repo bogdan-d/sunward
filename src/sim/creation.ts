@@ -7,7 +7,7 @@ export const KIND_NAMES: Record<WorldKind, string> = { lava: 'Lava world', scorc
 export const KINDS: readonly WorldKind[] = ['lava', 'scorched', 'barren', 'desert', 'ocean', 'living', 'eyeball', 'frozen', 'clouded', 'haze', 'giant', 'hot', 'ice']
 
 /** Something rare about a world. */
-export type Wonder = 'twins' | 'crown' | 'veil' | 'glow' | 'plumes' | 'marker'
+export type Wonder = 'twins' | 'crown' | 'veil' | 'glow' | 'plumes' | 'marker' | 'ruins'
 export const WONDERS: Record<Wonder, { title: string; text: string }> = {
   twins: { title: 'Twin worlds', text: 'Two worlds of almost the same size circle each other.' },
   crown: { title: 'Ringed rock', text: 'Rings around a world of rock. Seen from the ground, they span the sky.' },
@@ -15,6 +15,7 @@ export const WONDERS: Record<Wonder, { title: string; text: string }> = {
   glow: { title: 'Living light', text: 'The night side shines: what lives here makes its own light.' },
   plumes: { title: 'Ice fountains', text: 'Fountains of ice rise from the south pole and never fall back.' },
   marker: { title: 'Echo from the ground', text: 'Radar finds something tall, smooth and much too straight.' },
+  ruins: { title: 'Ruins', text: 'Walls, and streets between them. Somebody lived here.' },
 }
 
 /** Plain data, so that it can be saved and sent to a worker. */

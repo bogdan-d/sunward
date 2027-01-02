@@ -26,6 +26,7 @@ import { records } from './survival-records.ts'
 import { bestRun, nextLevel, settings as race_ } from './race-records.ts'
 import { openStars } from './star-map.ts'
 import { KIND_NAMES, KINDS, type Wonder, WONDERS } from '../sim/creation.ts'
+import { beginAgain, BEYOND, CHARTS, decide, type Ending, ENDINGS, GATE_STAR, SITES } from '../sim/beyond.ts'
 import { discoveries, noteHere, rename } from '../sim/discoveries.ts'
 import { loadStars } from '../view/catalogue.ts'
 import { keepDiscoveries } from './discovery-log.ts'
@@ -654,19 +655,37 @@ export class Operations {
     // Names need the map. Fetch it the first time somebody looks.
     if (!map && discoveries.leads.length) void loadStars().catch(() => {})
     const entries: Control[] = map ? discoveries.leads.slice(-7).reverse().flatMap((id) => { const i = map.index(id); return i === undefined ? [] : [{ text: map.name(i), dismiss: 'page' as const, press: open(id) }] }) : []
-    const missing = KINDS.filter((kind) => !kinds.has(kind)).map((kind) => KIND_NAMES[kind].toLowerCase()), rare = Object.keys(WONDERS) as Wonder[]
+    const missing = KINDS.filter((kind) => !kinds.has(kind)).map((kind) => KIND_NAMES[kind].toLowerCase()), rare = (Object.keys(WONDERS) as Wonder[]).filter((w) => w !== 'ruins' || wonders.has(w))
     return { title: 'Discoveries', labels: ['Leads', 'Navigation'], entries, readout: worlds ? kinds.size + ' of ' + KINDS.length + ' kinds of world · ' + wonders.size + ' of ' + rare.length + ' wonders' : 'Nothing yet',
-      actions: [{ text: 'Star map', dismiss: 'page', press: () => void openStars(this.app) }, { text: 'Back', press: () => { this.logbook = false } }],
+      actions: [{ text: 'Star map', dismiss: 'page', press: () => void openStars(this.app) }, ...(read || discoveries.story.gate ? [{ text: 'The Other Side', press: () => { this.tale = true } }] : []), { text: 'Back', press: () => { this.logbook = false } }],
       stats: [['Stars', String(stars)], ['Worlds', String(worlds)], ['Landed on', String(landed)], ['Markers', String(read)]],
       tip: !worlds ? 'Jump to a star and fly to its worlds. The ship scans each one that you face from nearby.'
         : (wonders.size ? 'Found: ' + rare.filter((w) => wonders.has(w)).map((w) => WONDERS[w].title.toLowerCase()).join(', ') + '. ' : '') + (missing.length ? 'Not seen yet: ' + missing.join(', ') + '.' : 'You have seen every kind of world.') }
   }
 
+  private tale = false
+  /** The story of the stones, what was read so far, and the decision at its end. */
+  private story(ship: Ship): Page {
+    const { story, totals: { read } } = discoveries, { gate } = ship.beyond, here = systemHere(ship.world)?.id === BEYOND.id, entries: Control[] = [], actions: Control[] = []
+    if (story.end) entries.push({ text: 'Begin again', press: () => beginAgain(ship) })
+    else if (here && story.sites.includes(4)) for (const ending of Object.keys(ENDINGS) as Ending[]) entries.push({ text: ENDINGS[ending].act, press: () => decide(ending, ship) })
+    if (gate && !ship.jumpTime) {
+      if (ship.canJump) actions.push({ text: 'Jump to the gate', dismiss: true, press: () => { ship.jump(gate); ship.beyond.tracking = true } })
+      if (ship.manualArcade) actions.push({ text: 'Face the gate', dismiss: true, press: () => { ship.beyond.tracking = true; ship.faceTarget() } })
+    }
+    actions.push({ text: 'Back', press: () => { this.tale = false } })
+    const last = story.sites.at(-1)
+    return { title: story.end ? ENDINGS[story.end].title : 'The Other Side', labels: [story.end ? 'Story' : 'Decide', 'Gate'], entries, actions, stats: [['Charts', String(read)], ['Sites', story.sites.length + ' of 3']],
+      readout: last !== undefined ? SITES[last]!.title : story.gate ? 'The gate at ' + GATE_STAR : read + ' of ' + CHARTS + ' charts',
+      tip: story.end ? ENDINGS[story.end].text : last !== undefined ? SITES[last]!.text : here ? 'Radar finds ruins on three of these worlds. Scan them, and land where the walls are.' : gate ? 'Fly through the ring. What you left at home waits for you.' : story.gate ? 'The lines on three charts cross at ' + GATE_STAR + ', 15 light years from the Sun.' : 'Some worlds have an echo from the ground. Each stone carries a chart, and the charts belong together.' }
+  }
+
   private neighbours(ship: Ship): Page {
     const here = systemHere(ship.world)
+    // However the ship came here, show where it is. On the other side that is the story, until the pilot has found their way.
+    if (here?.id !== this.place) { this.place = here?.id; this.stars = !here && this.stars; this.tale = here?.id === BEYOND.id && !discoveries.story.sites.length && !discoveries.story.end }
+    if (this.tale) return this.story(ship)
     if (this.logbook) return this.discoveries(ship)
-    // However the ship came here, show where it is.
-    if (here?.id !== this.place) { this.place = here?.id; this.stars = !here && this.stars }
     const home: Control = { text: 'Return to the Sun', dismiss: true, press: () => comeHome(this.app) }, block = crossingBlock(ship), years = (x: number) => x.toFixed(1) + ' years'
     if (here && !this.stars) {
       const planet = planetHere(ship.world, ship.target.body.id), { body } = ship.target, note = noteHere(ship.world, body), actions: Control[] = []
@@ -680,19 +699,20 @@ export class Operations {
       const entries: Control[] = worlds.length > 1 ? [{ text: 'Next world', press: step(1) }, { text: 'Previous world', press: step(-1) }] : []
       if (!ship.jumpTime && ship.canJump) entries.push({ text: 'Jump to ' + ship.target.body.name, dismiss: true, press: () => ship.jump() })
       if (note) entries.push({ text: 'Name it', press: () => { this.naming = note.name ?? '' } })
-      entries.push({ text: 'Discoveries', press: () => { this.logbook = true } })
+      if (here.id !== BEYOND.id) entries.push({ text: 'Discoveries', press: () => { this.logbook = true } })
+      if (ship.beyond.gate || here.id === BEYOND.id) entries.push({ text: 'The Other Side', press: () => { this.tale = true } })
       const { show } = this.app.stage
-      actions.push({ text: 'Constellations', on: show.constellations, press: () => { show.constellations = !show.constellations } })
+      if (here.id !== BEYOND.id) actions.push({ text: 'Constellations', on: show.constellations, press: () => { show.constellations = !show.constellations } })
       if (ship.manualArcade) actions.push({ text: 'Face the Sun', dismiss: true, press: () => ship.faceTarget('home') })
-      actions.push({ text: 'Star map', dismiss: 'page', press: () => void openStars(this.app) })
+      if (here.id !== BEYOND.id) actions.push({ text: 'Star map', dismiss: 'page', press: () => void openStars(this.app) })
       if (!block) actions.push(home)
       const star = here.second?.name === ship.target.body.name ? here.second : ship.target.body.id === 'sun' ? here : undefined
       const measured = !planet?.found || planet.weight === 'true' ? '' : planet.weight === 'guess' ? ', estimated' : ' at least', size = !planet?.found || planet.measured ? '' : ', estimated'
-      return { title: ship.target.body.name, labels: ['System', 'Navigation'], entries, actions, readout: here.name + ' · ' + lightYears(here).toFixed(1) + ' light years from home',
+      return { title: ship.target.body.name, labels: ['System', 'Navigation'], entries, actions, readout: note && body.world && discoveries.calls(body.world) ? note.wonder === 'ruins' ? 'Land at the Ruins and find the stone in the middle.' : 'Land at the Echo and walk up to what stands there.' : here.name + ' · ' + lightYears(here).toFixed(1) + ' light years from home',
         stats: planet ? [['Mass', number(planet.mass) + ' Earths' + measured], ['Radius', number(planet.size) + ' Earths' + size], [planet.around === undefined ? 'Year' : 'Month', number(planet.days) + ' days'],
           ['Kind', note ? KIND_NAMES[planet.kind] : 'Not scanned'], ...(note || planet.found ? [[planet.found ? 'Without air' : 'Ground', Math.round((planet.found ? planet.kelvin : planet.ground ?? planet.kelvin) - 273.15) + ' °C'] as [string, string]] : []), ['Found', planet.found ? String(planet.found) : note ? 'By you' : '—']]
           : star && [['Mass', number(star.mass) + ' Suns'], ['Radius', number(star.size) + ' Suns'], ['Surface', number(star.kelvin) + ' K'], ['The Sun there', sunFrom(here) < 6 ? 'Magnitude ' + sunFrom(here).toFixed(1) : 'Telescope only']],
-        tip: planet ? (note?.wonder ? WONDERS[note.wonder].text + (note.wonder === 'marker' && !note.read ? ' Land at the Echo and walk up to it. ' : ' ') : '') + (note || planet.found ? planet.about : 'Jump there or face it from nearby, and the ship scans it.') + (planet.found ? ' Its surface is imagined.' : note ? ' Real telescopes have found no planet here, so this one is invented.' : '') + (note && landable(ship.target) ? ' You can land on it.' : '') : block && !ship.jumpTime ? block : here.about }
+        tip: planet ? (note?.wonder ? WONDERS[note.wonder].text + ' ' : '') + (note || planet.found ? planet.about : 'Jump there or face it from nearby, and the ship scans it.') + (planet.found ? ' Its surface is imagined.' : note ? ' Real telescopes have found no planet here, so this one is invented.' : '') + (note && landable(ship.target) ? ' You can land on it.' : '') : block && !ship.jumpTime ? block : here.about }
     }
     if (!here && ship.home) return { title: 'A flight waits', labels: ['Flight', 'Missions'], readout: 'Left when you set out for another star', stats: undefined,
       entries: starBlock(ship) ? [] : [{ ...home, text: 'Return to it' }, { text: 'Give it up', press: () => { ship.home = undefined } }],

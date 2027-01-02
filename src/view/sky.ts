@@ -1,6 +1,7 @@
 import { AdditiveBlending, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, Group, InterleavedBuffer, InterleavedBufferAttribute, LineSegments, Mesh, Points, Vector3, Vector4, type ShaderMaterial, type IUniform, type Texture, type WebGLCubeRenderTarget } from 'three'
 import { lightYears, towards, type System } from '../sim/neighbours.ts'
-import type { StarCatalogue } from '../sim/star-map.ts'
+import { GALAXY, type StarCatalogue } from '../sim/star-map.ts'
+import { noiseGlsl } from './noise.ts'
 import { paint } from './paint.ts'
 import type { Textures } from './textures.ts'
 
@@ -41,6 +42,8 @@ export class Sky {
   readonly map: IUniform<Texture | null> = { value: null }
   private cube: WebGLCubeRenderTarget | null = null
   private readonly milkyWay: Mesh
+  /** the same galaxy from far outside, as the other side of the gate has it */
+  private readonly island: Mesh<BoxGeometry, ShaderMaterial>
   /** our own Sun as one star among the others, with a fine ring around it */
   private readonly home: Points<BufferGeometry, ShaderMaterial>
   private stars: Points | null = null
@@ -59,7 +62,7 @@ export class Sky {
   }
 
   private get parts() {
-    return [this.milkyWay, ...(this.stars ? [this.stars] : []), this.figures, this.home]
+    return [this.milkyWay, this.island, ...(this.stars ? [this.stars] : []), this.figures, this.home]
   }
 
   constructor(private readonly textures: Textures, private readonly scale: IUniform<number>) {
@@ -87,6 +90,38 @@ export class Sky {
         side: BackSide, depthWrite: false,
       }),
     )
+    const inward = GALAXY.middle.clone().addScaledVector(GALAXY.pole, -GALAXY.middle.dot(GALAXY.pole)).normalize()
+    this.island = new Mesh(new BoxGeometry(2, 2, 2), paint({
+      uniforms: { uHere: { value: new Vector3() }, uU: { value: inward }, uV: { value: new Vector3().crossVectors(GALAXY.pole, inward) }, uN: { value: GALAXY.pole } },
+      vertexShader: `varying vec3 vDir; ${FAR} void main() { vDir = position; gl_Position = far(position); }`,
+      fragmentShader: noiseGlsl + `
+        uniform vec3 uHere, uU, uV, uN; varying vec3 vDir;
+        float grain(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+        void main() {
+          vec3 d = normalize(vDir), c = vec3(.0006, .0007, .0011);
+          // Where the line of sight meets the disc, in thousands of light years from its middle
+          float down = -dot(d, uN), t = dot(uHere, uN) / down;
+          if (down > .02 && t > 0.) {
+            vec3 at = uHere + d * t;
+            vec2 g = vec2(dot(at, uU), dot(at, uV));
+            float r = length(g), a = atan(g.y, g.x), soft = smoothstep(.02, .22, down);
+            vec3 q = vec3(g * .16, 2.);
+            float cloud = noise(q) + .5 * noise(q * 2.7 + 4.) + .25 * noise(q * 6.3);
+            float arm = cos(4. * (a - log(max(r, .9) / 9.) / .227) + 1.1 + 1.3 * cloud), lane = smoothstep(.15, .75, cos(4. * (a - log(max(r, .9) / 9.) / .227) + .35 + 1.5 * cloud));
+            float stuff = exp(-r / 12.5) * smoothstep(54., 36., r), stars = pow(max(noise(vec3(g * 2.1, 7.)), 0.), 3.);
+            c += soft * (vec3(.42, .58, 1.) * stuff * (.16 + .75 * smoothstep(-.3, .9, arm) * (.55 + .6 * cloud)) * 1.15 + vec3(1., .72, .42) * (.85 * exp(-r * r / 22.) + .32 * exp(-r / 4.2)));
+            c += soft * stuff * smoothstep(.1, .9, arm) * (vec3(1., .35, .42) * 1.9 * stars + vec3(.6, .8, 1.) * 1.3 * pow(max(noise(vec3(g * 5.3, 3.)), 0.), 4.));
+            c *= 1. - .62 * lane * exp(-r / 16.) * smoothstep(2., 5., r);
+          }
+          // A few others, very far away
+          vec3 cell = floor(d * 9.), f = fract(d * 9.) - .5;
+          float pick = fract(sin(dot(cell, vec3(12.9, 78.2, 37.7))) * 4375.5);
+          if (pick > .93) { vec3 w = f - .25 * vec3(fract(pick * 71.) - .5, fract(pick * 131.) - .5, fract(pick * 37.) - .5); w.y *= 1. + 3. * fract(pick * 11.); c += vec3(.9, .8, .7) * .10 * exp(-dot(w, w) * 900. * (1. + 4. * fract(pick * 17.))); }
+          gl_FragColor = vec4(c + (grain(gl_FragCoord.xy) - .5) * .0006, 1.);
+        }`,
+      side: BackSide, depthWrite: false,
+    }))
+    this.island.visible = false
     this.figures = new LineSegments(
       new BufferGeometry(),
       paint({
@@ -114,7 +149,7 @@ export class Sky {
       }),
     )
     this.home.visible = false
-    this.group.add(this.milkyWay, this.figures, this.home)
+    this.group.add(this.milkyWay, this.island, this.figures, this.home)
   }
 
   /** Show where the Sun is, and how bright by its magnitude, or nothing when this is its own system. */
@@ -131,6 +166,11 @@ export class Sky {
     const key = system && map ? system.id : 'sun'
     if (!this.stars || key === (this.from ?? 'sun')) return
     this.from = key
+    // From outside, the band of light is a wheel, and no single star can be told apart.
+    const outside = system?.id === 'beyond'
+    this.island.visible = outside
+    this.milkyWay.visible = this.stars.visible = !outside
+    if (outside) this.island.material.uniforms.uHere!.value.copy(towards(system!)).multiplyScalar(lightYears(system!)).sub(GALAXY.middle).divideScalar(1000)
     const places = (this.stars.geometry.attributes.position as InterleavedBufferAttribute).data, looks = (this.stars.geometry.attributes.aLook as InterleavedBufferAttribute).data
     const lines = this.figures.geometry.attributes.position as BufferAttribute
     // The two are views of the same bytes.
