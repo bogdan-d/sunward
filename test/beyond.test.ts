@@ -84,7 +84,7 @@ test('the ring leads to the other side and back, and only through its opening', 
   const galaxy = new Vector3(0, 0, -1).applyQuaternion(ship.attitude)
   expect(galaxy.length()).toBeCloseTo(1, 6)
   thread(ship)
-  expect(systemHere(world)).toBe(gateStar)
+  expect(systemHere(world)?.id).toBe(gateStar.id)
 })
 
 test('the worlds beyond keep their courses, and the three sites stand on ground that one can land on', () => {

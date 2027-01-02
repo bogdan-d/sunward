@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { beforeEach, expect, test } from 'bun:test'
 import { Vector3 } from 'three'
 import { Heights } from '../src/sim/elevation.ts'
 import { type Creation, KINDS, madeOf, survey, type Wonder, WONDERS } from '../src/sim/creation.ts'
@@ -22,6 +22,12 @@ function visit(system: System) {
   for (let i = 0; i < 160; i++) ship.step(1 / 72)
   return { world, ship }
 }
+// The log is one for the whole page, and other test files may have been among the stars before.
+beforeEach(() => {
+  discoveries.stars.clear()
+  discoveries.leads.length = 0
+  Object.assign(discoveries.story, { gate: undefined, sites: [], end: undefined })
+})
 const run = (ship: Ship, seconds: number) => { for (let i = 0; i < 72 * seconds; i++) ship.step(1 / 72) }
 /** The nearest invented world with something rare about it. */
 function rare(want: Wonder) {
