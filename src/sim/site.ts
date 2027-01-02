@@ -1,12 +1,13 @@
 import { MathUtils, Vector3, type Quaternion } from 'three'
-import type { BodyId } from '../data/bodies.ts'
-import { datum, type Heights } from './elevation.ts'
+import type { Body } from '../data/bodies.ts'
+import { datum, hasSea, type Heights } from './elevation.ts'
 import { lunarStops, occupied } from './expeditions.ts'
 import { arc, coordinates, landmarks } from './surface-nav.ts'
 import { Surface } from './surface.ts'
 import type { State } from './world.ts'
 
-export const hasGrid = (id: BodyId) => ['moon', 'mars', 'mercury', 'earth'].includes(id)
+/** Worlds whose large landforms are known: measured, or made together with the view from space. */
+export const hasGrid = ({ id, world }: Body) => !!world || ['moon', 'mars', 'mercury', 'earth'].includes(id)
 
 const { RAD2DEG } = MathUtils
 const forward = new Vector3(), across = new Vector3(), tangent = new Vector3()
@@ -37,20 +38,20 @@ export class Site {
     this.places = host.body.id === 'moon' ? [...places, ...lunarStops] : places
     this.ground = new Surface(host)
     this.ground.heights = heights
-    this.searching = !heights && hasGrid(host.body.id)
+    this.searching = !heights && hasGrid(host.body)
     this.pick(start, name)
   }
 
   get latitude() { return Math.asin(MathUtils.clamp(this.local.y, -1, 1)) * RAD2DEG }
   get longitude() { return Math.atan2(-this.local.z, this.local.x) * RAD2DEG }
-  get canSearch() { return !this.searching && !this.noMatch && (this.host.body.id !== 'earth' || !!this.ground.heights) }
+  get canSearch() { return !this.searching && !this.noMatch && (!hasSea(this.host.body) || !!this.ground.heights) }
   private occupied(point: Vector3) {
     const { id, radius } = this.host.body
     return occupied(id, point, radius)
   }
   get hazard() {
     if (this.searching) return 'Surveying…'
-    if (this.host.body.id === 'earth' && !this.ground.heights) return 'Water mask unavailable'
+    if (hasSea(this.host.body) && !this.ground.heights) return 'Water mask unavailable'
     if (this.ground.water) return 'Open water'
     if (this.occupied(this.local)) return 'Occupied site'
     if (this.slope > 12) return 'Too steep'
@@ -87,7 +88,7 @@ export class Site {
     for (let i = 0; i < 320; i++) {
       const a = i * 2.4, radius = 0.012 * Math.pow(25 / 0.012, i / 319) / r
       p.copy(local).addScaledVector(u, Math.cos(a) * radius).addScaledVector(v, Math.sin(a) * radius).normalize()
-      if (this.host.body.id === 'earth' && (ground.heights?.at(p) ?? 0) < 0.02) continue
+      if (hasSea(this.host.body) && (ground.heights?.at(p) ?? 0) < 0.02) continue
       if (!this.occupied(p) && ground.slopeAt(p) < 7) {
         const from = this.name || 'previous pin'
         this.pick(p)

@@ -1,5 +1,5 @@
 import { Matrix4, Quaternion, Vector3 } from 'three'
-import { groundRadius, type Heights } from './elevation.ts'
+import { groundRadius, type Heights, submerged } from './elevation.ts'
 import { surfaceMotion } from './hazards.ts'
 import type { Ship } from './ship.ts'
 import type { Rover } from './rover.ts'
@@ -114,7 +114,7 @@ export class Surface {
     return Infinity
   }
 
-  waterAt(p: Vector3) { return this.host.body.id === 'earth' && this.heights?.at(p) === 0 }
+  waterAt(p: Vector3) { return submerged(this.host.body, p, this.heights) }
   get water() { return this.waterAt(this.local) }
 
   touchDown(ship: Ship) {

@@ -1,10 +1,13 @@
 import type { Vector3 } from 'three'
 import type { Body, BodyId } from '../data/bodies.ts'
 import { LOOKS } from '../data/looks.ts'
+import { madeOf } from './creation.ts'
 import type { State } from './world.ts'
 
 /** Only catalogue worlds with a solid, approximately ellipsoidal surface. */
 export function landable({ body, exists }: State) {
+  // An invented world is as solid as it was made, and the hull bears a crust that is still hot.
+  if (body.world) return !!(exists && body.gm && !body.remnant && madeOf(body.world).solid && (body.temperature ?? 0) < Math.max(2000, 1.4 * (body.world.warm?.kelvin ?? 0)))
   // Other systems borrow the looks of our worlds, and the ground of any that is solid is made up.
   const look = LOOKS[body.system ? body.template ?? body.id : body.id]
   return !!(exists && body.gm && !body.remnant && !look?.shape && (look?.shader === 'rock' || look?.shader === 'earth' || look?.surface)
@@ -40,8 +43,19 @@ export class Heights {
   }
 }
 
+/** Where water stands open. On Earth heights end at the shore, and on invented worlds they go on below it. */
+export const hasSea = (b: Body) => b.id === 'earth' || !!b.world && madeOf(b.world).sea
+export function submerged(b: Body, p: Vector3, heights?: Heights) {
+  if (!heights || !hasSea(b)) return false
+  const height = heights.at(p)
+  return b.world ? height <= 0 : height === 0
+}
+
+/** Keeps the details of one invented world from being those of the next. */
+let salt = 0
 // Continuous, body-fixed 3D noise has neither a seam nor a pole singularity.
 function hash(n: number) {
+  n += salt
   n = Math.imul(n ^ (n >>> 16), 0x45d9f3b)
   n = Math.imul(n ^ (n >>> 16), 0x45d9f3b)
   return ((n ^ (n >>> 16)) >>> 0) / 2147483648 - 1
@@ -99,13 +113,23 @@ export function datum(body: Body, p: Vector3) {
   return body.id === 'mercury' ? body.radius - 1.1 : body.radius / Math.sqrt(1 + p.y ** 2 * (1 / (ratio * ratio) - 1))
 }
 
+/** Long dunes across the wind, in km: a gentle side and a steep one. They come and go over a few kilometres. */
+function dunes(p: Vector3, r: number, seed: number) {
+  const cover = step(-0.15, 0.35, noise(p, r / 2.9))
+  if (!cover) return 0
+  const a = seed % 628 / 100, wind = (p.x * Math.cos(a) + p.y * 0.5 + p.z * Math.sin(a)) * r
+  const x = wind / 0.17 + 1.7 * noise(p, r / 0.62) + 0.5 * noise(p, r / 0.14), t = x - Math.floor(x)
+  return cover * 0.011 * (t < 0.72 ? curve(t / 0.72) : 1 - curve((t - 0.72) / 0.28))
+}
+
 /** Centre-to-ground range in km. Both the landing sensors and the mesh use this function.
  * The short wavelengths supplement the measured regional relief with invented local terrain. */
 export function groundRadius(body: Body, p: Vector3, heights?: Heights, spacing = 0) {
   const r = body.radius, base = datum(body, p)
-  const height = heights?.at(p) ?? 0
-  if (body.id === 'earth' && heights && !height) return base
-  const coast = body.id === 'earth' ? Math.min(1, height * 5) : 1
+  const height = heights?.at(p) ?? 0, sea = hasSea(body), { world } = body
+  if (sea && heights && (world ? height <= 0 : !height)) return base
+  salt = world?.seed ?? 0
+  const coast = sea ? Math.min(1, height * 5) : 1
   if (!coast || spacing >= 6) return base + height
   const kind = groundKind(body.template ?? body.id), ice = kind === 'ice', volcanic = kind === 'volcanic'
   const province = noise(p, r / 11)
@@ -119,11 +143,12 @@ export function groundRadius(body: Body, p: Vector3, heights?: Heights, spacing 
   // Surveyed worlds already contain their large landforms. Leave their measured slopes dominant.
   const relief = (mountain + cliff - valley - 0.08) * (heights ? 0.14 : 1)
   let detail = (relief + fold * (heights ? 0.13 : 0.21)) * (1 - step(1, 6, spacing))
-  if (body.id !== 'earth') {
+  if (!sea) {
     const basins = (heights ? 0 : crater(p, r, 13, spacing, volcanic)) + crater(p, r, 1.55, spacing, volcanic)
     const pits = crater(p, r, 0.226, spacing, false) + crater(p, r, 0.036, spacing, false)
     detail += (basins + pits) * (ice ? 0.52 : 1)
   }
+  if (world && spacing < 0.06 && madeOf(world).sand) detail += dunes(p, r, world.seed) * (1 - step(0.02, 0.06, spacing))
   if (spacing < 0.5) {
     const fault = noise(p, r / 0.47)
     const ledge = ice ? 0.012 * step(0.06, 0.01, Math.abs(fault)) : 0.008 * step(-0.11, 0.06, fault)

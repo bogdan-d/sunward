@@ -47,10 +47,11 @@ export function starFacts({ stars, selected, here }: StarMap) {
   if (selected !== here) facts.push([here === SUN ? 'Distance' : 'From here', light(stars.at(selected, A).distanceTo(stars.at(here, B)))])
   if (here !== SUN && selected !== SUN) facts.push(['From the Sun', light(stars.away(selected))])
   if (selected === SUN) return [...facts, ['Surface', '5,772 K'], ['Worlds', '8 planets']] as [string, string][]
-  const { size, kelvin, mass } = stars.system(selected)
+  const { size, kelvin, mass, planets } = stars.system(selected), known = planets.filter(({ found }) => found).length
   const wide = size * 1392700
   return [...facts, ['Surface', Math.round(kelvin).toLocaleString('en') + ' K'], ['Size', size < 0.05 ? Math.round(wide).toLocaleString('en') + ' km' : number.format(size) + ' × Sun'], ['Mass', number.format(mass) + ' × Sun'],
-    ['In our sky', stars.seen[selected]! < 6.5 ? 'Magnitude ' + stars.seen[selected]!.toFixed(1) : 'Telescope only']] as [string, string][]
+    ['In our sky', stars.seen[selected]! < 6.5 ? 'Magnitude ' + stars.seen[selected]!.toFixed(1) : 'Telescope only'],
+    ['Worlds', known ? known + ' known' : planets.length ? planets.length + ' unexplored' : 'None']] as [string, string][]
 }
 const A = new Vector3(), B = new Vector3()
 
@@ -118,7 +119,7 @@ export function starPicker(app: App) {
     also.textContent = stars.aliases(selected).join(' · ')
     about.textContent = stars.about(selected)
     facts.replaceChildren(...starFacts(map).map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v))))
-    const planets = selected === SUN ? [] : stars.system(selected).planets
+    const planets = selected === SUN ? [] : stars.system(selected).planets.filter(({ found }) => found)
     worlds.hidden = !planets.length
     worlds.replaceChildren(...planets.map(({ name, size, kelvin }) => h('li', {}, h('span', {}, name), h('small', {}, number.format(size) + ' × Earth · ' + Math.round(kelvin - 273) + ' °C'))))
     hold.textContent = selected === map.here ? 'You are here.' : block

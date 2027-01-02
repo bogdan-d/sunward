@@ -25,8 +25,9 @@ import { debrief } from './debrief.ts'
 import { records } from './survival-records.ts'
 import { bestRun, nextLevel, settings as race_ } from './race-records.ts'
 import { openStars } from './star-map.ts'
+import { madeOf } from '../sim/creation.ts'
 import { comeHome, crossingBlock, crossOver, startRace } from './systems.ts'
-import { starBlock, journey, lightYears, planetHere, sunFrom, sunlight, type System, systemHere, SYSTEMS } from '../sim/neighbours.ts'
+import { faceIt, starBlock, journey, lightYears, planetHere, sunFrom, sunlight, type System, systemHere, SYSTEMS } from '../sim/neighbours.ts'
 import { landable } from '../sim/elevation.ts'
 import { day, distance, h, mark, number } from './dom.ts'
 import { arrival, flyPass, systemHint } from './systems.ts'
@@ -657,11 +658,11 @@ export class Operations {
       actions.push({ text: 'Star map', dismiss: 'page', press: () => void openStars(this.app) })
       if (!block) actions.push(home)
       const star = here.second?.name === ship.target.body.name ? here.second : ship.target.body.id === 'sun' ? here : undefined
-      const measured = planet?.weight === 'true' ? '' : planet?.weight === 'guess' ? ', estimated' : ' at least', size = planet?.measured ? '' : ', estimated'
+      const measured = !planet?.found || planet.weight === 'true' ? '' : planet.weight === 'guess' ? ', estimated' : ' at least', size = !planet?.found || planet.measured ? '' : ', estimated'
       return { title: ship.target.body.name, labels: ['System', 'Navigation'], entries, actions, readout: here.name + ' · ' + lightYears(here).toFixed(1) + ' light years from home',
-        stats: planet ? [['Mass', number(planet.mass) + ' Earths' + measured], ['Radius', number(planet.size) + ' Earths' + size], ['Year', number(planet.days) + ' days'], ['Light', number(sunlight(here, planet)) + ' × Earth’s'], ['Without air', Math.round(planet.kelvin - 273.15) + ' °C'], ['Found', String(planet.found)]]
+        stats: planet ? [['Mass', number(planet.mass) + ' Earths' + measured], ['Radius', number(planet.size) + ' Earths' + size], [planet.around === undefined ? 'Year' : 'Month', number(planet.days) + ' days'], planet.found ? ['Light', number(sunlight(here, planet)) + ' × Earth’s'] : ['Kind', madeOf(faceIt(here, planet)).title], planet.found ? ['Without air', Math.round(planet.kelvin - 273.15) + ' °C'] : ['Temperature', Math.round((planet.ground ?? planet.kelvin) - 273.15) + ' °C'], ['Found', planet.found ? String(planet.found) : 'Invented']]
           : star && [['Mass', number(star.mass) + ' Suns'], ['Radius', number(star.size) + ' Suns'], ['Surface', number(star.kelvin) + ' K'], ['The Sun there', sunFrom(here) < 6 ? 'Magnitude ' + sunFrom(here).toFixed(1) : 'Telescope only']],
-        tip: planet ? planet.about + ' Its surface is imagined.' + (landable(ship.target) ? ' You can land on it.' : '') : block && !ship.jumpTime ? block : here.about }
+        tip: planet ? planet.about + (planet.found ? ' Its surface is imagined.' : ' No planet is known here yet, so this one is invented.') + (landable(ship.target) ? ' You can land on it.' : '') : block && !ship.jumpTime ? block : here.about }
     }
     if (!here && ship.home) return { title: 'A flight waits', labels: ['Flight', 'Missions'], readout: 'Left when you set out for another star', stats: undefined,
       entries: starBlock(ship) ? [] : [{ ...home, text: 'Return to it' }, { text: 'Give it up', press: () => { ship.home = undefined } }],

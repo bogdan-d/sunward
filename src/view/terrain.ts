@@ -1,6 +1,6 @@
 import { MathUtils } from 'three'
 import type { Body } from '../data/bodies.ts'
-import { LOOKS } from '../data/looks.ts'
+import { lookOf } from '../data/looks.ts'
 import { conditions } from '../sim/environment.ts'
 
 const { smoothstep, clamp } = MathUtils
@@ -10,9 +10,14 @@ const airless = { ...unchanged, air: 0 }
 /** Keep the catalogue maps unchanged outside experiments. Amounts are global
  * water-equivalent columns, so cooling cannot restore a lost ocean. */
 export function terrain(b: Body) {
-  const t = b.temperature, id = b.template ?? b.id
-  const normal = LOOKS[id]?.air ? unchanged : airless
-  if (t == null || (!b.environment && id !== 'earth' && LOOKS[id]?.shader !== 'rock')) return normal
+  const t = b.temperature, id = b.template ?? b.id, look = lookOf(b)
+  const normal = look?.air ? unchanged : airless
+  if (t == null || (!b.world && !b.environment && id !== 'earth' && look?.shader !== 'rock')) return normal
+  // Its maps show an invented world as it is. Only what has changed since is added: frost when its star is gone, or melt.
+  if (b.world) {
+    const { kelvin } = b.world.warm ?? { kelvin: t }
+    return { ...normal, ice: kelvin > 200 ? 1 - smoothstep(t, kelvin - 110, kelvin - 40) : 0, melt: smoothstep(t, 1050, 2150) }
+  }
   const state = conditions(b)
   const reference = id === 'venus' ? 92 : id === 'mars' ? 0.0061 : 1.012
   const air = state ? Math.min(2, Math.sqrt(state.pressure / reference)) : normal.air

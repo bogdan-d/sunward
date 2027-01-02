@@ -368,7 +368,7 @@ export class App {
     }
     const maps = new Map(await Promise.all([...file.grids].map(async id => {
       const current = ship.ground?.host.body.id === id ? ship.ground.heights : undefined
-      return [id, current ?? await landscape.restoreMap(id)] as const
+      return [id, current ?? await landscape.restoreMap(file.frame?.layout.bodies.find((b) => b.id === id) ?? body(id))] as const
     })))
     if (this.ship !== ship) return false
     const restored = resumeFlight(this.world, file, maps)

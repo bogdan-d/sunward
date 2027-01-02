@@ -8,6 +8,7 @@ import { canHostRing } from './rings.ts'
 import { END, massive, PEAK, RATES, retainedMass, type StellarTrack } from './stellar.ts'
 import { SOLAR_GM } from './experiment.ts'
 import { environmentFor } from './environment.ts'
+import { isMade } from './creation.ts'
 import { GRAVITY } from './relativity.ts'
 
 /** One shared table of physical properties per configuration, even in a JSON file. */
@@ -97,7 +98,9 @@ function readLayout(raw: Layout): Layout {
       && (scar.ut === undefined || date(scar.ut)))
     if (b.parent !== undefined) check(known(b.parent) && b.parent !== id)
     check(b.system === undefined || typeof b.system === 'string' && b.system.length < 24)
-    return { ...original, parent: b.parent, name, template, system: b.system, gm, radius, day, material, temperature, tilt, spinAxis, remnant, stellar, blast, scar }
+    const { world } = b
+    if (world !== undefined) check(world && isMade(world.kind) && bounded(world.seed, 4294967296) && bounded(world.rise, 0.05) && [world.noon, world.star].every((v) => v === undefined || bounded(v, 1e6)) && (world.ringed === undefined || typeof world.ringed === 'boolean') && (world.warm === undefined || bounded(world.warm.kelvin, 1e5) && bounded(world.warm.flux, 1e12)))
+    return { ...original, parent: b.parent, name, template, system: b.system, world: world && { seed: world.seed, kind: world.kind, rise: world.rise, noon: world.noon, star: world.star, ringed: world.ringed, warm: world.warm && { kelvin: world.warm.kelvin, flux: world.warm.flux } }, gm, radius, day, material, temperature, tilt, spinAxis, remnant, stellar, blast, scar }
   })
   check(centre === 'sun' || (ids.has(centre) && !ids.has('sun')))
   if (disk) {

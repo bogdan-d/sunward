@@ -1,6 +1,6 @@
 import { BackSide, BufferAttribute, BufferGeometry, Color, CustomBlending, CylinderGeometry, DoubleSide, FrontSide, Group, InstancedMesh, MathUtils, Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, Points, Quaternion, Vector3, type IUniform, type ShaderMaterial } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { LOOKS } from '../data/looks.ts'
+import { lookOf } from '../data/looks.ts'
 import { templateOf } from '../sim/experiment.ts'
 import { LANCES, MELTDOWN, MUZZLE, type Nightforge, type Wreck } from '../sim/nightforge.ts'
 import { starTemperature } from '../sim/thermal.ts'
@@ -530,7 +530,7 @@ export class ForgeView {
       this.wound.geometry = view?.skin ?? ROUND.at(drawn.pixels)
       this.wound.position.copy(drawn.rel)
       this.wound.scale.set(1, view ? 1 - (body.flattening ?? 0) : 1, 1).multiplyScalar(drawn.size)
-      if (view && LOOKS[templateOf(body)]?.shape) this.wound.scale.setScalar(drawn.size)
+      if (view && lookOf(body)?.shape) this.wound.scale.setScalar(drawn.size)
       this.wound.quaternion.copy(target.spin)
       u.site!.value.copy(site).applyQuaternion(inverse.copy(target.spin).invert())
       u.heat!.value = heat
@@ -553,14 +553,14 @@ export class ForgeView {
   private dress(stage: Stage, wreck: Wreck) {
     this.dressed = wreck
     const { world: body } = wreck, id = templateOf(body), u = this.pieces.mesh.material.uniforms
-    const view = stage.planets.get(body.id) ?? stage.planets.get(id)
+    const view = stage.planets.get(body.id) ?? (body.world ? undefined : stage.planets.get(id))
     if (view) {
       void view.load().catch(() => {})
       return void Object.assign(u, view.coat)
     }
-    const look = LOOKS[id], map: IUniform = { value: null }
+    const look = lookOf(body), map: IUniform = { value: null }
     Object.assign(u, { map, tint: { value: new Color(...(look?.tint ?? [1, 1, 1])) } })
-    if (look?.map) void stage.textures.lo(look.map, 'color').then(t => { map.value = t }).catch(() => {})
+    void stage.textures.face(body)?.then(t => { map.value = t }).catch(() => {})
   }
 
   private spout(centre: Vector3, size: number, site: Vector3, length: number, near: number, far: number, star: number) {
@@ -577,7 +577,7 @@ export class ForgeView {
 
   private shatter(stage: Stage, world: World, wreck: Wreck, pixel: number, place: (km: Vector3, out: Vector3) => Vector3) {
     const { world: body, age, site, spin } = wreck
-    const look = LOOKS[templateOf(body)], star = starTemperature(body) == null ? 0 : 1, gas = star || look?.shader === 'gas' ? 1 : 0
+    const look = lookOf(body), star = starTemperature(body) == null ? 0 : 1, gas = star || look?.shader === 'gas' ? 1 : 0
     const size = body.radius * UNIT, centre = place(wreck.position, local)
     const range = local.distanceTo(this.eye) / size
     if (range > 2500) return

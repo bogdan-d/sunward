@@ -70,7 +70,8 @@ export function guest(world: World, source: Preset | Body): Body | null {
   const environment = 'id' in source ? source.environment : undefined
   const scar = 'id' in source ? source.scar : undefined
   const spinAxis = 'id' in source ? source.spinAxis : undefined
-  return { id, template, kind: 'guest', name, gm, radius: template === 'blackhole' ? horizon(gm!) : radius, day: Number.isFinite(day) ? day : 0, material, temperature, tilt, spinAxis, environment, scar }
+  const made = 'id' in source ? source.world : undefined
+  return { id, template, kind: 'guest', name, gm, radius: template === 'blackhole' ? horizon(gm!) : radius, day: Number.isFinite(day) ? day : 0, material, temperature, tilt, spinAxis, environment, scar, ...(made && { world: made }) }
 }
 
 export type Change =

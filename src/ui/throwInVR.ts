@@ -1,8 +1,7 @@
 import { BufferAttribute, BufferGeometry, CylinderGeometry, DynamicDrawUsage, Group, Matrix4, Mesh, MeshBasicMaterial, Points, ShaderMaterial, SphereGeometry, Vector3 } from 'three'
 import type { App } from '../app.ts'
 import { body, type BodyId } from '../data/bodies.ts'
-import { colorOf } from '../data/looks.ts'
-import { templateOf } from '../sim/experiment.ts'
+import { toneOf } from '../data/looks.ts'
 import { AU } from '../sim/world.ts'
 import type { Hand } from '../view/headset.ts'
 import { Board, INK } from './board.ts'
@@ -87,7 +86,7 @@ export function throwInVR(app: App, pointed: (hand: Hand) => BodyId | null) {
       const start = at.clone().addScaledVector(ahead, range)
       const km = scale.launchPosition(home.localToWorld(start.clone()).add(rig.target))
       shot = { id: app.aiming, source, aim: new Aim(app), range, start, km, velocity: new Vector3() }
-      origin.material.color.set(colorOf(templateOf(app.draft!)))
+      origin.material.color.set(toneOf(app.draft!))
       home.worldToLocal(scale.apply(SUN, origin.position.copy(km)).sub(rig.target))
       line.position.copy(origin.position)
       next = 0

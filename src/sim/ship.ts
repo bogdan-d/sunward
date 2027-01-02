@@ -1408,6 +1408,8 @@ export class Ship {
     return Math.min(1, speed / 3)
   }
 
+  /** seconds that have passed but are too short for the date */
+  private spare = 0
   /** One shared drift, including while exploring a surface. Captures can shift the experiment origin. */
   private advanceWorld(seconds: number, dt: number) {
     const { world, mothership } = this, sim = world.sandbox
@@ -1425,7 +1427,10 @@ export class Ship {
       drift.copy(sim.originVelocity)
       origin.copy(sim.origin).addScaledVector(drift, seconds)
     }
-    world.update(world.ut + seconds / SECONDS_PER_DAY, true, false, dt)
+    // A date cannot hold less than a sixth of a microsecond. What is lost would add up to a metre per second beside a fast planet.
+    const from = world.ut, due = seconds + this.spare
+    world.update(from + due / SECONDS_PER_DAY, true, false, dt)
+    this.spare = due - (world.ut - from) * SECONDS_PER_DAY
     this.missions.advance(seconds)
     if (sim) {
       this.position.add(origin.sub(sim.origin))

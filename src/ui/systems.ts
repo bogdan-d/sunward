@@ -1,4 +1,5 @@
 import type { App } from '../app.ts'
+import { body } from '../data/bodies.ts'
 import { blastForecast } from '../sim/hazards.ts'
 import type { Ship } from '../sim/ship.ts'
 import type { Interior } from '../sim/interior.ts'
@@ -42,7 +43,7 @@ export async function flyPass(app: App, pass: Pass | Trip) {
     if (pass === lagoon) await vessel.prepareTitan()
     if (pass === polar) await vessel.prepareCrater()
     if (pass.title === 'The Lost Expedition') await vessel.prepareJezero()
-    const map = pass.id === 'earth' || pass.id === 'mars' || pass.id === 'moon' ? here ?? await vessel.landscape.restoreMap(pass.id, request.controller) : undefined
+    const map = pass.id === 'earth' || pass.id === 'mars' || pass.id === 'moon' ? here ?? await vessel.landscape.restoreMap(body(pass.id), request.controller) : undefined
     if (app.ship === ship && ship.preparing === request) {
       ship.flyPass(pass, map)
       return !!ship.jumpTime
@@ -89,7 +90,7 @@ export async function startRace(app: App, track: Track) {
   const request = ship.preparing = { route: track, controller: new AbortController() }
   try {
     const { world } = track, here = ship.race?.track === track ? ship.race.heights : ship.ground?.host.body.id === world ? ship.ground.heights : undefined
-    const heights = track.id === 'ice' ? undefined : here ?? await vessel.landscape.restoreMap(world, request.controller)
+    const heights = track.id === 'ice' ? undefined : here ?? await vessel.landscape.restoreMap(body(world), request.controller)
     if (app.ship !== ship || ship.preparing !== request || raceBlock(ship, track)) return
     ship.preparing = undefined
     const race = new Race(track, level, heights, bestRun(track, level), ship.world.get(world))

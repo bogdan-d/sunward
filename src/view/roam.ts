@@ -1,6 +1,6 @@
 import { MathUtils, Vector3, type Quaternion } from 'three'
 import { body, type BodyId } from '../data/bodies.ts'
-import { LOOKS } from '../data/looks.ts'
+import { lookOf } from '../data/looks.ts'
 import type { World } from '../sim/world.ts'
 import type { Scale } from './scale.ts'
 import type { Drawn } from './stage.ts'
@@ -84,7 +84,7 @@ export class Roam {
     for (const { body, at, size, pace } of this.landmarks) {
       if (body && !this.world.get(body.id).exists) continue
       let distance = this.position.distanceTo(at)
-      const look = body && LOOKS[body.template ?? body.id]
+      const look = body && lookOf(body)
       const clear = size * (look?.shape ? 2 : 1.07 + (look?.air?.top ?? 0))
       if (distance < clear) {
         const outward = this.step.subVectors(this.position, at)

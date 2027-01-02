@@ -2,8 +2,7 @@ import { BufferAttribute, BufferGeometry, Color, Group, InstancedMesh, LineSegme
 import { LAB } from '../sim/flightlab.ts'
 import type { Control } from './armrests.ts'
 import { BODIES } from '../data/bodies.ts'
-import { colorOf } from '../data/looks.ts'
-import { templateOf } from '../sim/experiment.ts'
+import { toneOf } from '../data/looks.ts'
 import { CAPACITY } from '../sim/shields.ts'
 import type { Ship } from '../sim/ship.ts'
 import { AU, type State } from '../sim/world.ts'
@@ -125,7 +124,7 @@ export class Chart {
       const scale = state === centre ? 0.011 : state === ship.target ? 0.009 : 0.0058
       worlds.setMatrixAt(index, matrix.makeScale(scale, scale, scale).setPosition(point))
       worlds.setColorAt(index++, state === ship.target ? color.setRGB(3, 0.69, 0.12) :
-        state === centre ? color.setRGB(2.4, 1.8, 1) : color.set(colorOf(templateOf(body))).multiplyScalar(1.7))
+        state === centre ? color.setRGB(2.4, 1.8, 1) : color.set(toneOf(body)).multiplyScalar(1.7))
     }
     while (cursor < paths.count) paths.setXYZ(cursor++, 0, 0, 0)
     const here = ship.position.clone().sub(centre.position)

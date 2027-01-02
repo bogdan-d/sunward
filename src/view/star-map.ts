@@ -443,7 +443,7 @@ export class StarMapView {
     const { stars, selected, here } = map, board = this.caption
     const hands = this.renderer.xr.getSession()?.inputSources[0]?.hand
     const title = stars.name(selected) + (selected === here ? '   /   You are here' : '   /   ' + light(map.trip(selected)) + ' away')
-    const hosts = selected === SUN ? 8 : stars.system(selected).planets.length
+    const hosts = selected === SUN ? 8 : stars.hosts[selected] || stars.system(selected).planets.filter(({ found }) => found).length
     const info = (hosts ? hosts + (hosts > 1 ? ' known planets' : ' known planet') : 'No known planets') + '    ·    ' + light(map.range) + ' to the edge'
     const hint = hands ? 'Pull to turn   ·   Pinch to pick   ·   Zoom on the left' : 'Trigger to pick   ·   Right stick turns   ·   Left stick zooms'
     board.write(title + info + hint, () => {

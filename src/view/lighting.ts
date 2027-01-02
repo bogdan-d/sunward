@@ -1,6 +1,6 @@
 import { Color, MathUtils, Vector3, Vector4 } from 'three'
 import { BODIES, body, moonsOf, type Body } from '../data/bodies.ts'
-import { LOOKS, colorOf } from '../data/looks.ts'
+import { lookOf, toneOf } from '../data/looks.ts'
 import { SOLAR_TEMPERATURE } from '../sim/thermal.ts'
 import type { World } from '../sim/world.ts'
 import { sourcesAt } from '../sim/light.ts'
@@ -57,8 +57,9 @@ export class Lighting {
   private readonly reach: number
 
   constructor(private readonly body: Body) {
-    const rings = LOOKS[body.template ?? body.id]?.rings
-    this.reach = rings ? rings.span[1] / body.radius : 1
+    const rings = lookOf(body)?.rings
+    // The rings of invented worlds are given in radii.
+    this.reach = rings ? rings.span[1] / (body.world ? 1 : body.radius) : 1
     if (body.id === 'moon') this.uniforms.uRefracted.value.setRGB(0.085, 0.017, 0.005)
     else if (body.parent) this.uniforms.uRefracted.value.setRGB(0.030, 0.022, 0.016)
   }
@@ -103,7 +104,7 @@ export class Lighting {
         u.uShine.value.add(reflected.copy(color).multiplyScalar(0.34 * angular ** 1.25 * phase))
       }
     }
-    if (parent) u.uShine.value.multiply(reflected.set(colorOf(parent.body.id)))
+    if (parent) u.uShine.value.multiply(reflected.set(toneOf(parent.body)))
     if (total) this.shade /= total
   }
 }

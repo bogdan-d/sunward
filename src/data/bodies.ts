@@ -1,6 +1,7 @@
 import type { StellarTrack } from '../sim/stellar.ts'
 import type { Blast } from '../sim/supernova.ts'
 import type { Environment } from '../sim/environment.ts'
+import type { Creation } from '../sim/creation.ts'
 
 /**
  * The catalogue. Radii are equatorial and in km, gravity (`gm`) in km^3/s^2, `day` is the sidereal
@@ -105,6 +106,8 @@ export interface Body extends Spec {
   template?: Template
   /** the star system it belongs to, if that is not ours */
   system?: string
+  /** what its surface is made from, if nobody has seen it */
+  world?: Creation
   tilt?: number
   /** Pole of a remnant in scene axes, including the direction of the impact. */
   spinAxis?: number[]

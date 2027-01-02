@@ -1,5 +1,6 @@
 import { BackSide, Color, MathUtils, Mesh, SphereGeometry, Vector3, Vector4, type Texture } from 'three'
-import { LOOKS } from '../data/looks.ts'
+import { lookOf, toneOf } from '../data/looks.ts'
+import { madeOf } from '../sim/creation.ts'
 import type { Ship } from '../sim/ship.ts'
 import type { Surface } from '../sim/surface.ts'
 import { canyon, stormAt, variableWeather } from '../sim/weather.ts'
@@ -69,7 +70,7 @@ export class Weather {
       // must occlude the clouds even on a long sightline across a valley.
       const base = layer.uBase.value = earth ? Math.max(1.45, (ground.heights?.at(up) ?? 0) + 1) : id === 'venus' ? 49 : 11
       const roof = layer.uRoof.value = earth ? base + 7.55 + 5 * storm : id === 'venus' ? 70 : 30
-      layer.uDeckColor.value.set(earth ? 0xf2f7ff : id === 'venus' ? 0xffdaa1 : 0xffc577)
+      layer.uDeckColor.value.set(earth ? 0xf2f7ff : body.world ? toneOf(body) : id === 'venus' ? 0xffdaa1 : 0xffc577)
       layer.uGeometry.value.set(body.radius, altitude, fade)
       layer.uEarth.value = earth
       layer.uClouds.value = planet.cloudMap
@@ -77,7 +78,7 @@ export class Weather {
       layer.uCover.value = clouds * Math.min(1, air) * (earth && ship.weather.earth === 'Clear' ? .08 : 1)
       deck.scale.setScalar(altitude < base ? 2 * body.radius : Math.max(.12, .9 * (altitude - roof)))
     }
-    const top = LOOKS[id]?.air?.top ?? 0.035
+    const top = lookOf(body)?.air?.top ?? 0.035
     const depth = air * (1 - smoothstep(altitude / body.radius, 0, top)) ** (thick ? 1 : 2.4)
     const thin = id === 'pluto' || id === 'triton'
     u.uAir.value = Math.min(1, depth * (thin ? 0.08 : 1)) * fade
@@ -94,7 +95,7 @@ export class Weather {
     u.uFog.value = 0
     if (!sky.visible) return
     const dust = mars ? storm * u.uAir.value : 0
-    const valley = mars ? canyon.weight(up) * (1 - smoothstep(altitude, 0, 7)) : 0
+    const valley = mars && !body.world ? canyon.weight(up) * (1 - smoothstep(altitude, 0, 7)) : 0
     const banks = u.uBanks.value.set(0, 0, 0, 0)
     if (valley && ship.weather.mars === 'Storm') {
       const { x, y, z } = canyon.west
@@ -106,11 +107,12 @@ export class Weather {
     u.uDust.value = dust
     const above = smoothstep(altitude, 1, 45)
     // Let the opposite escarpment show through the breaks in the dust.
-    const extinction = thick ? .32 : mars ? .067 - .042 * valley + .78 * dust ** 3 : .036 + .095 * storm
+    const extinction = thick ? .32 : mars ? .067 - .042 * valley + .78 * dust ** 3 : .036 * (body.world ? .5 : 1) + .095 * storm
     u.uFog.value = u.uAir.value * extinction * (1 - .93 * above)
-    u.uZenith.value.set(mars ? 0x9d6450 : thick ? 0xbc702b : 0x327adc)
+    const own = body.world && madeOf(body.world).sky
+    u.uZenith.value.set(own?.[0] ?? (mars ? 0x9d6450 : thick ? 0xbc702b : 0x327adc))
       .lerp(tint.set(0xb87541), dust).multiplyScalar(0.012 + day * 0.82)
-    u.uHaze.value.set(mars ? 0xf1aa7d : thick ? 0xffc679 : 0xb9dbff)
+    u.uHaze.value.set(own?.[1] ?? (mars ? 0xf1aa7d : thick ? 0xffc679 : 0xb9dbff))
       .lerp(tint.set(mars ? 0xa95840 : 0xff7333), dusk).multiplyScalar(0.009 + day * 0.77 + dusk * 0.18)
     // At night silhouette the walls against cool airglow, keeping the Sun below the horizon.
     if (valley) u.uHaze.value.lerp(tint.setRGB(.046, .037, .072), valley * (1 - day) * (1 - dusk))

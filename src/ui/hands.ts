@@ -1,8 +1,7 @@
 import { AdditiveBlending, BufferAttribute, CylinderGeometry, Group, Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, SphereGeometry, Vector3 } from 'three'
 import type { App } from '../app.ts'
 import type { BodyId } from '../data/bodies.ts'
-import { colorOf } from '../data/looks.ts'
-import { templateOf } from '../sim/experiment.ts'
+import { toneOf } from '../data/looks.ts'
 import { LOCK, RIM } from '../sim/rover.ts'
 import type { Control } from '../sim/interior.ts'
 import type { Ship } from '../sim/ship.ts'
@@ -808,7 +807,7 @@ export function hands(app: App, menu: Panel) {
       group.quaternion.setFromUnitVectors(AHEAD, hand.ahead)
       beam.scale.set(1, 1, range)
       dot.visible = !!spot || range !== REACH || !!tool || !!(app.ship && hand.source.hand)
-      dot.material.color.set(spot && app.draft ? colorOf(templateOf(app.draft)) : tool ? '#81e7ff' : flying ? '#ffae5d' : contact ? stage.vessel?.arms.held.has(contact.control) ? '#ffae5d' : '#81e7ff' : INK)
+      dot.material.color.set(spot && app.draft ? toneOf(app.draft) : tool ? '#81e7ff' : flying ? '#ffae5d' : contact ? stage.vessel?.arms.held.has(contact.control) ? '#ffae5d' : '#81e7ff' : INK)
       if (contact?.direct || (!group.visible && hand.source.hand)) dot.position.copy(hand.touch)
       else dot.position.copy(hand.at).addScaledVector(hand.ahead, range)
       dot.scale.setScalar((spot ? 0.009 : 0.005) * dot.position.distanceTo(headset.face))

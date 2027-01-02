@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, Color, CustomBlending, DataTexture, FrontSide, DoubleSide, Group, LinearFilter, LinearMipmapLinearFilter, Matrix3, Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, RGBAFormat, type ShaderMaterial, Texture, Vector2, Vector3, Vector4, type IUniform, MathUtils } from 'three'
-import { body, type Body, type BodyId } from '../data/bodies.ts'
-import { LOOKS, type Air, type Look, type RingBand, type Rings } from '../data/looks.ts'
+import { body, type Body } from '../data/bodies.ts'
+import { type Creation, depthOf } from '../sim/creation.ts'
+import { LOOKS, lookOf, type Air, type Look, type RingBand, type Rings } from '../data/looks.ts'
 import type { State } from '../sim/world.ts'
 import { aftermath } from '../sim/aftermath.ts'
 import { RED_SPOT } from '../sim/weather.ts'
@@ -49,6 +50,7 @@ type Maps = 'small' | 'full' | 'under'
 export class PlanetView {
   readonly group = new Group()
   readonly body: Body
+  private readonly world?: Creation
   private readonly look: Look
   private readonly surface: Mesh<BufferGeometry, ShaderMaterial>
   private readonly distant: Mesh
@@ -78,6 +80,9 @@ export class PlanetView {
   private call = new AbortController()
   /** full-size maps in use, to be freed when they are replaced */
   private large: Texture[] = []
+  /** the small maps of an invented world, which nobody else has */
+  private small: Texture[] = []
+  private minor?: Awaited<ReturnType<Textures['made']>>
   /** how far the world has been cut open, 0 to 1 */
   readonly cut: IUniform<number> = { value: 0 }
   /** how far from its middle there is anything to see, in radii */
@@ -85,12 +90,14 @@ export class PlanetView {
   /** asked to show what lies under the clouds */
   unveiled = false
 
-  constructor(id: BodyId, private readonly textures: Textures, readonly lighting: Lighting, time: IUniform<number>, cutaway: Uniforms) {
+  constructor(of: Body, private readonly textures: Textures, readonly lighting: Lighting, time: IUniform<number>, cutaway: Uniforms) {
+    const id = of.template ?? of.id
     this.body = body(id)
-    const look = (this.look = LOOKS[id]!)
-    const polar = look.shape ? 1 : 1 - (this.body.flattening ?? 0)
+    this.world = of.world
+    const look = (this.look = lookOf(of)!)
+    const polar = look.shape || of.world ? 1 : 1 - (this.body.flattening ?? 0)
     const axes = new Vector3(1, polar, 1)
-    const profile = look.air ?? (id === 'moon' || id === 'mercury' ? LOOKS.earth!.air : undefined)
+    const profile = look.air ?? (!of.world && (id === 'moon' || id === 'mercury') ? LOOKS.earth!.air : undefined)
     const air = profile && airUniforms(profile)
     if (air) {
       this.atmosphere = textures.bake(airGlsl + depthGlsl, air, 128, 32)
@@ -113,13 +120,14 @@ export class PlanetView {
       uShard: { value: 0 },
       uMap: { value: WHITE }, // a plain ball, until its map arrives
       uRelief: { value: FLAT },
-      uReliefDepth: { value: look.relief ?? 0 },
+      uReliefDepth: { value: this.world ? depthOf(this.world) : look.relief ?? 0 },
       uMapSize: { value: new Vector2(look.size, look.size / 2) },
-      uTint: { value: new Color(...(look.tint ?? [1, 1, 1])) },
+      // An invented world has at least its colour until its maps are drawn.
+      uTint: { value: of.world ? new Color(look.color) : new Color(...(look.tint ?? [1, 1, 1])) },
       uRough: { value: look.rough ?? 0 },
       uFlow: { value: look.flow ?? 0 },
       uStormy: { value: look.stormy ?? 0 },
-      uStorm: { value: id === 'jupiter' ? new Vector4(...RED_SPOT) : new Vector4() },
+      uStorm: { value: id === 'jupiter' && !of.world ? new Vector4(...RED_SPOT) : new Vector4() },
       uSurvey: { value: 0 },
       uNight: { value: BLACK },
       uClouds: { value: BLACK },
@@ -132,14 +140,16 @@ export class PlanetView {
     const defines: Record<string, string> = {}
     if (look.reliefMap) defines.RELIEF = ''
     if (look.shape) defines.SHAPED = ''
-    if (id === 'jupiter') defines.JUPITER = ''
-    if (id === 'moon') defines.CITY = ''
-    if (id === 'mercury') defines.MINED = ''
+    if (!of.world) {
+      if (id === 'jupiter') defines.JUPITER = ''
+      if (id === 'moon') defines.CITY = ''
+      if (id === 'mercury') defines.MINED = ''
+    }
     if (air && look.shader === 'rock') defines.AIR = ''
     const veiled = QUEST && !!air
     if (veiled) defines.VEILED = ''
     // the other rings are drawn denser than life so they can be seen; only measured ones may cast a shadow
-    if (typeof look.rings?.source === 'string') {
+    if (typeof look.rings?.source === 'string' || of.world && look.rings) {
       defines.RINGS = ''
       this.uniforms.uRingMap = { value: BLACK }
       this.uniforms.uRingSpan = { value: new Vector2() }
@@ -147,7 +157,7 @@ export class PlanetView {
     const surface = look.shader === 'earth' ? earthFrag : look.shader === 'gas' ? gasFrag : rockFrag
     const frag = surface + mantleFrag
     const needsAir = look.shader === 'earth' || 'AIR' in defines
-    this.surface = new Mesh(ROUND.at(1), paint({ uniforms: this.uniforms, defines, vertexShader: (veiled ? lightGlsl + airGlsl + scatterGlsl : '') + bodyVert, fragmentShader: noiseGlsl + lightGlsl + cutGlsl + (needsAir ? airGlsl : '') + (id === 'earth' || id === 'moon' ? citiesGlsl : '') + frag }))
+    this.surface = new Mesh(ROUND.at(1), paint({ uniforms: this.uniforms, defines, vertexShader: (veiled ? lightGlsl + airGlsl + scatterGlsl : '') + bodyVert, fragmentShader: noiseGlsl + lightGlsl + cutGlsl + (needsAir ? airGlsl : '') + (look.shader === 'earth' || id === 'moon' ? citiesGlsl : '') + frag }))
     this.surface.scale.copy(axes)
     this.group.add(this.surface)
     this.distant = new Mesh(this.surface.geometry, paint({
@@ -191,16 +201,20 @@ export class PlanetView {
       this.group.add(this.ringMesh)
     }
     if (id === 'earth') this.group.add((this.wisps = aurora(shared)))
-    if (id === 'enceladus') this.group.add((this.wisps = geysers(shared)))
-    this.reach = Math.max(look.shape ? 2 : 1.1, profile ? 1 + profile.top : 0, look.rings ? look.rings.span[1] / this.body.radius : 0, id === 'enceladus' ? 2.3 : 0)
+    if (id === 'enceladus' && !of.world) this.group.add((this.wisps = geysers(shared)))
+    this.reach = Math.max(look.shape ? 2 : 1.1, profile ? 1 + profile.top : 0, look.rings ? look.rings.span[1] / this.girth : 0, id === 'enceladus' ? 2.3 : 0)
     this.group.traverse((o) => (o.frustumCulled = false))
     trackEye(this.group, this.eye)
   }
 
-  /** The low-resolution maps and round sphere are shared with other worlds. */
+  /** Rings are given in kilometres, or in radii where the world was invented. */
+  private get girth() { return this.world ? 1 : this.body.radius }
+
+  /** The low-resolution maps and round sphere are shared with other worlds, unless this one was invented. */
   dispose() {
     this.disposed = true
     this.call.abort()
+    this.small.forEach((t) => t.dispose())
     this.large.forEach((t) => t.dispose())
     this.ringMesh?.geometry.dispose()
     this.debris?.geometry.dispose()
@@ -254,12 +268,15 @@ export class PlanetView {
     return this.wanted !== this.showing && this.retry === null
   }
 
+  /** Its maps take seconds to draw, so they are kept while it is near, wherever the pilot looks. */
+  get isMade() { return !!this.world }
+
   get isDetailed() {
     return this.wanted !== 'small'
   }
 
   get cloudMap(): Texture {
-    return this.uniforms[this.body.id === 'earth' ? 'uClouds' : 'uMap']!.value
+    return this.uniforms[this.look.shader === 'earth' ? 'uClouds' : 'uMap']!.value
   }
 
   /** The surface as it is drawn now, for something laid closely over it. */
@@ -273,7 +290,7 @@ export class PlanetView {
 
   /** Use the radar or infrared surface beneath a permanent cloud cover, without changing the orbital view. */
   get groundMap(): Texture {
-    if (!this.look.surface || this.bare) return this.uniforms.uMap!.value
+    if (!this.look.surface || this.bare || this.world) return this.world && this.beneath || this.uniforms.uMap!.value
     if (this.beneath === undefined) {
       this.beneath = null
       void this.textures.lo(this.look.surface.map, 'color').then(map => this.beneath = map).catch(() => {})
@@ -288,6 +305,7 @@ export class PlanetView {
   /** Load a set of maps and swap it in, unless it has been called `off` by the time it arrives. */
   private async show(maps: Maps, off: AbortSignal) {
     const { look, textures, uniforms } = this
+    if (this.world) return this.showMade(this.world, maps !== 'small', off)
     const slots: [slot: string, name: string, kind: Kind][] = []
     const map = maps === 'under' ? look.surface!.map : look.map
     if (map) slots.push(['uMap', map, 'color'])
@@ -310,6 +328,36 @@ export class PlanetView {
     this.showing = maps
   }
 
+  /** The same for a world whose maps are drawn on the spot. The small ones stay, to fall back on. */
+  private async showMade(world: Creation, full: boolean, off: AbortSignal) {
+    const use = (maps: Awaited<ReturnType<Textures['made']>>) => {
+      const u = this.uniforms
+      if (maps.color) u.uMap!.value = maps.color
+      u.uTint!.value.setRGB(1, 1, 1)
+      if (maps.relief) u.uRelief!.value = maps.relief
+      if (maps.clouds) u.uClouds!.value = maps.clouds
+      this.beneath = maps.ground
+      if (maps.color) u.uMapSize!.value.set((maps.color.image as { width: number }).width, (maps.color.image as { height: number }).height)
+    }
+    if (!full && this.minor) use(this.minor)
+    else {
+      const maps = await this.textures.made(world, full, this.look.shader === 'gas', full || this.isLoaded ? off : undefined)
+      const list = [maps.color, maps.relief, maps.clouds, maps.ground].filter((t) => !!t)
+      if (this.disposed || off.aborted && full) return list.forEach((t) => t.dispose())
+      use(maps)
+      if (full) return this.keep(list, 'full')
+      this.small = list
+      this.minor = maps
+    }
+    this.keep([], 'small')
+  }
+
+  private keep(large: Texture[], showing: Maps) {
+    this.large.forEach((t) => t.dispose())
+    this.large = large
+    this.showing = showing
+  }
+
   /** `size` is its drawn radius, `pixels` its radius on screen. */
   update(state: State, size: number, pixels: number, embers = 0, ring?: RingState, experiment = false, ut = 0, kelvin?: number) {
     if (!this.first) void this.load().catch(() => {})
@@ -328,7 +376,7 @@ export class PlanetView {
     else this.scar.w = 0
     this.uniforms.uSteam!.value = steam
     this.uniforms.uMoisture!.value = clouds
-    this.stripped = this.body.id === 'venus' && air < 0.10
+    this.stripped = this.body.id === 'venus' && !this.world && air < 0.10
     // Outside experiments the maps already show Earth's ice at its usual temperature.
     this.uniforms.uIceCover!.value = kelvin === undefined ? ice : 1 - MathUtils.smoothstep(kelvin, 238, 284) - MathUtils.smoothstep(kelvin, 293, 316)
     this.uniforms.uDry!.value = dry
@@ -352,7 +400,7 @@ export class PlanetView {
       this.shell.material.uniforms.uGap!.value = this.surface.geometry.userData.gap
       this.uniforms.uVeil!.value = this.shell.visible ? 1 : 0
     }
-    if (this.look.surface) {
+    if (this.look.surface && !this.world) {
       // radar and infrared see through the clouds, to a map with its own colours that does not drift
       this.uniforms.uFlow!.value = this.bare ? 0 : (this.look.flow ?? 0)
       this.uniforms.uTint!.value.setRGB(...(this.bare ? [1, 1, 1] as const : this.look.tint!))
@@ -411,7 +459,7 @@ export class PlanetView {
   }
 
   private makeRings(rings: Rings | undefined, shared: Uniforms) {
-    const [inner, outer] = rings ? [rings.span[0] / this.body.radius, rings.span[1] / this.body.radius] : [1, 2]
+    const [inner, outer] = rings ? [rings.span[0] / this.girth, rings.span[1] / this.girth] : [1, 2]
     const mesh = new Mesh(
       annulus(inner, outer),
       paint({
@@ -446,7 +494,7 @@ export class PlanetView {
     this.ringMesh!.material.uniforms.uRingMap!.value = map
     if (this.uniforms.uRingMap) {
       this.uniforms.uRingMap.value = map
-      this.uniforms.uRingSpan!.value.set(rings.span[0] / this.body.radius, rings.span[1] / this.body.radius)
+      this.uniforms.uRingSpan!.value.set(rings.span[0] / this.girth, rings.span[1] / this.girth)
     }
   }
 

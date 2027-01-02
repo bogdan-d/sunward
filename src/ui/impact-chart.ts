@@ -1,6 +1,5 @@
 import type { Body } from '../data/bodies.ts'
-import { colorOf } from '../data/looks.ts'
-import { templateOf } from '../sim/experiment.ts'
+import { toneOf } from '../data/looks.ts'
 import { impactAngle, type PlannedImpact } from '../sim/impact-plan.ts'
 import { distance, duration, number } from './dom.ts'
 
@@ -34,12 +33,12 @@ export function impactChart(ink: CanvasRenderingContext2D, width: number, height
     const radius = Math.max(2 * px, b.radius)
     const light = ink.createRadialGradient(x - radius * .55, y + radius * .32, 0, x, y, radius)
     light.addColorStop(0, '#fff')
-    light.addColorStop(.28, colorOf(templateOf(b)))
+    light.addColorStop(.28, toneOf(b))
     light.addColorStop(1, '#080913')
     ink.fillStyle = light
     circle(x, y, radius)
     ink.fill()
-    ink.strokeStyle = colorOf(templateOf(b))
+    ink.strokeStyle = toneOf(b)
     ink.lineWidth = .7 * px
     ink.stroke()
   }

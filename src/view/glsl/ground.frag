@@ -5,7 +5,10 @@ uniform float uOcean, uWaveBlur, uStorm, uFlash;
 uniform vec3 uAnchor, uSun, uLight, uViewer, uTint, uHaze;
 uniform vec4 uTile;
 uniform float uFade, uShadow, uAir, uFog, uDust, uTime;
-uniform bool uIce, uVolcanic, uLava;
+uniform bool uIce, uVolcanic, uLava, uSigned;
+uniform vec3 uDeep, uShallow;
+uniform float uMolten; // 1 where rock runs in rivers
+uniform float uSand; // 1 where wind draws ripples
 varying vec3 vPosition, vNormal;
 uniform sampler2D uTracks;
 uniform vec3 uTrackCentre, uTrackX, uTrackY;
@@ -95,11 +98,23 @@ void main() {
   vec3 albedo = texture2D(uMap, uv).rgb;
   vec3 view = vPosition - uViewer;
   float range = length(view);
-  float water = 0.;
+  float water = 0., depth = 1., shore = 0.;
   if (uOcean > 0. && range < 36.) {
     // Heights.at starts cells at sample centres, north first. Never filter into a land cell.
-    vec2 cell = vec2(uv.x,1.-uv.y) - .5/vec2(textureSize(uOceanMap,0));
-    water = textureLod(uOceanMap,cell,0.).r * uOcean * (1.-smoothstep(14.,36.,range));
+    vec2 size = vec2(textureSize(uOceanMap,0)), cell = vec2(uv.x,1.-uv.y) - .5/size;
+    if (uSigned) {
+      // The same heights that the landing gear meets, below zero under water
+      vec2 f = fract(cell*size);
+      ivec2 i = ivec2(floor(cell*size)), s = ivec2(size), j = ivec2((i.x+1+s.x)%s.x,min(i.y+1,s.y-1));
+      i = ivec2((i.x+s.x)%s.x,max(i.y,0));
+      float h = mix(mix(texelFetch(uOceanMap,i,0).r,texelFetch(uOceanMap,ivec2(j.x,i.y),0).r,f.x),mix(texelFetch(uOceanMap,ivec2(i.x,j.y),0).r,texelFetch(uOceanMap,j,0).r,f.x),f.y);
+      water = smoothstep(.0008,-.0008,h);
+      depth = max(0.,-h);
+      shore = smoothstep(.014,.001,h);
+      // The map can still show sea where these coarser heights have land.
+      albedo = mix(uTint*1.55,albedo,max(smoothstep(.02,.38,h),smoothstep(14.,36.,range)));
+    } else water = textureLod(uOceanMap,cell,0.).r;
+    water *= uOcean * (1.-smoothstep(14.,36.,range));
   }
   float close = 1. - smoothstep(0., 11., range);
   vec3 n = normalize(vNormal);
@@ -112,6 +127,7 @@ void main() {
     float beds = noise(hills) + .47 * noise(hills*4. + 2.8);
     sand *= 1. + beds * .25 * smoothstep(.06,3.,range) * (1.-smoothstep(80.,420.,range));
   }
+  sand = mix(sand,sand*vec3(.62,.58,.52),shore*.55*(1.-water)*(1.-smoothstep(14.,36.,range)));
   // Measure the footprint before branching at a shoreline. Offsets are in metres.
   vec3 p = vPosition * 1000. + uTile.xyz;
   vec3 dx = dFdx(vPosition)*1000., dy = dFdy(vPosition)*1000.;
@@ -125,6 +141,11 @@ void main() {
       float pebble = abs(surfaceNoise(p, 8.));
       speck = (pebble - .22 + (smoothstep(.38,.68,pebble)-.13)*.47) * (1.-smoothstep(.023,.1,pixel));
       if (pixel<.014) speck += surfaceNoise(p, 64.) * .55 * (1.-smoothstep(.004,.014,pixel));
+    }
+    if (uSand > 0. && pixel < .12) {
+      // Wind ripples, a hand wide
+      float line = sin(38.*dot(p,normalize(vec3(.6,.35,-.72))) + 4.*surfaceNoise(p,.5) + 2.*surfaceNoise(p,2.));
+      speck = mix(speck*.35,line*.16,uSand*(1.-smoothstep(.03,.12,pixel)));
     }
     float grain = strata*.27 + grit*.23 + speck*.49;
     float resolved = close*(1.-smoothstep(5.,22.,pixel));
@@ -159,6 +180,22 @@ void main() {
     vec3 gradient = (dFdx(relief)*tx+dFdy(relief)*ty) * sign(det) / max(.0000001,abs(det));
     n = normalize(n-clamp(gradient,vec3(-.44),vec3(.44))*(1.-smoothstep(.5,4.,pixel)));
   }
+  float molten = uMolten*(1.-smoothstep(12.,80.,range));
+  // Where rivers can no longer be told apart, the ground keeps their faint glow, and loses that too before the map takes over.
+  emission += (uMolten*(1.-smoothstep(120.,500.,range))-molten)*vec3(.075,.0125,.0009);
+  if (molten > 0.) {
+    // Rivers of rock between plates that have cooled, with crusts drifting on them. Far away only the great ones can be told apart.
+    float bend = surfaceNoise(p,1./128.), plates = abs(surfaceNoise(p+bend*30.,1./256.)+.34*bend), near = 1.-smoothstep(2.,9.,pixel);
+    float river = near*(1.-smoothstep(.016,.035+.004*pixel,plates)), rim = near*(1.-smoothstep(.035,.11,plates));
+    vec3 wide = (uAnchor+vPosition)*.62;
+    float turn = noise(wide*2.3), great = 1.-smoothstep(.010,.022+.0009*pixel,abs(noise(wide+.25*turn)+.2*turn));
+    float crust = pixel<12. ? surfaceNoise(p+vec3(uTime*.35),1./8.) : 0.;
+    great *= smoothstep(-.05,.3,turn);
+    river = max(river,great);
+    float hot = river*(.75-.9*smoothstep(-.1,.45,crust)*near);
+    sand *= 1.-.72*molten*max(rim,great);
+    emission += molten*(max(hot,0.)*vec3(2.5,.42,.03)+river*vec3(.55,.06,.004)+rim*(1.-river)*vec3(.10,.012,.001)+(1.-near)*vec3(.05,.007,.0006));
+  }
   float foam = 0.;
   if (water > 0.) {
     pixel = max(pixel,uWaveBlur);
@@ -166,7 +203,7 @@ void main() {
     vec3 tilt = sea.xyz - up*dot(up,sea.xyz);
     n = normalize(mix(n,up - tilt*(.088+.087*uStorm),water));
     foam = smoothstep(2.42-.7*uStorm,3.2-.55*uStorm,sea.w);
-    vec3 deep = vec3(.003,.042,.076) * (1.+.14*sea.w);
+    vec3 deep = mix(uShallow*.62,uDeep,1.-exp(-depth*34.)) * (1.+.14*sea.w);
     sand = mix(sand,mix(deep,vec3(.65,.8,.82),foam),water);
   }
   float lit = smoothstep(-.04,.025,facing);
@@ -188,7 +225,7 @@ void main() {
   }
   float day = smoothstep(-.19,.32,facing);
   vec3 ambient = mix(vec3(.022,.032,.056),vec3(.078,.088,.11),day);
-  ambient += uHaze * uAir * (.15+.27*uDust);
+  ambient += uHaze * uAir * (.15+.27*uDust) + uMolten*vec3(.13,.036,.010);
   float contrast = .99 + .34 * (1. - clamp(-dot(n,normalize(view)),0.,1.));
   vec3 color = emission + sand*(ambient + uLight*sun*contrast + lamps(vPosition,n));
   if (water > 0.) {

@@ -111,6 +111,7 @@ The [adventure checklist](docs/adventures.md) holds the tasks and playthrough ch
 ## Open verification and performance work
 
 - [ ] Open the [star map](README.md#the-star-map) on Quest 3. Check that single stars are easy to point at, that names are readable and that zooming is comfortable. Visit a giant and a double star.
+- [ ] Walk through a forest on Keid III and along a lava river on 61 Cygni IV a on Quest 3. Check frame time, the size of the plants and how quickly the full maps arrive on approach.
 - [ ] Fire [Nightforge](README.md#nightforge) on Quest 3. Record frame times during the breakup, inside the debris and with the Sun as the target. Check the brightness of the flash, the scale of the station in both eyes and the page on the wrist panel.
 - [ ] Check [Echoes of Saturn](README.md#echoes-of-saturn) on Quest 3. Check pulse readability, assisted approach comfort and close-range pointing on the tether.
 - [ ] Check [Saturn and Titan](README.md#saturn-and-titan) on Quest 3. Measure frame rate and render scale during a close ice pass, a spacewalk, methane rain and a dive. Check depth controls and readability.

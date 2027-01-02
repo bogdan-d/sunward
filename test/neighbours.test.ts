@@ -29,10 +29,10 @@ test('every system has its star and planets where they belong, and nothing of ou
     expect(world.states.filter(({ exists }) => exists)).toHaveLength(1 + system.planets.length + +!!system.second)
     expect(sun.body.gm! / SOLAR_GM).toBeCloseTo(system.mass, 6)
     for (const planet of system.planets) {
-      const state = named(world, planet.name), range = state.position.distanceTo(sun.position) / AU
+      const host = planet.around === undefined ? undefined : system.planets[planet.around]!, state = named(world, planet.name), range = state.position.distanceTo((host ? named(world, host.name) : sun).position) / AU
       expect(range).toBeWithin(planet.a * (1 - planet.e) * .999, planet.a * (1 + planet.e) * 1.001)
-      // Third law: with the mass of its star, the distance gives the year to within the rounding of the archive.
-      const year = 365.25 * Math.sqrt(planet.a ** 3 / (system.mass + planet.mass * EARTH_GM / SOLAR_GM))
+      // Third law: with the mass of its star, or of its planet for a moon, the distance gives the year to within the rounding of the archive.
+      const year = 365.25 * Math.sqrt(planet.a ** 3 / ((host ? host.mass * EARTH_GM / SOLAR_GM : system.mass) + planet.mass * EARTH_GM / SOLAR_GM))
       expect(year / planet.days).toBeWithin(.9, 1.1)
       expect(planetHere(world, state.body.id)).toBe(planet)
     }
@@ -59,7 +59,7 @@ test('distances, trips and the Sun in their skies add up', () => {
   // Proxima b gets a little over half of Earth's light, and TRAPPIST-1 e about as much.
   expect(sunlight(find('proxima'), find('proxima').planets[1]!)).toBeWithin(.5, .7)
   // Without air, its light is what sets the temperature of a planet: 255 K for Earth, with the air it has not counted.
-  for (const system of SYSTEMS) for (const planet of system.planets) if (planet.e < .1) expect(planet.kelvin / (278 * sunlight(system, planet) ** .25)).toBeWithin(.75, 1.15)
+  for (const system of SYSTEMS) for (const planet of system.planets) if (planet.e < .1 && planet.around === undefined) expect(planet.kelvin / (278 * sunlight(system, planet) ** .25)).toBeWithin(.75, 1.15)
   expect(sunlight(find('trappist'), find('trappist').planets[3]!)).toBeWithin(.55, .75)
 })
 

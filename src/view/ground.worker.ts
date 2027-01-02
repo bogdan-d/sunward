@@ -1,6 +1,7 @@
 import { Matrix4, Vector3 } from 'three'
 import type { Body } from '../data/bodies.ts'
-import { groundRadius, Heights } from '../sim/elevation.ts'
+import { type Made, madeOf } from '../sim/creation.ts'
+import { groundRadius, hasSea, Heights, submerged } from '../sim/elevation.ts'
 import { fieldSites } from '../sim/expeditions.ts'
 import { topography, type MapSurvey } from './topography.ts'
 
@@ -18,7 +19,9 @@ export interface Patch {
   position: Float32Array<ArrayBuffer>
   normal: Float32Array<ArrayBuffer>
   stones: Float32Array<ArrayBuffer>
-  ocean?: Uint8Array<ArrayBuffer>
+  plants?: Float32Array<ArrayBuffer>
+  /** where there is water, or for an invented world how high its ground is in km, also below the sea */
+  ocean?: Uint8Array<ArrayBuffer> | Float32Array<ArrayBuffer>
 }
 
 let heights: Heights | undefined
@@ -38,9 +41,15 @@ function oceanMask(samples: Int16Array) {
   return mask
 }
 
+function depths(samples: Int16Array) {
+  const km = new Float32Array(samples.length)
+  for (let i = 0; i < km.length; i++) km[i] = samples[i]! * 0.002
+  return km
+}
+
 // Seed stones by geographic cell, then rest them on the actual triangles of the current level of detail.
-function scatter(data: Survey, up: Vector3, east: Vector3, south: Vector3, position: Float32Array, inner: number, spacing: number) {
-  const { body, segments, altitude } = data, r = body.radius
+function scatter(data: Survey, up: Vector3, east: Vector3, south: Vector3, position: Float32Array, inner: number, spacing: number, flora?: Made['plants']) {
+  const { body, segments, altitude } = data, r = body.radius, km = (body.world?.rise ?? 1) * r
   const matrices: number[] = []
   // Keep the procedural stones out of the landing hardware and cave entrances.
   const sites = fieldSites(body.id).filter(site => up.distanceTo(site.local) * r < .45)
@@ -48,7 +57,7 @@ function scatter(data: Survey, up: Vector3, east: Vector3, south: Vector3, posit
   const p = new Vector3(), a = new Vector3(), b = new Vector3(), c = new Vector3()
   const x = new Vector3(), y = new Vector3(), z = new Vector3(), m = new Matrix4()
   const index = (j: number, i: number) => j ? 3 * (1 + (j - 1) * segments + i % segments) : 0
-  for (const cell of [0.002, 0.008, 0.032]) {
+  for (const cell of flora ? [0.0045, 0.021] : [0.002, 0.008, 0.032]) {
     const reach = 13 * cell
     if (altitude > reach) continue
     const row = Math.floor(lat * r / cell)
@@ -56,14 +65,15 @@ function scatter(data: Survey, up: Vector3, east: Vector3, south: Vector3, posit
       const count = Math.max(1, Math.round(2 * Math.PI * r * Math.cos((j + 0.5) * cell / r) / cell))
       const column = Math.floor(lon * count / (2 * Math.PI))
       for (let i = column - 13; i < column - 13 + Math.min(count, 27); i++) {
-        let seed = Math.imul((i % count + count) % count, 73856093) ^ Math.imul(j, 19349663)
+        let seed = Math.imul((i % count + count) % count, 73856093) ^ Math.imul(j, 19349663) ^ (flora ? 0x3c6ef372 : 0)
         const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
         if (random() < 0.37) continue
         const phi = (j + random()) * cell / r, theta = (i + random()) * 2 * Math.PI / count
         p.set(Math.cos(phi) * Math.cos(theta), Math.sin(phi), Math.cos(phi) * Math.sin(theta))
         const d = p.distanceTo(up) * r, range = Math.hypot(d, altitude)
-        if (range >= reach || (body.id === 'earth' && heights?.at(p) === 0)) continue
+        if (range >= reach || submerged(body, p, heights)) continue
         if (sites.length && sites.some(site => site.local.distanceToSquared(p) * r * r < .014 ** 2)) continue
+        if (flora && random() > flora.share(p.x, p.y, p.z, (heights?.at(p) ?? 0) / km)) continue
         const ring = Math.asinh(d / inner) / spacing, spoke = (1 + Math.atan2(p.dot(south), p.dot(east)) / (2 * Math.PI)) * segments
         const k = Math.floor(ring), h = Math.floor(spoke), u = ring - k, v = spoke - h
         a.fromArray(position, index(k, h))
@@ -73,11 +83,18 @@ function scatter(data: Survey, up: Vector3, east: Vector3, south: Vector3, posit
         y.crossVectors(b.sub(a), c.sub(a)).normalize()
         if (y.dot(up) < 0) y.negate()
         if (y.dot(up) < 0.5) y.copy(up)
+        if (flora) {
+          // Nothing holds on to a cliff, and everything grows straight up.
+          if (y.dot(up) < 0.86) continue
+          y.copy(up)
+        }
         x.copy(east).applyAxisAngle(y, random() * Math.PI * 2)
         z.crossVectors(x, y).normalize()
         x.crossVectors(y, z)
-        const size = cell * (0.012 + 0.075 * random() ** 3) * Math.min(1, 4 * (1 - range / reach))
-        m.makeBasis(x, y, z).setPosition(p).scale(a.set(size, size * (0.4 + random() * 0.6), size * (0.6 + random() * 0.6)))
+        const size = cell * (flora ? 0.16 + 0.42 * random() ** 2 : 0.012 + 0.075 * random() ** 3) * Math.min(1, 4 * (1 - range / reach))
+        m.makeBasis(x, y, z).setPosition(p)
+        if (flora) m.scale(a.set(size * (0.8 + 0.5 * random()), size, size * (0.8 + 0.5 * random())))
+        else m.scale(a.set(size, size * (0.4 + random() * 0.6), size * (0.6 + random() * 0.6)))
         m.toArray(matrices, matrices.length)
       }
     }
@@ -133,8 +150,10 @@ addEventListener('message', ({ data }: MessageEvent<Survey | MapSurvey>) => {
     }
   }
   const stones = scatter(data, up, east, south, position, inner, spacing)
-  const ocean = body.id === 'earth' && samples ? oceanMask(samples) : undefined
+  const flora = body.world && madeOf(body.world).plants, plants = flora && altitude < 0.27 ? scatter(data, up, east, south, position, inner, spacing, flora) : undefined
+  const ocean = !samples ? undefined : body.id === 'earth' ? oceanMask(samples) : body.world && hasSea(body) ? depths(samples) : undefined
   const transfer = [position.buffer, normal.buffer, stones.buffer]
   if (ocean) transfer.push(ocean.buffer)
-  postMessage({ anchor: anchor.toArray(), position, normal, stones, ocean } satisfies Patch, { transfer })
+  if (plants) transfer.push(plants.buffer)
+  postMessage({ anchor: anchor.toArray(), position, normal, stones, plants, ocean } satisfies Patch, { transfer })
 })

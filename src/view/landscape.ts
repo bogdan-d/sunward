@@ -1,7 +1,8 @@
-import { BufferAttribute, BufferGeometry, Color, DataTexture, Group, MathUtils, Matrix3, Matrix4, Mesh, Quaternion, RedFormat, RepeatWrapping, Vector3, Vector4, type WebGLRenderer } from 'three'
+import { BufferAttribute, BufferGeometry, Color, DataTexture, FloatType, Group, MathUtils, Matrix3, Matrix4, Mesh, Quaternion, RedFormat, RepeatWrapping, UnsignedByteType, Vector3, Vector4, type WebGLRenderer } from 'three'
 import { colorOf } from '../data/looks.ts'
-import type { BodyId } from '../data/bodies.ts'
-import { Heights, datum, groundKind } from '../sim/elevation.ts'
+import type { Body } from '../data/bodies.ts'
+import { madeOf } from '../sim/creation.ts'
+import { Heights, datum, groundKind, hasSea } from '../sim/elevation.ts'
 import { conditions } from '../sim/environment.ts'
 import { hasGrid } from '../sim/site.ts'
 import type { Surface } from '../sim/surface.ts'
@@ -16,6 +17,7 @@ import { noiseGlsl } from './noise.ts'
 import { paint } from './paint.ts'
 import { UNITS_PER_AU } from './scale.ts'
 import { stones } from './stones.ts'
+import { plants } from './plants.ts'
 import { fieldSites } from '../sim/expeditions.ts'
 import { Expeditions } from './expeditions.ts'
 import { ScoutView } from './scout.ts'
@@ -23,6 +25,7 @@ import { corer } from './corer.ts'
 import { beacons } from './beacons.ts'
 import { roverUniforms, roverView } from './rover.ts'
 import { Weather } from './weather.ts'
+import { measureWorld } from './worlds.ts'
 import { Precipitation } from './precipitation.ts'
 import { Downwash } from './downwash.ts'
 import { Tracks } from './tracks.ts'
@@ -30,11 +33,14 @@ import lamps from './glsl/lamps.glsl?raw'
 
 const units = UNITS_PER_AU / AU
 const segments = 144, rings = 112
+/** The open sea on Earth, as light and not as a screen shows it */
+const DEEP = new Color(.003, .042, .076).getHex()
 const { smoothstep } = MathUtils
 const inverse = new Quaternion(), rotation = new Quaternion(), matrix = new Matrix4(), centre = new Vector3()
 const origin = new Vector3(), eye = new Vector3()
 
-async function load(id: BodyId, signal: AbortSignal) {
+async function load({ id, world, radius }: Body, signal: AbortSignal) {
+  if (world) return measureWorld(world, radius, signal)
   const response = await fetch(import.meta.env.BASE_URL + 'data/' + id + '-heights.bin', { signal })
   if (!response.ok || !response.body) throw new Error('No height map for ' + id)
   const stream = response.body.pipeThrough(new DecompressionStream('gzip'))
@@ -68,6 +74,8 @@ export class Landscape {
   }
   private readonly tracks = new Tracks()
   private readonly ocean = { value: null as DataTexture | null }
+  private readonly deep = { value: new Color(DEEP) }
+  private readonly shallow = { value: new Color(DEEP) }
   private readonly grid = new Mesh(grid(), paint({
     uniforms: {
       uAnchor: { value: new Vector3() }, uViewer: { value: new Vector3() }, uTile: { value: new Vector4() },
@@ -76,7 +84,7 @@ export class Landscape {
       uShip: { value: new Vector3() }, uToHull: { value: new Matrix3() }, uShadow: { value: 0 }, uHullScale: { value: 1 },
       uHeadlights: { value: false }, uLandingLights: { value: false },
       uMap: { value: null }, uFade: { value: 0 },
-      uOceanMap: this.ocean, uOcean: { value: 0 }, uWaveBlur: { value: 0 },
+      uOceanMap: this.ocean, uSigned: { value: false }, uDeep: this.deep, uShallow: this.shallow, uSand: { value: 0 }, uMolten: { value: 0 }, uOcean: { value: 0 }, uWaveBlur: { value: 0 },
     },
     vertexShader: `
       varying vec3 vPosition, vNormal;
@@ -92,6 +100,7 @@ export class Landscape {
     fragmentShader: noiseGlsl + lamps + groundFrag, transparent: true, depthWrite: true,
   }))
   private readonly stones = stones(this.grid.material.uniforms)
+  private readonly plants = plants(this.grid.material.uniforms)
   private readonly expeditions = new Expeditions(this.grid.material.uniforms)
   private readonly beacons = beacons(this.grid.material.uniforms)
   private scouts?: ScoutView
@@ -101,7 +110,7 @@ export class Landscape {
   private readonly dust = new Downwash(this.grid.material.uniforms)
   private worker?: Worker
   private pending = false
-  private request?: { id: BodyId; controller: AbortController; loading: boolean; heights?: Heights }
+  private request?: { of: Body; controller: AbortController; loading: boolean; heights?: Heights }
   private map?: Heights
   private patch?: Surface
   private readonly up = new Vector3()
@@ -112,20 +121,20 @@ export class Landscape {
   constructor(private readonly renderer: WebGLRenderer) {
     this.grid.frustumCulled = false
     this.grid.renderOrder = -4
-    this.root.add(this.grid, this.sky, this.weather.deck, this.precipitation.group, this.stones.mesh, this.stones.shadows, this.dust.mesh, this.beacons.mesh, this.expeditions.root)
+    this.root.add(this.grid, this.sky, this.weather.deck, this.precipitation.group, this.stones.mesh, this.stones.shadows, this.plants.mesh, this.dust.mesh, this.beacons.mesh, this.expeditions.root)
     this.root.visible = false
   }
 
   /** One request at a time so a map never reads another world's grid or queues up stale zoom levels. */
   relief(ground: Surface, up: Vector3, span: number, done: (data: Relief) => void) {
     if (!this.worker || this.pending || this.patch !== ground || this.map !== ground.heights) return
-    const { id, kind, name, radius, flattening, template } = ground.host.body
+    const { id, kind, name, radius, flattening, template, world } = ground.host.body
     this.pending = true
     this.worker.onmessage = ({ data }: MessageEvent<Relief>) => {
       this.pending = false
       done(data)
     }
-    this.worker.postMessage({ body: { id, kind, name, radius, flattening, template }, up: up.toArray(), span } satisfies MapSurvey)
+    this.worker.postMessage({ body: { id, kind, name, radius, flattening, template, world }, up: up.toArray(), span } satisfies MapSurvey)
   }
 
   private survey(ground: Surface, at: Vector3, altitude: number) {
@@ -137,7 +146,7 @@ export class Landscape {
     this.worker ??= new Worker(new URL('./ground.worker.ts', import.meta.url), { type: 'module' })
     const heights = ground.heights
     const data: Survey = {
-      body: { id: body.id, name: body.name, kind: body.kind, radius: body.radius, flattening: body.flattening, template: body.template },
+      body: { id: body.id, name: body.name, kind: body.kind, radius: body.radius, flattening: body.flattening, template: body.template, world: body.world },
       up: at.toArray(), altitude, rings, segments, samples: same ? undefined : heights?.samples ?? null,
     }
     this.pending = true
@@ -145,12 +154,14 @@ export class Landscape {
       this.pending = false
       this.anchor.fromArray(patch.anchor)
       this.stones.update(patch.stones)
+      this.plants.update(patch.plants, body.world && madeOf(body.world))
       if (!same) {
         this.ocean.value?.dispose()
         this.ocean.value = null
-        if (patch.ocean) {
-          const width = Math.sqrt(patch.ocean.length * 2)
-          const mask = this.ocean.value = new DataTexture(patch.ocean, width, width / 2, RedFormat)
+        const data = patch.ocean
+        if (data) {
+          const width = Math.sqrt(data.length * 2)
+          const mask = this.ocean.value = new DataTexture(data, width, width / 2, RedFormat, data instanceof Float32Array ? FloatType : UnsignedByteType)
           mask.wrapS = RepeatWrapping
           mask.needsUpdate = true
         }
@@ -171,23 +182,26 @@ export class Landscape {
     this.worker.postMessage(data)
   }
 
+  /** Is this the world whose ground was asked for? Another star's planets may go by the same id. */
+  private has({ id, world }: Body) { return this.request?.of.id === id && this.request.of.world?.seed === world?.seed }
+
   /** Resume on the original terrain. Never substitute procedural relief beneath a parked ship. */
-  async restoreMap(id: BodyId, controller = new AbortController()) {
-    if (this.request?.id === id && this.request.heights) return this.request.heights
+  async restoreMap(of: Body, controller = new AbortController()) {
+    if (this.has(of) && this.request!.heights) return this.request!.heights
     const timeout = setTimeout(() => controller.abort(), 20000)
-    try { return await load(id, controller.signal) }
+    try { return await load(of, controller.signal) }
     finally { clearTimeout(timeout) }
   }
 
   /** Fetch the destination during transfer. Only retain one extra grid and never delay a landing indefinitely. */
-  private prepare(id: BodyId) {
-    if (this.request?.id === id || !hasGrid(id)) return
+  private prepare(of: Body) {
+    if (this.has(of) || !hasGrid(of)) return
     this.request?.controller.abort()
     const controller = new AbortController()
-    const request: typeof this.request = { id, controller, loading: true }
+    const request: typeof this.request = { of, controller, loading: true }
     this.request = request
     const timeout = setTimeout(() => controller.abort(), 20000)
-    void load(id, controller.signal).then((heights) => {
+    void load(of, controller.signal).then((heights) => {
       request.heights = heights
     }).catch(() => { /* Keep procedural relief offline. */ }).finally(() => {
       request.loading = false
@@ -214,18 +228,18 @@ export class Landscape {
     this.root.visible = false
     const plan = ship?.planner
     if (plan?.searching) {
-      this.prepare(plan.host.body.id)
+      this.prepare(plan.host.body)
       if (!this.request?.loading) plan.mapped(this.request?.heights)
     }
     const landing = ship?.autopilot?.command === 'Land'
-    if (ship && landing && !plan && !ship.site) this.prepare(ship.target.body.id)
+    if (ship && landing && !plan && !ship.site) this.prepare(ship.target.body)
     if (!ship || !ground || !planet) return
     if (ship.walker?.gallery) { planet.coverGround(); return }
     const { host } = ground, { body, spin } = host
-    if (!plan && !landing && ground.height < body.radius && !ground.heights) this.prepare(body.id)
+    if (!plan && !landing && ground.height < body.radius && !ground.heights) this.prepare(body)
     ground.surveying = false
     // A slow connection must never raise the ground through a pilot on final approach.
-    if (!ground.heights && ground.height > 35 && this.request?.id === body.id) {
+    if (!ground.heights && ground.height > 35 && this.request && this.has(body)) {
       ground.surveying = this.request.loading
       if (this.request.heights) {
         ground.heights = this.request.heights
@@ -253,10 +267,16 @@ export class Landscape {
     u.uViewer!.value.copy(origin).negate()
     u.uMap!.value = planet.groundMap
     // Catalogue Earth has its full ocean. Experiments can freeze or lose that inventory.
-    u.uOcean!.value = body.id === 'earth' && this.ocean.value ? smoothstep(conditions(body)?.liquid ?? 2.6e6, 3e5, 2.6e6) : 0
+    const made = body.world && madeOf(body.world)
+    u.uOcean!.value = hasSea(body) && this.ocean.value ? made ? 1 : smoothstep(conditions(body)?.liquid ?? 2.6e6, 3e5, 2.6e6) : 0
+    u.uSigned!.value = !!made
+    u.uSand!.value = made?.sand ? 1 : 0
+    u.uMolten!.value = body.world?.kind === 'lava' ? 1 : 0
+    this.deep.value.set(made?.deep ?? DEEP)
+    this.shallow.value.set(made?.shallow ?? DEEP)
     // Metres swept in a fixed 5 ms exposure. Frame-time jitter must not modulate the waves.
     u.uWaveBlur!.value = ship.paused || plan ? 0 : ground.lateral * 5
-    u.uTint!.value.set(body.id === 'earth' ? 0x9d926e : colorOf(body.system ? body.template! : body.id)).multiplyScalar(0.62)
+    u.uTint!.value.set(made?.ground ?? (body.id === 'earth' ? 0x9d926e : colorOf(body.system ? body.template! : body.id))).multiplyScalar(0.62)
     const lamp = lightsAt(ship.world, ship.position)[0]
     const sun: Vector3 = u.uSun!.value
     if (lamp) {

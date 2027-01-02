@@ -14,7 +14,8 @@ const fraction = (x: number) => Math.min(1, Math.max(0, x))
 
 /** Approximate inventories, with water expressed as metres of equivalent global depth. */
 export function environmentFor(b: Body): Environment | undefined {
-  if (b.remnant === 'fragment' || !b.gm) return
+  // What an invented world is like was settled when it was made.
+  if (b.remnant === 'fragment' || !b.gm || b.world) return
   if (b.environment) return b.environment
   switch (b.template ?? b.id) {
     case 'earth': return { gas: 10300, water: 2.6e6, co2: 0.00042 }

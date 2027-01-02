@@ -230,7 +230,7 @@ export class Stage {
       this.stars.set(id, star)
       add(star.group)
     } else {
-      const view = new PlanetView(template, this.textures, new Lighting(b), this.time, this.cutaway.uniforms)
+      const view = new PlanetView(b, this.textures, new Lighting(b), this.time, this.cutaway.uniforms)
       this.planets.set(id, view)
       add(view.group)
       if (VIGOUR[template]) {
@@ -244,7 +244,7 @@ export class Stage {
   private syncGuest(id: BodyId, object?: Body) {
     const old = this.guests.get(id)
     if (old === object) return
-    if (old && object && templateOf(old) === templateOf(object)) {
+    if (old && object && templateOf(old) === templateOf(object) && old.world?.seed === object.world?.seed) {
       this.guests.set(id, object)
       return
     }
@@ -776,7 +776,7 @@ export class Stage {
       // At metre scale the particle field replaces the edge-on ring sheet.
       if (id === 'saturn') view.localIce = !!rig.ship?.ice
       // A planet elsewhere borrows a surface, but no rings.
-      if (d.body.system) view.localIce = true
+      if (d.body.system) view.localIce = !d.body.world
       if (id === 'jupiter') view.cloudSurvey = rig.ship?.cloudSurvey ?? 0
       const birth = d.body.remnant === 'fragment' ? world.sandbox?.spinSince(id) : undefined
       const embers = birth == null ? 0 : 0.48 * (1 - smoothstep(Math.abs(world.ut - birth), 0, 0.12))
@@ -1103,7 +1103,8 @@ export class Stage {
     /** size on screen of whatever is on screen */
     const size = (id: BodyId) => {
       if (id === lost) return 1000 // its pieces still wear the map
-      const d = this.get(id)
+      const d = this.get(id), view = this.planets.get(id)!
+      if (view.isMade && view.isDetailed) return d.pixels
       const behind = V.copy(d.rel).applyMatrix4(this.camera.matrixWorldInverse).z > d.size
       const outside = Math.max(Math.abs(d.x - this.width / 2) - this.width / 2, Math.abs(d.y - this.height / 2) - this.height / 2)
       return this.exists(d) && !behind && outside < d.pixels ? d.pixels : 0

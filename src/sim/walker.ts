@@ -16,6 +16,8 @@ import { arc, type SurfaceLog, type SurfaceMap } from './surface-nav.ts'
 const zero = new Vector3(), basis = new Matrix4(), direction = new Vector3(), step = new Vector3()
 const want = new Vector3(), drive = new Vector3(), downhill = new Vector3()
 const EYE = 0.00168
+/** Turns to try, in radians, when the way ahead is under water */
+const SHORE = [0.45, -0.45, 0.9, -0.9, 1.3, -1.3]
 
 /** Body-fixed locomotion in km and real seconds. Planetary rotation is applied once, when placing the camera. */
 export class Walker {
@@ -453,6 +455,13 @@ export class Walker {
     }
     step.copy(up).multiplyScalar(this.floor + this.height).addScaledVector(velocity, dt)
     if (this.sites.length && slidePast(this.sites, up, direction.copy(step).normalize(), this.ground.host.body.radius, velocity)) {
+      step.copy(up).multiplyScalar(this.floor + this.height).addScaledVector(velocity, dt)
+    }
+    if (this.ground.waterAt(direction.copy(step).normalize()) && !this.ground.waterAt(up)) {
+      // Nobody wades out to sea. Go along the shore as far as it leads the same way.
+      const dry = SHORE.find((turn) => !this.ground.waterAt(direction.copy(velocity).applyAxisAngle(up, turn).multiplyScalar(dt).addScaledVector(up, this.floor).normalize()))
+      if (dry === undefined) velocity.projectOnVector(up)
+      else velocity.applyAxisAngle(up, dry).multiplyScalar(Math.cos(dry))
       step.copy(up).multiplyScalar(this.floor + this.height).addScaledVector(velocity, dt)
     }
     const radius = step.length()

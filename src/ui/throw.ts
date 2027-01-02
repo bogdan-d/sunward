@@ -4,7 +4,7 @@ import { called, type BodyId } from '../data/bodies.ts'
 import { isHole, planetOrRock, templateOf } from '../sim/experiment.ts'
 import { experiment } from './experiment.ts'
 import { orbitMonitor, timeline } from './timeline.ts'
-import { colorOf } from '../data/looks.ts'
+import { toneOf } from '../data/looks.ts'
 import { utToDate } from '../sim/clock.ts'
 import type { Sandbox } from '../sim/sandbox.ts'
 import type { Approach, Intercept } from '../sim/trajectory.ts'
@@ -270,7 +270,7 @@ export function thrower(app: App, nameAt: (x: number, y: number) => BodyId | nul
         const skim = app.canSkimEarth
         preset.hidden = !skim && !app.canExplodeStar && (app.tool !== 'add' || !isHole(app.draft) || !app.world.get('sun').exists)
         preset.textContent = skim ? 'Close orbit around Earth' : app.canExplodeStar ? 'Nearby supernova' : 'Tear apart the Sun'
-        aim.style.setProperty('--tone', colorOf(templateOf(app.draft)))
+        aim.style.setProperty('--tone', toneOf(app.draft))
         help.textContent = app.tool === 'move' ? `Point to a new position for ${app.draft.name}. Its velocity stays the same.`
           : app.tool === 'push' ? `Drag anywhere to push ${app.draft.name} in that direction.`
           : `Press to place ${app.draft.name}, then drag to throw it.${FINGERS ? '' : ' Or let Enter throw it for you.'}`

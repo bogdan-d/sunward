@@ -477,11 +477,30 @@ At Asteria’s helm, open **Ops → Missions → Nearby stars → Open star map*
 | Centre | Pick it again | Pick it again |
 | Close | `Esc` | B or Y |
 
-Search by name: Sirius, Alpha Canis Majoris and Gliese 244 all lead to the same star. Show only stars **With planets** or those visible to the **Naked eye**. **Surprise me** finds a star with planets within 400 light years. The disc lies in the plane of the Milky Way, and its rings count light years from the middle. Zoom out to see the beam of stars where the Kepler telescope stared for four years, and the whole galaxy at the end.
+Search by name: Sirius, Alpha Canis Majoris and Gliese 244 all lead to the same star. Show only stars **With planets** that telescopes have found, or those visible to the **Naked eye**. **Surprise me** finds a star with planets within 400 light years. The disc lies in the plane of the Milky Way, and its rings count light years from the middle. Zoom out to see the beam of stars where the Kepler telescope stared for four years, and the whole galaxy at the end.
 
 **Jump there** takes you across in seconds, on the same day. Each star is drawn by its temperature and size, from a pulsar 24 km across to Betelgeuse, several hundred times as wide as the Sun. Double stars close enough to each other come as a pair. Kepler-16 b has two suns.
 
-There, the page lists the star and its known planets with their mass, radius, year, light and the temperature they would have without air. Most radii are estimates. Step through them with **Next world** and jump to the one you like. Nobody has seen these planets, so their surfaces are borrowed from worlds of our own system. You can land on the rocky ones and walk there, in the gravity that fits their mass and size.
+There, the page lists the star and its planets with their mass, radius, year and temperature. Step through them with **Next world** and jump to the one you like.
+
+- **Known planets** keep their letter, as in Kepler-186 f. Their numbers come from the archive, and estimates are marked.
+- **Invented planets** have Roman numerals, as in Keid III, and their moons a letter after it. Most stars without known planets get some, always the same ones. More than 56,000 such worlds wait.
+
+Nobody has seen any of these worlds up close, so all their surfaces are invented. Each is drawn from its size, its warmth and its star:
+
+| World | What to expect |
+| --- | --- |
+| Lava | Glowing rivers between plates of crust |
+| Scorched and barren | Craters and bare rock |
+| Desert | Dunes with a steep side, canyons and tinted skies |
+| Ocean | Islands or continents, shallows and weather |
+| Living | Plants in the colours that suit the star: green under a sun, dark under a red dwarf |
+| Eyeball | One side always faces the star and has thawed. On the other, the sea is ice that you can land on |
+| Frozen | Long cracks across the ice |
+| Clouded and haze | No view from above, and dim ground below |
+| Giants | Bands, storms and sometimes rings |
+
+You can land on all but the giants and the hottest lava worlds, which are all melt, and walk or drive there, in the gravity that fits. The coasts, mountains and craters you saw from space are where you land. From a moon, look up: its planet may fill a good part of the sky.
 
 The sky changes, too. Every star stands where you would see it from there. Turn on **Constellations** to watch Orion fall apart as you travel. **Face the Sun** turns the ship towards home, and a fine ring marks the Sun among the stars. **Star map** leads on to the next star. **Return to the Sun** brings back the flight you left, just as it was. Samples and beacons stay where you went. See [what is known and what is not](docs/exploration.md#other-stars).
 

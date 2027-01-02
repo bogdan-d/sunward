@@ -1,6 +1,10 @@
-import { Box2, ClampToEdgeWrapping, DataTexture, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Mesh, NoColorSpace, OrthographicCamera, PlaneGeometry, RedFormat, RepeatWrapping, RGBAFormat, ShaderMaterial, SRGBColorSpace, Texture, WebGLCubeRenderTarget, WebGLRenderTarget, type IUniform, type WebGLRenderer } from 'three'
+import { Box2, ClampToEdgeWrapping, DataTexture, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Mesh, NoColorSpace, OrthographicCamera, PlaneGeometry, RedFormat, RepeatWrapping, RGBAFormat, ShaderMaterial, SRGBColorSpace, Texture, Vector2, WebGLCubeRenderTarget, WebGLRenderTarget, type IUniform, type WebGLRenderer } from 'three'
 import { QUEST } from './headset.ts'
 import { order } from './loader.ts'
+import type { Body } from '../data/bodies.ts'
+import { lookOf } from '../data/looks.ts'
+import type { Creation } from '../sim/creation.ts'
+import { drawWorld, HANDS } from './worlds.ts'
 
 /** colour maps are decoded from sRGB by the GPU, data maps are left alone, grey maps take a quarter of the memory */
 export type Kind = 'color' | 'data' | 'grey'
@@ -51,14 +55,47 @@ export class Textures {
     return map
   }
 
-  private async load(url: string, kind: Kind, off?: AbortSignal): Promise<Texture> {
-    off?.throwIfAborted()
-    const widest = Math.min(WIDEST, this.renderer.capabilities.maxTextureSize)
-    const image = await order({ kind: 'map', url, widest })
-    const { width, height } = image
-    // Firefox uploads cropped ImageBitmaps from row zero. Keep one bitmap and select the rows at upload time.
-    const source = new Texture(image), strip = new Box2()
-    const rows = Math.max(1, Math.floor((widest / 4) ** 2 / width)) // one megapixel per frame on a headset, four on desktop
+  private readonly faces = new Map<number, Promise<Texture>>()
+  /** The small colour map of any body, or of its ground where clouds hide that, for a hologram or for its pieces. */
+  face(b: Body, ground = false): Promise<Texture> | undefined {
+    const { world } = b, look = lookOf(b)
+    if (!world) return look?.surface && ground ? this.lo(look.surface.map, 'color') : look?.map ? this.lo(look.map, 'color') : undefined
+    const key = 2 * world.seed + +ground
+    let t = this.faces.get(key)
+    if (!t) {
+      this.faces.set(key, t = this.made(world, false, look!.shader === 'gas').then(({ color, relief, clouds, ground: below }) => {
+        const use = ground && below || color!
+        for (const other of [color, relief, clouds, below]) if (other !== use) other?.dispose()
+        return use
+      }))
+      t.catch(() => this.faces.delete(key))
+      // A handful is enough to come back to.
+      for (const [old, map] of this.faces) if (this.faces.size > 6 && old !== key) { this.faces.delete(old); void map.then((m) => m.dispose(), () => {}) }
+    }
+    return t
+  }
+
+  /** The maps of an invented world: its colours, its relief and its clouds, as far as it has them. Small ones are there first. */
+  async made(world: Creation, full: boolean, gas: boolean, off?: AbortSignal) {
+    // A large one of rock takes ten seconds of work, which only a processor with many hands gets done in time.
+    const width = full ? gas || WIDEST < 8192 || HANDS < 3 ? 2048 : 4096 : 1024, maps: { color?: Texture; relief?: Texture; clouds?: Texture; ground?: Texture } = {}
+    try {
+      for (const { from, sheets } of drawWorld(world, width, off)) for (const [name, image] of Object.entries(await sheets) as [keyof typeof maps, ImageBitmap | undefined][]) {
+        if (!image) continue
+        try {
+          const t = maps[name] ??= this.blank(image.width, image.width / 2, name === 'color' || name === 'ground' ? 'color' : 'data'), at = name === 'clouds' ? from / 2 : from
+          await this.lay(image, t, at, WIDEST, off)
+        } finally { image.close() }
+      }
+    } catch (e) {
+      Object.values(maps).forEach((t) => t.dispose())
+      throw e
+    }
+    return maps
+  }
+
+  /** Room for a map, until all of it is there. */
+  private blank(width: number, height: number, kind: Kind) {
     const t = new DataTexture(null, width, height)
     t.colorSpace = kind === 'color' ? SRGBColorSpace : NoColorSpace
     t.format = kind === 'grey' ? RedFormat : RGBAFormat
@@ -67,21 +104,36 @@ export class Textures {
     t.minFilter = LinearMipmapLinearFilter
     t.magFilter = LinearFilter
     t.generateMipmaps = true
-    t.mipmapsAutoUpdate = false // until all of it is there
+    t.mipmapsAutoUpdate = false
     t.anisotropy = Math.min(QUEST ? 4 : 8, this.renderer.capabilities.getMaxAnisotropy())
     t.source.dataReady = false // only make room for it
+    return t
+  }
+
+  /** Copy a picture into a map, one strip a frame, as all of a large one would hold up several. */
+  private async lay(image: ImageBitmap, t: Texture, at: number, widest: number, off?: AbortSignal) {
+    // Firefox uploads cropped ImageBitmaps from row zero. Keep one bitmap and select the rows at upload time.
+    const source = new Texture(image), strip = new Box2(), to = new Vector2(), { width, height } = image
+    const rows = Math.max(1, Math.floor((widest / 4) ** 2 / width)) // one megapixel per frame on a headset, four on desktop
+    for (let y = 0; y < height; y += rows) {
+      if (this.running) await new Promise<void>((next) => this.queue.push(next))
+      off?.throwIfAborted()
+      if (at + y === 0) this.send(t)
+      strip.min.set(0, y)
+      strip.max.set(width, Math.min(height, y + rows))
+      t.mipmapsAutoUpdate = at + strip.max.y === (t.image as { height: number }).height
+      this.renderer.copyTextureToTexture(source, t, strip, to.set(0, at + y))
+      this.onSend()
+    }
+  }
+
+  private async load(url: string, kind: Kind, off?: AbortSignal): Promise<Texture> {
+    off?.throwIfAborted()
+    const widest = Math.min(WIDEST, this.renderer.capabilities.maxTextureSize)
+    const image = await order({ kind: 'map', url, widest })
+    const t = this.blank(image.width, image.height, kind)
     try {
-      for (let y = 0; y < height; y += rows) {
-        // one strip a frame, as all of a large map would hold up several
-        if (this.running) await new Promise<void>((next) => this.queue.push(next))
-        off?.throwIfAborted()
-        if (y === 0) this.send(t)
-        strip.min.set(0, y)
-        strip.max.set(width, Math.min(height, y + rows))
-        t.mipmapsAutoUpdate = strip.max.y === height
-        this.renderer.copyTextureToTexture(source, t, strip, strip.min)
-        this.onSend()
-      }
+      await this.lay(image, t, 0, widest, off)
     } catch (e) {
       t.dispose()
       throw e

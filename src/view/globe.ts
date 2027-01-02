@@ -1,5 +1,4 @@
 import { Group, MathUtils, Mesh, PlaneGeometry, Quaternion, Ray, Sphere, SphereGeometry, Vector2, Vector3, type WebGLRenderer } from 'three'
-import { LOOKS } from '../data/looks.ts'
 import type { Ship } from '../sim/ship.ts'
 import type { Site } from '../sim/site.ts'
 import { Board, EMBER, INK, SOFT } from '../ui/board.ts'
@@ -165,11 +164,10 @@ export class Globe {
     }
     const { root, bounds } = this, u = this.globe.material.uniforms
     if (site !== this.host) {
-      const look = LOOKS[site.host.body.template ?? site.host.body.id]!
       this.host = site
       this.pin.setScalar(0)
       u.uMap!.value = null
-      void this.textures.lo(look.surface?.map ?? look.map, 'color').then(map => {
+      void this.textures.face(site.host.body, true)?.then(map => {
         if (this.host === site) u.uMap!.value = map
       }).catch(() => { /* Keep the coordinate grid when the map cannot be fetched. */ })
     }

@@ -941,7 +941,7 @@ export function panel(app: App, saves: FlightSaves, tour: HeadsetTour) {
             board.line(value, WIDTH / 2 + 215, 100 + (4 + i * 0.72) * ROW, 34, INK, 220)
           })
           const end = board.paragraph(map.stars.about(map.selected), PAD + 22, 100 + 8.7 * ROW, 35, INK, 885)
-          const worlds = map.selected === SUN ? [] : map.stars.system(map.selected).planets
+          const worlds = map.selected === SUN ? [] : map.stars.system(map.selected).planets.filter(({ found }) => found)
           if (worlds.length) board.paragraph('Planets: ' + worlds.map(({ name, kelvin }) => name.split(' ').at(-1) + ' ' + Math.round(kelvin - 273) + ' °C').join(', '), PAD + 22, end + 8, 33, SOFT, 885)
           board.line(jumpHold(app, map) || ([...renderer.xr.getSession()?.inputSources ?? []].some((s) => s.hand) ? 'Close map puts it away' : 'B or Y closes the map'), PAD + 22, HEIGHT - ROW - 14, 36, SOFT, WIDTH - 2 * PAD - 38)
           return board.ground()

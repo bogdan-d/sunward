@@ -1,8 +1,8 @@
 import { MathUtils, PerspectiveCamera, Quaternion, Vector3 } from 'three'
 import { body, type Body, type BodyId } from '../data/bodies.ts'
 import { ease } from '../ease.ts'
-import { LOOKS } from '../data/looks.ts'
-import { isHole, templateOf } from '../sim/experiment.ts'
+import { lookOf } from '../data/looks.ts'
+import { isHole } from '../sim/experiment.ts'
 import { AU, type World } from '../sim/world.ts'
 import { LENS_RADIUS, Scale, UNITS_PER_AU } from './scale.ts'
 import type { Ship } from '../sim/ship.ts'
@@ -388,7 +388,7 @@ export class Rig {
     this.roam = null
     this.flight = null
     this.focus = id
-    const { rings } = LOOKS[templateOf(this.world.get(id).body)] ?? {}
+    const { rings } = lookOf(this.world.get(id).body) ?? {}
     let across = 2 * (rings?.ice === 1 ? rings.span[1] : this.world.get(id).body.radius)
     if (isHole(this.world.get(id).body)) {
       // Frame what can be seen through the telescope, including the star and the returning gas.
@@ -410,8 +410,8 @@ export class Rig {
   private nearest(id: BodyId) {
     const b = this.world.get(id).body
     if (isHole(b)) return (this.scale.radius(b) * 3) / Math.min(1, this.camera.aspect) // any closer and all is dark
-    const air = LOOKS[templateOf(b)]?.air?.top ?? 0
-    return this.scale.radius(b) * (LOOKS[templateOf(b)]?.shape ? 2.0 : 1.14 + air * 1.4)
+    const air = lookOf(b)?.air?.top ?? 0
+    return this.scale.radius(b) * (lookOf(b)?.shape ? 2.0 : 1.14 + air * 1.4)
   }
 
   // --- flights ---
@@ -491,9 +491,9 @@ export class Rig {
         return { yaw: Math.atan2(eye.x, eye.z), pitch: 0.26, reach }
       }
     }
-    const look = LOOKS[templateOf(b)]
+    const look = lookOf(b)
     const debris = this.world.sandbox?.ringAt(id)
-    const ringed = hasBroadRings(templateOf(b))
+    const ringed = hasBroadRings(b)
     const north = pole ?? (debris ? new Vector3().fromArray(debris.ring.pole) : new Vector3(0, 1, 0).applyQuaternion(s.spin))
     const elevation = (debris || pole ? 0.42 : 0.30) * (Math.sign(sun.dot(north)) || 1)
     const host = beside ?? b.parent ?? s.passing?.planet
@@ -536,7 +536,7 @@ export class Rig {
   /** How much further back to stand so that a world, with its rings, fits on a narrow screen. */
   private roomFor(id: BodyId) {
     if (calm.headset) return 1 // there is room all around
-    const ringed = hasBroadRings(templateOf(this.world.get(id).body)) || this.world.sandbox?.rings.some((r) => r.host === id)
+    const ringed = hasBroadRings(this.world.get(id).body) || this.world.sandbox?.rings.some((r) => r.host === id)
     return Math.max(this.room.back, (ringed ? 1.5 : 0.95) / this.camera.aspect)
   }
 
@@ -758,7 +758,7 @@ export class Rig {
 }
 
 /** Rings that belong in the picture as much as the planet does. */
-const hasBroadRings = (id: BodyId) => (LOOKS[id]?.rings?.ice ?? 0) > 0.6 && id !== 'haumea'
+const hasBroadRings = (b: Body) => (lookOf(b)?.rings?.ice ?? 0) >= 0.6 && b.id !== 'haumea'
 
 export const direction = (yaw: number, pitch: number, out: Vector3) =>
   out.set(Math.cos(pitch) * Math.sin(yaw), Math.sin(pitch), Math.cos(pitch) * Math.cos(yaw))

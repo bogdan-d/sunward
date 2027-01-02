@@ -1,4 +1,5 @@
-import type { BodyId } from './bodies.ts'
+import type { Body, BodyId } from './bodies.ts'
+import { madeOf } from '../sim/creation.ts'
 
 type RGB = readonly [number, number, number]
 
@@ -184,3 +185,7 @@ export const LOOKS: Partial<Record<BodyId, Look>> = {
 
 /** Colours for things without a surface of their own. */
 export const colorOf = (id: BodyId): string => LOOKS[id]?.color ?? '#9fd6c4'
+
+/** The look of a body: its own if it was invented, or else that of the world whose surface it has. */
+export const lookOf = (b: Body): Look | undefined => b.world ? madeOf(b.world).look : LOOKS[b.template ?? b.id]
+export const toneOf = (b: Body): string => lookOf(b)?.color ?? '#9fd6c4'

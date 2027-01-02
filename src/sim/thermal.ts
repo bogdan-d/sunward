@@ -44,6 +44,11 @@ const surfaces: Partial<Record<Body['id'], typeof rock>> = {
 
 export function reservoir(b: Body) {
   const id = b.template ?? b.id
+  if (b.world?.warm) {
+    // Its air, and the tides that knead it, keep it as warm as it was made for as long as its star shines as it does.
+    const { kelvin, flux } = b.world.warm, bare = Math.sqrt(Math.sqrt(0.7 * flux / (4 * SIGMA))), kneaded = kelvin > 1.7 * bare + 200
+    return surface(0.3, kneaded ? 1 : (bare / kelvin) ** 4, 2e7, kneaded ? kelvin : 3)
+  }
   if (b.environment && b.temperature != null) {
     const { albedo, emission } = environmentState(b, b.environment, b.temperature, id)
     return surface(albedo, emission, 1.5e6)

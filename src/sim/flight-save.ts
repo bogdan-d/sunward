@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three'
-import { isBodyId, type BodyId } from '../data/bodies.ts'
+import { body, isBodyId, type BodyId } from '../data/bodies.ts'
 import { readFrame } from './archive.ts'
 import { COMMANDS } from './autopilot.ts'
 import { Burn } from './burn.ts'
@@ -212,13 +212,12 @@ export function readFlight(raw: unknown) {
     if (active) check(enabled && !finiteFuel && (!data.command || data.command === 'Face target') && !data.docking && !data.burn && assist === 'coast')
   }
   check(vector(data.angular) && vector(data.hold) && bounded(data.clearance, -1e11, 1e28))
-  const grids = new Set<BodyId>()
+  const frame = data.frame && readFrame(data.frame), grids = new Set<BodyId>(), at = (id: BodyId) => frame?.layout.bodies.find((b) => b.id === id) ?? body(id)
   for (const point of [data.ground, data.site]) {
     if (!point) continue
     check(isBodyId(point.id) && vector(point.local) && unit(point.local) && flags(point.grid))
-    if (point.grid) { check(hasGrid(point.id)); grids.add(point.id) }
+    if (point.grid) { check(hasGrid(at(point.id))); grids.add(point.id) }
   }
-  const frame = data.frame && readFrame(data.frame)
   const departure = origin.frame && readFrame(origin.frame)
   check((!frame || frame.ut === data.ut) && (!departure || departure.ut === origin.start))
   return { data, grids, frame, departure }

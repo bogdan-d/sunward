@@ -4,9 +4,9 @@ import { guide } from './event.ts'
 import { body, called, type Body, type BodyId } from '../data/bodies.ts'
 import FACTS from '../data/facts.json'
 import { INSIDES } from '../data/insides.ts'
-import { LOOKS, colorOf } from '../data/looks.ts'
+import { LOOKS, lookOf, toneOf } from '../data/looks.ts'
 import { noteFor } from '../data/notes.ts'
-import { isHole, massLabel, relativeVelocity, templateOf } from '../sim/experiment.ts'
+import { isHole, massLabel, relativeVelocity } from '../sim/experiment.ts'
 import { AU } from '../sim/world.ts'
 import { starTemperature } from '../sim/thermal.ts'
 import { terrain } from '../view/terrain.ts'
@@ -235,7 +235,7 @@ export function label(app: App, configure: (preset: Scenario) => void, change: (
     const b = app.world.get(app.focus).body
     note = noteFor(b.id, app.world)
     const event = guide(app, configure, change)
-    element.style.setProperty('--tone', event ? '#9cddf6' : colorOf(templateOf(b)))
+    element.style.setProperty('--tone', event ? '#9cddf6' : toneOf(b))
     element.hidden = false
     status = null
     live = []
@@ -277,7 +277,7 @@ export function label(app: App, configure: (preset: Scenario) => void, change: (
         actions(b),
         rows(b),
         h('ul', { class: 'facts' }, ...note.facts.map((f) => h('li', {}, tied(f)))),
-        ...(LOOKS[b.id]?.imagined ? [h('p', { class: 'aside' }, 'There is no full map of it yet, so the surface shown here is imagined.')] : []),
+        ...(lookOf(b)?.imagined ? [h('p', { class: 'aside' }, 'There is no full map of it yet, so the surface shown here is imagined.')] : []),
       )
     }
   }

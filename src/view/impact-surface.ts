@@ -1,6 +1,5 @@
 import { Color, Mesh, Quaternion, SphereGeometry, Vector3, type Texture } from 'three'
-import { LOOKS } from '../data/looks.ts'
-import { templateOf } from '../sim/experiment.ts'
+import { lookOf } from '../data/looks.ts'
 import type { ImpactBody } from '../sim/impact-record.ts'
 import { QUEST } from './headset.ts'
 import { noiseGlsl } from './noise.ts'
@@ -137,10 +136,10 @@ export class ImpactSurface {
   private readonly inverse = new Quaternion()
 
   constructor(textures: Textures, readonly body: ImpactBody, power: number, light: Vector3, basin = 1, heating = power, survivor?: ImpactBody) {
-    const look = LOOKS[templateOf(body)]!
+    const look = lookOf(body)!
     const before = terrain(body), after = survivor ? terrain(survivor) : before
     const surface = { value: null as Texture | null }, clouds = { ...surface }, mapped = { value: false }
-    if (look.map) void textures.lo(look.map, 'color').then(map => {
+    void textures.face(body)?.then(map => {
       surface.value = map
       mapped.value = true
     }).catch(() => {})

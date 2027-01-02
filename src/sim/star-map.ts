@@ -1,5 +1,6 @@
 import { MathUtils, Vector3 } from 'three'
-import type { Template } from '../data/bodies.ts'
+import { chance } from './creation.ts'
+import { faceOf, groundOf, invent } from './genesis.ts'
 import { learn, lightYears, PARSEC, skyward, towards, type Companion, type Planet, type StarKind, SYSTEMS, type System } from './neighbours.ts'
 
 type Listed = [name: string, a: number, days: number, e: number, mass: number, size: number, kelvin: number, found: number, flags: number]
@@ -20,28 +21,6 @@ const KINDS: readonly StarKind[] = ['dwarf', 'giant', 'white', 'brown', 'neutron
 export const SUN = -1
 /** Letters and digits only, so that Kepler 16, kepler-16 and Kepler16 are the same. */
 const plain = (text: string) => text.toLowerCase().normalize('NFD').replace(/[^a-z0-9+|¹²³⁴⁵⁶⁷⁸⁹]/g, '')
-
-/** Repeatable numbers between 0 and 1. */
-export function chance(seed: number) {
-  return () => {
-    seed = (seed + 0x6d2b79f5) | 0
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-
-/** A surface to borrow for a world that nobody has seen, by its size in Earths and its temperature. */
-export function borrowed(size: number, kelvin: number, pick: number): Template {
-  const from = (...looks: Template[]) => looks[Math.floor(pick * looks.length)]!
-  if (size > 7.5) return from('jupiter', 'saturn', 'jupiter')
-  if (size > 1.9) return kelvin > 500 ? from('venus', 'neptune') : from('neptune', 'uranus')
-  if (kelvin > 900) return 'io'
-  if (kelvin > 420) return from('mercury', 'venus', 'mercury')
-  if (kelvin > 300) return from('mars', 'moon', 'venus')
-  if (kelvin > 200) return from('mars', 'ganymede', 'europa')
-  return from('europa', 'callisto', 'pluto', 'triton')
-}
 
 function colour(kelvin: number) {
   return kelvin < 3900 ? 'red' : kelvin < 5300 ? 'orange' : kelvin < 6100 ? 'yellow' : kelvin < 7600 ? 'yellow-white' : kelvin < 10500 ? 'white' : 'blue-white'
@@ -157,28 +136,35 @@ export class StarCatalogue {
 
   /** Everything known about a star, as a place to fly to. */
   system(i: number): System {
-    const own = this.own(i)
-    if (own) return own
+    let system = this.systems.get(i)
+    if (!system) this.systems.set(i, system = this.own(i) ?? learn(this.make(i)))
+    return system
+  }
+  private readonly systems = new Map<number, System>()
+
+  private make(i: number): System {
     const id = this.id(i), random = chance(this.ids[i]!), mass = this.mass[i]!, size = this.size[i]!, kind = this.kind(i)
     const way = this.at(i, new Vector3()).normalize().toArray() as [number, number, number]
-    const planets = (this.list.planets[i] ?? []).map(([name, a, days, e, mass, size, kelvin, found, flags]): Planet => ({
-      name, look: borrowed(size, kelvin, random()), a, days, e, mass, size, kelvin, found, weight: flags & 1 ? 'true' : flags & 2 ? 'least' : 'guess', measured: !!(flags & 4), about: portrait(size, kelvin, days) + (flags & 8 ? ' Not all astronomers agree that it exists.' : ''),
-    }))
     const listed = this.list.second[i]
     let second: Companion | undefined
     if (listed) {
       const [name, kelvin, size, weight, a, e] = listed, days = 365.25 * Math.sqrt(a ** 3 / (mass + weight))
       second = { name, kelvin, size, mass: weight, a, e, days, near: -days * random() }
     }
+    const planets = (this.list.planets[i] ?? []).slice(0, 10).map(([name, a, days, e, mass, size, kelvin, found, flags]): Planet => {
+      const face = faceOf(size, kelvin, a < 0.25 * Math.cbrt(this.mass[i]!), random)
+      return { name, kind: face, ground: groundOf(face, kelvin, random), a, days, e, mass, size, kelvin, found, weight: flags & 1 ? 'true' : flags & 2 ? 'least' : 'guess', measured: !!(flags & 4), about: portrait(size, kelvin, days) + (flags & 8 ? ' Not all astronomers agree that it exists.' : '') }
+    })
+    if (!planets.length) planets.push(...invent({ name: this.names[i]!, seed: this.ids[i]!, kind, mass, size, kelvin: this.kelvin[i]!, second }, 10).map((planet) => ({ ...planet, kind: planet.world.kind })))
     // Small and young stars turn in days, old giants in years.
     const days = kind === 'neutron' ? 0.00002 : kind === 'white' ? 0.1 : kind === 'brown' ? 0.3 : kind === 'giant' ? 60 * Math.sqrt(size) : this.kelvin[i]! > 6500 ? 1 + 3 * random() : 15 + 60 * random()
     // Somewhere solid and not too far from mild is the best place to start.
     const first = planets.toSorted((p, q) => strange(p) - strange(q))[0]?.name
-    return learn({ id, name: this.names[i]!, parsecs: this.away(i) / PARSEC, way, mass, size, kelvin: this.kelvin[i]!, days, about: this.about(i), kind, second, planets, first })
+    return { id, name: this.names[i]!, parsecs: this.away(i) / PARSEC, way, mass, size, kelvin: this.kelvin[i]!, days, about: this.about(i), kind, second, planets, first }
   }
 }
 
-const strange = ({ size, kelvin }: Planet) => Math.abs(Math.log(kelvin / 270)) + (size > 1.9 ? 1.5 : 0)
+const strange = ({ size, kelvin, kind, around }: Planet) => Math.abs(Math.log(kelvin / 270)) + (size > 1.9 ? 1.5 : 0) - (kind === 'living' || kind === 'eyeball' ? 0.3 : kind === 'ocean' ? 0.2 : 0) + (around === undefined ? 0 : 0.4)
 
 function portrait(size: number, kelvin: number, days: number) {
   const kind = size > 7.5 ? kelvin > 900 ? 'A hot giant like Jupiter' : 'A gas giant' : size > 3.2 ? 'A world like Neptune' : size > 1.9 ? 'Between Earth and Neptune in size' : size > 1.25 ? 'A rocky world larger than Earth' : size > 0.75 ? 'A world about as large as Earth' : 'A small, rocky world'
